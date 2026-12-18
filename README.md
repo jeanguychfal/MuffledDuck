@@ -26,7 +26,14 @@ tests/       GoogleTest unit tests for core, plugins and io
 docs/        Pipeline, architecture, engineering rules, Android setup guide
 ```
 
-## Quick start (desktop)
+## Quick start (Windows)
+
+Needs Visual Studio 2022 with "Desktop development with C++". Double-click, or run in a terminal:
+
+- `build.bat`: configures, builds (Release) and runs the unit tests
+- `run.bat`: demo (generates a tone and a quieter copy, opens the folder), or passes its arguments to `muffledduck-cli`
+
+## Quick start (any platform)
 
 Requirements: CMake 3.22+, a C++20 compiler, Ninja (optional).
 

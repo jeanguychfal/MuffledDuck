@@ -54,6 +54,13 @@ jobs:
           "$cli" --tone 440 --seconds 1 tone.wav
           "$cli" --gain-db -6 tone.wav quieter.wav
 
+      - name: Windows scripts (build.bat + run.bat)
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: |
+          call build.bat || exit /b 1
+          call run.bat || exit /b 1
+
       - name: Upload Windows CLI
         if: runner.os == 'Windows'
         uses: actions/upload-artifact@v5

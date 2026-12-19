@@ -1,6 +1,6 @@
 # Plan v1: Real-time Tuner & Live Spectrum (Android target)
 
-*Status: plan, no code yet. 2026-12-19. Background and reasons are in `music-app-brainstorm.md`.*
+*Status: implemented (steps 0 to 5), 2026-12-19. How to test it: `docs/TESTING_ON_PC.md` and `docs/ANDROID_SETUP.md`. Background and reasons are in `music-app-brainstorm.md`.*
 
 ---
 

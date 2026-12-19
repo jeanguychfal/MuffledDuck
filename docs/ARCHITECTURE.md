@@ -1,23 +1,86 @@
 # Architecture
 
-Status: first version, to be refined together as real plugins arrive.
+Status: plan v1 (real-time tuner and live spectrum) implemented. The plan and its reasons are in
+[brainstorm/plan-v1-realtime.md](brainstorm/plan-v1-realtime.md).
 
 ## Layers
 
 ```
-        ┌──────────────────────────┐   ┌───────────────────────────────┐
-Hosts   │ apps/cli (offline, WAV)  │   │ android/ (Oboe, real time)    │   later: desktop real-time host,
-        └────────────┬─────────────┘   └───────────────┬───────────────┘          CLAP / VST3 wrappers
-                     │                                 │
-Plugins │ plugins/gain  (future: plugins/<name>)  ── each implements core::IAudioProcessor
-                     │
-I/O     │ io/  (WAV read/write; desktop only)
-                     │
-Core    │ core/  IAudioProcessor · ProcessorChain · AudioBuffer(View) · ProcessSpec · LinearSmoother · Decibels · SineGenerator
+Front ends  apps/cli (pitch, tuner)  ·  apps/desktop (ImGui)  ·  android/ (Compose + JNI)
+                  │ read results: TunerReading, SpectrumSnapshot · send commands
+Engine      engine/  AnalysisEngine (ring buffer, analysis thread, triple buffers) · TunerService
+                  │ audio::IAudioSink / IAudioSource
+Adapters    audio/  SyntheticSource · WavFileSource · MiniaudioCaptureSource (desktop)
+            android/.../OboeInputSource (Android)
+                  │
+Analysis    profiles/  guitar · tenor sax (B♭) · piano: ranges, windows, transposition, strings
+            dsp/       Fft · Window · YinPitchDetector · NoteMath · MedianFilter · PitchStabilizer
+                       SpectrumAnalyzer · SignalGenerator      (pure: no I/O, no threads, no UI)
+
+Plugins     plugins/gain (future: plugins/<name>)  ── each implements core::IAudioProcessor
+I/O         io/  WAV read/write (desktop and tests)
+Core        core/  IAudioProcessor · ProcessorChain · AudioBuffer(View) · LinearSmoother · Decibels · SineGenerator
 ```
 
-Dependencies only point **down**. Core depends on nothing but the C++ standard library.
-Plugins depend only on core. Hosts know about plugins and platform APIs; plugins never know about hosts.
+Dependencies only point **down**. `dsp` and `core` depend on nothing but the C++ standard library;
+`profiles` depends on `dsp`; `engine` on `dsp`, `profiles` and the `audio` interfaces. No library
+knows about a front end. The engine does not know where audio comes from: the microphone on the
+desktop (miniaudio) and on Android (Oboe) are two small adapters behind `audio::IAudioSource`.
+
+## Threads of the tuner (same on every platform)
+
+```
+audio thread ──onAudio()──► SpscRingBuffer ──► analysis thread ──publish──► TripleBuffer ──► UI thread
+ (miniaudio / Oboe /        lock-free,          AnalysisEngine::analyzeOnce   lock-free,      pollTuner(),
+  test tone / WAV)          no allocation       YIN + stabilizer every 20 ms  latest value    pollSpectrum()
+                                                FFT only if spectrum enabled
+```
+
+- The audio callback **only copies samples** into the ring buffer: no allocation, lock, I/O or log.
+- The analysis thread polls every 5 ms (the audio thread never signals: that would be a system call).
+  It may allocate (e.g. when the instrument changes the window size).
+- The UI reads the newest result through a triple buffer: neither side ever waits.
+- `TunerService` starts and stops a source and the analysis thread together; front ends use it.
+
+### Window sizes (from the instrument profile)
+
+| Profile | Window at 48 kHz | Lowest note searched | Delay to first reading |
+|---|---|---|---|
+| Guitar | 2048 samples (43 ms) | 60 Hz | ~45 ms |
+| Tenor sax | 2048 | 90 Hz | ~45 ms |
+| Piano | 4096 (85 ms) | 26 Hz (below A0) | ~90 ms |
+
+Other sample rates scale the window and round up to a power of two. The spectrum uses an 8192-point
+FFT at 48 kHz (5.9 Hz per bin) with a Hann window.
+
+## Android app
+
+```
+MuffledDuckApplication  creates once: AudioController(NativeTunerEngine, NativeAudioEngine), settings store
+        │  ProcessLifecycleOwner → setForeground()
+MainActivity            permission → setMicPermission(); hosts MuffledDuckApp (Compose)
+        │
+MuffledDuckApp (shell)  ToolRegistry → NavigationSuiteScaffold (bottom bar portrait, rail landscape)
+        │  visible tool → AudioController.setNeeds(tool.needs)
+Tools                   Tuner · Spectrum · Piano · Settings: portrait + landscape layouts, no resources
+```
+
+- **Screens never own resources.** The microphone runs while the app is in the foreground, the
+  permission is granted and the visible tool needs readings. Rotation recreates the Activity (no
+  `configChanges`), but the audio lives in the Application, so the stream continues.
+- Tools declare their needs (`TunerReadings`, `Spectrum`, `ToneOutput`). The FFT only runs while a tool
+  that shows the spectrum is visible.
+- **Layout from the window size** (`toolLayoutFor`): landscape when the window is wide and short (or
+  expanded). Landscape hides the settings behind a ⚙ bottom sheet and the system bars.
+- Settings (instrument, A4, written/concert, theme) live in one DataStore-backed `SettingsStore`
+  shared by all tools.
+- JNI is thin: `NativeTunerEngine.kt` ↔ `TunerHost` (C++) packs readings into float arrays.
+
+## Desktop app
+
+`apps/desktop`: Dear ImGui + ImPlot on GLFW/OpenGL 3, a developer tool with the same tabs
+(Tuner · Spectrum · Settings) over one `TunerService`. The window is resizable: the Tuner tab stacks
+its views when narrow, like the phone in portrait.
 
 ## Key abstractions
 
@@ -62,5 +125,5 @@ Inside `process()` and anything it calls:
 
 - Which plugins come first, and do any need sidechain / multiple buses?
 - Parameter model and preset format.
-- Desktop real-time host and plugin format(s).
-- Microphone input on Android (needs the `RECORD_AUDIO` permission).
+- Plugin format(s) on the desktop (CLAP / VST3).
+- Offline track (separation, transcription): see the plan's deferred section.

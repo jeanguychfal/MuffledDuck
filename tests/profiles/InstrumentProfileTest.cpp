@@ -95,6 +95,12 @@ TEST(GuitarStrings, ReportsHowFarOffTheStringIs) {
     EXPECT_NEAR(match.cents, -47.8, 0.2);
 }
 
+TEST(GuitarStrings, OnlyNotesNearAStringAreTreatedAsTuning) {
+    EXPECT_TRUE(isTuningString(nearestGuitarString(107.0, 440.0)));    // A string, 48 cents flat
+    EXPECT_FALSE(isTuningString(nearestGuitarString(440.0, 440.0)));   // A4: 5 semitones above high E
+    EXPECT_FALSE(isTuningString(nearestGuitarString(130.81, 440.0)));  // C3: fretted, 3 semitones off
+}
+
 TEST(GuitarStrings, FollowsTheA4Setting) {
     const GuitarStringMatch match = nearestGuitarString(110.0, 442.0);
     EXPECT_EQ(match.stringNumber, 5);

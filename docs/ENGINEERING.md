@@ -4,11 +4,11 @@
 
 | Principle | How it shows up here |
 |---|---|
-| **S**ingle responsibility | `Gain` only scales audio. `AudioEngine` (Android) only connects Oboe to a chain. `WavFile` only does file I/O. The JNI bridge only forwards calls. |
-| **O**pen/closed | A new plugin is a new class implementing `IAudioProcessor` in its own `plugins/<name>` library. Hosts and the chain don't change. |
+| **S**ingle responsibility | `Gain` only scales audio. `YinPitchDetector` only estimates a period; `PitchStabilizer` only steadies the display; `AnalysisEngine` only moves samples to analysis and results to the UI. `OboeInputSource` only connects Oboe to a sink. The JNI bridge only forwards calls. |
+| **O**pen/closed | A new plugin is a new class implementing `IAudioProcessor` in its own `plugins/<name>` library. A new audio input is a new `IAudioSource`. A new Android tool is a new `Tool` plus one `ToolRegistry` entry. Existing code doesn't change. |
 | **L**iskov substitution | Any `IAudioProcessor` can stand wherever another one can: a chain inside a chain, a test double inside a chain. All honor the same lifecycle and real-time contract. |
 | **I**nterface segregation | `IAudioProcessor` holds only what every processor needs. Optional abilities (parameters, presets, state) will be separate interfaces rather than a fat base class. |
-| **D**ependency inversion | Hosts and chains depend on the `IAudioProcessor` abstraction, not on concrete plugins. On Android the UI depends on the Kotlin `AudioEngine` interface, not on the JNI class. |
+| **D**ependency inversion | Hosts and chains depend on the `IAudioProcessor` abstraction, not on concrete plugins. The engine depends on `IAudioSource`/`IAudioSink`, not on miniaudio or Oboe. On Android the app depends on the Kotlin `TunerEngine` and `AudioEngine` interfaces, not on the JNI classes, so the controller and UI are tested with fakes. |
 
 ## Testing
 
@@ -17,6 +17,13 @@
   across blocks, smoothing (no jumps), edge values (silence, clamping).
 - Bug fix ⇒ first a failing test that reproduces it.
 - Shared test helpers live in `tests/support/`.
+- Pitch detection is checked against synthetic signals (pure, detuned, harmonic-rich, instrument-like,
+  noise, silence) and against real recordings in `tests/golden/`. The FFT is checked against pocketfft.
+- Threaded code (ring buffer, triple buffer, engine) has two-thread stress tests and deterministic
+  single-thread tests (`AnalysisEngine::analyzeOnce()` without the thread).
+- Android: JVM tests for logic (fakes for the engines), Robolectric for Compose UI and Roborazzi
+  screenshots, and device tests (`androidTest/`) for JNI, the microphone and the app lifecycle,
+  run on an emulator in CI.
 
 ## C++ coding standard
 
@@ -58,8 +65,10 @@ if (numFrames == 0) {
 
 ### Namespaces
 
-One namespace per module, nested under `muffledduck`: `muffledduck::core`, `muffledduck::plugins`,
-`muffledduck::io`, `muffledduck::android`. No `using namespace` in headers.
+One namespace per module, nested under `muffledduck`: `muffledduck::core`, `muffledduck::dsp`,
+`muffledduck::profiles`, `muffledduck::audio`, `muffledduck::engine`, `muffledduck::plugins`,
+`muffledduck::io`, `muffledduck::cli`, `muffledduck::desktop`, `muffledduck::android`.
+No `using namespace` in headers.
 
 ### Other conventions
 

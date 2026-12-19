@@ -5,25 +5,32 @@ It targets **PC** (Windows, Linux) and **Android** (first test device: Samsung G
 
 ## Status
 
-The build, test and delivery pipeline is in place. It is shown with one plugin (Gain) and a test-tone source.
-The real plugins come next.
+**Plan v1 is in place: a real-time tuner and live spectrum** for guitar, tenor sax (B♭) and piano, on
+the phone and on the PC, from one tested C++ engine
+([plan](docs/brainstorm/plan-v1-realtime.md)).
 
 | What | Where it runs |
 |---|---|
 | C++ libraries + unit tests | Claude cloud sessions, GitHub Actions (Linux GCC/Clang, Windows MSVC) |
-| Desktop CLI (`muffledduck-cli`) | Linux, Windows |
-| Android app (APK) | Built by GitHub Actions, installed from GitHub Releases |
+| `muffledduck-cli`: `pitch` of WAV files, live `tuner` in the terminal, test tones | Windows, Linux |
+| `muffledduck-desktop`: tuner, spectrum and settings tabs (developer tool) | Windows, Linux |
+| Android app: Tuner, Spectrum, Piano and Settings tools | Built and tested on an emulator by GitHub Actions, installed from GitHub Releases |
 
 ## Repository layout
 
 ```
 core/        Audio abstractions: IAudioProcessor, ProcessorChain, buffers, smoothing, test signals
+dsp/         Pure DSP: FFT, windows, YIN pitch detection, note math, smoothing, spectrum, test signals
+profiles/    Instrument profiles: guitar, tenor sax (B♭), piano
+audio/       Audio inputs behind IAudioSource: synthetic, WAV file, desktop microphone (miniaudio)
+engine/      Lock-free ring buffer, analysis thread, result publishing (shared by every front end)
 plugins/     One library per plugin (gain/ for now), each depends only on core
 io/          File I/O (WAV), kept out of core so mobile builds don't need it
-apps/cli/    Desktop command-line host: processes WAV files offline
-android/     Android app: Kotlin UI + JNI + Oboe real-time host around the same C++ libraries
-tests/       GoogleTest unit tests for core, plugins and io
-docs/        Pipeline, architecture, engineering rules, Android setup guide
+apps/cli/    Command line: pitch of WAV files, live terminal tuner, tone generation, Gain
+apps/desktop/ Desktop GUI (Dear ImGui + ImPlot): tuner, spectrum, settings
+android/     Android app: Compose UI + JNI + Oboe microphone around the same C++ libraries
+tests/       GoogleTest unit tests for every library, golden recordings
+docs/        Plan, pipeline, architecture, engineering rules, PC testing and Android guides
 ```
 
 ## Quick start (Windows)
@@ -31,18 +38,22 @@ docs/        Pipeline, architecture, engineering rules, Android setup guide
 Needs Visual Studio 2022 with "Desktop development with C++". Double-click, or run in a terminal:
 
 - `build.bat`: configures, builds (Release) and runs the unit tests
-- `run.bat`: demo (generates a tone and a quieter copy, opens the folder), or passes its arguments to `muffledduck-cli`
+- `run_desktop.bat`: starts the desktop tuner and spectrum (`run_desktop.bat --synth 110 --timbre guitar` without a microphone)
+- `run.bat`: passes its arguments to `muffledduck-cli` (`run.bat tuner`, `run.bat pitch file.wav`), or without arguments runs a small demo
 - `generate_vs.bat`: generates `build\windows\MuffledDuck.sln` from the CMake files and opens it in Visual Studio
+
+**How to test everything on the PC: [docs/TESTING_ON_PC.md](docs/TESTING_ON_PC.md).**
 
 ### Debugging in Visual Studio
 
 The solution is **generated** from `CMakeLists.txt`. It is not stored in git. Change the CMake files, not the `.sln`.
 Visual Studio re-runs CMake by itself when a `CMakeLists.txt` changes.
 
-- `muffledduck-cli` is the startup project. **F5** runs it with `--tone 440 --seconds 2 --gain-db -12 debug_tone.wav`
-  (change this in the project's *Properties → Debugging → Command Arguments*).
-- Good first breakpoints: `SineGenerator::process` (core/src/SineGenerator.cpp) and `Gain::process`
-  (plugins/gain/src/Gain.cpp).
+- `muffledduck-desktop` is the startup project: **F5** opens the tuner on the default microphone.
+  `muffledduck-cli`'s F5 arguments are `tuner --synth 110 --timbre guitar --seconds 10`
+  (change them in the project's *Properties → Debugging → Command Arguments*).
+- Good first breakpoints: `YinPitchDetector::detect` (dsp/src/YinPitchDetector.cpp),
+  `AnalysisEngine::analyzeLocked` (engine/src/AnalysisEngine.cpp) and `Fft::transform` (dsp/src/Fft.cpp).
 - Unit tests: *Test → Test Explorer* lists all GoogleTest tests. Run or debug them one by one.
 - Use the **Debug** configuration to step through code. Release is optimized and skips lines.
 
@@ -56,11 +67,13 @@ cmake --build --preset dev
 ctest --preset dev
 ```
 
-Generate a test tone, then lower it by 6 dB:
+Make a guitar-like test tone, read its pitch, then run the live tuner:
 
 ```bash
-./build/dev/apps/cli/muffledduck-cli --tone 440 --seconds 2 tone.wav
-./build/dev/apps/cli/muffledduck-cli --gain-db -6 tone.wav quieter.wav
+./build/dev/apps/cli/muffledduck-cli --tone 82.41 --timbre guitar --seconds 2 e2.wav
+./build/dev/apps/cli/muffledduck-cli pitch --instrument guitar e2.wav
+./build/dev/apps/cli/muffledduck-cli tuner                 # microphone; Ctrl+C stops
+./build/dev/apps/desktop/muffledduck-desktop --synth 110    # GUI with a test tone
 ```
 
 ## Android
@@ -69,6 +82,8 @@ Install the latest build on a phone: see [docs/ANDROID_SETUP.md](docs/ANDROID_SE
 
 ## Documentation
 
+- [docs/brainstorm/plan-v1-realtime.md](docs/brainstorm/plan-v1-realtime.md): plan v1 (tuner and spectrum)
+- [docs/TESTING_ON_PC.md](docs/TESTING_ON_PC.md): how to test the tuner and spectrum on Windows and Linux
 - [docs/PIPELINE.md](docs/PIPELINE.md): how code goes from a Claude cloud session to your phone
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): modules, interfaces, real-time rules
 - [docs/ENGINEERING.md](docs/ENGINEERING.md): SOLID, testing and code conventions

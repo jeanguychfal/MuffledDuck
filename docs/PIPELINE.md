@@ -24,7 +24,7 @@
 - **Cannot** build the APK in the container: the Android SDK download servers are not on the
   session's network allowlist. The APK is built by GitHub Actions instead, and Claude watches the run.
 - Cannot play sound or touch your phone: audio is verified **numerically** (levels, frequencies,
-  smoothness) in unit tests, and by ear by you on the device.
+  smoothness) in unit tests, on an Android emulator in CI, and by ear by you on the device.
 - Uses your Claude plan's usage, like any other Claude Code session.
 
 ## 2. Branches and pull requests
@@ -42,9 +42,10 @@ Workflow: `.github/workflows/ci.yml`.
 
 | Job | Runs on | What it checks / produces |
 |---|---|---|
-| `core` | every push and PR | Compiles with warnings as errors, runs unit tests, smoke-tests the CLI. Windows build uploads `muffledduck-cli.exe`. |
-| `android` | after `core` passes | `./gradlew assembleRelease`, uploads `MuffledDuck-0.1.N.apk` as an artifact. |
-| `release` | pushes to `main` | Creates GitHub Release `v0.1.N` with the APK. |
+| `core` | every push and PR | Compiles with warnings as errors, runs unit tests, smoke-tests the CLI (`pitch`, `tuner` on a test tone). Linux GCC takes screenshots of the desktop app (artifact **desktop-screenshots**). Windows uploads `muffledduck-cli.exe` and `muffledduck-desktop.exe` (artifact **muffledduck-windows**). |
+| `android` | after `core` passes | JVM tests (controller, layouts, Compose UI, Roborazzi screenshots → artifact **android-screenshots**), then `assembleRelease` → `MuffledDuck-0.1.N.apk`. |
+| `android-emulator` | after `core` passes | Starts an Android 14 emulator, installs the debug app, takes screenshots of every tool in both orientations and checks that the microphone stream opens, then runs the device tests (JNI engine, microphone, rotation/background lifecycle). Artifact **emulator-results**. |
+| `release` | pushes to `main` | Creates GitHub Release `v0.1.N` with the APK (needs both Android jobs). |
 
 Version numbers come from the workflow run number: `versionName = 0.1.N`, `versionCode = N`.
 Android requires a higher `versionCode` to update, and the run number always increases.
@@ -70,6 +71,5 @@ installing a newer build.
 
 ## Next steps for the pipeline (not done yet)
 
-- Instrumented test on an Android emulator in CI (checks that the app starts and the native library loads).
 - Desktop real-time host and plugin formats (e.g. CLAP / VST3).
 - Static analysis (clang-tidy) and formatting check (clang-format) in CI.

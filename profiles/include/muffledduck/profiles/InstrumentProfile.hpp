@@ -60,6 +60,13 @@ struct GuitarStringMatch {
 /// The open string nearest to the frequency (in cents), with the given A4.
 [[nodiscard]] GuitarStringMatch nearestGuitarString(double frequencyHz, double a4Hz) noexcept;
 
+/// A note further than this from every open string is a fretted note, not a string being tuned:
+/// the string hint is not shown then.
+inline constexpr double kGuitarStringRangeCents = 100.0;
+[[nodiscard]] inline bool isTuningString(const GuitarStringMatch& match) noexcept {
+    return match.cents >= -kGuitarStringRangeCents && match.cents <= kGuitarStringRangeCents;
+}
+
 /// Range of the A4 setting, in Hz.
 inline constexpr double kMinA4Hz = 430.0;
 inline constexpr double kMaxA4Hz = 450.0;

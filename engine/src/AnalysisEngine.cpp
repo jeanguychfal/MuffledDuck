@@ -165,8 +165,10 @@ void AnalysisEngine::analyzeLocked() {
     reading.sequence = m_sequence;
     if (stable.hasPitch && profile.showsGuitarStrings) {
         const profiles::GuitarStringMatch match = profiles::nearestGuitarString(stable.frequencyHz, a4);
-        reading.guitarString = match.stringNumber;
-        reading.guitarStringCents = static_cast<float>(match.cents);
+        if (profiles::isTuningString(match)) {
+            reading.guitarString = match.stringNumber;
+            reading.guitarStringCents = static_cast<float>(match.cents);
+        }
     }
     m_tuner.publish();
 

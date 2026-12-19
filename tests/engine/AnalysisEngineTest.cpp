@@ -70,6 +70,15 @@ TEST(AnalysisEngine, GuitarModeShowsTheNearestString) {
     EXPECT_NEAR(engine->tuner().guitarStringCents, -20.0f, 2.0f);
 }
 
+TEST(AnalysisEngine, FrettedNoteShowsNoString) {
+    auto engine = makeEngine(InstrumentId::Guitar);
+    dsp::SignalGenerator generator(dsp::SignalSpec::guitarLike(440.0), kSampleRate);
+    feed(*engine, generator, 0.5);
+    ASSERT_TRUE(engine->pollTuner());
+    EXPECT_TRUE(engine->tuner().hasPitch);
+    EXPECT_EQ(engine->tuner().guitarString, 0);
+}
+
 TEST(AnalysisEngine, PianoModeGivesNoTuningAdvice) {
     auto engine = makeEngine(InstrumentId::Piano);
     dsp::SignalGenerator generator(dsp::SignalSpec::pianoLike(261.63), kSampleRate);

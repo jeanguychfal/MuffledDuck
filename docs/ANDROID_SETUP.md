@@ -58,7 +58,7 @@ Android asks for this the first time you open an APK. You can also set it in adv
 Every merge into `main` creates a new release with a higher version number. To update, repeat
 [section 2](#2-install-a-build) with the newest APK: Android keeps the app and replaces it.
 
-The version is shown under the title in the app (e.g. *Version 0.1.12*). It matches the release name on
+The version is shown in the app under *Settings → About* (e.g. *Version 0.1.12*). It matches the release name on
 GitHub.
 
 > If installing says **"App not installed"** or **"conflicts with an existing package"**, the new build
@@ -73,23 +73,42 @@ the run), scroll to **Artifacts**, download **muffledduck-apk** (a zip), unzip i
 
 ## 4. Test the app
 
-The current app is a pipeline check: it plays a tone through the Gain plugin, from a button or
-a one-octave piano keyboard (C4 to B4, with the black keys C♯/D♭, D♯/E♭, F♯/G♭, G♯/A♭, A♯/B♭).
+The app is a toolbox with four tools: **Tuner**, **Spectrum**, **Piano** and **Settings**. In portrait
+they are in a bar at the bottom; turn the phone sideways and they move to a rail on the left.
 
-1. Turn the media volume down a little first.
-2. Tap **Hold test tone**: you should hear a steady tone (440 Hz). Tap **Stop** to end it.
-3. Move **Gain**: the volume changes smoothly, without clicks. At -60 dB it is silent.
-4. Move **Tone**: the pitch changes.
-5. Press a piano key: the note plays as long as you hold it and stops when you lift your finger,
-   without clicks. The label shows the note and its exact pitch (**A4: 440.00 Hz**, C♯4 / D♭4: 277.18 Hz ...).
-6. Slide a finger across the keys: the pitch follows. With two fingers, the last key pressed plays;
-   lifting it goes back to the other one.
-7. Turn the phone sideways (auto-rotate on): only the piano is shown, full screen, with bigger keys.
-   Turn it back: the buttons and sliders return where you left them.
-8. Plug/unplug headphones or connect Bluetooth while it plays: sound should continue on the new output.
-9. Leave the app (home button): the sound stops.
+The first time, Android asks for the **microphone**: tap *While using the app*. If you refused, a red
+banner offers *Allow* (it opens the app's system settings if Android no longer asks).
 
-If something sounds wrong, note what you did and the version number, and tell Claude.
+Checklist (note the version from *Settings → About* if something is wrong):
+
+1. **Tuner, guitar.** Play the low E string: **E2**, the needle, *String 6 (E2) ±N cents*. Tune it:
+   the note turns green within ±5 cents. Do the other strings (A2 D3 G3 B3 E4).
+2. **Tuner, tenor sax.** Tap *Tenor sax (B♭)*. Play a written D5 (low D with the octave key): the
+   app shows **D5** (written) and *Written pitch · concert C4*. Turn off *Written pitch* to see C4.
+3. **Tuner, piano.** Tap *Piano*, play keys from the bottom (A0) to the top (C8). The note is
+   right; the colour stays blue and it says *note only* (pianos are stretch-tuned).
+4. **A4.** Tap **+** until *A4 = 442.0 Hz*: a note in tune at 440 now reads about −8 cents.
+5. **Pitch over time.** Hold a note with vibrato: the strip under the needle draws it.
+6. **Spectrum.** Open *Spectrum* while playing: the spectrum with harmonics 1–8 marked, the
+   spectrogram scrolling, and the tuner reading at the top left. Guitar, sax and piano look different.
+7. **Rotate while playing** (auto-rotate on): Tuner and Spectrum go full screen with the rail; the
+   instrument and A4 controls move behind the **⚙** button (a sheet). The reading must not stop or
+   jump when you turn the phone, and the tab you were on stays selected.
+8. **Switch tabs while playing** (Tuner ↔ Spectrum): no gap in the reading.
+9. **Background.** Press home, wait, come back: the reading resumes within a moment. (Android shows
+   the microphone indicator only while the Tuner or Spectrum is open.)
+10. **Microphone permission denied.** Uninstall/reinstall or revoke the permission in Android
+    settings, refuse it: the red banner appears; *Allow* fixes it.
+11. **Settings.** Choose *Test tone*: the tuner analyses a built-in tone without the microphone
+    (move the slider: the note follows). Switch back to *Microphone*. Theme: System/Light/Dark.
+    *About* shows the input's sample rate, dropped samples (should stay 0) and input starts.
+12. **Piano tool.** Your reference keyboard (C4–B4). Full screen in landscape.
+13. Plug in a headset with a microphone while the tuner runs: it continues on the new microphone.
+
+Cross-check with the PC (same engine): see [TESTING_ON_PC.md, section 7](TESTING_ON_PC.md#7-cross-checks-with-the-phone).
+
+If something sounds or reads wrong, note what you did and the version number, and tell Claude.
+`adb logcat -s MuffledDuck` (see below) shows the microphone's sample rate and any audio error.
 
 ---
 

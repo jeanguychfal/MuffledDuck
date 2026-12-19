@@ -64,8 +64,8 @@ int runPitch(Arguments& args) {
             std::cout << "  (written " << dsp::noteName(profiles::writtenMidi(profile, summary->midi)) << " for "
                       << profile.key << ")";
         }
-        if (profile.showsGuitarStrings) {
-            const profiles::GuitarStringMatch string = profiles::nearestGuitarString(summary->frequencyHz, a4);
+        const profiles::GuitarStringMatch string = profiles::nearestGuitarString(summary->frequencyHz, a4);
+        if (profile.showsGuitarStrings && profiles::isTuningString(string)) {
             std::printf("  (string %d %s %+.0f cents)", string.stringNumber, dsp::noteName(string.midi).c_str(),
                         string.cents);
         }

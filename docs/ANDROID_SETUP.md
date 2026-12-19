@@ -84,8 +84,10 @@ a one-octave piano keyboard (C4 to B4, with the black keys C♯/D♭, D♯/E♭,
    without clicks. The label shows the note and its exact pitch (**A4: 440.00 Hz**, C♯4 / D♭4: 277.18 Hz ...).
 6. Slide a finger across the keys: the pitch follows. With two fingers, the last key pressed plays;
    lifting it goes back to the other one.
-7. Plug/unplug headphones or connect Bluetooth while it plays: sound should continue on the new output.
-8. Leave the app (home button): the sound stops.
+7. Turn the phone sideways (auto-rotate on): only the piano is shown, full screen, with bigger keys.
+   Turn it back: the buttons and sliders return where you left them.
+8. Plug/unplug headphones or connect Bluetooth while it plays: sound should continue on the new output.
+9. Leave the app (home button): the sound stops.
 
 If something sounds wrong, note what you did and the version number, and tell Claude.
 

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Simple waveform mark; a real icon comes later. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:pathData="M30,54 Q38,30 46,54 T62,54 T78,54"
+        android:strokeWidth="6"
+        android:strokeColor="#FFF2C14E"
+        android:strokeLineCap="round"
+        android:fillColor="#00000000" />
+</vector>

@@ -1,0 +1,77 @@
+# Engineering practices
+
+## SOLID, applied to this codebase
+
+| Principle | How it shows up here |
+|---|---|
+| **S**ingle responsibility | `Gain` only scales audio. `AudioEngine` (Android) only connects Oboe to a chain. `WavFile` only does file I/O. The JNI bridge only forwards calls. |
+| **O**pen/closed | A new plugin is a new class implementing `IAudioProcessor` in its own `plugins/<name>` library. Hosts and the chain don't change. |
+| **L**iskov substitution | Any `IAudioProcessor` can stand wherever another one can: a chain inside a chain, a test double inside a chain. All honor the same lifecycle and real-time contract. |
+| **I**nterface segregation | `IAudioProcessor` holds only what every processor needs. Optional abilities (parameters, presets, state) will be separate interfaces rather than a fat base class. |
+| **D**ependency inversion | Hosts and chains depend on the `IAudioProcessor` abstraction, not on concrete plugins. On Android the UI depends on the Kotlin `AudioEngine` interface, not on the JNI class. |
+
+## Testing
+
+- Every core class and plugin has unit tests in `tests/`, mirroring the source layout.
+- DSP is tested **numerically**: level (RMS/peak), frequency (zero crossings, later FFT), continuity
+  across blocks, smoothing (no jumps), edge values (silence, clamping).
+- Bug fix ⇒ first a failing test that reproduces it.
+- Shared test helpers live in `tests/support/`.
+
+## C++ coding standard
+
+### Naming
+
+| Element | Style | Example |
+|---|---|---|
+| Class data members | `m_` prefix + camelCase | `m_phase`, `m_sampleRate` |
+| Fields of plain aggregate structs (public data only, no invariants) | camelCase, no prefix | `ProcessSpec::sampleRate` |
+| Local variables, parameters | camelCase | `numFrames` |
+| Functions, methods | camelCase | `setGainDb()` |
+| Types (classes, structs, enums) | PascalCase | `ProcessorChain` |
+| Interfaces | `I` + PascalCase | `IAudioProcessor` |
+| Constants | `k` + PascalCase | `kRampSeconds` |
+| Namespaces | lowercase | `muffledduck::core` |
+| Files | named after their main type | `Gain.hpp`, `Gain.cpp`, `GainTest.cpp` |
+
+### `auto`
+
+Write the type. Use `auto` only when the type is long and obvious from context, such as iterators.
+
+```cpp
+const float sample = amplitude * value;          // yes
+const auto sample = amplitude * value;           // no
+for (auto it = map.begin(); it != map.end(); ++it) // ok: iterator
+```
+
+### Braces
+
+Always use braces on `if`, `else`, `for`, `while` and `do`, even for a one-line body.
+
+```cpp
+if (numFrames == 0) {
+    return;
+}
+```
+
+`.clang-format` has `InsertBraces: true`, so formatting adds any missing braces.
+
+### Namespaces
+
+One namespace per module, nested under `muffledduck`: `muffledduck::core`, `muffledduck::plugins`,
+`muffledduck::io`, `muffledduck::android`. No `using namespace` in headers.
+
+### Other conventions
+
+- C++20. Warnings are errors in CI (`-Wall -Wextra -Wpedantic -Wconversion ...`, `/W4` on MSVC).
+- Formatting: `.clang-format` (Google-based, 4-space indent, 120 columns).
+- Headers in `include/muffledduck/<module>/`, sources in `src/`.
+- `[[nodiscard]]` on queries, `noexcept` on everything real-time.
+- No raw `new`/`delete` (one documented exception: the JNI handle in `JniBridge.cpp`).
+
+## Workflow
+
+1. Branch from `main` (`claude/<topic>` or `feature/<topic>`).
+2. Small commits with clear messages.
+3. Push. CI must be green.
+4. Pull request into `main`. Merging publishes a new APK.

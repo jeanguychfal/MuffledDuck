@@ -5,7 +5,9 @@ import com.muffledduck.app.Note
 import com.muffledduck.app.model.SpectrumFrame
 import com.muffledduck.app.model.TunerReading
 import com.muffledduck.app.settings.Settings
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -40,6 +42,10 @@ data class AudioStatus(
  * readings, and (for the microphone) the permission is granted. Because none of this depends on
  * Activities, rotating the phone or switching between Tuner and Spectrum does not touch the stream.
  * The FFT spectrum is only computed while a tool that shows it is visible.
+ *
+ * Decisions are made on the main thread; opening and closing audio streams (which can take a while)
+ * runs on [engineDispatcher], one request after the other, and the outcome is posted back with
+ * [postToMain]. Tests pass immediate versions of both, which makes everything synchronous.
  */
 class AudioController(
     private val tuner: TunerEngine,
@@ -48,14 +54,32 @@ class AudioController(
     /** Tests turn this off and call [pollOnce] themselves. */
     private val autoPoll: Boolean = true,
     private val pollIntervalMs: Long = 33,
+    /** Lifecycle decisions are logged here (the app sends them to logcat, tag MuffledDuck). */
+    private val log: (String) -> Unit = {},
+    private val engineDispatcher: CoroutineDispatcher = Dispatchers.Unconfined,
+    private val postToMain: (() -> Unit) -> Unit = { it() },
 ) {
+    /** What the analysis input should be doing, as last requested (main thread). */
+    private sealed interface Target {
+        data object Stopped : Target
+        data class Running(val source: InputSource) : Target
+    }
+
     private var foreground = false
     private var micPermission = false
     private var needs: Set<AudioNeed> = emptySet()
     private var input: InputSource = InputSource.Microphone
-    private var toneRunning = false
+    private var target: Target = Target.Stopped
+    private var toneWanted = false
     private var pollJob: Job? = null
     private val history = PitchHistory()
+
+    // Written by the engine thread, read anywhere.
+    @Volatile private var engineRunning = false
+    @Volatile private var engineError = ""
+
+    /** The last spectra, oldest first, for the spectrogram: kept here so no frame is lost when the UI is slow. */
+    val spectrumHistory = SpectrumHistory(capacity = 240)
 
     private val _reading = MutableStateFlow(TunerReading())
     val reading: StateFlow<TunerReading> = _reading.asStateFlow()
@@ -90,16 +114,8 @@ class AudioController(
     }
 
     fun setInput(source: InputSource) {
-        val previous = input
         input = source
         _input.value = source
-        if (previous is InputSource.TestTone && source is InputSource.TestTone && tuner.isRunning) {
-            tuner.setTestTone(source.frequencyHz)  // just retune: no restart
-            return
-        }
-        if (previous != source && tuner.isRunning) {
-            stopAnalysis()
-        }
         reconcile()
     }
 
@@ -126,7 +142,10 @@ class AudioController(
             _history.value = history.snapshot()
         }
         if (AudioNeed.Spectrum in needs) {
-            tuner.readSpectrum()?.let { _spectrum.value = it }
+            tuner.readSpectrum()?.let {
+                spectrumHistory.add(it.bandsDb)
+                _spectrum.value = it
+            }
         }
         updateStatus()
     }
@@ -136,34 +155,70 @@ class AudioController(
             (input is InputSource.TestTone || micPermission)
 
     private fun reconcile() {
-        tuner.setSpectrumEnabled(AudioNeed.Spectrum in needs)
-        val analysis = wantsAnalysis()
-        if (analysis && !tuner.isRunning) {
-            startAnalysis()
-        } else if (!analysis && tuner.isRunning) {
-            stopAnalysis()
+        tuner.setSpectrumEnabled(AudioNeed.Spectrum in needs)  // an atomic flag: cheap, any thread
+        val desired = if (wantsAnalysis()) Target.Running(input) else Target.Stopped
+        if (desired != target) {
+            val previous = target
+            target = desired
+            log("foreground=$foreground permission=$micPermission needs=$needs input=$input: $previous -> $desired")
+            onEngineThread { applyTarget(previous, desired) }
         }
 
         val wantsTone = foreground && AudioNeed.ToneOutput in needs
-        if (wantsTone && !toneRunning) {
-            toneRunning = tone.start()
-        } else if (!wantsTone && toneRunning) {
-            tone.noteOff()
-            tone.stop()
-            toneRunning = false
+        if (wantsTone != toneWanted) {
+            toneWanted = wantsTone
+            onEngineThread {
+                if (wantsTone) {
+                    tone.start()
+                } else {
+                    tone.noteOff()
+                    tone.stop()
+                }
+            }
         }
         updateStatus()
     }
 
-    private fun startAnalysis() {
-        val started = when (val source = input) {
-            InputSource.Microphone -> tuner.startMicrophone()
-            is InputSource.TestTone -> tuner.startTestTone(source.frequencyHz)
+    private fun onEngineThread(work: () -> Unit) {
+        scope.launch(engineDispatcher) { work() }
+    }
+
+    /** Engine thread: opens, retunes or closes the input. */
+    private fun applyTarget(previous: Target, desired: Target) {
+        val begin = System.nanoTime()
+        val retune = previous is Target.Running && desired is Target.Running &&
+            previous.source is InputSource.TestTone && desired.source is InputSource.TestTone && engineRunning
+        when {
+            retune -> tuner.setTestTone((desired as Target.Running).source.let { (it as InputSource.TestTone).frequencyHz })
+            desired is Target.Running -> {
+                if (engineRunning) tuner.stop()
+                val started = when (val source = desired.source) {
+                    InputSource.Microphone -> tuner.startMicrophone()
+                    is InputSource.TestTone -> tuner.startTestTone(source.frequencyHz)
+                }
+                engineRunning = started
+                engineError = if (started) "" else tuner.lastError
+            }
+            else -> {
+                tuner.stop()
+                engineRunning = false
+                engineError = ""
+            }
         }
-        if (started) {
-            history.clear()
-            _history.value = history.snapshot()
-            if (autoPoll) {
+        val running = engineRunning
+        log("$desired: ${if (desired is Target.Running && !running) "failed ($engineError)" else "done"} in ${(System.nanoTime() - begin) / 1_000_000} ms")
+        postToMain { afterEngineChange(restarted = !retune) }
+    }
+
+    /** Main thread, after the engine thread changed the input. */
+    private fun afterEngineChange(restarted: Boolean) {
+        if (engineRunning) {
+            if (restarted) {
+                history.clear()
+                _history.value = history.snapshot()
+                spectrumHistory.clear()
+            }
+            if (autoPoll && pollJob == null) {
                 pollJob = scope.launch {
                     while (isActive) {
                         pollOnce()
@@ -171,23 +226,21 @@ class AudioController(
                     }
                 }
             }
+        } else {
+            pollJob?.cancel()
+            pollJob = null
+            _reading.value = TunerReading()
+            _spectrum.value = null
         }
-    }
-
-    private fun stopAnalysis() {
-        pollJob?.cancel()
-        pollJob = null
-        tuner.stop()
-        _reading.value = TunerReading()
-        _spectrum.value = null
+        updateStatus()
     }
 
     private fun updateStatus() {
         val needsMic = (AudioNeed.TunerReadings in needs || AudioNeed.Spectrum in needs) && input == InputSource.Microphone
         _status.value = AudioStatus(
-            inputRunning = tuner.isRunning,
+            inputRunning = engineRunning,
             needsPermission = needsMic && !micPermission,
-            error = if (wantsAnalysis() && !tuner.isRunning) tuner.lastError else "",
+            error = if (target is Target.Running) engineError else "",
             sampleRate = tuner.sampleRate,
             droppedSamples = tuner.droppedSamples,
             startCount = tuner.startCount,

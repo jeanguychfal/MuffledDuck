@@ -218,7 +218,8 @@ jobs:
           working-directory: android
           script: |
             ../scripts/android/emulator-screenshots.sh ../emulator-screenshots
-            ./gradlew --no-daemon connectedDebugAndroidTest
+            adb logcat -c
+            ./gradlew --no-daemon connectedDebugAndroidTest || (adb logcat -d -s MuffledDuck:V TestRunner:V AndroidRuntime:E > ../emulator-screenshots/device-tests-logcat.txt; cat ../emulator-screenshots/device-tests-logcat.txt; exit 1)
 
       # Cloud sessions cannot download artifacts, but can read logs: print the screenshots there too.
       - name: Print emulator screenshots (base64, for review from a Claude session)

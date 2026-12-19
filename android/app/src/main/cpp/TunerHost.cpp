@@ -4,7 +4,10 @@
 
 #include "muffledduck/audio/SyntheticSource.hpp"
 
+#include <android/log.h>
+
 #include <algorithm>
+#include <chrono>
 #include <memory>
 
 namespace muffledduck::android {
@@ -37,7 +40,10 @@ void TunerHost::setTestTone(float frequencyHz) {
 
 void TunerHost::stop() {
     std::lock_guard lock(m_mutex);
+    const auto begin = std::chrono::steady_clock::now();
     m_service.stop();
+    const std::chrono::duration<double, std::milli> elapsed = std::chrono::steady_clock::now() - begin;
+    __android_log_print(ANDROID_LOG_INFO, "MuffledDuck", "input stopped in %.0f ms", elapsed.count());
 }
 
 bool TunerHost::isRunning() {

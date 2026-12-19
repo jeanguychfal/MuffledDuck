@@ -67,7 +67,7 @@ private fun SpectrumPortrait(context: ToolContext) {
             SpectrumPlot(frame, Modifier.fillMaxSize())
             ReadingOverlay(reading, settings.showWritten, Modifier.align(Alignment.TopStart))
         }
-        Spectrogram(frame, Modifier.fillMaxWidth().weight(0.5f))
+        Spectrogram(frame, context.audio.spectrumHistory, Modifier.fillMaxWidth().weight(0.5f))
         InstrumentControls(context.settings)
     }
 }
@@ -83,7 +83,7 @@ private fun SpectrumLandscape(context: ToolContext) {
                 SpectrumPlot(frame, Modifier.fillMaxSize())
                 ReadingOverlay(reading, settings.showWritten, Modifier.align(Alignment.TopStart))
             }
-            Spectrogram(frame, Modifier.fillMaxWidth().weight(0.45f), columns = 240)
+            Spectrogram(frame, context.audio.spectrumHistory, Modifier.fillMaxWidth().weight(0.45f), columns = 240)
         }
     }
 }

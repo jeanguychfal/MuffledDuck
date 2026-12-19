@@ -6,6 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.material3.MaterialTheme
@@ -24,6 +25,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.muffledduck.app.audio.SpectrumHistory
 import com.muffledduck.app.model.SpectrumFrame
 import com.muffledduck.app.ui.TunerColors
 
@@ -86,16 +88,31 @@ fun SpectrumPlot(frame: SpectrumFrame?, modifier: Modifier = Modifier) {
     }
 }
 
-/** Scrolling spectrogram (time → right, frequency ↑), fed one column per new frame. */
+/**
+ * Scrolling spectrogram (time → right, frequency ↑): one column per spectrum the engine produced,
+ * taken from [history], so the time axis stays right even if the screen skips frames.
+ */
 @Composable
-fun Spectrogram(frame: SpectrumFrame?, modifier: Modifier = Modifier, columns: Int = 160) {
+fun Spectrogram(frame: SpectrumFrame?, history: SpectrumHistory, modifier: Modifier = Modifier, columns: Int = 160) {
     val rows = 128
     val buffer = remember(columns) { SpectrogramBuffer(columns, rows) }
     val bitmap = remember(columns) { Bitmap.createBitmap(columns, rows, Bitmap.Config.ARGB_8888) }
     var version by remember { mutableIntStateOf(0) }
+    var drawn by remember(history) { mutableLongStateOf(maxOf(0L, history.total - columns)) }
     LaunchedEffect(frame?.sequence) {
-        if (frame != null) {
-            buffer.push(frame.bandsDb)
+        val total = history.total
+        if (total < drawn) {
+            drawn = maxOf(0L, total - columns)  // the history was cleared (input restarted)
+        }
+        var added = false
+        while (drawn < total) {
+            history.get(drawn)?.let {
+                buffer.push(it)
+                added = true
+            }
+            drawn++
+        }
+        if (added) {
             bitmap.setPixels(buffer.pixels, 0, columns, 0, 0, columns, rows)
             version++
         }

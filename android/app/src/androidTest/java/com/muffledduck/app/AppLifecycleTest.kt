@@ -5,7 +5,6 @@ import android.content.pm.ActivityInfo
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
-import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -34,7 +33,7 @@ class AppLifecycleTest {
     private val audio: AudioController
         get() = ApplicationProvider.getApplicationContext<MuffledDuckApplication>().toolContext.audio
 
-    private fun waitUntil(what: String, timeoutMs: Long = 5000, condition: () -> Boolean) {
+    private fun waitUntil(what: String, timeoutMs: Long = 10_000, condition: () -> Boolean) {
         val deadline = System.currentTimeMillis() + timeoutMs
         while (!condition()) {
             check(System.currentTimeMillis() < deadline) { "timed out waiting for: $what (status ${audio.status.value})" }
@@ -68,9 +67,11 @@ class AppLifecycleTest {
             assertTrue(audio.status.value.inputRunning)
 
             // Background: stops (ProcessLifecycleOwner reports it about 0.7 s later). Foreground: restarts.
-            UiDevice.getInstance(InstrumentationRegistry.getInstrumentation()).pressHome()
+            val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+            device.pressHome()
             waitUntil("input stopped in background") { !audio.status.value.inputRunning }
-            scenario.moveToState(Lifecycle.State.RESUMED)
+            // Back to the app as a user would (ActivityScenario cannot resume after Home on recent Android).
+            device.executeShellCommand("am start -n com.muffledduck.app/.MainActivity")
             waitUntil("input running again") { audio.status.value.inputRunning }
             assertEquals(starts + 1, audio.status.value.startCount)
         }

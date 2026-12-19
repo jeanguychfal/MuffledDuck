@@ -23,7 +23,8 @@ fun heightSizeClass(heightDp: Int): SizeClass = when {
 enum class ToolLayout { Portrait, Landscape }
 
 fun toolLayoutFor(widthDp: Int, heightDp: Int): ToolLayout {
-    val wide = widthDp > heightDp
+    // Clearly wider than tall: an almost square window (half of a split screen) stays portrait.
+    val wide = widthDp >= heightDp * 1.2f
     return if (wide && (heightSizeClass(heightDp) == SizeClass.Compact || widthSizeClass(widthDp) == SizeClass.Expanded)) {
         ToolLayout.Landscape
     } else {

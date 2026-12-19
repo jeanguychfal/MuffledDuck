@@ -6,8 +6,8 @@
 #   release           on pushes to main only: publish the APK as a GitHub Release
 #
 # Speed (target: about 5 minutes end to end): the Android jobs do not wait for the C++ jobs,
-# Linux builds go through ccache, Windows builds once (through build.bat), and the emulator
-# boots from a cached snapshot and builds only the x86_64 native code.
+# Linux builds go through ccache, Windows builds once (through build.bat), and the emulator job
+# downloads its system image while Gradle builds and compiles only the x86_64 native code.
 name: CI
 
 on:
@@ -191,10 +191,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
-      EMULATOR_API: 34
-      # Same options for the cached snapshot and the test run, so the snapshot always loads.
-      # Audio stays on (the default options would add -noaudio): the microphone tests need it.
-      EMULATOR_OPTIONS: -no-window -gpu swiftshader_indirect -no-boot-anim -camera-back none
+      EMULATOR_PACKAGE: system-images;android-34;google_apis;x86_64
     steps:
       - uses: actions/checkout@v5
 
@@ -219,47 +216,44 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
+      # The NDK and CMake that Gradle would install itself, installed first so that the system image
+      # download below never runs two sdkmanager installs at the same time.
+      - name: Install the NDK and CMake
+        working-directory: android
+        run: |
+          ndk=$(sed -n 's/.*ndkVersion = "\(.*\)".*/\1/p' app/build.gradle.kts)
+          cmake=$(sed -n 's/.*version = "\(3\.[0-9.]*\)".*/\1/p' app/build.gradle.kts)
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$ndk" "cmake;$cmake" >/dev/null
+
+      # The emulator system image (~1 min) downloads while Gradle builds; waited for further down.
+      - name: Download the emulator system image (background)
+        run: |
+          (yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "$EMULATOR_PACKAGE" emulator platform-tools \
+            > "$RUNNER_TEMP/sdk.log" 2>&1; echo $? > "$RUNNER_TEMP/sdk.status") &
+
       # The Gradle daemon is kept (no --no-daemon) so connectedDebugAndroidTest below reuses it.
       # Only x86_64 native code: the emulator's ABI.
       - name: Build the debug app and its device tests
         working-directory: android
         run: ./gradlew -Pmd.abis=x86_64 assembleDebug assembleDebugAndroidTest
 
-      # System image and a booted-emulator snapshot, cached: a cold boot costs about 2 minutes.
-      - name: Emulator cache
-        id: avd-cache
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/.android/avd/*
-            ~/.android/adb*
-            /usr/local/lib/android/sdk/system-images/android-${{ env.EMULATOR_API }}/google_apis/x86_64
-          key: avd-${{ env.EMULATOR_API }}-x86_64-google_apis-2048M-v1
+      - name: Wait for the system image download
+        run: |
+          while [ ! -f "$RUNNER_TEMP/sdk.status" ]; do sleep 2; done
+          tail -n 3 "$RUNNER_TEMP/sdk.log"
+          exit "$(cat "$RUNNER_TEMP/sdk.status")"
 
-      - name: Create the emulator and its boot snapshot (cache miss only)
-        if: steps.avd-cache.outputs.cache-hit != 'true'
-        uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: ${{ env.EMULATOR_API }}
-          arch: x86_64
-          target: google_apis
-          disk-size: 2048M
-          force-avd-creation: false
-          emulator-options: ${{ env.EMULATOR_OPTIONS }}
-          disable-animations: false
-          script: echo "Emulator snapshot saved for the cache."
-
+      # No boot snapshot: a cold boot takes ~30 s, restoring a cached snapshot (3 GB) took ~2 min.
       - name: Screenshots and device tests on an emulator (Android 14, x86_64)
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: ${{ env.EMULATOR_API }}
+          api-level: 34
           arch: x86_64
           target: google_apis
-          disk-size: 2048M
-          force-avd-creation: false
           disable-animations: true
-          # Boots from the cached snapshot and does not overwrite it.
-          emulator-options: ${{ env.EMULATOR_OPTIONS }} -no-snapshot-save
+          disk-size: 2048M
+          # Audio stays on (the default options would add -noaudio): the microphone tests need it.
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -camera-back none
           working-directory: android
           script: |
             ../scripts/android/emulator-screenshots.sh ../emulator-screenshots

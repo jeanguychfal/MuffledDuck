@@ -35,8 +35,12 @@ jobs:
       - name: Configure
         shell: bash
         run: |
-          args=(-S . -B build -DCMAKE_BUILD_TYPE=Release -DMD_WARNINGS_AS_ERRORS=ON)
-          if [[ -n "${{ matrix.cxx }}" ]]; then args+=(-G Ninja -DCMAKE_CXX_COMPILER=${{ matrix.cxx }}); fi
+          args=(-S . -B build -DMD_WARNINGS_AS_ERRORS=ON)
+          # CMAKE_BUILD_TYPE only applies to single-config generators (Ninja); Visual Studio
+          # picks the configuration at build time and warns that the variable is unused.
+          if [[ -n "${{ matrix.cxx }}" ]]; then
+            args+=(-G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER=${{ matrix.cxx }})
+          fi
           if [[ "$RUNNER_OS" == "Linux" ]]; then sudo apt-get install -y -q ninja-build >/dev/null; fi
           cmake "${args[@]}"
 
@@ -65,7 +69,7 @@ jobs:
 
       - name: Upload Windows CLI
         if: runner.os == 'Windows'
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v6
         with:
           name: muffledduck-cli-windows
           path: build/apps/cli/Release/muffledduck-cli.exe
@@ -111,7 +115,7 @@ jobs:
           mkdir -p dist
           cp android/app/build/outputs/apk/release/app-release.apk "dist/MuffledDuck-${MD_VERSION_NAME}.apk"
 
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v6
         with:
           name: muffledduck-apk
           path: dist/*.apk
@@ -124,7 +128,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v5
+      - uses: actions/download-artifact@v7
         with:
           name: muffledduck-apk
           path: dist

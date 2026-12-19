@@ -4,6 +4,7 @@ project(MuffledDuck VERSION 0.1.0 LANGUAGES CXX)
 # Building only the libraries (as the Android app does) skips tests and apps.
 option(MD_BUILD_TESTS "Build unit tests" ${PROJECT_IS_TOP_LEVEL})
 option(MD_BUILD_APPS "Build desktop apps" ${PROJECT_IS_TOP_LEVEL})
+option(MD_BUILD_DESKTOP_GUI "Build the desktop GUI (fetches Dear ImGui, ImPlot and, if needed, GLFW)" ${PROJECT_IS_TOP_LEVEL})
 option(MD_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" OFF)
 
 set(CMAKE_CXX_STANDARD 20)
@@ -28,6 +29,9 @@ add_subdirectory(engine)
 if(MD_BUILD_APPS)
   set(CMAKE_FOLDER apps)
   add_subdirectory(apps/cli)
+  if(MD_BUILD_DESKTOP_GUI)
+    add_subdirectory(apps/desktop)
+  endif()
   # Visual Studio: F5 starts the CLI (debug arguments are set in apps/cli).
   set_property(DIRECTORY ${PROJECT_SOURCE_DIR} PROPERTY VS_STARTUP_PROJECT muffledduck-cli)
 endif()

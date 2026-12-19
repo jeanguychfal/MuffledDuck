@@ -50,3 +50,30 @@ TEST(SineGenerator, IsContinuousAcrossBlocks) {
     whole.process(b.view(200));
     EXPECT_NEAR(a.channel(0)[99], b.channel(0)[199], 1e-5f);
 }
+
+TEST(SineGenerator, AmplitudeChangeIsRampedWithoutJumps) {
+    constexpr double kRate = 48000.0;
+    constexpr std::size_t kRampFrames = 480;  // kAmplitudeRampSeconds at 48 kHz
+    core::SineGenerator sine(100.0f, 1.0f);
+    sine.prepare({kRate, 4800, 1});
+    core::AudioBuffer buffer(1, 4800);
+
+    sine.setAmplitude(0.0f);  // note off
+    sine.process(buffer.view());
+    std::span<float> samples = buffer.channel(0);
+
+    // At 100 Hz one sample moves the sine by at most 2*pi*100/48000 ~ 0.013: a bigger step is a click.
+    for (std::size_t i = 1; i < samples.size(); ++i) {
+        EXPECT_LT(std::fabs(samples[i] - samples[i - 1]), 0.02f) << "at frame " << i;
+    }
+    EXPECT_GT(test::peak(samples.first(kRampFrames / 2)), 0.0f);
+    EXPECT_EQ(test::peak(samples.subspan(kRampFrames)), 0.0f);
+}
+
+TEST(SineGenerator, SilentAfterResetWithZeroAmplitude) {
+    core::SineGenerator sine(440.0f, 0.0f);
+    sine.prepare({48000.0, 256, 1});
+    core::AudioBuffer buffer(1, 256);
+    sine.process(buffer.view());
+    EXPECT_EQ(test::peak(buffer.channel(0)), 0.0f);
+}

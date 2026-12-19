@@ -5,9 +5,15 @@ package com.muffledduck.app
  * not on the JNI implementation, so it can be tested with a fake.
  */
 interface AudioEngine : AutoCloseable {
-    /** Starts playback. Returns false if the audio output could not be opened. */
+    /** Opens the audio output, silent until [noteOn]. Returns false if it could not be opened. */
     fun start(): Boolean
     fun stop()
+
+    /** Makes the tone audible (with a short fade in, so no click). */
+    fun noteOn()
+
+    /** Silences the tone (with a short fade out). The output stays open. */
+    fun noteOff()
     fun setGainDb(db: Float)
     fun setToneHz(hz: Float)
 }

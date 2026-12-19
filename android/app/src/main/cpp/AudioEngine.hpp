@@ -30,12 +30,16 @@ public:
     // Safe to call from the UI thread at any time.
     void setGainDb(float db) noexcept { m_gain->setGainDb(db); }
     void setToneHz(float hz) noexcept { m_tone->setFrequency(hz); }
+    /// Note on/off. The SineGenerator ramps its amplitude, so this does not click.
+    void setToneOn(bool on) noexcept { m_tone->setAmplitude(on ? kToneAmplitude : 0.0f); }
 
     oboe::DataCallbackResult onAudioReady(oboe::AudioStream* stream, void* audioData,
                                           int32_t numFrames) override;
     void onErrorAfterClose(oboe::AudioStream* stream, oboe::Result error) override;
 
 private:
+    static constexpr float kToneAmplitude = 0.25f;
+
     bool openAndStartLocked();
     void closeLocked();
 

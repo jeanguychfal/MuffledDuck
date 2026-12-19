@@ -6,6 +6,9 @@
 
 #include <gtest/gtest.h>
 
+#include <cstddef>
+#include <span>
+
 using namespace muffledduck;
 
 namespace {
@@ -24,8 +27,8 @@ core::AudioBuffer makeTone() {
 }  // namespace
 
 TEST(Gain, ZeroDbIsTransparent) {
-    auto reference = makeTone();
-    auto buffer = makeTone();
+    core::AudioBuffer reference = makeTone();
+    core::AudioBuffer buffer = makeTone();
     plugins::Gain gain(0.0f);
     gain.prepare({kRate, kFrames, 2});
     gain.process(buffer.view());
@@ -35,7 +38,7 @@ TEST(Gain, ZeroDbIsTransparent) {
 }
 
 TEST(Gain, AppliesRequestedLevelAfterPrepare) {
-    auto buffer = makeTone();
+    core::AudioBuffer buffer = makeTone();
     const double before = test::rms(buffer.channel(0));
     plugins::Gain gain(-6.0f);
     gain.prepare({kRate, kFrames, 2});
@@ -45,7 +48,7 @@ TEST(Gain, AppliesRequestedLevelAfterPrepare) {
 }
 
 TEST(Gain, MinimumIsSilence) {
-    auto buffer = makeTone();
+    core::AudioBuffer buffer = makeTone();
     plugins::Gain gain(plugins::Gain::kMinDb);
     gain.prepare({kRate, kFrames, 2});
     gain.process(buffer.view());
@@ -73,8 +76,8 @@ TEST(Gain, ChangesAreSmoothedWithoutJumps) {
 
     // Output on a constant input is the gain curve itself: it must fall gradually
     // (no step bigger than one ramp increment) and end silent after 20 ms.
-    auto curve = ones.channel(0);
-    const auto rampFrames = static_cast<std::size_t>(kRate * plugins::Gain::kRampSeconds);
+    std::span<float> curve = ones.channel(0);
+    const std::size_t rampFrames = static_cast<std::size_t>(kRate * plugins::Gain::kRampSeconds);
     for (std::size_t i = 1; i < curve.size(); ++i) {
         ASSERT_LE(curve[i - 1] - curve[i], 1.5f / static_cast<float>(rampFrames));
     }

@@ -28,8 +28,8 @@ public:
     void stop();
 
     // Safe to call from the UI thread at any time.
-    void setGainDb(float db) noexcept { gain_->setGainDb(db); }
-    void setToneHz(float hz) noexcept { tone_->setFrequency(hz); }
+    void setGainDb(float db) noexcept { m_gain->setGainDb(db); }
+    void setToneHz(float hz) noexcept { m_tone->setFrequency(hz); }
 
     oboe::DataCallbackResult onAudioReady(oboe::AudioStream* stream, void* audioData,
                                           int32_t numFrames) override;
@@ -39,14 +39,14 @@ private:
     bool openAndStartLocked();
     void closeLocked();
 
-    std::mutex mutex_;  // guards stream lifecycle; never taken on the audio thread
-    std::shared_ptr<oboe::AudioStream> stream_;
-    bool wantsToPlay_ = false;
+    std::mutex m_mutex;  // guards stream lifecycle; never taken on the audio thread
+    std::shared_ptr<oboe::AudioStream> m_stream;
+    bool m_wantsToPlay = false;
 
-    core::ProcessorChain chain_;
-    core::SineGenerator* tone_ = nullptr;
-    plugins::Gain* gain_ = nullptr;
-    core::AudioBuffer scratch_;  // planar work buffer, sized in openAndStartLocked()
+    core::ProcessorChain m_chain;
+    core::SineGenerator* m_tone = nullptr;
+    plugins::Gain* m_gain = nullptr;
+    core::AudioBuffer m_scratch;  // planar work buffer, sized in openAndStartLocked()
 };
 
 }  // namespace muffledduck::android

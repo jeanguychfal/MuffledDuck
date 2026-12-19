@@ -16,6 +16,12 @@ cmake --preset dev && cmake --build --preset dev && ctest --preset dev
 
 ## Rules
 
+- C++ coding standard (full version in docs/ENGINEERING.md):
+  - class data members: `m_` prefix (`m_phase`), never a trailing `_`
+  - no `auto` for simple types; write the type (iterators may use `auto`)
+  - braces on every `if`/`else`/`for`/`while`, even one-liners
+  - one namespace per module under `muffledduck::`
+
 - Follow SOLID as described in docs/ENGINEERING.md. New plugin = new `plugins/<name>/` library
   implementing `core::IAudioProcessor`, plus tests in `tests/plugins/`.
 - Real-time code (`process()` and below): no allocation, locks, I/O, logging or exceptions.

@@ -17,11 +17,11 @@ public:
     template <typename Processor>
     Processor& add(std::unique_ptr<Processor> processor) {
         Processor& ref = *processor;
-        processors_.push_back(std::move(processor));
+        m_processors.push_back(std::move(processor));
         return ref;
     }
 
-    [[nodiscard]] std::size_t size() const noexcept { return processors_.size(); }
+    [[nodiscard]] std::size_t size() const noexcept { return m_processors.size(); }
 
     void prepare(const ProcessSpec& spec) override;
     void process(AudioBufferView buffer) noexcept override;
@@ -29,7 +29,7 @@ public:
     [[nodiscard]] std::string_view name() const noexcept override { return "ProcessorChain"; }
 
 private:
-    std::vector<std::unique_ptr<IAudioProcessor>> processors_;
+    std::vector<std::unique_ptr<IAudioProcessor>> m_processors;
 };
 
 }  // namespace muffledduck::core

@@ -19,7 +19,7 @@ public:
 
     /// Clamped to [kMinDb, kMaxDb]; kMinDb means silence.
     void setGainDb(float db) noexcept;
-    [[nodiscard]] float gainDb() const noexcept { return gainDb_.load(std::memory_order_relaxed); }
+    [[nodiscard]] float gainDb() const noexcept { return m_gainDb.load(std::memory_order_relaxed); }
 
     void prepare(const core::ProcessSpec& spec) override;
     void process(core::AudioBufferView buffer) noexcept override;
@@ -29,8 +29,8 @@ public:
 private:
     [[nodiscard]] float targetGain() const noexcept;
 
-    std::atomic<float> gainDb_;
-    core::LinearSmoother smoother_;
+    std::atomic<float> m_gainDb;
+    core::LinearSmoother m_smoother;
 };
 
 }  // namespace muffledduck::plugins

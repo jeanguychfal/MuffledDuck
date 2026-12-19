@@ -6,12 +6,12 @@
 
 namespace muffledduck::plugins {
 
-Gain::Gain(float gainDb) noexcept : gainDb_(std::clamp(gainDb, kMinDb, kMaxDb)) {
-    smoother_.setCurrentAndTarget(targetGain());
+Gain::Gain(float gainDb) noexcept : m_gainDb(std::clamp(gainDb, kMinDb, kMaxDb)) {
+    m_smoother.setCurrentAndTarget(targetGain());
 }
 
 void Gain::setGainDb(float db) noexcept {
-    gainDb_.store(std::clamp(db, kMinDb, kMaxDb), std::memory_order_relaxed);
+    m_gainDb.store(std::clamp(db, kMinDb, kMaxDb), std::memory_order_relaxed);
 }
 
 float Gain::targetGain() const noexcept {
@@ -20,20 +20,20 @@ float Gain::targetGain() const noexcept {
 }
 
 void Gain::prepare(const core::ProcessSpec& spec) {
-    smoother_.prepare(spec.sampleRate, kRampSeconds);
+    m_smoother.prepare(spec.sampleRate, kRampSeconds);
     reset();
 }
 
 void Gain::reset() noexcept {
-    smoother_.setCurrentAndTarget(targetGain());
+    m_smoother.setCurrentAndTarget(targetGain());
 }
 
 void Gain::process(core::AudioBufferView buffer) noexcept {
-    smoother_.setTarget(targetGain());
+    m_smoother.setTarget(targetGain());
 
     // Every channel gets the same gain curve, so compute it frame by frame.
     for (std::size_t frame = 0; frame < buffer.numFrames(); ++frame) {
-        const float gain = smoother_.next();
+        const float gain = m_smoother.next();
         for (std::size_t ch = 0; ch < buffer.numChannels(); ++ch) {
             buffer.channel(ch)[frame] *= gain;
         }

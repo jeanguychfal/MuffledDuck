@@ -10,27 +10,27 @@ AudioBuffer::AudioBuffer(std::size_t numChannels, std::size_t numFrames) {
 }
 
 void AudioBuffer::resize(std::size_t numChannels, std::size_t numFrames) {
-    data_.assign(numChannels, std::vector<float>(numFrames, 0.0f));
-    pointers_.resize(numChannels);
+    m_data.assign(numChannels, std::vector<float>(numFrames, 0.0f));
+    m_pointers.resize(numChannels);
     for (std::size_t ch = 0; ch < numChannels; ++ch) {
-        pointers_[ch] = data_[ch].data();
+        m_pointers[ch] = m_data[ch].data();
     }
-    numFrames_ = numFrames;
+    m_numFrames = numFrames;
 }
 
 void AudioBuffer::clear() noexcept {
-    for (auto& channel : data_) {
+    for (std::vector<float>& channel : m_data) {
         std::fill(channel.begin(), channel.end(), 0.0f);
     }
 }
 
 AudioBufferView AudioBuffer::view() noexcept {
-    return view(numFrames_);
+    return view(m_numFrames);
 }
 
 AudioBufferView AudioBuffer::view(std::size_t numFrames) noexcept {
-    assert(numFrames <= numFrames_);
-    return {pointers_.data(), pointers_.size(), numFrames};
+    assert(numFrames <= m_numFrames);
+    return {m_pointers.data(), m_pointers.size(), numFrames};
 }
 
 }  // namespace muffledduck::core

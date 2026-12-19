@@ -5,6 +5,7 @@
 #include <gtest/gtest.h>
 
 #include <cmath>
+#include <span>
 
 using namespace muffledduck;
 
@@ -27,7 +28,7 @@ TEST(SineGenerator, HasExpectedFrequency) {
     sine.process(buffer.view());
 
     int upwardCrossings = 0;
-    auto samples = buffer.channel(0);
+    std::span<float> samples = buffer.channel(0);
     for (std::size_t i = 1; i < samples.size(); ++i) {
         if (samples[i - 1] < 0.0f && samples[i] >= 0.0f) {
             ++upwardCrossings;

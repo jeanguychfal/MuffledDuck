@@ -12,19 +12,19 @@ class SineGenerator final : public IAudioProcessor {
 public:
     explicit SineGenerator(float frequencyHz = 440.0f, float amplitude = 0.25f) noexcept;
 
-    void setFrequency(float hz) noexcept { frequencyHz_.store(hz, std::memory_order_relaxed); }
-    void setAmplitude(float amplitude) noexcept { amplitude_.store(amplitude, std::memory_order_relaxed); }
+    void setFrequency(float hz) noexcept { m_frequencyHz.store(hz, std::memory_order_relaxed); }
+    void setAmplitude(float amplitude) noexcept { m_amplitude.store(amplitude, std::memory_order_relaxed); }
 
     void prepare(const ProcessSpec& spec) override;
     void process(AudioBufferView buffer) noexcept override;
-    void reset() noexcept override { phase_ = 0.0; }
+    void reset() noexcept override { m_phase = 0.0; }
     [[nodiscard]] std::string_view name() const noexcept override { return "SineGenerator"; }
 
 private:
-    std::atomic<float> frequencyHz_;
-    std::atomic<float> amplitude_;
-    double sampleRate_ = 48000.0;
-    double phase_ = 0.0;  ///< In cycles, [0, 1).
+    std::atomic<float> m_frequencyHz;
+    std::atomic<float> m_amplitude;
+    double m_sampleRate = 48000.0;
+    double m_phase = 0.0;  ///< In cycles, [0, 1).
 };
 
 }  // namespace muffledduck::core

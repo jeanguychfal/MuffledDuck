@@ -11,20 +11,20 @@ namespace muffledduck::core {
 class AudioBufferView {
 public:
     AudioBufferView(float* const* channels, std::size_t numChannels, std::size_t numFrames) noexcept
-        : channels_(channels), numChannels_(numChannels), numFrames_(numFrames) {}
+        : m_channels(channels), m_numChannels(numChannels), m_numFrames(numFrames) {}
 
-    [[nodiscard]] std::size_t numChannels() const noexcept { return numChannels_; }
-    [[nodiscard]] std::size_t numFrames() const noexcept { return numFrames_; }
+    [[nodiscard]] std::size_t numChannels() const noexcept { return m_numChannels; }
+    [[nodiscard]] std::size_t numFrames() const noexcept { return m_numFrames; }
 
     [[nodiscard]] std::span<float> channel(std::size_t index) const noexcept {
-        assert(index < numChannels_);
-        return {channels_[index], numFrames_};
+        assert(index < m_numChannels);
+        return {m_channels[index], m_numFrames};
     }
 
 private:
-    float* const* channels_;
-    std::size_t numChannels_;
-    std::size_t numFrames_;
+    float* const* m_channels;
+    std::size_t m_numChannels;
+    std::size_t m_numFrames;
 };
 
 }  // namespace muffledduck::core

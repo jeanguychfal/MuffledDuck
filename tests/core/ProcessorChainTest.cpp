@@ -15,28 +15,28 @@ namespace {
 class RecordingProcessor final : public IAudioProcessor {
 public:
     RecordingProcessor(std::string id, float offset, std::vector<std::string>& log)
-        : id_(std::move(id)), offset_(offset), log_(log) {}
+        : m_id(std::move(id)), m_offset(offset), m_log(log) {}
 
     void prepare(const ProcessSpec& spec) override {
-        preparedRate = spec.sampleRate;
-        log_.push_back(id_ + ":prepare");
+        m_preparedRate = spec.sampleRate;
+        m_log.push_back(m_id + ":prepare");
     }
     void process(AudioBufferView buffer) noexcept override {
         for (std::size_t ch = 0; ch < buffer.numChannels(); ++ch) {
             for (float& s : buffer.channel(ch)) {
-                s = s * 2.0f + offset_;
+                s = s * 2.0f + m_offset;
             }
         }
     }
-    void reset() noexcept override { log_.push_back(id_ + ":reset"); }
-    [[nodiscard]] std::string_view name() const noexcept override { return id_; }
+    void reset() noexcept override { m_log.push_back(m_id + ":reset"); }
+    [[nodiscard]] std::string_view name() const noexcept override { return m_id; }
 
-    double preparedRate = 0.0;
+    double m_preparedRate = 0.0;
 
 private:
-    std::string id_;
-    float offset_;
-    std::vector<std::string>& log_;
+    std::string m_id;
+    float m_offset;
+    std::vector<std::string>& m_log;
 };
 
 }  // namespace
@@ -44,13 +44,13 @@ private:
 TEST(ProcessorChain, PreparesEveryProcessorInOrder) {
     std::vector<std::string> log;
     ProcessorChain chain;
-    auto& a = chain.add(std::make_unique<RecordingProcessor>("a", 0.0f, log));
+    RecordingProcessor& a = chain.add(std::make_unique<RecordingProcessor>("a", 0.0f, log));
     chain.add(std::make_unique<RecordingProcessor>("b", 0.0f, log));
 
     chain.prepare({44100.0, 128, 2});
 
     EXPECT_EQ(chain.size(), 2u);
-    EXPECT_EQ(a.preparedRate, 44100.0);
+    EXPECT_EQ(a.m_preparedRate, 44100.0);
     EXPECT_EQ(log, (std::vector<std::string>{"a:prepare", "b:prepare"}));
 }
 

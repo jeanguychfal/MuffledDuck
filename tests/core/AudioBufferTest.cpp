@@ -3,6 +3,7 @@
 #include <gtest/gtest.h>
 
 using muffledduck::core::AudioBuffer;
+using muffledduck::core::AudioBufferView;
 
 TEST(AudioBuffer, StartsSilentWithRequestedShape) {
     AudioBuffer buffer(2, 64);
@@ -16,7 +17,7 @@ TEST(AudioBuffer, StartsSilentWithRequestedShape) {
 TEST(AudioBuffer, PartialViewCoversFirstFrames) {
     AudioBuffer buffer(1, 64);
     buffer.channel(0)[3] = 1.0f;
-    auto view = buffer.view(10);
+    AudioBufferView view = buffer.view(10);
     EXPECT_EQ(view.numFrames(), 10u);
     EXPECT_EQ(view.channel(0)[3], 1.0f);
 }

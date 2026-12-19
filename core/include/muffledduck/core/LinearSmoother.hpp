@@ -9,42 +9,42 @@ class LinearSmoother {
 public:
     void prepare(double sampleRate, double rampSeconds) noexcept {
         const double steps = sampleRate * rampSeconds;
-        rampSteps_ = steps < 1.0 ? std::size_t{1} : static_cast<std::size_t>(steps);
-        setCurrentAndTarget(target_);
+        m_rampSteps = steps < 1.0 ? std::size_t{1} : static_cast<std::size_t>(steps);
+        setCurrentAndTarget(m_target);
     }
 
     void setCurrentAndTarget(float value) noexcept {
-        current_ = target_ = value;
-        stepsLeft_ = 0;
+        m_current = m_target = value;
+        m_stepsLeft = 0;
     }
 
     void setTarget(float value) noexcept {
-        if (value == target_) {
+        if (value == m_target) {
             return;
         }
-        target_ = value;
-        stepsLeft_ = rampSteps_;
-        increment_ = (target_ - current_) / static_cast<float>(rampSteps_);
+        m_target = value;
+        m_stepsLeft = m_rampSteps;
+        m_increment = (m_target - m_current) / static_cast<float>(m_rampSteps);
     }
 
     [[nodiscard]] float next() noexcept {
-        if (stepsLeft_ == 0) {
-            return target_;
+        if (m_stepsLeft == 0) {
+            return m_target;
         }
-        --stepsLeft_;
-        current_ = stepsLeft_ == 0 ? target_ : current_ + increment_;
-        return current_;
+        --m_stepsLeft;
+        m_current = m_stepsLeft == 0 ? m_target : m_current + m_increment;
+        return m_current;
     }
 
-    [[nodiscard]] bool isSmoothing() const noexcept { return stepsLeft_ > 0; }
-    [[nodiscard]] float target() const noexcept { return target_; }
+    [[nodiscard]] bool isSmoothing() const noexcept { return m_stepsLeft > 0; }
+    [[nodiscard]] float target() const noexcept { return m_target; }
 
 private:
-    float current_ = 0.0f;
-    float target_ = 0.0f;
-    float increment_ = 0.0f;
-    std::size_t rampSteps_ = 1;
-    std::size_t stepsLeft_ = 0;
+    float m_current = 0.0f;
+    float m_target = 0.0f;
+    float m_increment = 0.0f;
+    std::size_t m_rampSteps = 1;
+    std::size_t m_stepsLeft = 0;
 };
 
 }  // namespace muffledduck::core

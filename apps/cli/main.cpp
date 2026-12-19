@@ -37,7 +37,7 @@ std::optional<Options> parse(int argc, char** argv) {
     Options options;
     const std::vector<std::string> args(argv + 1, argv + argc);
     for (std::size_t i = 0; i < args.size(); ++i) {
-        const auto& arg = args[i];
+        const std::string& arg = args[i];
         const bool hasValue = i + 1 < args.size();
         if (arg == "--gain-db" && hasValue) {
             options.gainDb = std::stof(args[++i]);
@@ -76,10 +76,10 @@ int run(const Options& options) {
 
     // Feed the file through in host-sized blocks, exactly like a real-time host would.
     core::AudioBuffer block(input.buffer.numChannels(), kBlockSize);
-    auto whole = input.buffer.view();
+    core::AudioBufferView whole = input.buffer.view();
     for (std::size_t start = 0; start < input.buffer.numFrames(); start += kBlockSize) {
         const std::size_t frames = std::min(kBlockSize, input.buffer.numFrames() - start);
-        auto view = block.view(frames);
+        core::AudioBufferView view = block.view(frames);
         for (std::size_t ch = 0; ch < view.numChannels(); ++ch) {
             std::copy_n(whole.channel(ch).begin() + static_cast<std::ptrdiff_t>(start), frames, view.channel(ch).begin());
         }
@@ -99,7 +99,7 @@ int run(const Options& options) {
 
 int main(int argc, char** argv) {
     try {
-        const auto options = parse(argc, argv);
+        const std::optional<Options> options = parse(argc, argv);
         if (!options) {
             printUsage();
             return EXIT_FAILURE;

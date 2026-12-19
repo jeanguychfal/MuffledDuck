@@ -41,11 +41,11 @@ float decodeSample(const std::uint8_t* p, std::uint16_t format, std::uint16_t bi
         return value;
     }
     if (format == kFormatPcm && bits == 16) {
-        const auto value = static_cast<std::int16_t>(readU16(p));
+        const std::int16_t value = static_cast<std::int16_t>(readU16(p));
         return static_cast<float>(value) / 32768.0f;
     }
     if (format == kFormatPcm && bits == 24) {
-        auto raw = static_cast<std::int32_t>(static_cast<std::uint32_t>(p[0]) | (static_cast<std::uint32_t>(p[1]) << 8U) |
+        std::int32_t raw = static_cast<std::int32_t>(static_cast<std::uint32_t>(p[0]) | (static_cast<std::uint32_t>(p[1]) << 8U) |
                                              (static_cast<std::uint32_t>(p[2]) << 16U));
         if ((raw & 0x800000) != 0) {
             raw -= 0x1000000;
@@ -102,7 +102,7 @@ WavData readWav(const std::filesystem::path& path) {
     const std::size_t bytesPerSample = bits / 8U;
     const std::size_t numFrames = dataSize / (bytesPerSample * channels);
     WavData result{core::AudioBuffer(channels, numFrames), static_cast<double>(sampleRate)};
-    auto view = result.buffer.view();
+    core::AudioBufferView view = result.buffer.view();
     for (std::size_t frame = 0; frame < numFrames; ++frame) {
         for (std::size_t ch = 0; ch < channels; ++ch) {
             view.channel(ch)[frame] = decodeSample(data + (frame * channels + ch) * bytesPerSample, format, bits);
@@ -112,7 +112,7 @@ WavData readWav(const std::filesystem::path& path) {
 }
 
 void writeWav(const std::filesystem::path& path, core::AudioBuffer& buffer, double sampleRate) {
-    const auto channels = static_cast<std::uint16_t>(buffer.numChannels());
+    const std::uint16_t channels = static_cast<std::uint16_t>(buffer.numChannels());
     const std::size_t dataBytes = buffer.numFrames() * channels * sizeof(float);
     if (channels == 0 || dataBytes > std::numeric_limits<std::uint32_t>::max() - 36U) {
         throw WavError("buffer cannot be written as WAV");
@@ -122,7 +122,7 @@ void writeWav(const std::filesystem::path& path, core::AudioBuffer& buffer, doub
     if (!out) {
         throw WavError("cannot write " + path.string());
     }
-    const auto rate = static_cast<std::uint32_t>(sampleRate);
+    const std::uint32_t rate = static_cast<std::uint32_t>(sampleRate);
     out.write("RIFF", 4);
     writeU32(out, static_cast<std::uint32_t>(36U + dataBytes));
     out.write("WAVEfmt ", 8);
@@ -136,7 +136,7 @@ void writeWav(const std::filesystem::path& path, core::AudioBuffer& buffer, doub
     out.write("data", 4);
     writeU32(out, static_cast<std::uint32_t>(dataBytes));
 
-    auto view = buffer.view();
+    core::AudioBufferView view = buffer.view();
     for (std::size_t frame = 0; frame < buffer.numFrames(); ++frame) {
         for (std::size_t ch = 0; ch < channels; ++ch) {
             const float sample = view.channel(ch)[frame];

@@ -5,3 +5,4 @@ AccessModifierOffset: -4
 DerivePointerAlignment: false
 PointerAlignment: Left
 IncludeBlocks: Preserve
+InsertBraces: true   # coding standard: braces on every if/else/for/while

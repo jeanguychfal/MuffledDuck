@@ -19,16 +19,16 @@ public:
     void resize(std::size_t numChannels, std::size_t numFrames);
     void clear() noexcept;
 
-    [[nodiscard]] std::size_t numChannels() const noexcept { return data_.size(); }
-    [[nodiscard]] std::size_t numFrames() const noexcept { return numFrames_; }
+    [[nodiscard]] std::size_t numChannels() const noexcept { return m_data.size(); }
+    [[nodiscard]] std::size_t numFrames() const noexcept { return m_numFrames; }
 
     [[nodiscard]] std::span<float> channel(std::size_t index) noexcept {
-        assert(index < data_.size());
-        return data_[index];
+        assert(index < m_data.size());
+        return m_data[index];
     }
     [[nodiscard]] std::span<const float> channel(std::size_t index) const noexcept {
-        assert(index < data_.size());
-        return data_[index];
+        assert(index < m_data.size());
+        return m_data[index];
     }
 
     [[nodiscard]] AudioBufferView view() noexcept;
@@ -36,9 +36,9 @@ public:
     [[nodiscard]] AudioBufferView view(std::size_t numFrames) noexcept;
 
 private:
-    std::vector<std::vector<float>> data_;
-    std::vector<float*> pointers_;
-    std::size_t numFrames_ = 0;
+    std::vector<std::vector<float>> m_data;
+    std::vector<float*> m_pointers;
+    std::size_t m_numFrames = 0;
 };
 
 }  // namespace muffledduck::core

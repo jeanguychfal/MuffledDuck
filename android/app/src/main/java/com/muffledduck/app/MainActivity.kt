@@ -68,11 +68,12 @@ class MainActivity : Activity() {
             label = { getString(R.string.gain_label, it.toFloat()) },
             onChange = { engine.setGainDb(it.toFloat()) },
         )
-        root.addSlider(
+        val toneSlider = root.addSlider(
             min = 100, max = 2000, initial = 440,
             label = { getString(R.string.tone_label, it) },
             onChange = { engine.setToneHz(it.toFloat()) },
         )
+        root.addNoteButtons(toneSlider)
         return root
     }
 
@@ -96,7 +97,7 @@ class MainActivity : Activity() {
         initial: Int,
         label: (Int) -> String,
         onChange: (Int) -> Unit,
-    ) {
+    ): Slider {
         val text = TextView(context).apply { text = label(initial) }
         val bar = SeekBar(context).apply {
             this.min = min
@@ -114,5 +115,29 @@ class MainActivity : Activity() {
         }
         addView(text)
         addView(bar, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        return Slider(bar, text)
+    }
+
+    /** A slider and its label, so a preset can move the bar and show a more precise text. */
+    private class Slider(val bar: SeekBar, val label: TextView)
+
+    /** One row of C D E F G A B buttons; a press sets the tone to that note's exact pitch. */
+    private fun LinearLayout.addNoteButtons(toneSlider: Slider) {
+        val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
+        for (note in Note.entries) {
+            val button = Button(context).apply {
+                text = note.name
+                minWidth = 0
+                minimumWidth = 0
+                setOnClickListener {
+                    // The bar only holds whole hertz: move it first, then send the exact pitch.
+                    toneSlider.bar.progress = Math.round(note.frequencyHz)
+                    engine.setToneHz(note.frequencyHz)
+                    toneSlider.label.text = getString(R.string.note_label, note.label, note.frequencyHz)
+                }
+            }
+            row.addView(button, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        }
+        addView(row, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
     }
 }

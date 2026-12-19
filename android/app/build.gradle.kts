@@ -21,7 +21,7 @@ val abisFromProperty: List<String>? =
 android {
     namespace = "com.muffledduck.app"
     compileSdk = 35
-    ndkVersion = "27.2.12479018"
+    ndkVersion = "27.3.13750724"  // preinstalled on GitHub ubuntu-24.04 runners (no download in CI)
 
     defaultConfig {
         applicationId = "com.muffledduck.app"
@@ -63,7 +63,7 @@ android {
     externalNativeBuild {
         cmake {
             path = file("src/main/cpp/CMakeLists.txt")
-            version = "3.22.1"
+            version = "3.31.5"  // preinstalled on GitHub ubuntu-24.04 runners
         }
     }
 

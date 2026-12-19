@@ -2,6 +2,8 @@
 
 *Status: brainstorm only, no code yet. v1 2026-12-19; v2 adds your decisions from the same day.*
 
+> **Note:** this is the early brainstorm, written before reading the repository. Where it differs from `plan-v1-realtime.md` (folder layout, UI toolkit, step order), the plan wins.
+
 ---
 
 ## 0. Decisions so far

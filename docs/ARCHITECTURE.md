@@ -71,6 +71,9 @@ Tools                   Tuner · Spectrum · Piano · Settings: portrait + lands
 - `AudioController` decides on the main thread; opening, retuning and closing streams (Oboe calls that
   can take a while) run one after the other on an `audio-control` thread, so the UI never waits.
   Every decision and its duration is logged: `adb logcat -s MuffledDuck`.
+- Readings are polled from the engine about 30 times a second on a background thread and published
+  as `StateFlow`s; Compose screens only collect them. The spectrogram is drawn from a history of
+  every spectrum polled, so its time axis stays right even when the screen drops frames.
 - Tools declare their needs (`TunerReadings`, `Spectrum`, `ToneOutput`). The FFT only runs while a tool
   that shows the spectrum is visible.
 - **Layout from the window size** (`toolLayoutFor`): landscape when the window is wide and short (or

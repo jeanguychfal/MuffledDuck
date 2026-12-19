@@ -7,7 +7,6 @@ test.
 - [1. Prepare the phone (once)](#1-prepare-the-phone-once)
 - [2. Install a build](#2-install-a-build)
 - [3. Update to a newer build](#3-update-to-a-newer-build)
-  - [3.1 Automatic updates with Obtainium](#31-automatic-updates-with-obtainium)
 - [4. Test the app](#4-test-the-app)
 - [One-time: create the signing key](#one-time-create-the-signing-key)
 - [Optional: USB debugging and logs](#optional-usb-debugging-and-logs)
@@ -69,56 +68,6 @@ GitHub.
 To test a build from a branch before it is merged: open the workflow run on GitHub (**Actions** tab →
 the run), scroll to **Artifacts**, download **muffledduck-apk** (a zip), unzip it on the phone with
 **My Files**, and tap the APK.
-
-### 3.1 Automatic updates with Obtainium
-
-[Obtainium](https://github.com/ImranR98/Obtainium) is a free, open-source app that watches our
-GitHub Releases and installs new versions for you. Nothing changes on the pipeline side.
-
-> **Do this after the [signing key](#one-time-create-the-signing-key) is set up.** Without it every
-> build has a different key, Android refuses the update, and Obtainium cannot install it.
-
-**A. Create a read-only GitHub token** (the repository is private, so Obtainium needs one)
-
-1. On github.com (phone or PC): your avatar → **Settings** → **Developer settings** →
-   **Personal access tokens** → **Fine-grained tokens** → **Generate new token**.
-2. Name: `Obtainium`. Expiration: your choice (e.g. 1 year; you'll need a new one after it expires).
-3. **Repository access** → **Only select repositories** → **MuffledDuck**.
-4. **Permissions** → **Repository permissions** → **Contents**: **Read-only**. Leave everything else
-   at *No access*.
-5. **Generate token** and copy it. GitHub shows it only once. Don't share it or put it in the repo.
-
-**B. Install Obtainium**
-
-1. On the phone, open <https://github.com/ImranR98/Obtainium/releases/latest>.
-2. Download the APK for your phone: **`app-arm64-v8a-release.apk`** for the Galaxy A17 (if the names
-   differ, pick the one with `arm64-v8a`), and install it like in [section 2](#2-install-a-build).
-
-**C. Give Obtainium the token**
-
-1. Open Obtainium → **Settings** → **Source-specific** (section **GitHub**).
-2. Paste the token in **GitHub personal access token**.
-
-**D. Add MuffledDuck**
-
-1. **Add App** → URL: `https://github.com/jeanguychfal/MuffledDuck` → **Add**.
-2. Tap **Install**. The first time, Android asks to **allow Obtainium to install apps**: turn it on.
-   If MuffledDuck is already installed with the same key, Obtainium simply tracks it.
-
-**E. Turn on updates in the background**
-
-1. Obtainium → **Settings** → **Updates**: set the **background update check** interval
-   (e.g. every 6 hours) and turn on **background updates** if offered.
-2. On Android 12 and later, Obtainium can usually install updates by itself. Sometimes Android still
-   shows an **Update** prompt; tap it. Otherwise you get a notification when a new version is found.
-3. Samsung: keep **Auto Blocker** off (see [1.2](#12-turn-off-auto-blocker-samsung-only)), or
-   updates are blocked. If checks seem to stop, set Obtainium's battery use to **Unrestricted**
-   (**Settings** → **Apps** → **Obtainium** → **Battery**).
-
-To check by hand at any time: open Obtainium and pull down to refresh.
-
-Menu names can change between Obtainium versions; if one isn't where this guide says, look for the
-same words nearby.
 
 ---
 

@@ -12,7 +12,7 @@ namespace {
 constexpr std::size_t kSpectrumFftAt48k = 8192;
 
 std::size_t spectrumSizeFor(double sampleRate) {
-    const auto scaled = static_cast<std::size_t>(std::ceil(static_cast<double>(kSpectrumFftAt48k) * sampleRate / 48000.0));
+    const std::size_t scaled = static_cast<std::size_t>(std::ceil(static_cast<double>(kSpectrumFftAt48k) * sampleRate / 48000.0));
     return std::clamp<std::size_t>(dsp::Fft::nextPowerOfTwo(scaled), 1024, SpectrumSnapshot::kMaxFftSize);
 }
 
@@ -133,7 +133,7 @@ bool AnalysisEngine::analyzeOnce() {
 }
 
 void AnalysisEngine::analyzeLocked() {
-    const auto instrumentNow = static_cast<profiles::InstrumentId>(m_instrument.load());
+    const profiles::InstrumentId instrumentNow = static_cast<profiles::InstrumentId>(m_instrument.load());
     if (instrumentNow != m_configuredInstrument) {
         configureLocked(instrumentNow);  // analysis thread: allocation is allowed here
     }

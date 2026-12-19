@@ -145,6 +145,14 @@ jobs:
           MD_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: ./gradlew --no-daemon testDebugUnitTest assembleRelease
 
+      - name: Print Android screenshots (base64, for review from a Claude session)
+        if: always()
+        run: |
+          for f in android/app/build/outputs/roborazzi/*.png; do
+            [ -f "$f" ] || continue
+            echo "=== BEGIN $f"; base64 -w 0 "$f"; echo; echo "=== END $f"
+          done
+
       - name: Upload Android screenshots (Roborazzi) and test reports
         if: always()
         uses: actions/upload-artifact@v6
@@ -180,6 +188,13 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v5
 
+      # The emulator needs several GB of disk: remove large toolchains this job does not use.
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/node_modules /opt/ghc /usr/local/.ghcup \
+            /usr/local/share/boost /usr/local/share/powershell /usr/share/swift /opt/hostedtoolcache/CodeQL
+          df -h /
+
       - name: Enable KVM (hardware acceleration for the emulator)
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -197,12 +212,22 @@ jobs:
           arch: x86_64
           target: google_apis
           disable-animations: true
+          disk-size: 2048M
           # Audio stays on (the default options would add -noaudio): the microphone tests need it.
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -camera-back none
           working-directory: android
           script: |
             ../scripts/android/emulator-screenshots.sh ../emulator-screenshots
             ./gradlew --no-daemon connectedDebugAndroidTest
+
+      # Cloud sessions cannot download artifacts, but can read logs: print the screenshots there too.
+      - name: Print emulator screenshots (base64, for review from a Claude session)
+        if: always()
+        run: |
+          for f in emulator-screenshots/*.png; do
+            [ -f "$f" ] || continue
+            echo "=== BEGIN $f"; base64 -w 0 "$f"; echo; echo "=== END $f"
+          done
 
       - name: Upload emulator screenshots and test reports
         if: always()

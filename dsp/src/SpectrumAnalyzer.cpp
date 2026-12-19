@@ -37,8 +37,8 @@ float SpectrumAnalyzer::levelAtDb(double frequencyHz) const noexcept {
         return kFloorDb;
     }
     const double bin = frequencyHz / binHz();
-    const auto centre = static_cast<std::ptrdiff_t>(std::lround(bin));
-    const auto last = static_cast<std::ptrdiff_t>(m_magnitudesDb.size()) - 1;
+    const std::ptrdiff_t centre = static_cast<std::ptrdiff_t>(std::lround(bin));
+    const std::ptrdiff_t last = static_cast<std::ptrdiff_t>(m_magnitudesDb.size()) - 1;
     if (centre > last) {
         return kFloorDb;
     }
@@ -86,7 +86,7 @@ std::size_t SpectrumAnalyzer::findPeaks(std::span<SpectrumPeak> out, float minDb
 
 float SpectrumAnalyzer::interpolatedDb(double bin) const noexcept {
     const double clamped = std::clamp(bin, 0.0, static_cast<double>(m_magnitudesDb.size() - 1));
-    const auto below = static_cast<std::size_t>(std::floor(clamped));
+    const std::size_t below = static_cast<std::size_t>(std::floor(clamped));
     const std::size_t above = std::min(below + 1, m_magnitudesDb.size() - 1);
     const double fraction = clamped - static_cast<double>(below);
     return static_cast<float>((1.0 - fraction) * m_magnitudesDb[below] + fraction * m_magnitudesDb[above]);
@@ -104,8 +104,8 @@ void SpectrumAnalyzer::toLogBands(std::span<float> bandsDb, double minHz, double
         const double highHz = minHz * std::exp(ratio * static_cast<double>(band + 1) / count);
         const double lowBin = lowHz / binHz();
         const double highBin = highHz / binHz();
-        const auto first = static_cast<std::size_t>(std::ceil(lowBin));
-        const auto last = static_cast<std::size_t>(std::floor(highBin));
+        const std::size_t first = static_cast<std::size_t>(std::ceil(lowBin));
+        const std::size_t last = static_cast<std::size_t>(std::floor(highBin));
         if (last < first || last >= m_magnitudesDb.size()) {
             // Narrower than one bin (or past Nyquist): interpolate at the band centre.
             bandsDb[band] = interpolatedDb(std::sqrt(lowBin * highBin));

@@ -21,7 +21,7 @@ TEST(SpectrumAnalyzer, SineAtABinCentrePeaksInThatBinAtItsLevel) {
 
     const std::span<const float> db = analyzer.magnitudesDb();
     ASSERT_EQ(db.size(), kSize / 2 + 1);
-    const auto loudest = static_cast<std::size_t>(std::max_element(db.begin(), db.end()) - db.begin());
+    const std::size_t loudest = static_cast<std::size_t>(std::max_element(db.begin(), db.end()) - db.begin());
     EXPECT_EQ(loudest, 100u);
     EXPECT_NEAR(db[100], -6.02f, 0.05f);  // amplitude 0.5 = -6 dBFS
     EXPECT_LT(db[200], -80.0f);           // far away: only leakage
@@ -58,7 +58,7 @@ TEST(SpectrumAnalyzer, LogBandsCoverTheRange) {
     std::array<float, 100> bands{};
     analyzer.toLogBands(bands, 20.0, 20000.0);
     // 1 kHz sits at log(1000/20)/log(1000) = 56.6 % of the axis.
-    const auto loudest = static_cast<std::size_t>(std::max_element(bands.begin(), bands.end()) - bands.begin());
+    const std::size_t loudest = static_cast<std::size_t>(std::max_element(bands.begin(), bands.end()) - bands.begin());
     EXPECT_NEAR(static_cast<double>(loudest), 56.0, 1.0);
     EXPECT_GT(bands[loudest], -8.0f);
     EXPECT_LT(bands[10], -60.0f);

@@ -80,11 +80,11 @@ class AudioControllerTest {
     fun spectrumIsComputedOnlyWhileAToolShowsIt() {
         readyForMic()
         controller.setNeeds(tunerNeeds)
-        assertFalse(tuner.spectrumEnabled)
+        assertFalse(tuner.spectrumOn)
         controller.setNeeds(spectrumNeeds)
-        assertTrue(tuner.spectrumEnabled)
+        assertTrue(tuner.spectrumOn)
         controller.setNeeds(tunerNeeds)
-        assertFalse(tuner.spectrumEnabled)
+        assertFalse(tuner.spectrumOn)
     }
 
     @Test
@@ -116,8 +116,8 @@ class AudioControllerTest {
     @Test
     fun settingsReachTheEngine() {
         controller.applySettings(Settings(instrument = Instrument.TenorSax, a4Hz = 442f))
-        assertEquals(Instrument.TenorSax, tuner.instrument)
-        assertEquals(442f, tuner.a4)
+        assertEquals(Instrument.TenorSax, tuner.currentInstrument)
+        assertEquals(442f, tuner.currentA4)
     }
 
     @Test

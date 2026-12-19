@@ -53,7 +53,7 @@ std::optional<Options> parse(int argc, char** argv) {
             options.start.input = InputKind::WavFile;
             options.start.wavPath = value;
         } else if (arg == "--instrument" && hasValue) {
-            const auto id = muffledduck::profiles::instrumentFromKey(value);
+            const std::optional<muffledduck::profiles::InstrumentId> id = muffledduck::profiles::instrumentFromKey(value);
             if (!id) {
                 return std::nullopt;
             }
@@ -106,7 +106,7 @@ bool saveScreenshot(const std::string& path, int width, int height) {
     std::ofstream file(path, std::ios::binary);
     file << "P6\n" << width << " " << height << "\n255\n";
     // OpenGL rows start at the bottom; PPM rows start at the top.
-    const auto rowBytes = static_cast<std::size_t>(width) * 3;
+    const std::size_t rowBytes = static_cast<std::size_t>(width) * 3;
     for (int row = height - 1; row >= 0; --row) {
         file.write(reinterpret_cast<const char*>(pixels.data() + static_cast<std::size_t>(row) * rowBytes),
                    static_cast<std::streamsize>(rowBytes));

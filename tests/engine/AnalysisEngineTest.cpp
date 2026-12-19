@@ -22,7 +22,7 @@ constexpr double kSampleRate = 48000.0;
 /// analysis after each block, on this thread: deterministic, no hardware, no threads.
 void feed(AnalysisEngine& engine, dsp::SignalGenerator& generator, double seconds) {
     std::vector<float> block(256);
-    const auto blocks = static_cast<std::size_t>(seconds * kSampleRate / 256.0);
+    const std::size_t blocks = static_cast<std::size_t>(seconds * kSampleRate / 256.0);
     for (std::size_t i = 0; i < blocks; ++i) {
         generator.render(block);
         engine.onAudio(block);

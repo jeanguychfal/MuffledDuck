@@ -16,7 +16,7 @@ std::vector<TimedReading> analyzeRecording(std::span<const float> mono, double s
     engine->setA4Hz(a4Hz);
 
     std::vector<TimedReading> readings;
-    const auto hop = static_cast<std::size_t>(sampleRate / AnalysisEngine::kFramesPerSecond);
+    const std::size_t hop = static_cast<std::size_t>(sampleRate / AnalysisEngine::kFramesPerSecond);
     for (std::size_t start = 0; start + hop <= mono.size(); start += hop) {
         engine->onAudio(mono.subspan(start, hop));
         if (engine->analyzeOnce() && engine->pollTuner()) {

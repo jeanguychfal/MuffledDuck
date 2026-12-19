@@ -151,7 +151,7 @@ void DesktopApp::pollEngine(double timeSeconds) {
     if (engine.pollSpectrum()) {
         // Scroll the spectrogram one column left and write the newest bands in the last column.
         const engine::SpectrumSnapshot& snapshot = engine.spectrum();
-        const auto bands = static_cast<int>(engine::SpectrumSnapshot::kBands);
+        const int bands = static_cast<int>(engine::SpectrumSnapshot::kBands);
         for (int row = 0; row < bands; ++row) {
             float* line = m_spectrogram.data() + static_cast<std::ptrdiff_t>(row) * kSpectrogramColumns;
             std::copy(line + 1, line + kSpectrogramColumns, line);

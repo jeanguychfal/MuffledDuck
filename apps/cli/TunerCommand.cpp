@@ -17,6 +17,7 @@
 #include <memory>
 #include <string>
 #include <thread>
+#include <vector>
 
 namespace muffledduck::cli {
 namespace {
@@ -66,7 +67,8 @@ std::string formatReading(const engine::TunerReading& r) {
 }
 
 int listDevices() {
-    const auto devices = audio::MiniaudioCaptureSource::listCaptureDevices();
+    const std::vector<audio::MiniaudioCaptureSource::DeviceInfo> devices =
+        audio::MiniaudioCaptureSource::listCaptureDevices();
     if (devices.empty()) {
         std::cout << "no capture devices found\n";
         return EXIT_FAILURE;

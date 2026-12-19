@@ -12,9 +12,9 @@ import kotlin.math.ln
 class FakeTunerEngine(var micAvailable: Boolean = true) : TunerEngine {
     var running = false
     var usingTestTone: Float? = null
-    var instrument = Instrument.Guitar
-    var a4 = 440f
-    var spectrumEnabled = false
+    var currentInstrument = Instrument.Guitar
+    var currentA4 = 440f
+    var spectrumOn = false
     var nextReading: TunerReading? = null
     var nextSpectrum: SpectrumFrame? = null
     var stops = 0
@@ -47,19 +47,19 @@ class FakeTunerEngine(var micAvailable: Boolean = true) : TunerEngine {
     override val isRunning: Boolean get() = running
 
     override fun setInstrument(instrument: Instrument) {
-        this.instrument = instrument
+        currentInstrument = instrument
     }
 
     override fun setA4(hz: Float) {
-        a4 = hz
+        currentA4 = hz
     }
 
     override fun setSpectrumEnabled(enabled: Boolean) {
-        spectrumEnabled = enabled
+        spectrumOn = enabled
     }
 
     override fun readTuner(): TunerReading? = nextReading.also { nextReading = null }
-    override fun readSpectrum(): SpectrumFrame? = if (spectrumEnabled) nextSpectrum.also { nextSpectrum = null } else null
+    override fun readSpectrum(): SpectrumFrame? = if (spectrumOn) nextSpectrum.also { nextSpectrum = null } else null
 
     override val sampleRate: Double get() = if (running) 48000.0 else 0.0
     override val receivedSamples: Long get() = 0

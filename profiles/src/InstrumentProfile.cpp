@@ -38,7 +38,7 @@ std::size_t windowSizeFor(const InstrumentProfile& profile, double sampleRate) n
     const double scaled = static_cast<double>(profile.windowSizeAt48k) * sampleRate / 48000.0;
     std::size_t size = dsp::Fft::nextPowerOfTwo(static_cast<std::size_t>(std::ceil(scaled)));
     // YIN needs the longest period (plus 2 samples) inside half the window.
-    const auto longestPeriod = static_cast<std::size_t>(std::ceil(sampleRate / profile.minDetectHz));
+    const std::size_t longestPeriod = static_cast<std::size_t>(std::ceil(sampleRate / profile.minDetectHz));
     while (longestPeriod + 2 >= size / 2) {
         size *= 2;
     }

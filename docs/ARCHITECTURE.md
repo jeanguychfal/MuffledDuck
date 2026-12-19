@@ -68,6 +68,9 @@ Tools                   Tuner · Spectrum · Piano · Settings: portrait + lands
 - **Screens never own resources.** The microphone runs while the app is in the foreground, the
   permission is granted and the visible tool needs readings. Rotation recreates the Activity (no
   `configChanges`), but the audio lives in the Application, so the stream continues.
+- `AudioController` decides on the main thread; opening, retuning and closing streams (Oboe calls that
+  can take a while) run one after the other on an `audio-control` thread, so the UI never waits.
+  Every decision and its duration is logged: `adb logcat -s MuffledDuck`.
 - Tools declare their needs (`TunerReadings`, `Spectrum`, `ToneOutput`). The FFT only runs while a tool
   that shows the spectrum is visible.
 - **Layout from the window size** (`toolLayoutFor`): landscape when the window is wide and short (or

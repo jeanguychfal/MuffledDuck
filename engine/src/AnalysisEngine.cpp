@@ -1,0 +1,220 @@
+#include "muffledduck/engine/AnalysisEngine.hpp"
+
+#include "muffledduck/dsp/Fft.hpp"
+
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+
+namespace muffledduck::engine {
+namespace {
+
+constexpr std::size_t kSpectrumFftAt48k = 8192;
+
+std::size_t spectrumSizeFor(double sampleRate) {
+    const auto scaled = static_cast<std::size_t>(std::ceil(static_cast<double>(kSpectrumFftAt48k) * sampleRate / 48000.0));
+    return std::clamp<std::size_t>(dsp::Fft::nextPowerOfTwo(scaled), 1024, SpectrumSnapshot::kMaxFftSize);
+}
+
+float toDb(float rms) {
+    return rms > 1e-6f ? 20.0f * std::log10(rms) : -120.0f;
+}
+
+}  // namespace
+
+AnalysisEngine::AnalysisEngine(double sampleRate) : m_sampleRate(sampleRate) {
+    prepare(sampleRate);
+}
+
+AnalysisEngine::~AnalysisEngine() {
+    stopThread();
+}
+
+void AnalysisEngine::prepare(double sampleRate) {
+    std::lock_guard lock(m_analysisMutex);
+    m_sampleRate = sampleRate;
+    m_ring.clear();
+    m_received = 0;
+    m_dropped = 0;
+    m_hopSize = static_cast<std::size_t>(std::lround(sampleRate / kFramesPerSecond));
+
+    // The history holds the longest window any profile or the spectrum needs, so changing the
+    // instrument later never allocates it again.
+    std::size_t longest = spectrumSizeFor(sampleRate);
+    for (const profiles::InstrumentId id : profiles::kAllInstruments) {
+        longest = std::max(longest, profiles::windowSizeFor(profiles::profileFor(id), sampleRate));
+    }
+    m_history.assign(longest, 0.0f);
+    m_historyFilled = 0;
+    m_drainBuffer.assign(4096, 0.0f);
+    m_samplesSinceAnalysis = 0;
+
+    m_spectrumAnalyzer.prepare(spectrumSizeFor(sampleRate), sampleRate);
+    configureLocked(static_cast<profiles::InstrumentId>(m_instrument.load()));
+}
+
+void AnalysisEngine::configureLocked(profiles::InstrumentId instrument) {
+    m_configuredInstrument = instrument;
+    m_yin.prepare(profiles::yinSettingsFor(profiles::profileFor(instrument), m_sampleRate.load()));
+    m_stabilizer.configure({});
+    m_stabilizer.setA4Hz(m_a4Hz.load());
+}
+
+void AnalysisEngine::onAudio(std::span<const float> mono) noexcept {
+    const std::size_t written = m_ring.push(mono);
+    m_received.fetch_add(mono.size(), std::memory_order_relaxed);
+    if (written < mono.size()) {
+        m_dropped.fetch_add(mono.size() - written, std::memory_order_relaxed);
+    }
+}
+
+void AnalysisEngine::setInstrument(profiles::InstrumentId instrument) noexcept {
+    m_instrument = static_cast<int>(instrument);
+}
+
+void AnalysisEngine::setA4Hz(double a4Hz) noexcept {
+    m_a4Hz = profiles::clampA4(a4Hz);
+}
+
+void AnalysisEngine::setSpectrumEnabled(bool enabled) noexcept {
+    m_spectrumEnabled = enabled;
+}
+
+profiles::InstrumentId AnalysisEngine::instrument() const noexcept {
+    return static_cast<profiles::InstrumentId>(m_instrument.load());
+}
+
+double AnalysisEngine::a4Hz() const noexcept {
+    return m_a4Hz.load();
+}
+
+bool AnalysisEngine::spectrumEnabled() const noexcept {
+    return m_spectrumEnabled.load();
+}
+
+std::size_t AnalysisEngine::analysisWindowSize() const noexcept {
+    return profiles::windowSizeFor(profiles::profileFor(instrument()), m_sampleRate.load());
+}
+
+std::size_t AnalysisEngine::spectrumFftSize() const noexcept {
+    return spectrumSizeFor(m_sampleRate.load());
+}
+
+void AnalysisEngine::drainRingLocked() {
+    while (true) {
+        const std::size_t count = m_ring.pop(m_drainBuffer);
+        if (count == 0) {
+            return;
+        }
+        // Slide the history left and append: the newest sample is always last.
+        const std::size_t size = m_history.size();
+        if (count >= size) {
+            std::copy_n(m_drainBuffer.begin() + static_cast<std::ptrdiff_t>(count - size), size, m_history.begin());
+        } else {
+            std::copy(m_history.begin() + static_cast<std::ptrdiff_t>(count), m_history.end(), m_history.begin());
+            std::copy_n(m_drainBuffer.begin(), count, m_history.end() - static_cast<std::ptrdiff_t>(count));
+        }
+        m_historyFilled = std::min(size, m_historyFilled + count);
+        m_samplesSinceAnalysis += count;
+    }
+}
+
+bool AnalysisEngine::analyzeOnce() {
+    std::lock_guard lock(m_analysisMutex);
+    drainRingLocked();
+    if (m_samplesSinceAnalysis < m_hopSize) {
+        return false;
+    }
+    // If the thread fell behind, several hops are waiting: analyzing the newest window is enough.
+    // The remainder carries over, so readings stay exactly kFramesPerSecond apart.
+    m_samplesSinceAnalysis %= m_hopSize;
+    analyzeLocked();
+    return true;
+}
+
+void AnalysisEngine::analyzeLocked() {
+    const auto instrumentNow = static_cast<profiles::InstrumentId>(m_instrument.load());
+    if (instrumentNow != m_configuredInstrument) {
+        configureLocked(instrumentNow);  // analysis thread: allocation is allowed here
+    }
+    const double a4 = m_a4Hz.load();
+    m_stabilizer.setA4Hz(a4);
+    const profiles::InstrumentProfile& profile = profiles::profileFor(m_configuredInstrument);
+    ++m_sequence;
+
+    const std::span<const float> history(m_history);
+    const std::size_t window = m_yin.windowSize();
+    dsp::PitchEstimate estimate;
+    if (m_historyFilled >= window) {
+        estimate = m_yin.detect(history);
+    }
+    const dsp::StableReading stable = m_stabilizer.update(estimate);
+
+    TunerReading& reading = m_tuner.writeSlot();
+    reading = {};
+    reading.hasPitch = stable.hasPitch;
+    reading.frequencyHz = static_cast<float>(stable.frequencyHz);
+    reading.midi = stable.midi;
+    reading.writtenMidi = profiles::writtenMidi(profile, stable.midi);
+    reading.cents = static_cast<float>(stable.cents);
+    reading.confidence = estimate.confidence;
+    reading.levelDb = toDb(estimate.rms);
+    reading.tuningAdvice = profile.givesTuningAdvice;
+    reading.instrument = profile.id;
+    reading.a4Hz = static_cast<float>(a4);
+    reading.sequence = m_sequence;
+    if (stable.hasPitch && profile.showsGuitarStrings) {
+        const profiles::GuitarStringMatch match = profiles::nearestGuitarString(stable.frequencyHz, a4);
+        reading.guitarString = match.stringNumber;
+        reading.guitarStringCents = static_cast<float>(match.cents);
+    }
+    m_tuner.publish();
+
+    if (!m_spectrumEnabled.load()) {
+        return;
+    }
+    m_spectrumAnalyzer.analyze(history);
+    SpectrumSnapshot& snapshot = m_spectrum.writeSlot();
+    const std::span<const float> bins = m_spectrumAnalyzer.magnitudesDb();
+    snapshot.numBins = std::min(bins.size(), SpectrumSnapshot::kMaxBins);
+    std::copy_n(bins.begin(), snapshot.numBins, snapshot.binsDb.begin());
+    snapshot.binHz = static_cast<float>(m_spectrumAnalyzer.binHz());
+    snapshot.sampleRate = static_cast<float>(m_sampleRate.load());
+    snapshot.bandMaxHz = std::min(SpectrumSnapshot::kBandMaxHz, snapshot.sampleRate / 2.0f);
+    m_spectrumAnalyzer.toLogBands(snapshot.bandsDb, SpectrumSnapshot::kBandMinHz, snapshot.bandMaxHz);
+    snapshot.fundamentalHz = stable.hasPitch ? static_cast<float>(stable.frequencyHz) : 0.0f;
+    for (std::size_t k = 0; k < SpectrumSnapshot::kMaxHarmonics; ++k) {
+        snapshot.harmonicLevelsDb[k] =
+            stable.hasPitch ? m_spectrumAnalyzer.levelAtDb(stable.frequencyHz * static_cast<double>(k + 1))
+                            : dsp::SpectrumAnalyzer::kFloorDb;
+    }
+    snapshot.numPeaks = m_spectrumAnalyzer.findPeaks(snapshot.peaks, -70.0f);
+    snapshot.sequence = m_sequence;
+    m_spectrum.publish();
+}
+
+void AnalysisEngine::startThread() {
+    if (m_threadRunning.exchange(true)) {
+        return;
+    }
+    m_thread = std::thread([this] { runThread(); });
+}
+
+void AnalysisEngine::stopThread() {
+    m_threadRunning = false;
+    if (m_thread.joinable()) {
+        m_thread.join();
+    }
+}
+
+void AnalysisEngine::runThread() {
+    while (m_threadRunning.load()) {
+        if (!analyzeOnce()) {
+            // The audio callback never signals (that would need a system call on the audio
+            // thread), so the analysis polls: 5 ms is well under one 20 ms hop.
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+    }
+}
+
+}  // namespace muffledduck::engine

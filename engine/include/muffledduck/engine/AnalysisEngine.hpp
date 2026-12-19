@@ -1,0 +1,115 @@
+#pragma once
+
+#include "muffledduck/audio/IAudioSink.hpp"
+#include "muffledduck/dsp/PitchStabilizer.hpp"
+#include "muffledduck/dsp/SpectrumAnalyzer.hpp"
+#include "muffledduck/dsp/YinPitchDetector.hpp"
+#include "muffledduck/engine/Readings.hpp"
+#include "muffledduck/engine/SpscRingBuffer.hpp"
+#include "muffledduck/engine/TripleBuffer.hpp"
+#include "muffledduck/profiles/InstrumentProfile.hpp"
+
+#include <atomic>
+#include <cstdint>
+#include <mutex>
+#include <span>
+#include <thread>
+#include <vector>
+
+namespace muffledduck::engine {
+
+/// The glue between an audio input and the UIs.
+///
+///   audio thread     onAudio(): copies samples into a lock-free ring buffer. Nothing else.
+///   analysis thread  analyzeOnce() (in a loop started by startThread()): takes new samples,
+///                    runs YIN + stabilizer (always) and the FFT spectrum (only when enabled),
+///                    publishes the results through lock-free triple buffers.
+///   UI thread        pollTuner()/tuner(), pollSpectrum()/spectrum(): read the latest results;
+///                    setInstrument(), setA4Hz(), setSpectrumEnabled(): commands, any time.
+///
+/// The engine knows nothing about where audio comes from (IAudioSource) or how it is shown.
+class AnalysisEngine final : public audio::IAudioSink {
+public:
+    /// Analysis frames per second (a new reading every 20 ms).
+    static constexpr double kFramesPerSecond = 50.0;
+    static constexpr std::size_t kRingCapacity = std::size_t{1} << 17;  // 2.7 s at 48 kHz
+
+    explicit AnalysisEngine(double sampleRate = 48000.0);
+    ~AnalysisEngine() override;
+
+    AnalysisEngine(const AnalysisEngine&) = delete;
+    AnalysisEngine& operator=(const AnalysisEngine&) = delete;
+
+    // ---- IAudioSink ----
+    /// Resizes for a new sample rate and clears all audio. Call while no source is delivering audio.
+    void prepare(double sampleRate) override;
+    void onAudio(std::span<const float> mono) noexcept override;
+
+    // ---- commands (any thread) ----
+    void setInstrument(profiles::InstrumentId instrument) noexcept;
+    void setA4Hz(double a4Hz) noexcept;
+    void setSpectrumEnabled(bool enabled) noexcept;
+    [[nodiscard]] profiles::InstrumentId instrument() const noexcept;
+    [[nodiscard]] double a4Hz() const noexcept;
+    [[nodiscard]] bool spectrumEnabled() const noexcept;
+
+    // ---- analysis ----
+    /// Consumes the samples received so far; if at least one hop (1/50 s) of new audio arrived,
+    /// analyzes the most recent window and publishes. Returns true if it published.
+    /// Called by the analysis thread, or directly by tests and offline tools (no thread then).
+    bool analyzeOnce();
+    void startThread();
+    void stopThread();
+    [[nodiscard]] bool isThreadRunning() const noexcept { return m_threadRunning.load(); }
+
+    // ---- results (one reader thread) ----
+    /// Takes the newest tuner reading; true if it is new since the last call.
+    bool pollTuner() noexcept { return m_tuner.update(); }
+    [[nodiscard]] const TunerReading& tuner() const noexcept { return m_tuner.read(); }
+    bool pollSpectrum() noexcept { return m_spectrum.update(); }
+    [[nodiscard]] const SpectrumSnapshot& spectrum() const noexcept { return m_spectrum.read(); }
+
+    // ---- diagnostics ----
+    [[nodiscard]] double sampleRate() const noexcept { return m_sampleRate.load(); }
+    [[nodiscard]] std::uint64_t receivedSamples() const noexcept { return m_received.load(); }
+    /// Samples lost because the analysis fell behind (ring buffer full). Should stay 0.
+    [[nodiscard]] std::uint64_t droppedSamples() const noexcept { return m_dropped.load(); }
+    [[nodiscard]] std::size_t analysisWindowSize() const noexcept;
+    [[nodiscard]] std::size_t spectrumFftSize() const noexcept;
+
+private:
+    void configureLocked(profiles::InstrumentId instrument);
+    void drainRingLocked();
+    void analyzeLocked();
+    void runThread();
+
+    std::atomic<double> m_sampleRate;
+    std::atomic<int> m_instrument{static_cast<int>(profiles::InstrumentId::Guitar)};
+    std::atomic<double> m_a4Hz{440.0};
+    std::atomic<bool> m_spectrumEnabled{false};
+
+    SpscRingBuffer<float> m_ring{kRingCapacity};
+    std::atomic<std::uint64_t> m_received{0};
+    std::atomic<std::uint64_t> m_dropped{0};
+
+    // Analysis state: touched only under m_analysisMutex (analysis thread or prepare()).
+    std::mutex m_analysisMutex;
+    profiles::InstrumentId m_configuredInstrument = profiles::InstrumentId::Guitar;
+    std::vector<float> m_history;  ///< The latest samples, oldest first.
+    std::size_t m_historyFilled = 0;
+    std::vector<float> m_drainBuffer;
+    std::size_t m_hopSize = 960;
+    std::size_t m_samplesSinceAnalysis = 0;
+    dsp::YinPitchDetector m_yin;
+    dsp::PitchStabilizer m_stabilizer;
+    dsp::SpectrumAnalyzer m_spectrumAnalyzer;
+    std::uint64_t m_sequence = 0;
+
+    TripleBuffer<TunerReading> m_tuner;
+    TripleBuffer<SpectrumSnapshot> m_spectrum;
+
+    std::atomic<bool> m_threadRunning{false};
+    std::thread m_thread;
+};
+
+}  // namespace muffledduck::engine

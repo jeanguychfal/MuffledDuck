@@ -1,0 +1,204 @@
+#include "muffledduck/audio/SyntheticSource.hpp"
+#include "muffledduck/dsp/NoteMath.hpp"
+#include "muffledduck/dsp/SignalGenerator.hpp"
+#include "muffledduck/engine/AnalysisEngine.hpp"
+#include "muffledduck/engine/TunerService.hpp"
+
+#include <gtest/gtest.h>
+
+#include <chrono>
+#include <memory>
+#include <thread>
+#include <vector>
+
+namespace muffledduck::engine {
+namespace {
+
+using profiles::InstrumentId;
+
+constexpr double kSampleRate = 48000.0;
+
+/// Feeds `seconds` of the signal in 256-sample blocks (like an audio callback) and runs the
+/// analysis after each block, on this thread: deterministic, no hardware, no threads.
+void feed(AnalysisEngine& engine, dsp::SignalGenerator& generator, double seconds) {
+    std::vector<float> block(256);
+    const auto blocks = static_cast<std::size_t>(seconds * kSampleRate / 256.0);
+    for (std::size_t i = 0; i < blocks; ++i) {
+        generator.render(block);
+        engine.onAudio(block);
+        (void)engine.analyzeOnce();
+    }
+}
+
+std::unique_ptr<AnalysisEngine> makeEngine(InstrumentId instrument) {
+    auto engine = std::make_unique<AnalysisEngine>(kSampleRate);
+    engine->setInstrument(instrument);
+    return engine;
+}
+
+TEST(AnalysisEngine, ReadsASaxLikeToneWithItsWrittenNote) {
+    auto engine = makeEngine(InstrumentId::TenorSax);
+    dsp::SignalGenerator generator(dsp::SignalSpec::saxLike(dsp::frequencyFromMidi(57)), kSampleRate);  // concert A3
+    feed(*engine, generator, 0.5);
+
+    ASSERT_TRUE(engine->pollTuner());
+    const TunerReading& reading = engine->tuner();
+    EXPECT_TRUE(reading.hasPitch);
+    EXPECT_EQ(dsp::noteName(reading.midi), "A3");
+    EXPECT_EQ(dsp::noteName(reading.writtenMidi), "B4");  // a major ninth up
+    EXPECT_NEAR(reading.cents, 0.0f, 2.0f);
+    EXPECT_EQ(reading.instrument, InstrumentId::TenorSax);
+    EXPECT_FALSE(reading.guitarString != 0);
+    EXPECT_GT(reading.levelDb, -20.0f);
+    EXPECT_EQ(engine->droppedSamples(), 0u);
+}
+
+TEST(AnalysisEngine, PublishesFiftyReadingsPerSecond) {
+    auto engine = makeEngine(InstrumentId::Guitar);
+    dsp::SignalGenerator generator(dsp::SignalSpec::sine(440.0), kSampleRate);
+    feed(*engine, generator, 1.0);
+    ASSERT_TRUE(engine->pollTuner());
+    EXPECT_NEAR(static_cast<double>(engine->tuner().sequence), 50.0, 1.0);
+}
+
+TEST(AnalysisEngine, GuitarModeShowsTheNearestString) {
+    auto engine = makeEngine(InstrumentId::Guitar);
+    dsp::SignalGenerator generator(dsp::SignalSpec::guitarLike(110.0 * std::pow(2.0, -20.0 / 1200.0)), kSampleRate);
+    feed(*engine, generator, 0.5);
+    ASSERT_TRUE(engine->pollTuner());
+    EXPECT_EQ(engine->tuner().guitarString, 5);
+    EXPECT_NEAR(engine->tuner().guitarStringCents, -20.0f, 2.0f);
+}
+
+TEST(AnalysisEngine, PianoModeGivesNoTuningAdvice) {
+    auto engine = makeEngine(InstrumentId::Piano);
+    dsp::SignalGenerator generator(dsp::SignalSpec::pianoLike(261.63), kSampleRate);
+    feed(*engine, generator, 0.5);
+    ASSERT_TRUE(engine->pollTuner());
+    EXPECT_TRUE(engine->tuner().hasPitch);
+    EXPECT_FALSE(engine->tuner().tuningAdvice);
+    EXPECT_EQ(dsp::noteName(engine->tuner().midi), "C4");
+    EXPECT_EQ(engine->analysisWindowSize(), 4096u);
+}
+
+TEST(AnalysisEngine, SilenceHasNoPitch) {
+    auto engine = makeEngine(InstrumentId::Guitar);
+    dsp::SignalGenerator generator(dsp::SignalSpec::silence(), kSampleRate);
+    feed(*engine, generator, 0.5);
+    ASSERT_TRUE(engine->pollTuner());
+    EXPECT_FALSE(engine->tuner().hasPitch);
+    EXPECT_EQ(engine->tuner().levelDb, -120.0f);
+}
+
+TEST(AnalysisEngine, A4SettingShiftsTheCents) {
+    auto engine = makeEngine(InstrumentId::Guitar);
+    engine->setA4Hz(442.0);
+    dsp::SignalGenerator generator(dsp::SignalSpec::sine(440.0), kSampleRate);
+    feed(*engine, generator, 0.5);
+    ASSERT_TRUE(engine->pollTuner());
+    EXPECT_NEAR(engine->tuner().cents, -7.85f, 1.0f);
+    EXPECT_EQ(engine->tuner().a4Hz, 442.0f);
+}
+
+TEST(AnalysisEngine, InstrumentCanChangeWhileRunning) {
+    auto engine = makeEngine(InstrumentId::Guitar);
+    dsp::SignalGenerator generator(dsp::SignalSpec::pianoLike(55.0), kSampleRate);
+    feed(*engine, generator, 0.3);
+    engine->setInstrument(InstrumentId::Piano);
+    generator.prepare(dsp::SignalSpec::pianoLike(30.87), kSampleRate);  // B0: below the guitar range
+    feed(*engine, generator, 0.5);
+    ASSERT_TRUE(engine->pollTuner());
+    EXPECT_EQ(engine->tuner().instrument, InstrumentId::Piano);
+    EXPECT_EQ(dsp::noteName(engine->tuner().midi), "B0");
+}
+
+TEST(AnalysisEngine, SpectrumOnlyWhenEnabled) {
+    auto engine = makeEngine(InstrumentId::Guitar);
+    dsp::SignalGenerator generator(dsp::SignalSpec::saxLike(220.0), kSampleRate);
+    feed(*engine, generator, 0.3);
+    EXPECT_FALSE(engine->pollSpectrum());
+
+    engine->setSpectrumEnabled(true);
+    feed(*engine, generator, 0.3);
+    ASSERT_TRUE(engine->pollSpectrum());
+    const SpectrumSnapshot& spectrum = engine->spectrum();
+    EXPECT_EQ(spectrum.numBins, 8192u / 2 + 1);
+    EXPECT_NEAR(spectrum.binHz, 48000.0f / 8192.0f, 1e-3f);
+    EXPECT_NEAR(spectrum.fundamentalHz, 220.0f, 1.0f);
+    // The sax-like tone has its 2nd harmonic louder than the fundamental.
+    EXPECT_GT(spectrum.harmonicLevelsDb[1], spectrum.harmonicLevelsDb[0]);
+    ASSERT_GT(spectrum.numPeaks, 2u);
+    EXPECT_NEAR(spectrum.peaks[0].frequencyHz, 440.0f, 3.0f);
+
+    engine->setSpectrumEnabled(false);
+    const std::uint64_t sequence = spectrum.sequence;
+    feed(*engine, generator, 0.2);
+    EXPECT_FALSE(engine->pollSpectrum());
+    EXPECT_EQ(engine->spectrum().sequence, sequence);
+}
+
+TEST(AnalysisEngine, CountsDroppedSamplesWhenAnalysisFallsBehind) {
+    auto engine = makeEngine(InstrumentId::Guitar);
+    const std::vector<float> block(4096, 0.1f);
+    for (std::size_t i = 0; i < AnalysisEngine::kRingCapacity / 4096 + 3; ++i) {
+        engine->onAudio(block);
+    }
+    EXPECT_EQ(engine->droppedSamples(), 3u * 4096u);
+    EXPECT_TRUE(engine->analyzeOnce());
+}
+
+TEST(AnalysisEngine, PrepareForANewSampleRate) {
+    auto engine = makeEngine(InstrumentId::Guitar);
+    engine->prepare(44100.0);
+    EXPECT_EQ(engine->sampleRate(), 44100.0);
+    dsp::SignalGenerator generator(dsp::SignalSpec::sine(440.0), 44100.0);
+    std::vector<float> block(256);
+    for (int i = 0; i < 100; ++i) {
+        generator.render(block);
+        engine->onAudio(block);
+        (void)engine->analyzeOnce();
+    }
+    ASSERT_TRUE(engine->pollTuner());
+    EXPECT_EQ(engine->tuner().midi, 69);
+    EXPECT_NEAR(engine->tuner().cents, 0.0f, 1.0f);
+}
+
+TEST(TunerService, RunsWithASyntheticSourceOnRealThreads) {
+    TunerService service;
+    service.engine().setInstrument(InstrumentId::Guitar);
+    ASSERT_TRUE(service.start(std::make_unique<audio::SyntheticSource>(dsp::SignalSpec::sine(329.63), kSampleRate)));
+    EXPECT_TRUE(service.isRunning());
+    EXPECT_TRUE(service.engine().isThreadRunning());
+
+    bool found = false;
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(3);
+    while (!found && std::chrono::steady_clock::now() < deadline) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        if (service.engine().pollTuner() && service.engine().tuner().hasPitch) {
+            found = dsp::noteName(service.engine().tuner().midi) == "E4";
+        }
+    }
+    EXPECT_TRUE(found);
+
+    // The source can change while running (the UIs' test-tone slider does this).
+    auto* synthetic = dynamic_cast<audio::SyntheticSource*>(service.source());
+    ASSERT_NE(synthetic, nullptr);
+    synthetic->setSpec(dsp::SignalSpec::sine(110.0));
+    bool changed = false;
+    const auto secondDeadline = std::chrono::steady_clock::now() + std::chrono::seconds(3);
+    while (!changed && std::chrono::steady_clock::now() < secondDeadline) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        if (service.engine().pollTuner() && service.engine().tuner().hasPitch) {
+            changed = dsp::noteName(service.engine().tuner().midi) == "A2";
+        }
+    }
+    EXPECT_TRUE(changed);
+
+    service.stop();
+    EXPECT_FALSE(service.isRunning());
+    EXPECT_FALSE(service.engine().isThreadRunning());
+    EXPECT_EQ(service.engine().droppedSamples(), 0u);
+}
+
+}  // namespace
+}  // namespace muffledduck::engine

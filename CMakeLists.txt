@@ -18,8 +18,12 @@ set_property(GLOBAL PROPERTY USE_FOLDERS ON)
 
 set(CMAKE_FOLDER libs)
 add_subdirectory(core)
+add_subdirectory(dsp)
+add_subdirectory(profiles)
 add_subdirectory(plugins)
 add_subdirectory(io)
+add_subdirectory(audio)
+add_subdirectory(engine)
 
 if(MD_BUILD_APPS)
   set(CMAKE_FOLDER apps)

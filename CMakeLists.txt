@@ -32,8 +32,12 @@ if(MD_BUILD_APPS)
   if(MD_BUILD_DESKTOP_GUI)
     add_subdirectory(apps/desktop)
   endif()
-  # Visual Studio: F5 starts the CLI (debug arguments are set in apps/cli).
-  set_property(DIRECTORY ${PROJECT_SOURCE_DIR} PROPERTY VS_STARTUP_PROJECT muffledduck-cli)
+  # Visual Studio: F5 starts the desktop tuner (or the CLI when the GUI is not built).
+  if(MD_BUILD_DESKTOP_GUI)
+    set_property(DIRECTORY ${PROJECT_SOURCE_DIR} PROPERTY VS_STARTUP_PROJECT muffledduck-desktop)
+  else()
+    set_property(DIRECTORY ${PROJECT_SOURCE_DIR} PROPERTY VS_STARTUP_PROJECT muffledduck-cli)
+  endif()
 endif()
 
 if(MD_BUILD_TESTS)

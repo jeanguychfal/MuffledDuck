@@ -41,7 +41,11 @@ jobs:
           if [[ -n "${{ matrix.cxx }}" ]]; then
             args+=(-G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER=${{ matrix.cxx }})
           fi
-          if [[ "$RUNNER_OS" == "Linux" ]]; then sudo apt-get install -y -q ninja-build >/dev/null; fi
+          # Linux: Ninja, plus GLFW and OpenGL headers for the desktop GUI (Windows builds GLFW from source).
+          if [[ "$RUNNER_OS" == "Linux" ]]; then
+            sudo apt-get update -q >/dev/null
+            sudo apt-get install -y -q ninja-build libglfw3-dev libgl-dev xvfb >/dev/null
+          fi
           cmake "${args[@]}"
 
       - name: Build
@@ -57,6 +61,34 @@ jobs:
           [[ -f build/apps/cli/Release/muffledduck-cli.exe ]] && cli=build/apps/cli/Release/muffledduck-cli.exe
           "$cli" --tone 440 --seconds 1 tone.wav
           "$cli" --gain-db -6 tone.wav quieter.wav
+          # Pitch of instrument-like test tones, through the same engine as the live tuner.
+          "$cli" --tone 82.41 --timbre guitar --seconds 2 guitar_E2.wav
+          "$cli" pitch --instrument guitar guitar_E2.wav | tee pitch.txt
+          grep -q "E2 " pitch.txt
+          "$cli" --tone 233.08 --timbre sax --seconds 1 sax.wav
+          "$cli" pitch --instrument tenor-sax sax.wav | tee pitch.txt
+          grep -q "written C5" pitch.txt
+          # Live tuner on a test tone (no microphone on CI machines).
+          "$cli" tuner --synth 110 --timbre guitar --seconds 1 --lines | tee tuner.txt
+          grep -q "A2 " tuner.txt
+
+      - name: Desktop GUI screenshots (Linux)
+        if: matrix.name == 'Linux GCC'
+        run: |
+          app=build/apps/desktop/muffledduck-desktop
+          export LIBGL_ALWAYS_SOFTWARE=1
+          mkdir -p screenshots
+          xvfb-run -a -s "-screen 0 1400x900x24" $app --synth 233.08 --timbre sax --instrument tenor-sax --screenshot screenshots/tuner.ppm --after 3
+          xvfb-run -a -s "-screen 0 1400x900x24" $app --synth 110 --timbre guitar --tab spectrum --screenshot screenshots/spectrum.ppm --after 3
+          xvfb-run -a -s "-screen 0 1400x900x24" $app --tab settings --synth 440 --screenshot screenshots/settings.ppm --after 2
+          ls -la screenshots
+
+      - name: Upload desktop screenshots
+        if: matrix.name == 'Linux GCC'
+        uses: actions/upload-artifact@v6
+        with:
+          name: desktop-screenshots
+          path: screenshots/
 
       - name: Windows scripts (generate_vs.bat, build.bat, run.bat)
         if: runner.os == 'Windows'
@@ -67,12 +99,14 @@ jobs:
           call build.bat || exit /b 1
           call run.bat || exit /b 1
 
-      - name: Upload Windows CLI
+      - name: Upload Windows programs
         if: runner.os == 'Windows'
         uses: actions/upload-artifact@v6
         with:
-          name: muffledduck-cli-windows
-          path: build/apps/cli/Release/muffledduck-cli.exe
+          name: muffledduck-windows
+          path: |
+            build/apps/cli/Release/muffledduck-cli.exe
+            build/apps/desktop/Release/muffledduck-desktop.exe
 
   android:
     name: Android APK

@@ -42,4 +42,9 @@ JNIEXPORT void JNICALL Java_com_muffledduck_app_NativeAudioEngine_nativeSetToneH
     fromHandle(handle)->setToneHz(hz);
 }
 
+JNIEXPORT void JNICALL Java_com_muffledduck_app_NativeAudioEngine_nativeSetToneOn(JNIEnv*, jclass, jlong handle,
+                                                                                  jboolean on) {
+    fromHandle(handle)->setToneOn(on == JNI_TRUE);
+}
+
 }  // extern "C"

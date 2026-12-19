@@ -73,16 +73,19 @@ the run), scroll to **Artifacts**, download **muffledduck-apk** (a zip), unzip i
 
 ## 4. Test the app
 
-The current app is a pipeline check: it plays a test tone through the Gain plugin.
+The current app is a pipeline check: it plays a tone through the Gain plugin, from a button or
+a one-octave piano keyboard (C4 to B4, with the black keys C♯/D♭, D♯/E♭, F♯/G♭, G♯/A♭, A♯/B♭).
 
 1. Turn the media volume down a little first.
-2. Tap **Play test tone**: you should hear a steady tone (440 Hz).
+2. Tap **Hold test tone**: you should hear a steady tone (440 Hz). Tap **Stop** to end it.
 3. Move **Gain**: the volume changes smoothly, without clicks. At -60 dB it is silent.
 4. Move **Tone**: the pitch changes.
-5. Tap the note buttons **C D E F G A B**: the label shows the note and its exact pitch
-   (**A4: 440.00 Hz**, C4: 261.63 Hz ...).
-6. Plug/unplug headphones or connect Bluetooth while it plays: sound should continue on the new output.
-7. Leave the app (home button): the sound stops.
+5. Press a piano key: the note plays as long as you hold it and stops when you lift your finger,
+   without clicks. The label shows the note and its exact pitch (**A4: 440.00 Hz**, C♯4 / D♭4: 277.18 Hz ...).
+6. Slide a finger across the keys: the pitch follows. With two fingers, the last key pressed plays;
+   lifting it goes back to the other one.
+7. Plug/unplug headphones or connect Bluetooth while it plays: sound should continue on the new output.
+8. Leave the app (home button): the sound stops.
 
 If something sounds wrong, note what you did and the version number, and tell Claude.
 

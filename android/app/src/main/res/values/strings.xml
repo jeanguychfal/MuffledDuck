@@ -1,11 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">MuffledDuck</string>
-    <string name="play">Play test tone</string>
+    <string name="play">Hold test tone</string>
     <string name="stop">Stop</string>
     <string name="gain_label">Gain: %1$.1f dB</string>
     <string name="tone_label">Tone: %1$d Hz</string>
     <string name="note_label">%1$s: %2$.2f Hz</string>
     <string name="version_label">Version %1$s</string>
+    <string name="piano_description">Piano keyboard, C4 to B4</string>
     <string name="start_failed">Could not open the audio output</string>
 </resources>

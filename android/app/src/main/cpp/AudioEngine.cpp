@@ -13,7 +13,7 @@ constexpr std::size_t kChannels = 2;
 }  // namespace
 
 AudioEngine::AudioEngine() {
-    m_tone = &m_chain.add(std::make_unique<core::SineGenerator>(440.0f, 0.25f));
+    m_tone = &m_chain.add(std::make_unique<core::SineGenerator>(440.0f, 0.0f));
     m_gain = &m_chain.add(std::make_unique<plugins::Gain>(-12.0f));
 }
 

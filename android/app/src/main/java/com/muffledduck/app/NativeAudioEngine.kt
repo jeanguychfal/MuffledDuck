@@ -10,6 +10,14 @@ class NativeAudioEngine : AudioEngine {
         if (handle != 0L) nativeStop(handle)
     }
 
+    override fun noteOn() {
+        if (handle != 0L) nativeSetToneOn(handle, true)
+    }
+
+    override fun noteOff() {
+        if (handle != 0L) nativeSetToneOn(handle, false)
+    }
+
     override fun setGainDb(db: Float) {
         if (handle != 0L) nativeSetGainDb(handle, db)
     }
@@ -36,5 +44,6 @@ class NativeAudioEngine : AudioEngine {
         @JvmStatic external fun nativeStop(handle: Long)
         @JvmStatic external fun nativeSetGainDb(handle: Long, db: Float)
         @JvmStatic external fun nativeSetToneHz(handle: Long, hz: Float)
+        @JvmStatic external fun nativeSetToneOn(handle: Long, on: Boolean)
     }
 }

@@ -33,9 +33,17 @@ class AppLifecycleTest {
     private val audio: AudioController
         get() = ApplicationProvider.getApplicationContext<MuffledDuckApplication>().toolContext.audio
 
+    /**
+     * Waits for the app to reach a state. Compose tests drive the UI with a test clock: let it run
+     * (waitForIdle) on every check, or a click's recomposition would never happen while we wait.
+     */
     private fun waitUntil(what: String, timeoutMs: Long = 10_000, condition: () -> Boolean) {
         val deadline = System.currentTimeMillis() + timeoutMs
-        while (!condition()) {
+        while (true) {
+            compose.waitForIdle()
+            if (condition()) {
+                return
+            }
             check(System.currentTimeMillis() < deadline) { "timed out waiting for: $what (status ${audio.status.value})" }
             Thread.sleep(50)
         }

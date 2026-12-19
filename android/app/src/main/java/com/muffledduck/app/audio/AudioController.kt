@@ -58,6 +58,8 @@ class AudioController(
     private val log: (String) -> Unit = {},
     private val engineDispatcher: CoroutineDispatcher = Dispatchers.Unconfined,
     private val postToMain: (() -> Unit) -> Unit = { it() },
+    /** Where the poll loop runs: off the UI thread, so a busy screen never slows the readings. */
+    private val pollDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) {
     /** What the analysis input should be doing, as last requested (main thread). */
     private sealed interface Target {
@@ -66,10 +68,10 @@ class AudioController(
     }
 
     private var foreground = false
-    private var micPermission = false
-    private var needs: Set<AudioNeed> = emptySet()
-    private var input: InputSource = InputSource.Microphone
-    private var target: Target = Target.Stopped
+    @Volatile private var micPermission = false
+    @Volatile private var needs: Set<AudioNeed> = emptySet()
+    @Volatile private var input: InputSource = InputSource.Microphone
+    @Volatile private var target: Target = Target.Stopped
     private var toneWanted = false
     private var pollJob: Job? = null
     private val history = PitchHistory()
@@ -134,7 +136,7 @@ class AudioController(
         }
     }
 
-    /** Reads whatever is new from the engine into the state flows. */
+    /** Reads whatever is new from the engine into the state flows (one caller at a time). */
     fun pollOnce() {
         tuner.readTuner()?.let { reading ->
             _reading.value = reading
@@ -219,7 +221,7 @@ class AudioController(
                 spectrumHistory.clear()
             }
             if (autoPoll && pollJob == null) {
-                pollJob = scope.launch {
+                pollJob = scope.launch(pollDispatcher) {
                     while (isActive) {
                         pollOnce()
                         delay(pollIntervalMs)

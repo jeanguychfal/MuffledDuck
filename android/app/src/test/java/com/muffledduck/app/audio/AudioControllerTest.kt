@@ -148,7 +148,10 @@ class AudioControllerTest {
 
     @Test
     fun autoPollingReadsAbout30TimesPerSecond() {
-        val polling = AudioController(tuner, tone, scope, autoPoll = true, pollIntervalMs = 33)
+        val polling = AudioController(
+            tuner, tone, scope, autoPoll = true, pollIntervalMs = 33,
+            pollDispatcher = StandardTestDispatcher(scope.testScheduler),
+        )
         polling.setForeground(true)
         polling.setMicPermission(true)
         polling.setNeeds(tunerNeeds)

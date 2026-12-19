@@ -54,10 +54,12 @@ jobs:
           "$cli" --tone 440 --seconds 1 tone.wav
           "$cli" --gain-db -6 tone.wav quieter.wav
 
-      - name: Windows scripts (build.bat + run.bat)
+      - name: Windows scripts (generate_vs.bat, build.bat, run.bat)
         if: runner.os == 'Windows'
         shell: cmd
         run: |
+          call generate_vs.bat --no-open || exit /b 1
+          if not exist build\windows\MuffledDuck.sln exit /b 1
           call build.bat || exit /b 1
           call run.bat || exit /b 1
 

@@ -1,4 +1,12 @@
 add_library(md_core
+  include/muffledduck/core/AudioBuffer.hpp
+  include/muffledduck/core/AudioBufferView.hpp
+  include/muffledduck/core/Decibels.hpp
+  include/muffledduck/core/IAudioProcessor.hpp
+  include/muffledduck/core/LinearSmoother.hpp
+  include/muffledduck/core/ProcessSpec.hpp
+  include/muffledduck/core/ProcessorChain.hpp
+  include/muffledduck/core/SineGenerator.hpp
   src/AudioBuffer.cpp
   src/ProcessorChain.cpp
   src/SineGenerator.cpp)

@@ -32,6 +32,19 @@ Needs Visual Studio 2022 with "Desktop development with C++". Double-click, or r
 
 - `build.bat`: configures, builds (Release) and runs the unit tests
 - `run.bat`: demo (generates a tone and a quieter copy, opens the folder), or passes its arguments to `muffledduck-cli`
+- `generate_vs.bat`: generates `build\windows\MuffledDuck.sln` from the CMake files and opens it in Visual Studio
+
+### Debugging in Visual Studio
+
+The solution is **generated** from `CMakeLists.txt`. It is not stored in git. Change the CMake files, not the `.sln`.
+Visual Studio re-runs CMake by itself when a `CMakeLists.txt` changes.
+
+- `muffledduck-cli` is the startup project. **F5** runs it with `--tone 440 --seconds 2 --gain-db -12 debug_tone.wav`
+  (change this in the project's *Properties → Debugging → Command Arguments*).
+- Good first breakpoints: `SineGenerator::process` (core/src/SineGenerator.cpp) and `Gain::process`
+  (plugins/gain/src/Gain.cpp).
+- Unit tests: *Test → Test Explorer* lists all GoogleTest tests. Run or debug them one by one.
+- Use the **Debug** configuration to step through code. Release is optimized and skips lines.
 
 ## Quick start (any platform)
 

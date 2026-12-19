@@ -10,10 +10,13 @@ find_package(oboe REQUIRED CONFIG)
 
 add_library(muffledduck_jni SHARED
   AudioEngine.cpp
-  JniBridge.cpp)
+  JniBridge.cpp
+  OboeInputSource.cpp
+  TunerHost.cpp)
 target_link_libraries(muffledduck_jni PRIVATE
   muffledduck::core
   muffledduck::plugin_gain
+  muffledduck::engine
   oboe::oboe
   log)
 md_set_warnings(muffledduck_jni)

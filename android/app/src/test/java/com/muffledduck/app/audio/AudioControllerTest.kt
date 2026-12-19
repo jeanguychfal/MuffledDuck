@@ -1,0 +1,189 @@
+package com.muffledduck.app.audio
+
+import com.muffledduck.app.Note
+import com.muffledduck.app.fakes.FakeToneEngine
+import com.muffledduck.app.fakes.FakeTunerEngine
+import com.muffledduck.app.model.Instrument
+import com.muffledduck.app.model.TunerReading
+import com.muffledduck.app.settings.Settings
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class AudioControllerTest {
+    private val tuner = FakeTunerEngine()
+    private val tone = FakeToneEngine()
+    private val scope = TestScope(StandardTestDispatcher())
+    private val controller = AudioController(tuner, tone, scope, autoPoll = false)
+    private val tunerNeeds = setOf(AudioNeed.TunerReadings)
+    private val spectrumNeeds = setOf(AudioNeed.TunerReadings, AudioNeed.Spectrum)
+
+    private fun readyForMic() {
+        controller.setForeground(true)
+        controller.setMicPermission(true)
+    }
+
+    @Test
+    fun micRunsOnlyInForegroundWithPermissionAndAToolThatNeedsIt() {
+        controller.setNeeds(tunerNeeds)
+        assertFalse("not in foreground yet", tuner.running)
+        controller.setForeground(true)
+        assertFalse("no permission yet", tuner.running)
+        assertTrue(controller.status.value.needsPermission)
+        controller.setMicPermission(true)
+        assertTrue(tuner.running)
+        assertFalse(controller.status.value.needsPermission)
+    }
+
+    @Test
+    fun goingToTheBackgroundStopsTheMicAndComingBackRestartsIt() {
+        readyForMic()
+        controller.setNeeds(tunerNeeds)
+        assertEquals(1, tuner.startCount)
+        controller.setForeground(false)
+        assertFalse(tuner.running)
+        controller.setForeground(true)
+        assertTrue(tuner.running)
+        assertEquals(2, tuner.startCount)
+    }
+
+    @Test
+    fun switchingBetweenTunerAndSpectrumKeepsTheSameStream() {
+        readyForMic()
+        controller.setNeeds(tunerNeeds)
+        controller.setNeeds(spectrumNeeds)
+        controller.setNeeds(tunerNeeds)
+        assertEquals(1, tuner.startCount)
+        assertEquals(0, tuner.stops)
+    }
+
+    @Test
+    fun rotationReportsTheSameNeedsAndChangesNothing() {
+        // A rotation recreates the Activity, whose shell reports the visible tool's needs again.
+        readyForMic()
+        controller.setNeeds(spectrumNeeds)
+        controller.setNeeds(spectrumNeeds)
+        assertEquals(1, tuner.startCount)
+        assertTrue(tuner.running)
+    }
+
+    @Test
+    fun spectrumIsComputedOnlyWhileAToolShowsIt() {
+        readyForMic()
+        controller.setNeeds(tunerNeeds)
+        assertFalse(tuner.spectrumEnabled)
+        controller.setNeeds(spectrumNeeds)
+        assertTrue(tuner.spectrumEnabled)
+        controller.setNeeds(tunerNeeds)
+        assertFalse(tuner.spectrumEnabled)
+    }
+
+    @Test
+    fun aToolWithoutAudioNeedsStopsTheMic() {
+        readyForMic()
+        controller.setNeeds(tunerNeeds)
+        controller.setNeeds(emptySet())
+        assertFalse(tuner.running)
+    }
+
+    @Test
+    fun testToneNeedsNoPermission() {
+        controller.setForeground(true)
+        controller.setInput(InputSource.TestTone(220f))
+        controller.setNeeds(tunerNeeds)
+        assertTrue(tuner.running)
+        assertEquals(220f, tuner.usingTestTone)
+        assertFalse(controller.status.value.needsPermission)
+        // Retuning does not restart the input.
+        controller.setInput(InputSource.TestTone(330f))
+        assertEquals(330f, tuner.usingTestTone)
+        assertEquals(1, tuner.startCount)
+        // Back to the microphone (no permission): the tone stops, the banner appears.
+        controller.setInput(InputSource.Microphone)
+        assertFalse(tuner.running)
+        assertTrue(controller.status.value.needsPermission)
+    }
+
+    @Test
+    fun settingsReachTheEngine() {
+        controller.applySettings(Settings(instrument = Instrument.TenorSax, a4Hz = 442f))
+        assertEquals(Instrument.TenorSax, tuner.instrument)
+        assertEquals(442f, tuner.a4)
+    }
+
+    @Test
+    fun readingsFlowToTheStateAndHistory() {
+        readyForMic()
+        controller.setNeeds(tunerNeeds)
+        tuner.nextReading = TunerReading(hasPitch = true, midi = 69, cents = 3f, frequencyHz = 440.8f)
+        controller.pollOnce()
+        assertEquals(69, controller.reading.value.midi)
+        assertEquals(3f, controller.pitchHistory.value.last())
+        tuner.nextReading = TunerReading(hasPitch = false)
+        controller.pollOnce()
+        assertTrue(controller.pitchHistory.value.last().isNaN())
+    }
+
+    @Test
+    fun spectrumFramesOnlyReadWhileNeeded() {
+        readyForMic()
+        controller.setNeeds(tunerNeeds)
+        tuner.nextSpectrum = FakeTunerEngine.harmonicSpectrum(220f)
+        controller.pollOnce()
+        assertNull(controller.spectrum.value)
+        controller.setNeeds(spectrumNeeds)
+        tuner.nextSpectrum = FakeTunerEngine.harmonicSpectrum(220f)
+        controller.pollOnce()
+        assertNotNull(controller.spectrum.value)
+    }
+
+    @Test
+    fun autoPollingReadsAbout30TimesPerSecond() {
+        val polling = AudioController(tuner, tone, scope, autoPoll = true, pollIntervalMs = 33)
+        polling.setForeground(true)
+        polling.setMicPermission(true)
+        polling.setNeeds(tunerNeeds)
+        tuner.nextReading = TunerReading(hasPitch = true, midi = 64)
+        scope.runCurrent()
+        assertEquals(64, polling.reading.value.midi)
+        tuner.nextReading = TunerReading(hasPitch = true, midi = 65)
+        scope.advanceTimeBy(40)
+        assertEquals(65, polling.reading.value.midi)
+        polling.setForeground(false)  // stops polling and clears the reading
+        assertFalse(polling.reading.value.hasPitch)
+    }
+
+    @Test
+    fun micFailureIsReported() {
+        val noMic = FakeTunerEngine(micAvailable = false)
+        val failing = AudioController(noMic, tone, scope, autoPoll = false)
+        failing.setForeground(true)
+        failing.setMicPermission(true)
+        failing.setNeeds(tunerNeeds)
+        assertFalse(noMic.running)
+        assertEquals("could not open the microphone", failing.status.value.error)
+    }
+
+    @Test
+    fun pianoToolOpensTheToneOutputAndPlaysNotes() {
+        controller.setForeground(true)
+        controller.setNeeds(setOf(AudioNeed.ToneOutput))
+        assertTrue(tone.started)
+        assertFalse("the piano does not need the mic", tuner.running)
+        controller.playNote(Note.A)
+        assertEquals(440f, tone.sounding!!, 0.01f)
+        controller.playNote(null)
+        assertNull(tone.sounding)
+        controller.setNeeds(tunerNeeds)
+        assertFalse(tone.started)
+    }
+}

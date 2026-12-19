@@ -1,208 +1,93 @@
 package com.muffledduck.app
 
-import android.app.Activity
-import android.content.res.Configuration
-import android.os.Build
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Bundle
-import android.view.Gravity
-import android.view.View
-import android.view.WindowInsets
-import android.widget.Button
-import android.widget.LinearLayout
-import android.widget.SeekBar
-import android.widget.TextView
-import android.widget.Toast
+import android.provider.Settings
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import com.muffledduck.app.audio.InputSource
+import com.muffledduck.app.ui.MuffledDuckApp
+import com.muffledduck.app.ui.ToolLayout
 
 /**
- * Pipeline test screen: a tone through the Gain plugin, played with a button or a piano keyboard.
- * The audio output is open while the app is visible; notes only fade the tone in and out,
- * so a key press sounds at once. In landscape only the piano is shown, full screen.
- * Rotating does not recreate the activity (see configChanges in the manifest), so the sound
- * and the slider positions are kept.
- * The layout is built in code to keep the project free of extra libraries for now.
+ * Hosts the Compose UI. It holds no audio: the engine lives in [MuffledDuckApplication], so this
+ * Activity can be destroyed and recreated (rotation) without any gap in the sound analysis.
+ *
+ * Optional launch extras (used by the emulator checks in CI, harmless otherwise):
+ *   tool = tuner | spectrum | piano | settings   opens that tool
+ *   testToneHz = 440.0                           analyses a built-in test tone instead of the microphone
  */
-class MainActivity : Activity() {
-    private lateinit var engine: AudioEngine
-    private lateinit var playButton: Button
-    private lateinit var toneSlider: Slider
-    private lateinit var piano: PianoView
-    private lateinit var root: LinearLayout
-    private lateinit var controls: LinearLayout
-    private var holding = false
+class MainActivity : ComponentActivity() {
+    private val app: MuffledDuckApplication
+        get() = application as MuffledDuckApplication
+
+    private var deniedOnce = false
+
+    private val permissionLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        app.toolContext.audio.setMicPermission(granted)
+        if (!granted) deniedOnce = true
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        engine = NativeAudioEngine()
-        setContentView(buildLayout())
-        applyOrientation(resources.configuration)
-    }
-
-    override fun onConfigurationChanged(newConfig: Configuration) {
-        super.onConfigurationChanged(newConfig)
-        applyOrientation(newConfig)
-    }
-
-    override fun onStart() {
-        super.onStart()
-        if (!engine.start()) {
-            Toast.makeText(this, R.string.start_failed, Toast.LENGTH_LONG).show()
+        intent.getFloatExtra(EXTRA_TEST_TONE_HZ, 0f).takeIf { it > 0f }?.let {
+            app.toolContext.audio.setInput(InputSource.TestTone(it))
+        }
+        app.toolContext.audio.setMicPermission(hasMicPermission())
+        if (savedInstanceState == null && !hasMicPermission() && app.toolContext.audio.inputSource.value == InputSource.Microphone) {
+            permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+        }
+        setContent {
+            MuffledDuckApp(
+                context = app.toolContext,
+                onRequestMicPermission = ::requestMicPermission,
+                initialToolId = intent.getStringExtra(EXTRA_TOOL),
+                onLayoutChanged = ::applyLayout,
+            )
         }
     }
 
-    override fun onStop() {
-        super.onStop()
-        piano.releaseAll()
-        setHolding(false)
-        engine.stop()
+    override fun onResume() {
+        super.onResume()
+        // The permission may have been granted in the system settings meanwhile.
+        app.toolContext.audio.setMicPermission(hasMicPermission())
     }
 
-    override fun onDestroy() {
-        engine.close()
-        super.onDestroy()
-    }
+    private fun hasMicPermission(): Boolean =
+        ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
 
-    private fun buildLayout(): View {
-        root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-        }
-        // Android 15 draws apps edge to edge: keep content clear of the system bars
-        // (and of the display cutout, which is on the side in landscape).
-        root.setOnApplyWindowInsetsListener { view, insets ->
-            val padding = screenPadding()
-            val bars = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
-            view.setPadding(padding + bars.left, padding + bars.top, padding + bars.right, padding + bars.bottom)
-            insets
-        }
-
-        // Everything but the piano: hidden in landscape.
-        controls = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-        }
-        root.addView(controls, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
-
-        controls.addView(TextView(this).apply {
-            text = getString(R.string.app_name)
-            textSize = 28f
-        })
-        controls.addView(TextView(this).apply {
-            text = getString(R.string.version_label, BuildConfig.VERSION_NAME)
-        })
-
-        playButton = Button(this).apply {
-            text = getString(R.string.play)
-            setOnClickListener { setHolding(!holding) }
-        }
-        controls.addView(playButton)
-
-        controls.addSlider(
-            min = -60, max = 12, initial = -12,
-            label = { getString(R.string.gain_label, it.toFloat()) },
-            onChange = { engine.setGainDb(it.toFloat()) },
-        )
-        toneSlider = controls.addSlider(
-            min = 100, max = 2000, initial = 440,
-            label = { getString(R.string.tone_label, it) },
-            onChange = { engine.setToneHz(it.toFloat()) },
-        )
-
-        piano = PianoView(this).apply { onNoteChanged = ::playNote }
-        root.addView(piano)
-        return root
-    }
-
-    private fun isLandscape(config: Configuration = resources.configuration): Boolean =
-        config.orientation == Configuration.ORIENTATION_LANDSCAPE
-
-    private fun screenPadding(): Int = ((if (isLandscape()) 8 else 24) * resources.displayMetrics.density).toInt()
-
-    /** Portrait: controls above a 200 dp piano. Landscape: the piano alone, filling the screen. */
-    private fun applyOrientation(config: Configuration) {
-        val landscape = isLandscape(config)
-        val density = resources.displayMetrics.density
-        controls.visibility = if (landscape) View.GONE else View.VISIBLE
-        piano.layoutParams = if (landscape) {
-            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
+    private fun requestMicPermission() {
+        if (deniedOnce && !shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO)) {
+            // "Don't ask again": only the system settings can grant it now.
+            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
         } else {
-            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, (200 * density).toInt()).apply {
-                topMargin = (16 * density).toInt()
-            }
+            permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
         }
-        setFullScreen(landscape)
-        root.requestApplyInsets()
     }
 
-    /** Hides the status and navigation bars; a swipe from the edge shows them for a moment. */
-    private fun setFullScreen(fullScreen: Boolean) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            val controller = window.insetsController ?: return
-            if (fullScreen) {
-                controller.systemBarsBehavior = android.view.WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-                controller.hide(WindowInsets.Type.systemBars())
-            } else {
-                controller.show(WindowInsets.Type.systemBars())
-            }
+    /** Landscape is for watching: hide the system bars (a swipe from the edge shows them). */
+    private fun applyLayout(layout: ToolLayout) {
+        val controller = WindowCompat.getInsetsController(window, window.decorView)
+        if (layout == ToolLayout.Landscape) {
+            controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            controller.hide(WindowInsetsCompat.Type.systemBars())
         } else {
-            @Suppress("DEPRECATION")
-            window.decorView.systemUiVisibility = if (fullScreen) {
-                View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
-            } else {
-                View.SYSTEM_UI_FLAG_VISIBLE
-            }
+            controller.show(WindowInsetsCompat.Type.systemBars())
         }
     }
 
-    /** The Play button: holds the tone on until pressed again. */
-    private fun setHolding(hold: Boolean) {
-        if (hold == holding) return
-        holding = hold
-        if (hold) engine.noteOn() else engine.noteOff()
-        playButton.text = getString(if (hold) R.string.stop else R.string.play)
+    companion object {
+        const val EXTRA_TOOL = "tool"
+        const val EXTRA_TEST_TONE_HZ = "testToneHz"
     }
-
-    /** The piano: a key sounds while it is held; null means every key was released. */
-    private fun playNote(note: Note?) {
-        if (note == null) {
-            engine.noteOff()
-            holding = false
-            playButton.text = getString(R.string.play)
-            return
-        }
-        // The bar only holds whole hertz: move it first, then send the exact pitch.
-        toneSlider.bar.progress = Math.round(note.frequencyHz)
-        engine.setToneHz(note.frequencyHz)
-        toneSlider.label.text = getString(R.string.note_label, note.label, note.frequencyHz)
-        engine.noteOn()
-    }
-
-    private fun LinearLayout.addSlider(
-        min: Int,
-        max: Int,
-        initial: Int,
-        label: (Int) -> String,
-        onChange: (Int) -> Unit,
-    ): Slider {
-        val text = TextView(context).apply { text = label(initial) }
-        val bar = SeekBar(context).apply {
-            this.min = min
-            this.max = max
-            progress = initial
-            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                override fun onProgressChanged(seekBar: SeekBar, value: Int, fromUser: Boolean) {
-                    text.text = label(value)
-                    onChange(value)
-                }
-
-                override fun onStartTrackingTouch(seekBar: SeekBar) = Unit
-                override fun onStopTrackingTouch(seekBar: SeekBar) = Unit
-            })
-        }
-        addView(text)
-        addView(bar, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
-        return Slider(bar, text)
-    }
-
-    /** A slider and its label, so a preset can move the bar and show a more precise text. */
-    private class Slider(val bar: SeekBar, val label: TextView)
 }

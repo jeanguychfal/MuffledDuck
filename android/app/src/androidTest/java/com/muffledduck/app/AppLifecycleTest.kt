@@ -1,0 +1,89 @@
+package com.muffledduck.app
+
+import android.Manifest
+import android.content.pm.ActivityInfo
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.lifecycle.Lifecycle
+import androidx.test.core.app.ActivityScenario
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.rule.GrantPermissionRule
+import androidx.test.uiautomator.UiDevice
+import com.muffledduck.app.audio.AudioController
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/**
+ * The whole app on a device: the microphone follows the app, not the screens.
+ * Switching tools and rotating must not restart it; background stops it; foreground restarts it.
+ */
+@RunWith(AndroidJUnit4::class)
+class AppLifecycleTest {
+    @get:Rule
+    val permission: GrantPermissionRule = GrantPermissionRule.grant(Manifest.permission.RECORD_AUDIO)
+
+    @get:Rule
+    val compose = createEmptyComposeRule()
+
+    private val audio: AudioController
+        get() = ApplicationProvider.getApplicationContext<MuffledDuckApplication>().toolContext.audio
+
+    private fun waitUntil(what: String, timeoutMs: Long = 5000, condition: () -> Boolean) {
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (!condition()) {
+            check(System.currentTimeMillis() < deadline) { "timed out waiting for: $what (status ${audio.status.value})" }
+            Thread.sleep(50)
+        }
+    }
+
+    @Test
+    fun microphoneSurvivesTabSwitchesAndRotationAndFollowsTheForeground() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            waitUntil("input running") { audio.status.value.inputRunning }
+            val starts = audio.status.value.startCount
+
+            // Tuner → Spectrum → Tuner: same stream.
+            compose.onNodeWithTag("nav_spectrum").performClick()
+            compose.onNodeWithTag("tool_spectrum").assertExists()
+            compose.onNodeWithTag("nav_tuner").performClick()
+            compose.waitForIdle()
+            assertEquals(starts, audio.status.value.startCount)
+
+            // Rotate: the Activity is recreated, the audio is not.
+            scenario.onActivity { it.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE }
+            compose.waitForIdle()
+            Thread.sleep(1500)
+            compose.onNodeWithTag("layout_landscape").assertExists()
+            scenario.onActivity { it.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT }
+            compose.waitForIdle()
+            Thread.sleep(1500)
+            compose.onNodeWithTag("layout_portrait").assertExists()
+            assertEquals("rotation restarted the microphone", starts, audio.status.value.startCount)
+            assertTrue(audio.status.value.inputRunning)
+
+            // Background: stops (ProcessLifecycleOwner reports it about 0.7 s later). Foreground: restarts.
+            UiDevice.getInstance(InstrumentationRegistry.getInstrumentation()).pressHome()
+            waitUntil("input stopped in background") { !audio.status.value.inputRunning }
+            scenario.moveToState(Lifecycle.State.RESUMED)
+            waitUntil("input running again") { audio.status.value.inputRunning }
+            assertEquals(starts + 1, audio.status.value.startCount)
+        }
+    }
+
+    @Test
+    fun settingsToolStopsTheMicrophoneAndTunerRestartsIt() {
+        ActivityScenario.launch(MainActivity::class.java).use {
+            waitUntil("input running") { audio.status.value.inputRunning }
+            compose.onNodeWithTag("nav_settings").performClick()
+            waitUntil("input stopped on Settings") { !audio.status.value.inputRunning }
+            compose.onNodeWithTag("nav_tuner").performClick()
+            waitUntil("input running on Tuner") { audio.status.value.inputRunning }
+        }
+    }
+}

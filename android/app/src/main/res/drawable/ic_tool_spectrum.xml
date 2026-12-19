@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Spectrum bars. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="#FF000000"
+        android:pathData="M3,20h2.5v-7h-2.5zM7.25,20h2.5v-13h-2.5zM11.5,20h2.5v-17h-2.5zM15.75,20h2.5v-10h-2.5zM20,20h1.5v-5h-1.5z" />
+</vector>

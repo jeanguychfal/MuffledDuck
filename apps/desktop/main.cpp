@@ -39,7 +39,8 @@ struct Options {
 
 std::optional<Options> parse(int argc, char** argv) {
     Options options;
-    for (int i = 1; i < argc; ++i) {
+    // Every option takes a value: read them in pairs.
+    for (int i = 1; i < argc; i += 2) {
         const std::string arg = argv[i];
         const bool hasValue = i + 1 < argc;
         const std::string value = hasValue ? argv[i + 1] : "";
@@ -66,13 +67,15 @@ std::optional<Options> parse(int argc, char** argv) {
         } else if (arg == "--after" && hasValue) {
             options.screenshotAfter = std::stod(value);
         } else if (arg == "--size" && hasValue) {
-            if (std::sscanf(value.c_str(), "%dx%d", &options.width, &options.height) != 2) {
+            const std::size_t separator = value.find('x');
+            if (separator == std::string::npos) {
                 return std::nullopt;
             }
+            options.width = std::stoi(value.substr(0, separator));
+            options.height = std::stoi(value.substr(separator + 1));
         } else {
             return std::nullopt;
         }
-        ++i;
     }
     return options;
 }

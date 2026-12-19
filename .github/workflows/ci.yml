@@ -1,8 +1,9 @@
 # Build, test and deliver MuffledDuck.
 #
-#   core     C++ libraries + unit tests on Linux (GCC, Clang) and Windows (MSVC)
-#   android  APK build (needs core to pass)
-#   release  on pushes to main only: publish the APK as a GitHub Release
+#   core              C++ libraries + unit tests on Linux (GCC, Clang) and Windows (MSVC), CLI and GUI checks
+#   android           JVM tests (logic, Compose UI, screenshots) + APK build (needs core to pass)
+#   android-emulator  on-device tests on an Android emulator: JNI engine, microphone, app lifecycle
+#   release           on pushes to main only: publish the APK as a GitHub Release
 name: CI
 
 on:
@@ -142,7 +143,17 @@ jobs:
           MD_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           MD_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           MD_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: ./gradlew --no-daemon testReleaseUnitTest assembleRelease
+        run: ./gradlew --no-daemon testDebugUnitTest assembleRelease
+
+      - name: Upload Android screenshots (Roborazzi) and test reports
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: android-screenshots
+          path: |
+            android/app/build/outputs/roborazzi/
+            android/app/build/reports/tests/
+          if-no-files-found: ignore
 
       - name: Rename APK
         run: |
@@ -154,10 +165,60 @@ jobs:
           name: muffledduck-apk
           path: dist/*.apk
 
+  android-emulator:
+    name: Android emulator (device tests)
+    needs: core
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v5
+
+      - name: Enable KVM (hardware acceleration for the emulator)
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Build the debug app and its device tests
+        working-directory: android
+        run: ./gradlew --no-daemon assembleDebug assembleDebugAndroidTest
+
+      - name: Screenshots and device tests on an emulator (Android 14, x86_64)
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          # Audio stays on (the default options would add -noaudio): the microphone tests need it.
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -camera-back none
+          working-directory: android
+          script: |
+            ../scripts/android/emulator-screenshots.sh ../emulator-screenshots
+            ./gradlew --no-daemon connectedDebugAndroidTest
+
+      - name: Upload emulator screenshots and test reports
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: emulator-results
+          path: |
+            emulator-screenshots/
+            android/app/build/reports/androidTests/
+            android/app/build/outputs/androidTest-results/
+          if-no-files-found: ignore
+
   release:
     name: Publish release
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: android
+    needs: [android, android-emulator]
     runs-on: ubuntu-24.04
     permissions:
       contents: write

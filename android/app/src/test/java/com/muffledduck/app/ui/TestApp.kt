@@ -1,0 +1,47 @@
+package com.muffledduck.app.ui
+
+import com.muffledduck.app.audio.AudioController
+import com.muffledduck.app.fakes.FakeToneEngine
+import com.muffledduck.app.fakes.FakeTunerEngine
+import com.muffledduck.app.model.Instrument
+import com.muffledduck.app.model.TunerReading
+import com.muffledduck.app.settings.InMemorySettingsStore
+import com.muffledduck.app.settings.Settings
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+
+/** The real controller and UI, with fake engines: what the app looks like with a fixed reading. */
+class TestApp(settings: Settings = Settings()) {
+    val tuner = FakeTunerEngine()
+    val tone = FakeToneEngine()
+    val audio = AudioController(tuner, tone, CoroutineScope(Dispatchers.Unconfined), autoPoll = false)
+    val store = InMemorySettingsStore(settings)
+    val context = ToolContext(audio, store)
+
+    init {
+        audio.setForeground(true)
+        audio.setMicPermission(true)
+    }
+
+    /** Feeds a reading (and a spectrum) through the controller, as the poll loop would. */
+    fun feed(reading: TunerReading, history: List<Float> = List(120) { i -> reading.cents + 4f * kotlin.math.sin(i / 9f) }) {
+        for (cents in history) {
+            tuner.nextReading = reading.copy(cents = cents)
+            audio.pollOnce()
+        }
+        tuner.nextReading = reading
+        if (reading.hasPitch) tuner.nextSpectrum = FakeTunerEngine.harmonicSpectrum(reading.frequencyHz)
+        audio.pollOnce()
+    }
+
+    companion object {
+        val SaxReading = TunerReading(
+            hasPitch = true, frequencyHz = 234.1f, midi = 58, writtenMidi = 72, cents = 7.6f,
+            confidence = 0.97f, levelDb = -18f, instrument = Instrument.TenorSax,
+        )
+        val GuitarReading = TunerReading(
+            hasPitch = true, frequencyHz = 110.2f, midi = 45, writtenMidi = 45, cents = 3.1f,
+            confidence = 0.98f, levelDb = -15f, guitarString = 5, guitarStringCents = 3.1f,
+        )
+    }
+}

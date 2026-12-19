@@ -4,6 +4,10 @@
 #   android           JVM tests (logic, Compose UI, screenshots) + APK build (needs core to pass)
 #   android-emulator  on-device tests on an Android emulator: JNI engine, microphone, app lifecycle
 #   release           on pushes to main only: publish the APK as a GitHub Release
+#
+# Speed (target: about 5 minutes end to end): the Android jobs do not wait for the C++ jobs,
+# Linux builds go through ccache, Windows builds once (through build.bat), and the emulator
+# boots from a cached snapshot and builds only the x86_64 native code.
 name: CI
 
 on:
@@ -33,33 +37,52 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      - name: Configure
-        shell: bash
+      # Linux: Ninja, GoogleTest (not rebuilt from source), GLFW and OpenGL headers for the desktop GUI.
+      - name: Install build tools (Linux)
+        if: runner.os == 'Linux'
         run: |
-          args=(-S . -B build -DMD_WARNINGS_AS_ERRORS=ON)
-          # CMAKE_BUILD_TYPE only applies to single-config generators (Ninja); Visual Studio
-          # picks the configuration at build time and warns that the variable is unused.
-          if [[ -n "${{ matrix.cxx }}" ]]; then
-            args+=(-G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER=${{ matrix.cxx }})
-          fi
-          # Linux: Ninja, plus GLFW and OpenGL headers for the desktop GUI (Windows builds GLFW from source).
-          if [[ "$RUNNER_OS" == "Linux" ]]; then
-            sudo apt-get update -q >/dev/null
-            sudo apt-get install -y -q ninja-build libglfw3-dev libgl-dev xvfb >/dev/null
-          fi
-          cmake "${args[@]}"
+          sudo apt-get update -q >/dev/null
+          sudo apt-get install -y -q ninja-build libgtest-dev libglfw3-dev libgl-dev xvfb >/dev/null
 
-      - name: Build
-        run: cmake --build build --config Release --parallel
+      # Compiler cache: only the files a commit changes are compiled again.
+      - name: Compiler cache (Linux)
+        if: runner.os == 'Linux'
+        uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          key: ${{ matrix.name }}
+          max-size: 500M
 
-      - name: Unit tests
-        run: ctest --test-dir build -C Release --output-on-failure
+      - name: Configure (Linux)
+        if: runner.os == 'Linux'
+        run: >
+          cmake -S . -B build -G Ninja -DMD_WARNINGS_AS_ERRORS=ON -DCMAKE_BUILD_TYPE=Release
+          -DCMAKE_CXX_COMPILER=${{ matrix.cxx }}
+          -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+
+      - name: Build (Linux)
+        if: runner.os == 'Linux'
+        run: cmake --build build --parallel
+
+      - name: Unit tests (Linux)
+        if: runner.os == 'Linux'
+        run: ctest --test-dir build --output-on-failure
+
+      # Windows: the developer scripts are the build (Visual Studio solution, Release, unit tests),
+      # so the code is compiled once, not once by CMake/Ninja and again by build.bat.
+      - name: Build and unit tests (Windows, generate_vs.bat, build.bat, run.bat)
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: |
+          call generate_vs.bat --no-open || exit /b 1
+          if not exist build\windows\MuffledDuck.sln exit /b 1
+          call build.bat || exit /b 1
+          call run.bat || exit /b 1
 
       - name: CLI smoke test
         shell: bash
         run: |
           cli=build/apps/cli/muffledduck-cli
-          [[ -f build/apps/cli/Release/muffledduck-cli.exe ]] && cli=build/apps/cli/Release/muffledduck-cli.exe
+          [[ "$RUNNER_OS" == "Windows" ]] && cli=build/windows/apps/cli/Release/muffledduck-cli.exe
           "$cli" --tone 440 --seconds 1 tone.wav
           "$cli" --gain-db -6 tone.wav quieter.wav
           # Pitch of instrument-like test tones, through the same engine as the live tuner.
@@ -91,27 +114,17 @@ jobs:
           name: desktop-screenshots
           path: screenshots/
 
-      - name: Windows scripts (generate_vs.bat, build.bat, run.bat)
-        if: runner.os == 'Windows'
-        shell: cmd
-        run: |
-          call generate_vs.bat --no-open || exit /b 1
-          if not exist build\windows\MuffledDuck.sln exit /b 1
-          call build.bat || exit /b 1
-          call run.bat || exit /b 1
-
       - name: Upload Windows programs
         if: runner.os == 'Windows'
         uses: actions/upload-artifact@v6
         with:
           name: muffledduck-windows
           path: |
-            build/apps/cli/Release/muffledduck-cli.exe
-            build/apps/desktop/Release/muffledduck-desktop.exe
+            build/windows/apps/cli/Release/muffledduck-cli.exe
+            build/windows/apps/desktop/Release/muffledduck-desktop.exe
 
   android:
     name: Android APK
-    needs: core
     runs-on: ubuntu-24.04
     env:
       MD_VERSION_CODE: ${{ github.run_number }}
@@ -175,9 +188,13 @@ jobs:
 
   android-emulator:
     name: Android emulator (device tests)
-    needs: core
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 30
+    env:
+      EMULATOR_API: 34
+      # Same options for the cached snapshot and the test run, so the snapshot always loads.
+      # Audio stays on (the default options would add -noaudio): the microphone tests need it.
+      EMULATOR_OPTIONS: -no-window -gpu swiftshader_indirect -no-boot-anim -camera-back none
     steps:
       - uses: actions/checkout@v5
 
@@ -189,11 +206,12 @@ jobs:
       - uses: gradle/actions/setup-gradle@v5
 
       # The emulator needs several GB of disk: remove large toolchains this job does not use.
-      - name: Free disk space
+      # Deleting takes ~40 s, so it runs in the background while Gradle builds.
+      - name: Free disk space (background)
         run: |
-          sudo rm -rf /usr/share/dotnet /usr/local/lib/node_modules /opt/ghc /usr/local/.ghcup \
-            /usr/local/share/boost /usr/local/share/powershell /usr/share/swift /opt/hostedtoolcache/CodeQL
-          df -h /
+          nohup sudo rm -rf /usr/share/dotnet /usr/local/lib/node_modules /opt/ghc /usr/local/.ghcup \
+            /usr/local/share/boost /usr/local/share/powershell /usr/share/swift /opt/hostedtoolcache/CodeQL \
+            >/dev/null 2>&1 &
 
       - name: Enable KVM (hardware acceleration for the emulator)
         run: |
@@ -201,25 +219,52 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
+      # The Gradle daemon is kept (no --no-daemon) so connectedDebugAndroidTest below reuses it.
+      # Only x86_64 native code: the emulator's ABI.
       - name: Build the debug app and its device tests
         working-directory: android
-        run: ./gradlew --no-daemon assembleDebug assembleDebugAndroidTest
+        run: ./gradlew -Pmd.abis=x86_64 assembleDebug assembleDebugAndroidTest
+
+      # System image and a booted-emulator snapshot, cached: a cold boot costs about 2 minutes.
+      - name: Emulator cache
+        id: avd-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.android/avd/*
+            ~/.android/adb*
+            /usr/local/lib/android/sdk/system-images/android-${{ env.EMULATOR_API }}/google_apis/x86_64
+          key: avd-${{ env.EMULATOR_API }}-x86_64-google_apis-2048M-v1
+
+      - name: Create the emulator and its boot snapshot (cache miss only)
+        if: steps.avd-cache.outputs.cache-hit != 'true'
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ env.EMULATOR_API }}
+          arch: x86_64
+          target: google_apis
+          disk-size: 2048M
+          force-avd-creation: false
+          emulator-options: ${{ env.EMULATOR_OPTIONS }}
+          disable-animations: false
+          script: echo "Emulator snapshot saved for the cache."
 
       - name: Screenshots and device tests on an emulator (Android 14, x86_64)
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 34
+          api-level: ${{ env.EMULATOR_API }}
           arch: x86_64
           target: google_apis
-          disable-animations: true
           disk-size: 2048M
-          # Audio stays on (the default options would add -noaudio): the microphone tests need it.
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -camera-back none
+          force-avd-creation: false
+          disable-animations: true
+          # Boots from the cached snapshot and does not overwrite it.
+          emulator-options: ${{ env.EMULATOR_OPTIONS }} -no-snapshot-save
           working-directory: android
           script: |
             ../scripts/android/emulator-screenshots.sh ../emulator-screenshots
             adb logcat -c
-            ./gradlew --no-daemon connectedDebugAndroidTest || (adb logcat -d -s MuffledDuck:V TestRunner:V AndroidRuntime:E > ../emulator-screenshots/device-tests-logcat.txt; cat ../emulator-screenshots/device-tests-logcat.txt; exit 1)
+            ./gradlew -Pmd.abis=x86_64 connectedDebugAndroidTest || (adb logcat -d -s MuffledDuck:V TestRunner:V AndroidRuntime:E > ../emulator-screenshots/device-tests-logcat.txt; cat ../emulator-screenshots/device-tests-logcat.txt; exit 1)
 
       # Cloud sessions cannot download artifacts, but can read logs: print the screenshots there too.
       - name: Print emulator screenshots (base64, for review from a Claude session)
@@ -244,7 +289,7 @@ jobs:
   release:
     name: Publish release
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [android, android-emulator]
+    needs: [core, android, android-emulator]
     runs-on: ubuntu-24.04
     permissions:
       contents: write

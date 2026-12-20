@@ -3,6 +3,7 @@
 #   core              C++ libraries + unit tests on Linux (GCC, Clang) and Windows (MSVC), CLI and GUI checks
 #   android           JVM tests (logic, Compose UI, screenshots) + APK build (needs core to pass)
 #   android-emulator  on-device tests on an Android emulator: JNI engine, microphone, app lifecycle
+#                     (pull requests, main and manual runs only: branch pushes skip it)
 #   release           on pushes to main only: publish the APK as a GitHub Release
 #
 # Speed (target: about 5 minutes end to end): the Android jobs do not wait for the C++ jobs,
@@ -188,6 +189,8 @@ jobs:
 
   android-emulator:
     name: Android emulator (device tests)
+    # Slowest job (~6 min): not on every branch push, but before anything is merged or released.
+    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:

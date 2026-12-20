@@ -11,7 +11,7 @@
  GitHub Actions (.github/workflows/ci.yml)
    │  core:    build + tests on Linux GCC, Linux Clang, Windows MSVC
    │  android: build the APK            (all jobs run in parallel, ~6 min)
-   │  android-emulator: device tests on an emulator
+   │  android-emulator: device tests on an emulator (pull requests and main only)
    │  release: on main only, once all pass → GitHub Release "vX.Y.Z" with the APK attached
    ▼
  Your Galaxy A17
@@ -34,6 +34,8 @@
 - Work happens on branches (`claude/<topic>` for Claude's work). Every push to any branch runs the
   `core` and `android` jobs, so problems show up before merging.
 - Merge into `main` through a pull request once CI is green.
+- The emulator device tests run on the pull request, not on each branch push: open the PR (or start
+  the workflow by hand: Actions → CI → Run workflow) to run them before merging.
 - A branch build's APK is still downloadable from the run's **Artifacts** section on GitHub
   (as a zip), for testing before merging.
 
@@ -45,7 +47,7 @@ Workflow: `.github/workflows/ci.yml`.
 |---|---|---|
 | `core` | every push and PR | Compiles with warnings as errors, runs unit tests, smoke-tests the CLI (`pitch`, `tuner` on a test tone). Linux GCC takes screenshots of the desktop app (artifact **desktop-screenshots**). Windows uploads `muffledduck-cli.exe` and `muffledduck-desktop.exe` (artifact **muffledduck-windows**). |
 | `android` | every push and PR, in parallel with `core` | JVM tests (controller, layouts, Compose UI, Roborazzi screenshots → artifact **android-screenshots**), then `assembleRelease` → `MuffledDuck-0.1.N.apk`. |
-| `android-emulator` | every push and PR, in parallel with `core` | Starts an Android 14 emulator, installs the debug app, takes screenshots of every tool in both orientations and checks that the microphone stream opens, then runs the device tests (JNI engine, microphone, rotation/background lifecycle). Artifact **emulator-results**. |
+| `android-emulator` | PRs, pushes to `main` and manual runs (not plain branch pushes), in parallel with `core` | Starts an Android 14 emulator, installs the debug app, takes screenshots of every tool in both orientations and checks that the microphone stream opens, then runs the device tests (JNI engine, microphone, rotation/background lifecycle). Artifact **emulator-results**. |
 | `release` | pushes to `main` | Creates GitHub Release `v0.1.N` with the APK (needs `core` and both Android jobs). |
 
 Keeping CI fast (about 6 minutes; it was ~20 before these were in place):

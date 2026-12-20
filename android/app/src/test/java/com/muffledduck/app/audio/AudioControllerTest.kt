@@ -115,10 +115,12 @@ class AudioControllerTest {
 
     @Test
     fun settingsReachTheEngine() {
-        controller.applySettings(Settings(instrument = Instrument.TenorSax, a4Hz = 442f, smoothingFrames = 15))
+        controller.applySettings(Settings(instrument = Instrument.TenorSax, a4Hz = 442f, smoothingFrames = 15, readingsPerSecond = 100))
         assertEquals(Instrument.TenorSax, tuner.currentInstrument)
         assertEquals(442f, tuner.currentA4)
         assertEquals(15, tuner.currentSmoothing)
+        assertEquals(100, tuner.currentReadingsPerSecond)
+        assertEquals("the pitch strip still spans 6 s", 600, controller.pitchHistory.value.size)
     }
 
     @Test

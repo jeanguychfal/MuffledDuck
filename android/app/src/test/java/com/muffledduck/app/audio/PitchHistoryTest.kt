@@ -26,4 +26,14 @@ class PitchHistoryTest {
         history.clear()
         assertTrue(history.snapshot().all { it.isNaN() })
     }
+
+    @Test
+    fun snapshotOfTheLastFewValues() {
+        val history = PitchHistory(10)
+        for (v in 1..5) history.add(v.toFloat())
+        assertEquals(listOf(4f, 5f), history.snapshot(2).toList())
+        val padded = history.snapshot(7)
+        assertTrue(padded[0].isNaN() && padded[1].isNaN())
+        assertEquals(listOf(1f, 2f, 3f, 4f, 5f), padded.drop(2))
+    }
 }

@@ -39,7 +39,7 @@ audio thread ──onAudio()──► SpscRingBuffer ──► analysis thread �
 - The audio callback **only copies samples** into the ring buffer (and wakes the analysis thread): no
   allocation, lock, I/O or log.
 - The analysis thread sleeps until the audio thread wakes it, once per hop of new audio (50 times a
-  second), through `std::atomic::wait`/`notify_one`: a futex, no lock, and the audio thread never
+  second by default; *readings per second* is a setting, 10 to 200), through `std::atomic::wait`/`notify_one`: a futex, no lock, and the audio thread never
   blocks (the same mechanism as Android's own audio FIFOs).
   It may allocate (e.g. when the instrument changes the window size).
 - The UI reads the newest result through a triple buffer: neither side ever waits.

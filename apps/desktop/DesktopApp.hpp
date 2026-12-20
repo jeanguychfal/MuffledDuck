@@ -68,7 +68,7 @@ private:
     bool m_showSpectrogram = true;
     double m_timeSeconds = 0.0;
     engine::TunerReading m_reading;
-    PitchHistory m_centsHistory{600};  // ~12 s at 50 readings/s
+    PitchHistory m_centsHistory{2400};  // 12 s at the highest reading rate (200 per second)
     std::vector<float> m_spectrogram;   // kBands rows (high to low) x kColumns, row-major
     static constexpr int kSpectrogramColumns = 300;
 };

@@ -119,6 +119,12 @@ JNIEXPORT void JNICALL Java_com_muffledduck_app_audio_NativeTunerEngine_nativeSe
     tunerFromHandle(handle)->setSmoothingFrames(frames);
 }
 
+JNIEXPORT void JNICALL Java_com_muffledduck_app_audio_NativeTunerEngine_nativeSetReadingsPerSecond(JNIEnv*, jclass,
+                                                                                                 jlong handle,
+                                                                                                 jint rate) {
+    tunerFromHandle(handle)->setReadingsPerSecond(rate);
+}
+
 JNIEXPORT void JNICALL Java_com_muffledduck_app_audio_NativeTunerEngine_nativeSetSpectrumEnabled(JNIEnv*, jclass,
                                                                                                 jlong handle,
                                                                                                 jboolean enabled) {

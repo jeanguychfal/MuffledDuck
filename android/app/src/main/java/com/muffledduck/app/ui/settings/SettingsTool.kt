@@ -51,25 +51,50 @@ private fun SectionTitle(text: String) {
     Text(text, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
 }
 
+/** A whole-number setting: label, Default button, slider, help text. */
 @Composable
-private fun SmoothingControl(frames: Int, onChange: (Int) -> Unit) {
+private fun IntSetting(
+    label: String,
+    value: Int,
+    range: IntRange,
+    default: Int,
+    help: String,
+    tag: String,
+    onChange: (Int) -> Unit,
+) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(
-            stringResource(R.string.smoothing_value, frames, frames * 1000 / Settings.READINGS_PER_SECOND),
-            modifier = Modifier.weight(1f).testTag("smoothing_value"),
-        )
-        TextButton(onClick = { onChange(Settings.DEFAULT_SMOOTHING_FRAMES) }) {
-            Text(stringResource(R.string.smoothing_reset))
+        Text(label, modifier = Modifier.weight(1f).testTag("${tag}_value"))
+        TextButton(onClick = { onChange(default) }, enabled = value != default) {
+            Text(stringResource(R.string.setting_default))
         }
     }
     Slider(
-        value = frames.toFloat(),
+        value = value.toFloat(),
         onValueChange = { onChange(it.roundToInt()) },
-        valueRange = Settings.MIN_SMOOTHING_FRAMES.toFloat()..Settings.MAX_SMOOTHING_FRAMES.toFloat(),
-        steps = Settings.MAX_SMOOTHING_FRAMES - Settings.MIN_SMOOTHING_FRAMES - 1,
-        modifier = Modifier.testTag("smoothing_slider"),
+        valueRange = range.first.toFloat()..range.last.toFloat(),
+        modifier = Modifier.testTag("${tag}_slider"),
     )
-    Text(stringResource(R.string.smoothing_help), style = MaterialTheme.typography.bodySmall)
+    Text(help, style = MaterialTheme.typography.bodySmall)
+}
+
+@Composable
+private fun TunerResponseControls(settings: Settings, update: ((Settings) -> Settings) -> Unit) {
+    IntSetting(
+        label = stringResource(R.string.smoothing_value, settings.smoothingFrames, settings.smoothingMs),
+        value = settings.smoothingFrames,
+        range = Settings.MIN_SMOOTHING_FRAMES..Settings.MAX_SMOOTHING_FRAMES,
+        default = Settings.DEFAULT_SMOOTHING_FRAMES,
+        help = stringResource(R.string.smoothing_help),
+        tag = "smoothing",
+    ) { frames -> update { it.copy(smoothingFrames = frames) } }
+    IntSetting(
+        label = stringResource(R.string.readings_value, settings.readingsPerSecond),
+        value = settings.readingsPerSecond,
+        range = Settings.MIN_READINGS_PER_SECOND..Settings.MAX_READINGS_PER_SECOND,
+        default = Settings.DEFAULT_READINGS_PER_SECOND,
+        help = stringResource(R.string.readings_help),
+        tag = "readings",
+    ) { rate -> update { it.copy(readingsPerSecond = rate) } }
 }
 
 @Composable
@@ -86,7 +111,7 @@ private fun SettingsScreen(context: ToolContext) {
         HorizontalDivider()
 
         SectionTitle(stringResource(R.string.section_tuner_response))
-        SmoothingControl(settings.smoothingFrames) { frames -> context.settings.update { it.copy(smoothingFrames = frames) } }
+        TunerResponseControls(settings) { change -> context.settings.update(change) }
         HorizontalDivider()
 
         SectionTitle(stringResource(R.string.section_theme))

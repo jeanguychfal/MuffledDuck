@@ -16,23 +16,39 @@ data class Settings(
     val showWritten: Boolean = true,
     val theme: ThemeMode = ThemeMode.System,
     /**
-     * Readings combined by the tuner's median smoothing, 50 per second (5 = 100 ms). Larger: a
+     * Readings combined by the tuner's median smoothing (5 = 100 ms at 50 per second). Larger: a
      * steadier needle and pitch line that follow slow changes later. A new note shows at once.
      */
     val smoothingFrames: Int = DEFAULT_SMOOTHING_FRAMES,
+    /**
+     * How often the engine analyzes. More: a reading sooner after the sound and a smoother line,
+     * for more CPU. Can't usefully exceed the audio callbacks per second (often 100 to 250).
+     */
+    val readingsPerSecond: Int = DEFAULT_READINGS_PER_SECOND,
 ) {
+    /** Milliseconds covered by the smoothing at the current reading rate. */
+    val smoothingMs: Int
+        get() = smoothingFrames * 1000 / readingsPerSecond
+
     /** The same settings with every value in its allowed range. */
-    fun clamped(): Settings = copy(a4Hz = clampA4(a4Hz), smoothingFrames = clampSmoothing(smoothingFrames))
+    fun clamped(): Settings = copy(
+        a4Hz = clampA4(a4Hz),
+        smoothingFrames = clampSmoothing(smoothingFrames),
+        readingsPerSecond = clampReadingsPerSecond(readingsPerSecond),
+    )
 
     companion object {
         const val DEFAULT_SMOOTHING_FRAMES = 5
         const val MIN_SMOOTHING_FRAMES = 1
         /** dsp::MedianFilter::kMaxLength in C++. */
         const val MAX_SMOOTHING_FRAMES = 31
-        /** Analysis readings per second (AnalysisEngine::kFramesPerSecond in C++). */
-        const val READINGS_PER_SECOND = 50
+        /** AnalysisEngine::kDefault/kMin/kMaxReadingsPerSecond in C++. */
+        const val DEFAULT_READINGS_PER_SECOND = 50
+        const val MIN_READINGS_PER_SECOND = 10
+        const val MAX_READINGS_PER_SECOND = 200
 
         fun clampSmoothing(frames: Int): Int = frames.coerceIn(MIN_SMOOTHING_FRAMES, MAX_SMOOTHING_FRAMES)
+        fun clampReadingsPerSecond(rate: Int): Int = rate.coerceIn(MIN_READINGS_PER_SECOND, MAX_READINGS_PER_SECOND)
 
         const val DEFAULT_A4_HZ = 440f
         const val MIN_A4_HZ = 430f

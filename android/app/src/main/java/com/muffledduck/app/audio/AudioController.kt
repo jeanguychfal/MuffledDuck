@@ -78,7 +78,9 @@ class AudioController(
     @Volatile private var target: Target = Target.Stopped
     private var toneWanted = false
     private var pollJob: Job? = null
-    private val history = PitchHistory()
+    private val history = PitchHistory(capacity = HISTORY_SECONDS * Settings.MAX_READINGS_PER_SECOND)
+    /** Readings in [HISTORY_SECONDS] at the current rate: the strip always spans the same time. */
+    @Volatile private var historyLength = HISTORY_SECONDS * Settings.DEFAULT_READINGS_PER_SECOND
 
     // Written by the engine thread, read anywhere.
     @Volatile private var engineRunning = false
@@ -93,7 +95,7 @@ class AudioController(
     private val _spectrum = MutableStateFlow<SpectrumFrame?>(null)
     val spectrum: StateFlow<SpectrumFrame?> = _spectrum.asStateFlow()
 
-    private val _history = MutableStateFlow(history.snapshot())
+    private val _history = MutableStateFlow(history.snapshot(historyLength))
     /** Cents of the last few seconds of readings, oldest first, NaN = no pitch. */
     val pitchHistory: StateFlow<FloatArray> = _history.asStateFlow()
 
@@ -129,6 +131,9 @@ class AudioController(
         tuner.setInstrument(settings.instrument)
         tuner.setA4(settings.a4Hz)
         tuner.setSmoothing(settings.smoothingFrames)
+        tuner.setReadingsPerSecond(settings.readingsPerSecond)
+        historyLength = HISTORY_SECONDS * settings.readingsPerSecond
+        _history.value = history.snapshot(historyLength)
     }
 
     /** Piano tool: the note to sound, or null for silence. */
@@ -146,7 +151,7 @@ class AudioController(
         tuner.readTuner()?.let { reading ->
             _reading.value = reading
             history.add(if (reading.hasPitch) reading.cents else null)
-            _history.value = history.snapshot()
+            _history.value = history.snapshot(historyLength)
         }
         if (AudioNeed.Spectrum in needs) {
             tuner.readSpectrum()?.let {
@@ -222,7 +227,7 @@ class AudioController(
         if (engineRunning) {
             if (restarted) {
                 history.clear()
-                _history.value = history.snapshot()
+                _history.value = history.snapshot(historyLength)
                 spectrumHistory.clear()
             }
             if (autoPoll && pollJob == null) {
@@ -239,6 +244,11 @@ class AudioController(
             _spectrum.value = null
         }
         updateStatus()
+    }
+
+    private companion object {
+        /** Time span of the pitch-over-time strip. */
+        const val HISTORY_SECONDS = 6
     }
 
     private fun updateStatus() {

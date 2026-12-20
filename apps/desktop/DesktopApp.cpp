@@ -394,8 +394,18 @@ void DesktopApp::drawSettingsTab() {
     if (ImGui::Button("Default")) {
         engine.setSmoothingFrames(static_cast<int>(dsp::StabilizerSettings{}.medianLength));
     }
-    ImGui::TextColored(kDim, "%d ms at 50 readings per second. More = steadier, follows slow changes later.",
-                       engine.smoothingFrames() * 20);
+    ImGui::TextColored(kDim, "%d ms at the current reading rate. More = steadier, follows slow changes later.",
+                       engine.smoothingFrames() * 1000 / engine.readingsPerSecond());
+    int rate = engine.readingsPerSecond();
+    if (ImGui::SliderInt("Readings per second", &rate, engine::AnalysisEngine::kMinReadingsPerSecond,
+                         engine::AnalysisEngine::kMaxReadingsPerSecond)) {
+        engine.setReadingsPerSecond(rate);
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("50")) {
+        engine.setReadingsPerSecond(engine::AnalysisEngine::kDefaultReadingsPerSecond);
+    }
+    ImGui::TextColored(kDim, "More = a reading sooner after the sound and a smoother line, for more CPU.");
 
     ImGui::SeparatorText("Input");
     int input = static_cast<int>(m_input);

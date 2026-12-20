@@ -32,8 +32,10 @@ namespace muffledduck::engine {
 /// The engine knows nothing about where audio comes from (IAudioSource) or how it is shown.
 class AnalysisEngine final : public audio::IAudioSink {
 public:
-    /// Analysis frames per second (a new reading every 20 ms).
-    static constexpr double kFramesPerSecond = 50.0;
+    /// Readings (analysis frames) per second: the default gives a new reading every 20 ms.
+    static constexpr int kDefaultReadingsPerSecond = 50;
+    static constexpr int kMinReadingsPerSecond = 10;
+    static constexpr int kMaxReadingsPerSecond = 200;
     static constexpr std::size_t kRingCapacity = std::size_t{1} << 17;  // 2.7 s at 48 kHz
 
     explicit AnalysisEngine(double sampleRate = 48000.0);
@@ -56,6 +58,11 @@ public:
     /// slowly; a new note (a jump of more than 150 cents) still shows at once.
     void setSmoothingFrames(int frames) noexcept;
     [[nodiscard]] int smoothingFrames() const noexcept;
+    /// How often the pitch (and the spectrum, when enabled) is analyzed, clamped to
+    /// kMinReadingsPerSecond..kMaxReadingsPerSecond. More = a reading sooner after the sound and a
+    /// smoother line, for more CPU. The window length (the main delay) does not change.
+    void setReadingsPerSecond(int readingsPerSecond) noexcept;
+    [[nodiscard]] int readingsPerSecond() const noexcept;
     [[nodiscard]] profiles::InstrumentId instrument() const noexcept;
     [[nodiscard]] double a4Hz() const noexcept;
     [[nodiscard]] bool spectrumEnabled() const noexcept;
@@ -86,7 +93,7 @@ public:
 
 private:
     void configureLocked(profiles::InstrumentId instrument);
-    void configureStabilizerLocked(int smoothingFrames);
+    void configureStabilizerLocked(int smoothingFrames, int readingsPerSecond);
     void drainRingLocked();
     void analyzeLocked();
     void runThread();
@@ -96,6 +103,7 @@ private:
     std::atomic<double> m_a4Hz{440.0};
     std::atomic<bool> m_spectrumEnabled{false};
     std::atomic<int> m_smoothingFrames{static_cast<int>(dsp::StabilizerSettings{}.medianLength)};
+    std::atomic<int> m_readingsPerSecond{kDefaultReadingsPerSecond};
 
     SpscRingBuffer<float> m_ring{kRingCapacity};
     std::atomic<std::size_t> m_hopSize{960};  ///< Samples per analysis frame; set by prepare().
@@ -106,6 +114,7 @@ private:
     std::mutex m_analysisMutex;
     profiles::InstrumentId m_configuredInstrument = profiles::InstrumentId::Guitar;
     int m_configuredSmoothing = 0;
+    int m_configuredReadingsPerSecond = 0;
     std::vector<float> m_history;  ///< The latest samples, oldest first.
     std::size_t m_historyFilled = 0;
     std::vector<float> m_drainBuffer;

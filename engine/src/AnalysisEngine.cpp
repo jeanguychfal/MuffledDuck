@@ -15,6 +15,13 @@ std::size_t spectrumSizeFor(double sampleRate) {
     return std::clamp<std::size_t>(dsp::Fft::nextPowerOfTwo(scaled), 1024, SpectrumSnapshot::kMaxFftSize);
 }
 
+std::size_t hopSizeFor(double sampleRate, int readingsPerSecond) {
+    return std::max<std::size_t>(1, static_cast<std::size_t>(std::lround(sampleRate / readingsPerSecond)));
+}
+
+/// How long the last note stays on screen after the sound stops, whatever the reading rate.
+constexpr double kHoldSeconds = 0.16;
+
 float toDb(float rms) {
     return rms > 1e-6f ? 20.0f * std::log10(rms) : -120.0f;
 }
@@ -35,7 +42,7 @@ void AnalysisEngine::prepare(double sampleRate) {
     m_ring.clear();
     m_received = 0;
     m_dropped = 0;
-    m_hopSize = std::max<std::size_t>(1, static_cast<std::size_t>(std::lround(sampleRate / kFramesPerSecond)));
+    m_hopSize = hopSizeFor(sampleRate, m_readingsPerSecond.load());
 
     // The history holds the longest window any profile or the spectrum needs, so changing the
     // instrument later never allocates it again.
@@ -55,13 +62,15 @@ void AnalysisEngine::prepare(double sampleRate) {
 void AnalysisEngine::configureLocked(profiles::InstrumentId instrument) {
     m_configuredInstrument = instrument;
     m_yin.prepare(profiles::yinSettingsFor(profiles::profileFor(instrument), m_sampleRate.load()));
-    configureStabilizerLocked(m_smoothingFrames.load());
+    configureStabilizerLocked(m_smoothingFrames.load(), m_readingsPerSecond.load());
 }
 
-void AnalysisEngine::configureStabilizerLocked(int smoothingFrames) {
+void AnalysisEngine::configureStabilizerLocked(int smoothingFrames, int readingsPerSecond) {
     m_configuredSmoothing = smoothingFrames;
+    m_configuredReadingsPerSecond = readingsPerSecond;
     dsp::StabilizerSettings settings;
     settings.medianLength = static_cast<std::size_t>(smoothingFrames);
+    settings.holdFrames = static_cast<std::size_t>(std::max(1L, std::lround(kHoldSeconds * readingsPerSecond)));
     m_stabilizer.configure(settings);
     m_stabilizer.setA4Hz(m_a4Hz.load());
 }
@@ -109,6 +118,18 @@ int AnalysisEngine::smoothingFrames() const noexcept {
     return m_smoothingFrames.load();
 }
 
+void AnalysisEngine::setReadingsPerSecond(int readingsPerSecond) noexcept {
+    const int clamped = std::clamp(readingsPerSecond, kMinReadingsPerSecond, kMaxReadingsPerSecond);
+    m_readingsPerSecond = clamped;
+    // Read by the audio thread (when to wake) and the analysis thread (when to analyze): a hop
+    // that changes between the two only moves one wake-up.
+    m_hopSize = hopSizeFor(m_sampleRate.load(), clamped);
+}
+
+int AnalysisEngine::readingsPerSecond() const noexcept {
+    return m_readingsPerSecond.load();
+}
+
 bool AnalysisEngine::spectrumEnabled() const noexcept {
     return m_spectrumEnabled.load();
 }
@@ -148,7 +169,7 @@ bool AnalysisEngine::analyzeOnce() {
         return false;
     }
     // If the thread fell behind, several hops are waiting: analyzing the newest window is enough.
-    // The remainder carries over, so readings stay exactly kFramesPerSecond apart.
+    // The remainder carries over, so readings stay exactly one hop apart.
     m_samplesSinceAnalysis %= hop;
     analyzeLocked();
     return true;
@@ -158,8 +179,9 @@ void AnalysisEngine::analyzeLocked() {
     const profiles::InstrumentId instrumentNow = static_cast<profiles::InstrumentId>(m_instrument.load());
     if (instrumentNow != m_configuredInstrument) {
         configureLocked(instrumentNow);  // analysis thread: allocation is allowed here
-    } else if (const int smoothing = m_smoothingFrames.load(); smoothing != m_configuredSmoothing) {
-        configureStabilizerLocked(smoothing);
+    } else if (m_smoothingFrames.load() != m_configuredSmoothing ||
+               m_readingsPerSecond.load() != m_configuredReadingsPerSecond) {
+        configureStabilizerLocked(m_smoothingFrames.load(), m_readingsPerSecond.load());
     }
     const double a4 = m_a4Hz.load();
     m_stabilizer.setA4Hz(a4);

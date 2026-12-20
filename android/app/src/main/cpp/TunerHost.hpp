@@ -30,6 +30,7 @@ public:
     void setInstrument(int instrument) noexcept;
     void setA4Hz(float a4Hz) noexcept { m_service.engine().setA4Hz(a4Hz); }
     void setSmoothingFrames(int frames) noexcept { m_service.engine().setSmoothingFrames(frames); }
+    void setReadingsPerSecond(int rate) noexcept { m_service.engine().setReadingsPerSecond(rate); }
     void setSpectrumEnabled(bool enabled) noexcept { m_service.engine().setSpectrumEnabled(enabled); }
 
     /// Writes the newest reading if there is a new one. Returns true if it wrote.

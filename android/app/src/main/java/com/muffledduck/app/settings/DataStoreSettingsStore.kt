@@ -44,6 +44,7 @@ class DataStoreSettingsStore(context: Context, private val scope: CoroutineScope
                 preferences[SHOW_WRITTEN] = snapshot.showWritten
                 preferences[THEME] = snapshot.theme.name
                 preferences[SMOOTHING_FRAMES] = snapshot.smoothingFrames
+                preferences[READINGS_PER_SECOND] = snapshot.readingsPerSecond
             }
         }
     }
@@ -54,6 +55,7 @@ class DataStoreSettingsStore(context: Context, private val scope: CoroutineScope
         showWritten = this[SHOW_WRITTEN] ?: true,
         theme = ThemeMode.entries.firstOrNull { it.name == this[THEME] } ?: ThemeMode.System,
         smoothingFrames = Settings.clampSmoothing(this[SMOOTHING_FRAMES] ?: Settings.DEFAULT_SMOOTHING_FRAMES),
+        readingsPerSecond = Settings.clampReadingsPerSecond(this[READINGS_PER_SECOND] ?: Settings.DEFAULT_READINGS_PER_SECOND),
     )
 
     private companion object {
@@ -62,5 +64,6 @@ class DataStoreSettingsStore(context: Context, private val scope: CoroutineScope
         val SHOW_WRITTEN = booleanPreferencesKey("show_written")
         val THEME = stringPreferencesKey("theme")
         val SMOOTHING_FRAMES = intPreferencesKey("smoothing_frames")
+        val READINGS_PER_SECOND = intPreferencesKey("readings_per_second")
     }
 }

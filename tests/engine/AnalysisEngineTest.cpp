@@ -61,6 +61,47 @@ TEST(AnalysisEngine, PublishesFiftyReadingsPerSecond) {
     EXPECT_NEAR(static_cast<double>(engine->tuner().sequence), 50.0, 1.0);
 }
 
+TEST(AnalysisEngine, PublishesTheConfiguredNumberOfReadings) {
+    for (const int rate : {20, 100, 200}) {
+        auto engine = makeEngine(InstrumentId::Guitar);
+        engine->setReadingsPerSecond(rate);
+        dsp::SignalGenerator generator(dsp::SignalSpec::sine(440.0), kSampleRate);
+        // Blocks smaller than the shortest hop (240 samples at 200 per second): one reading per hop.
+        std::vector<float> block(120);
+        for (int i = 0; i < 400; ++i) {
+            generator.render(block);
+            engine->onAudio(block);
+            (void)engine->analyzeOnce();
+        }
+        ASSERT_TRUE(engine->pollTuner());
+        EXPECT_NEAR(static_cast<double>(engine->tuner().sequence), rate, 1.0) << rate << " per second";
+        EXPECT_EQ(dsp::noteName(engine->tuner().midi), "A4");
+    }
+}
+
+TEST(AnalysisEngine, ReadingsPerSecondIsClamped) {
+    AnalysisEngine engine(kSampleRate);
+    EXPECT_EQ(engine.readingsPerSecond(), AnalysisEngine::kDefaultReadingsPerSecond);
+    engine.setReadingsPerSecond(1);
+    EXPECT_EQ(engine.readingsPerSecond(), AnalysisEngine::kMinReadingsPerSecond);
+    engine.setReadingsPerSecond(100000);
+    EXPECT_EQ(engine.readingsPerSecond(), AnalysisEngine::kMaxReadingsPerSecond);
+}
+
+TEST(AnalysisEngine, NoteHoldLastsTheSameTimeAtAnyRate) {
+    auto engine = makeEngine(InstrumentId::Guitar);
+    engine->setReadingsPerSecond(200);
+    dsp::SignalGenerator generator(dsp::SignalSpec::sine(220.0), kSampleRate);
+    feed(*engine, generator, 0.5);
+    generator.prepare(dsp::SignalSpec::silence(), kSampleRate);
+    feed(*engine, generator, 0.1);  // a short gap: the note stays (8 frames would be only 40 ms here)
+    ASSERT_TRUE(engine->pollTuner());
+    EXPECT_TRUE(engine->tuner().hasPitch);
+    feed(*engine, generator, 0.3);
+    ASSERT_TRUE(engine->pollTuner());
+    EXPECT_FALSE(engine->tuner().hasPitch);
+}
+
 TEST(AnalysisEngine, GuitarModeShowsTheNearestString) {
     auto engine = makeEngine(InstrumentId::Guitar);
     dsp::SignalGenerator generator(dsp::SignalSpec::guitarLike(110.0 * std::pow(2.0, -20.0 / 1200.0)), kSampleRate);
@@ -117,7 +158,7 @@ int readingsToFollowASmallDrift(int smoothingFrames) {
     auto engine = makeEngine(InstrumentId::Guitar);
     engine->setSmoothingFrames(smoothingFrames);
     dsp::SignalGenerator generator(dsp::SignalSpec::sine(440.0), kSampleRate);
-    std::vector<float> hop(static_cast<std::size_t>(kSampleRate / AnalysisEngine::kFramesPerSecond));
+    std::vector<float> hop(static_cast<std::size_t>(kSampleRate / AnalysisEngine::kDefaultReadingsPerSecond));
     for (int i = 0; i < 40; ++i) {
         generator.render(hop);
         engine->onAudio(hop);
@@ -211,7 +252,7 @@ TEST(AnalysisEngine, ThreadWakesWhenAHopOfAudioArrives) {
     std::this_thread::sleep_for(std::chrono::milliseconds(20));  // asleep, waiting for audio
     EXPECT_FALSE(engine->pollTuner());
 
-    const std::size_t hop = static_cast<std::size_t>(kSampleRate / AnalysisEngine::kFramesPerSecond);
+    const std::size_t hop = static_cast<std::size_t>(kSampleRate / AnalysisEngine::kDefaultReadingsPerSecond);
     const std::vector<float> almostAHop(hop - 1, 0.1f);
     engine->onAudio(almostAHop);
     std::this_thread::sleep_for(std::chrono::milliseconds(20));

@@ -172,6 +172,40 @@ TEST(AnalysisEngine, PrepareForANewSampleRate) {
     EXPECT_NEAR(engine->tuner().cents, 0.0f, 1.0f);
 }
 
+TEST(AnalysisEngine, ThreadWakesWhenAHopOfAudioArrives) {
+    auto engine = makeEngine(InstrumentId::Guitar);
+    engine->startThread();
+    std::this_thread::sleep_for(std::chrono::milliseconds(20));  // asleep, waiting for audio
+    EXPECT_FALSE(engine->pollTuner());
+
+    const std::size_t hop = static_cast<std::size_t>(kSampleRate / AnalysisEngine::kFramesPerSecond);
+    const std::vector<float> almostAHop(hop - 1, 0.1f);
+    engine->onAudio(almostAHop);
+    std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    EXPECT_FALSE(engine->pollTuner()) << "analyzed before a whole hop arrived";
+
+    const std::vector<float> lastSample(1, 0.1f);
+    engine->onAudio(lastSample);
+    bool published = false;
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+    while (!published && std::chrono::steady_clock::now() < deadline) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        published = engine->pollTuner();
+    }
+    EXPECT_TRUE(published);
+    engine->stopThread();  // must not hang while the thread waits for more audio
+    EXPECT_FALSE(engine->isThreadRunning());
+}
+
+TEST(AnalysisEngine, StopsWhileWaitingForAudio) {
+    auto engine = makeEngine(InstrumentId::Guitar);
+    for (int i = 0; i < 20; ++i) {
+        engine->startThread();
+        engine->stopThread();
+    }
+    EXPECT_FALSE(engine->isThreadRunning());
+}
+
 TEST(TunerService, RunsWithASyntheticSourceOnRealThreads) {
     TunerService service;
     service.engine().setInstrument(InstrumentId::Guitar);

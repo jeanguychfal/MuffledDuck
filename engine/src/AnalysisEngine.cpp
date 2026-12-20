@@ -3,7 +3,6 @@
 #include "muffledduck/dsp/Fft.hpp"
 
 #include <algorithm>
-#include <chrono>
 #include <cmath>
 
 namespace muffledduck::engine {
@@ -36,7 +35,7 @@ void AnalysisEngine::prepare(double sampleRate) {
     m_ring.clear();
     m_received = 0;
     m_dropped = 0;
-    m_hopSize = static_cast<std::size_t>(std::lround(sampleRate / kFramesPerSecond));
+    m_hopSize = std::max<std::size_t>(1, static_cast<std::size_t>(std::lround(sampleRate / kFramesPerSecond)));
 
     // The history holds the longest window any profile or the spectrum needs, so changing the
     // instrument later never allocates it again.
@@ -62,9 +61,16 @@ void AnalysisEngine::configureLocked(profiles::InstrumentId instrument) {
 
 void AnalysisEngine::onAudio(std::span<const float> mono) noexcept {
     const std::size_t written = m_ring.push(mono);
-    m_received.fetch_add(mono.size(), std::memory_order_relaxed);
+    const std::uint64_t before = m_received.fetch_add(mono.size(), std::memory_order_relaxed);
     if (written < mono.size()) {
         m_dropped.fetch_add(mono.size() - written, std::memory_order_relaxed);
+    }
+    // Wake the analysis thread only when this block completes a hop: that is exactly when
+    // analyzeOnce() has something to do (both count from prepare()), so 50 wake-ups per second.
+    const std::uint64_t hop = m_hopSize.load(std::memory_order_relaxed);
+    if ((before + mono.size()) / hop != before / hop) {
+        m_wakeups.fetch_add(1, std::memory_order_release);
+        m_wakeups.notify_one();
     }
 }
 
@@ -122,12 +128,13 @@ void AnalysisEngine::drainRingLocked() {
 bool AnalysisEngine::analyzeOnce() {
     std::lock_guard lock(m_analysisMutex);
     drainRingLocked();
-    if (m_samplesSinceAnalysis < m_hopSize) {
+    const std::size_t hop = m_hopSize.load(std::memory_order_relaxed);
+    if (m_samplesSinceAnalysis < hop) {
         return false;
     }
     // If the thread fell behind, several hops are waiting: analyzing the newest window is enough.
     // The remainder carries over, so readings stay exactly kFramesPerSecond apart.
-    m_samplesSinceAnalysis %= m_hopSize;
+    m_samplesSinceAnalysis %= hop;
     analyzeLocked();
     return true;
 }
@@ -204,6 +211,9 @@ void AnalysisEngine::startThread() {
 
 void AnalysisEngine::stopThread() {
     m_threadRunning = false;
+    // Wake the thread if it is asleep waiting for audio (the source is already stopped).
+    m_wakeups.fetch_add(1, std::memory_order_release);
+    m_wakeups.notify_all();
     if (m_thread.joinable()) {
         m_thread.join();
     }
@@ -211,10 +221,11 @@ void AnalysisEngine::stopThread() {
 
 void AnalysisEngine::runThread() {
     while (m_threadRunning.load()) {
+        // Read the counter before looking for audio: a wake-up that comes in between changes it,
+        // so wait() returns at once instead of missing it.
+        const std::uint32_t seen = m_wakeups.load(std::memory_order_acquire);
         if (!analyzeOnce()) {
-            // The audio callback never signals (that would need a system call on the audio
-            // thread), so the analysis polls: 5 ms is well under one 20 ms hop.
-            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+            m_wakeups.wait(seen, std::memory_order_acquire);
         }
     }
 }

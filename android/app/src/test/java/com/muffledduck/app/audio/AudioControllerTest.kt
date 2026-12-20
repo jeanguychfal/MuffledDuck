@@ -147,19 +147,19 @@ class AudioControllerTest {
     }
 
     @Test
-    fun autoPollingReadsAbout30TimesPerSecond() {
+    fun autoPollingReadsOncePerFrame() {
         val polling = AudioController(
-            tuner, tone, scope, autoPoll = true, pollIntervalMs = 33,
+            tuner, tone, scope, autoPoll = true, pollClock = IntervalFrameClock(16),
             pollDispatcher = StandardTestDispatcher(scope.testScheduler),
         )
         polling.setForeground(true)
         polling.setMicPermission(true)
         polling.setNeeds(tunerNeeds)
         tuner.nextReading = TunerReading(hasPitch = true, midi = 64)
-        scope.runCurrent()
+        scope.advanceTimeBy(17)
         assertEquals(64, polling.reading.value.midi)
         tuner.nextReading = TunerReading(hasPitch = true, midi = 65)
-        scope.advanceTimeBy(40)
+        scope.advanceTimeBy(17)
         assertEquals(65, polling.reading.value.midi)
         polling.setForeground(false)  // stops polling and clears the reading
         assertFalse(polling.reading.value.hasPitch)

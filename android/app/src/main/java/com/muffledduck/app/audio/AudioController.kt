@@ -5,11 +5,11 @@ import com.muffledduck.app.Note
 import com.muffledduck.app.model.SpectrumFrame
 import com.muffledduck.app.model.TunerReading
 import com.muffledduck.app.settings.Settings
+import androidx.compose.runtime.MonotonicFrameClock
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -53,7 +53,11 @@ class AudioController(
     private val scope: CoroutineScope,
     /** Tests turn this off and call [pollOnce] themselves. */
     private val autoPoll: Boolean = true,
-    private val pollIntervalMs: Long = 33,
+    /**
+     * Paces the poll loop: one poll per tick. The app passes a [VsyncFrameClock] so each new
+     * reading is taken at the next display frame; tests use an [IntervalFrameClock].
+     */
+    private val pollClock: MonotonicFrameClock = IntervalFrameClock(16),
     /** Lifecycle decisions are logged here (the app sends them to logcat, tag MuffledDuck). */
     private val log: (String) -> Unit = {},
     private val engineDispatcher: CoroutineDispatcher = Dispatchers.Unconfined,
@@ -223,8 +227,7 @@ class AudioController(
             if (autoPoll && pollJob == null) {
                 pollJob = scope.launch(pollDispatcher) {
                     while (isActive) {
-                        pollOnce()
-                        delay(pollIntervalMs)
+                        pollClock.withFrameNanos { pollOnce() }
                     }
                 }
             }

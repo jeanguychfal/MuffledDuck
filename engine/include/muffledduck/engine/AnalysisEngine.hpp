@@ -20,8 +20,10 @@ namespace muffledduck::engine {
 
 /// The glue between an audio input and the UIs.
 ///
-///   audio thread     onAudio(): copies samples into a lock-free ring buffer. Nothing else.
-///   analysis thread  analyzeOnce() (in a loop started by startThread()): takes new samples,
+///   audio thread     onAudio(): copies samples into a lock-free ring buffer and, once a hop of
+///                    new audio is in, wakes the analysis thread. Nothing else.
+///   analysis thread  analyzeOnce() (in a loop started by startThread()): sleeps until woken,
+///                    takes new samples,
 ///                    runs YIN + stabilizer (always) and the FFT spectrum (only when enabled),
 ///                    publishes the results through lock-free triple buffers.
 ///   UI thread        pollTuner()/tuner(), pollSpectrum()/spectrum(): read the latest results;
@@ -89,6 +91,7 @@ private:
     std::atomic<bool> m_spectrumEnabled{false};
 
     SpscRingBuffer<float> m_ring{kRingCapacity};
+    std::atomic<std::size_t> m_hopSize{960};  ///< Samples per analysis frame; set by prepare().
     std::atomic<std::uint64_t> m_received{0};
     std::atomic<std::uint64_t> m_dropped{0};
 
@@ -98,7 +101,6 @@ private:
     std::vector<float> m_history;  ///< The latest samples, oldest first.
     std::size_t m_historyFilled = 0;
     std::vector<float> m_drainBuffer;
-    std::size_t m_hopSize = 960;
     std::size_t m_samplesSinceAnalysis = 0;
     dsp::YinPitchDetector m_yin;
     dsp::PitchStabilizer m_stabilizer;
@@ -109,6 +111,10 @@ private:
     TripleBuffer<SpectrumSnapshot> m_spectrum;
 
     std::atomic<bool> m_threadRunning{false};
+    /// Bumped (and notified) by the audio thread for every hop of new audio, and by stopThread().
+    /// The analysis thread sleeps on it with std::atomic::wait (a futex: no lock, never blocks the
+    /// audio thread, and only a system call when the analysis thread is actually asleep).
+    std::atomic<std::uint32_t> m_wakeups{0};
     std::thread m_thread;
 };
 

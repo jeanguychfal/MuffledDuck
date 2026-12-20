@@ -36,8 +36,11 @@ audio thread ──onAudio()──► SpscRingBuffer ──► analysis thread �
                                                 FFT only if spectrum enabled
 ```
 
-- The audio callback **only copies samples** into the ring buffer: no allocation, lock, I/O or log.
-- The analysis thread polls every 5 ms (the audio thread never signals: that would be a system call).
+- The audio callback **only copies samples** into the ring buffer (and wakes the analysis thread): no
+  allocation, lock, I/O or log.
+- The analysis thread sleeps until the audio thread wakes it, once per hop of new audio (50 times a
+  second), through `std::atomic::wait`/`notify_one`: a futex, no lock, and the audio thread never
+  blocks (the same mechanism as Android's own audio FIFOs).
   It may allocate (e.g. when the instrument changes the window size).
 - The UI reads the newest result through a triple buffer: neither side ever waits.
 - `TunerService` starts and stops a source and the analysis thread together; front ends use it.
@@ -71,7 +74,8 @@ Tools                   Tuner · Spectrum · Piano · Settings: portrait + lands
 - `AudioController` decides on the main thread; opening, retuning and closing streams (Oboe calls that
   can take a while) run one after the other on an `audio-control` thread, so the UI never waits.
   Every decision and its duration is logged: `adb logcat -s MuffledDuck`.
-- Readings are polled from the engine about 30 times a second on a background thread and published
+- Readings are polled from the engine once per display frame (`VsyncFrameClock`: Choreographer vsync on a
+  thread of its own, so a busy UI thread does not delay it) and published
   as `StateFlow`s; Compose screens only collect them. The spectrogram is drawn from a history of
   every spectrum polled, so its time axis stays right even when the screen drops frames.
 - Tools declare their needs (`TunerReadings`, `Spectrum`, `ToneOutput`). The FFT only runs while a tool

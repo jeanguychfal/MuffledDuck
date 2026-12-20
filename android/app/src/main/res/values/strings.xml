@@ -12,7 +12,6 @@
     <string name="guitar_string_hint">String %1$d (%2$s) %3$+.0f cents</string>
     <string name="written_hint">Written pitch · concert %1$s</string>
     <string name="concert_hint">Concert pitch · written %1$s</string>
-    <string name="piano_hint">Piano: note only (pianos are stretch-tuned)</string>
     <string name="pitch_history">Pitch over time (cents)</string>
     <string name="overlay_reading">%1$s  %2$+.0f¢  %3$.1f Hz</string>
 

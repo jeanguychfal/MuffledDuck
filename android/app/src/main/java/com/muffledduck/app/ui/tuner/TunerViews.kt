@@ -45,7 +45,7 @@ fun TunerReadout(reading: TunerReading, preferWritten: Boolean, noteSize: TextUn
             NoteNames.name(shown),
             fontSize = noteSize,
             fontWeight = FontWeight.Bold,
-            color = TunerColors.forCents(reading.cents, reading.tuningAdvice),
+            color = TunerColors.forCents(reading.cents),
             modifier = Modifier.testTag("note_name"),
         )
         Text(
@@ -60,7 +60,6 @@ fun TunerReadout(reading: TunerReading, preferWritten: Boolean, noteSize: TextUn
             )
             reading.instrument.transposes && preferWritten -> stringResource(R.string.written_hint, NoteNames.name(reading.midi))
             reading.instrument.transposes -> stringResource(R.string.concert_hint, NoteNames.name(reading.writtenMidi))
-            !reading.tuningAdvice -> stringResource(R.string.piano_hint)
             else -> null
         }
         if (hint != null) {
@@ -96,7 +95,7 @@ fun TunerNeedle(reading: TunerReading, modifier: Modifier = Modifier, height: Dp
             drawText(layout, topLeft = Offset(x - layout.size.width / 2f, baseline + 4.dp.toPx()))
         }
         if (reading.hasPitch) {
-            val color = TunerColors.forCents(reading.cents, reading.tuningAdvice)
+            val color = TunerColors.forCents(reading.cents)
             val x = xFor(reading.cents)
             drawLine(color, Offset(x, baseline), Offset(x, 2.dp.toPx()), strokeWidth = 5.dp.toPx(), cap = StrokeCap.Round)
             drawCircle(color, radius = 7.dp.toPx(), center = Offset(x, baseline))

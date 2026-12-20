@@ -12,8 +12,7 @@ enum class Instrument(
     val transpositionSemitones: Int,
 ) {
     Guitar(0, "guitar", "Guitar", 0),
-    TenorSax(1, "tenor-sax", "Tenor sax (B\u266D)", 14),
-    Piano(2, "piano", "Piano", 0);
+    TenorSax(1, "tenor-sax", "Tenor sax (B\u266D)", 14);
 
     val transposes: Boolean
         get() = transpositionSemitones != 0

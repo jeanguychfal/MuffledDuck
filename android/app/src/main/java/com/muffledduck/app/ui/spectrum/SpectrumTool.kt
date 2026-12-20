@@ -52,7 +52,7 @@ private fun ReadingOverlay(reading: TunerReading, preferWritten: Boolean, modifi
             .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.75f), RoundedCornerShape(8.dp))
             .padding(horizontal = 10.dp, vertical = 4.dp)
             .testTag("spectrum_overlay"),
-        color = if (reading.hasPitch) TunerColors.forCents(reading.cents, reading.tuningAdvice) else MaterialTheme.colorScheme.onSurface,
+        color = if (reading.hasPitch) TunerColors.forCents(reading.cents) else MaterialTheme.colorScheme.onSurface,
         style = MaterialTheme.typography.titleMedium,
     )
 }

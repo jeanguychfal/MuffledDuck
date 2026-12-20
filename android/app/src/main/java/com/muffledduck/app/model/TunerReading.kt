@@ -12,8 +12,6 @@ data class TunerReading(
     /** Nearest open guitar string (6 = low E .. 1 = high E), 0 = none. */
     val guitarString: Int = 0,
     val guitarStringCents: Float = 0f,
-    /** False for piano: show the note, not "in tune / out of tune" (pianos are stretch-tuned). */
-    val tuningAdvice: Boolean = true,
     val instrument: Instrument = Instrument.Guitar,
     val sequence: Long = 0,
 ) {
@@ -23,7 +21,7 @@ data class TunerReading(
 
     companion object {
         /** Size of the float array the native engine fills (TunerHost::kTunerFields in C++). */
-        const val FIELD_COUNT = 12
+        const val FIELD_COUNT = 11
 
         fun fromFields(f: FloatArray): TunerReading = TunerReading(
             hasPitch = f[0] != 0f,
@@ -35,9 +33,8 @@ data class TunerReading(
             levelDb = f[6],
             guitarString = f[7].toInt(),
             guitarStringCents = f[8],
-            tuningAdvice = f[9] != 0f,
-            instrument = Instrument.fromNativeId(f[10].toInt()),
-            sequence = f[11].toLong(),
+            instrument = Instrument.fromNativeId(f[9].toInt()),
+            sequence = f[10].toLong(),
         )
     }
 }

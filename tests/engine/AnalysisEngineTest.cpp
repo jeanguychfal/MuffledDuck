@@ -79,17 +79,6 @@ TEST(AnalysisEngine, FrettedNoteShowsNoString) {
     EXPECT_EQ(engine->tuner().guitarString, 0);
 }
 
-TEST(AnalysisEngine, PianoModeGivesNoTuningAdvice) {
-    auto engine = makeEngine(InstrumentId::Piano);
-    dsp::SignalGenerator generator(dsp::SignalSpec::pianoLike(261.63), kSampleRate);
-    feed(*engine, generator, 0.5);
-    ASSERT_TRUE(engine->pollTuner());
-    EXPECT_TRUE(engine->tuner().hasPitch);
-    EXPECT_FALSE(engine->tuner().tuningAdvice);
-    EXPECT_EQ(dsp::noteName(engine->tuner().midi), "C4");
-    EXPECT_EQ(engine->analysisWindowSize(), 4096u);
-}
-
 TEST(AnalysisEngine, SilenceHasNoPitch) {
     auto engine = makeEngine(InstrumentId::Guitar);
     dsp::SignalGenerator generator(dsp::SignalSpec::silence(), kSampleRate);
@@ -111,14 +100,15 @@ TEST(AnalysisEngine, A4SettingShiftsTheCents) {
 
 TEST(AnalysisEngine, InstrumentCanChangeWhileRunning) {
     auto engine = makeEngine(InstrumentId::Guitar);
-    dsp::SignalGenerator generator(dsp::SignalSpec::pianoLike(55.0), kSampleRate);
+    dsp::SignalGenerator generator(dsp::SignalSpec::guitarLike(110.0), kSampleRate);
     feed(*engine, generator, 0.3);
-    engine->setInstrument(InstrumentId::Piano);
-    generator.prepare(dsp::SignalSpec::pianoLike(30.87), kSampleRate);  // B0: below the guitar range
+    engine->setInstrument(InstrumentId::TenorSax);
+    generator.prepare(dsp::SignalSpec::saxLike(233.08), kSampleRate);  // concert B-flat 3
     feed(*engine, generator, 0.5);
     ASSERT_TRUE(engine->pollTuner());
-    EXPECT_EQ(engine->tuner().instrument, InstrumentId::Piano);
-    EXPECT_EQ(dsp::noteName(engine->tuner().midi), "B0");
+    EXPECT_EQ(engine->tuner().instrument, InstrumentId::TenorSax);
+    EXPECT_EQ(dsp::noteName(engine->tuner().midi), "A#3");
+    EXPECT_EQ(dsp::noteName(engine->tuner().writtenMidi), "C5");  // the sax player's written note
 }
 
 TEST(AnalysisEngine, SpectrumOnlyWhenEnabled) {

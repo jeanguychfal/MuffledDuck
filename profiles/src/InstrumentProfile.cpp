@@ -11,12 +11,9 @@ namespace {
 
 // Guitar: E2 (82 Hz) to about E6 at the 24th fret; drop-D and down-tuning still fit above 60 Hz.
 // Tenor sax: concert A-flat 2 (written B-flat 3) up to concert E5, plus altissimo.
-// Piano: A0 (27.5 Hz) to C8 (4186 Hz); the long window is the price of the lowest octave.
-constexpr std::array<InstrumentProfile, 3> kProfiles{{
-    {InstrumentId::Guitar, "guitar", "Guitar", 82.41, 1318.5, 60.0, 1500.0, 2048, 0, true, true},
-    {InstrumentId::TenorSax, "tenor-sax", "Tenor sax (B\xE2\x99\xAD)", 103.83, 830.6, 90.0, 1100.0, 2048, 14, false,
-     true},
-    {InstrumentId::Piano, "piano", "Piano", 27.5, 4186.0, 26.0, 4400.0, 4096, 0, false, false},
+constexpr std::array<InstrumentProfile, 2> kProfiles{{
+    {InstrumentId::Guitar, "guitar", "Guitar", 82.41, 1318.5, 60.0, 1500.0, 2048, 0, true},
+    {InstrumentId::TenorSax, "tenor-sax", "Tenor sax (B\xE2\x99\xAD)", 103.83, 830.6, 90.0, 1100.0, 2048, 14, false},
 }};
 
 }  // namespace

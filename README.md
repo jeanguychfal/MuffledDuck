@@ -5,7 +5,7 @@ It targets **PC** (Windows, Linux) and **Android** (first test device: Samsung G
 
 ## Status
 
-**Plan v1 is in place: a real-time tuner and live spectrum** for guitar, tenor sax (B♭) and piano, on
+**Plan v1 is in place: a real-time tuner and live spectrum** for guitar and tenor sax (B♭), on
 the phone and on the PC, from one tested C++ engine
 ([plan](docs/brainstorm/plan-v1-realtime.md)).
 
@@ -21,7 +21,7 @@ the phone and on the PC, from one tested C++ engine
 ```
 core/        Audio abstractions: IAudioProcessor, ProcessorChain, buffers, smoothing, test signals
 dsp/         Pure DSP: FFT, windows, YIN pitch detection, note math, smoothing, spectrum, test signals
-profiles/    Instrument profiles: guitar, tenor sax (B♭), piano
+profiles/    Instrument profiles: guitar, tenor sax (B♭)
 audio/       Audio inputs behind IAudioSource: synthetic, WAV file, desktop microphone (miniaudio)
 engine/      Lock-free ring buffer, analysis thread, result publishing (shared by every front end)
 plugins/     One library per plugin (gain/ for now), each depends only on core

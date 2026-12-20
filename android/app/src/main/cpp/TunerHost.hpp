@@ -15,7 +15,7 @@ namespace muffledduck::android {
 class TunerHost {
 public:
     // Layout of the tuner array (see TunerReading.kt, which must match).
-    static constexpr std::size_t kTunerFields = 12;
+    static constexpr std::size_t kTunerFields = 11;
     // Spectrum array: [bandMaxHz, fundamentalHz, sequence, bandCount, bands..., harmonics...].
     static constexpr std::size_t kSpectrumHeader = 4;
     static constexpr std::size_t kSpectrumFields =

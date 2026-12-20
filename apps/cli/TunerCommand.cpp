@@ -60,9 +60,6 @@ std::string formatReading(const engine::TunerReading& r) {
         std::snprintf(line, sizeof(line), "  string %d %+4.0f c", r.guitarString, static_cast<double>(r.guitarStringCents));
         text += line;
     }
-    if (!r.tuningAdvice) {
-        text += "  (piano: note only)";
-    }
     return text;
 }
 

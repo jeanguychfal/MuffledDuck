@@ -166,7 +166,6 @@ void AnalysisEngine::analyzeLocked() {
     reading.cents = static_cast<float>(stable.cents);
     reading.confidence = estimate.confidence;
     reading.levelDb = toDb(estimate.rms);
-    reading.tuningAdvice = profile.givesTuningAdvice;
     reading.instrument = profile.id;
     reading.a4Hz = static_cast<float>(a4);
     reading.sequence = m_sequence;

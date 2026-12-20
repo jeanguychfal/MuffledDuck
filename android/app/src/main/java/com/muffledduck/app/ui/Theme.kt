@@ -12,11 +12,9 @@ object TunerColors {
     val InTune = Color(0xFF4CC870)
     val Close = Color(0xFFF2B33D)
     val Off = Color(0xFFEF5A4C)
-    val NoAdvice = Color(0xFF8DB8FF)
 
-    /** Green within ±5 cents, amber within ±15, red beyond; blue when no advice is given (piano). */
-    fun forCents(cents: Float, advice: Boolean): Color = when {
-        !advice -> NoAdvice
+    /** Green within ±5 cents, amber within ±15, red beyond. */
+    fun forCents(cents: Float): Color = when {
         kotlin.math.abs(cents) <= 5f -> InTune
         kotlin.math.abs(cents) <= 15f -> Close
         else -> Off

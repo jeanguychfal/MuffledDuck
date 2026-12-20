@@ -42,7 +42,7 @@ private:
     void drawSpectrumTab();
     void drawSettingsTab();
     void drawStatusLine();
-    void drawNeedle(float cents, bool advice, float width, float height);
+    void drawNeedle(float cents, float width, float height);
     void drawHistory(float width, float height);
     [[nodiscard]] bool showWritten() const;
 

@@ -13,7 +13,7 @@ Engine      engine/  AnalysisEngine (ring buffer, analysis thread, triple buffer
 Adapters    audio/  SyntheticSource · WavFileSource · MiniaudioCaptureSource (desktop)
             android/.../OboeInputSource (Android)
                   │
-Analysis    profiles/  guitar · tenor sax (B♭) · piano: ranges, windows, transposition, strings
+Analysis    profiles/  guitar · tenor sax (B♭): ranges, windows, transposition, strings
             dsp/       Fft · Window · YinPitchDetector · NoteMath · MedianFilter · PitchStabilizer
                        SpectrumAnalyzer · SignalGenerator      (pure: no I/O, no threads, no UI)
 
@@ -51,7 +51,6 @@ audio thread ──onAudio()──► SpscRingBuffer ──► analysis thread �
 |---|---|---|---|
 | Guitar | 2048 samples (43 ms) | 60 Hz | ~45 ms |
 | Tenor sax | 2048 | 90 Hz | ~45 ms |
-| Piano | 4096 (85 ms) | 26 Hz (below A0) | ~90 ms |
 
 Other sample rates scale the window and round up to a power of two. The spectrum uses an 8192-point
 FFT at 48 kHz (5.9 Hz per bin) with a Hann window.

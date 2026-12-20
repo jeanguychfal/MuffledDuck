@@ -1,4 +1,4 @@
-# Instrument profiles (guitar, tenor sax, piano): ranges, analysis settings, transposition.
+# Instrument profiles (guitar, tenor sax): ranges, analysis settings, transposition.
 add_library(md_profiles
   include/muffledduck/profiles/InstrumentProfile.hpp
   src/InstrumentProfile.cpp)

@@ -26,10 +26,7 @@ const ImVec4 kAmber(0.98f, 0.75f, 0.25f, 1.0f);
 const ImVec4 kRed(0.95f, 0.35f, 0.30f, 1.0f);
 const ImVec4 kDim(0.6f, 0.6f, 0.65f, 1.0f);
 
-ImVec4 centsColor(float cents, bool advice) {
-    if (!advice) {
-        return ImVec4(0.55f, 0.75f, 1.0f, 1.0f);
-    }
+ImVec4 centsColor(float cents) {
     const float distance = std::fabs(cents);
     if (distance <= 5.0f) {
         return kGreen;
@@ -213,7 +210,7 @@ void DesktopApp::drawStatusLine() {
                        engine.sampleRate(), engine.analysisWindowSize(), static_cast<double>(m_reading.levelDb));
 }
 
-void DesktopApp::drawNeedle(float cents, bool advice, float width, float height) {
+void DesktopApp::drawNeedle(float cents, float width, float height) {
     // A horizontal scale from -50 to +50 cents, the needle at the reading.
     ImDrawList* draw = ImGui::GetWindowDrawList();
     const ImVec2 origin = ImGui::GetCursorScreenPos();
@@ -236,8 +233,8 @@ void DesktopApp::drawNeedle(float cents, bool advice, float width, float height)
     draw->AddLine(ImVec2(left, baseline), ImVec2(right, baseline), ImGui::GetColorU32(kDim), 1.5f);
     if (m_reading.hasPitch) {
         const float x = xFor(cents);
-        draw->AddLine(ImVec2(x, baseline), ImVec2(x, origin.y + 2.0f), ImGui::GetColorU32(centsColor(cents, advice)), 5.0f);
-        draw->AddCircleFilled(ImVec2(x, baseline), 7.0f, ImGui::GetColorU32(centsColor(cents, advice)));
+        draw->AddLine(ImVec2(x, baseline), ImVec2(x, origin.y + 2.0f), ImGui::GetColorU32(centsColor(cents)), 5.0f);
+        draw->AddCircleFilled(ImVec2(x, baseline), 7.0f, ImGui::GetColorU32(centsColor(cents)));
     }
     ImGui::Dummy(ImVec2(width, height + ImGui::GetTextLineHeight() + 6.0f));
 }
@@ -271,7 +268,7 @@ void DesktopApp::drawTunerTab() {
     if (r.hasPitch) {
         const int shown = showWritten() ? r.writtenMidi : r.midi;
         const std::string name = dsp::noteName(shown);
-        centeredText(name.c_str(), kBigNoteSize, centsColor(r.cents, r.tuningAdvice));
+        centeredText(name.c_str(), kBigNoteSize, centsColor(r.cents));
         char line[96];
         std::snprintf(line, sizeof(line), "%+.1f cents   %.2f Hz", static_cast<double>(r.cents),
                       static_cast<double>(r.frequencyHz));
@@ -286,17 +283,14 @@ void DesktopApp::drawTunerTab() {
             std::snprintf(line, sizeof(line), "string %d (%s)  %+.0f cents", r.guitarString,
                           dsp::noteName(profiles::kGuitarStandardTuning[static_cast<std::size_t>(6 - r.guitarString)]).c_str(),
                           static_cast<double>(r.guitarStringCents));
-            centeredText(line, 20.0f, centsColor(r.guitarStringCents, true));
-        }
-        if (!r.tuningAdvice) {
-            centeredText("piano: note detection only (stretch tuning)", 16.0f, kDim);
+            centeredText(line, 20.0f, centsColor(r.guitarStringCents));
         }
     } else {
         centeredText("--", kBigNoteSize, kDim);
         centeredText("play a note", kMediumSize, kDim);
     }
     ImGui::Dummy(ImVec2(0.0f, 10.0f));
-    drawNeedle(r.cents, r.tuningAdvice, ImGui::GetContentRegionAvail().x, 70.0f);
+    drawNeedle(r.cents, ImGui::GetContentRegionAvail().x, 70.0f);
     ImGui::EndChild();
 
     if (wide) {

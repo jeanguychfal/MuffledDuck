@@ -9,16 +9,15 @@
 
 namespace muffledduck::profiles {
 
-enum class InstrumentId { Guitar = 0, TenorSax = 1, Piano = 2 };
+enum class InstrumentId { Guitar = 0, TenorSax = 1 };
 
-inline constexpr std::array<InstrumentId, 3> kAllInstruments{InstrumentId::Guitar, InstrumentId::TenorSax,
-                                                             InstrumentId::Piano};
+inline constexpr std::array<InstrumentId, 2> kAllInstruments{InstrumentId::Guitar, InstrumentId::TenorSax};
 
 /// Everything that depends on the instrument: what to listen for and how to show it.
 /// All frequencies are concert pitch (what sounds), with A4 = 440 Hz.
 struct InstrumentProfile {
     InstrumentId id;
-    std::string_view key;          ///< Stable id for settings files: "guitar", "tenor-sax", "piano".
+    std::string_view key;          ///< Stable id for settings files: "guitar", "tenor-sax".
     std::string_view displayName;
     double lowestHz;               ///< Lowest note of the instrument's range.
     double highestHz;              ///< Highest note usually played.
@@ -29,8 +28,6 @@ struct InstrumentProfile {
     /// ninth (14 semitones) below what is written.
     int transpositionSemitones;
     bool showsGuitarStrings;       ///< Show the nearest open string (E A D G B E).
-    /// False for piano: pianos are stretch-tuned, so "cents off equal temperament" is not advice.
-    bool givesTuningAdvice;
 };
 
 [[nodiscard]] const InstrumentProfile& profileFor(InstrumentId id) noexcept;

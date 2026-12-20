@@ -14,6 +14,7 @@ class FakeTunerEngine(var micAvailable: Boolean = true) : TunerEngine {
     var usingTestTone: Float? = null
     var currentInstrument = Instrument.Guitar
     var currentA4 = 440f
+    var currentSmoothing = 5
     var spectrumOn = false
     var nextReading: TunerReading? = null
     var nextSpectrum: SpectrumFrame? = null
@@ -52,6 +53,10 @@ class FakeTunerEngine(var micAvailable: Boolean = true) : TunerEngine {
 
     override fun setA4(hz: Float) {
         currentA4 = hz
+    }
+
+    override fun setSmoothing(frames: Int) {
+        currentSmoothing = frames
     }
 
     override fun setSpectrumEnabled(enabled: Boolean) {

@@ -63,5 +63,10 @@ class ModelTest {
         assertEquals(438.5f, store.settings.value.a4Hz)
         assertEquals(Instrument.TenorSax, store.settings.value.instrument)
         assertFalse(Settings.clampA4(Float.NaN).isNaN())
+        store.update { it.copy(smoothingFrames = 0) }
+        assertEquals(Settings.MIN_SMOOTHING_FRAMES, store.settings.value.smoothingFrames)
+        store.update { it.copy(smoothingFrames = 99) }
+        assertEquals(Settings.MAX_SMOOTHING_FRAMES, store.settings.value.smoothingFrames)
+        assertEquals(5, Settings().smoothingFrames)
     }
 }

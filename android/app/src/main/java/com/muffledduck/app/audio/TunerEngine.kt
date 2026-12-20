@@ -20,6 +20,9 @@ interface TunerEngine : AutoCloseable {
 
     fun setInstrument(instrument: Instrument)
     fun setA4(hz: Float)
+
+    /** Readings combined by the median smoothing (see [com.muffledduck.app.settings.Settings.smoothingFrames]). */
+    fun setSmoothing(frames: Int)
     fun setSpectrumEnabled(enabled: Boolean)
 
     /** The newest reading, or null if nothing new since the last call. */

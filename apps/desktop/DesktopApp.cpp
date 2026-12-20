@@ -385,6 +385,18 @@ void DesktopApp::drawSettingsTab() {
         engine.setA4Hz(m_a4Hz);
     }
 
+    ImGui::SeparatorText("Tuner response");
+    int smoothing = engine.smoothingFrames();
+    if (ImGui::SliderInt("Smoothing (readings)", &smoothing, 1, static_cast<int>(dsp::MedianFilter::kMaxLength))) {
+        engine.setSmoothingFrames(smoothing);
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Default")) {
+        engine.setSmoothingFrames(static_cast<int>(dsp::StabilizerSettings{}.medianLength));
+    }
+    ImGui::TextColored(kDim, "%d ms at 50 readings per second. More = steadier, follows slow changes later.",
+                       engine.smoothingFrames() * 20);
+
     ImGui::SeparatorText("Input");
     int input = static_cast<int>(m_input);
     bool changed = ImGui::RadioButton("Microphone", &input, static_cast<int>(InputKind::Microphone));

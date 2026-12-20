@@ -128,6 +128,7 @@ class AudioController(
     fun applySettings(settings: Settings) {
         tuner.setInstrument(settings.instrument)
         tuner.setA4(settings.a4Hz)
+        tuner.setSmoothing(settings.smoothingFrames)
     }
 
     /** Piano tool: the note to sound, or null for silence. */

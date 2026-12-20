@@ -13,6 +13,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -24,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import com.muffledduck.app.BuildConfig
 import com.muffledduck.app.R
 import com.muffledduck.app.audio.InputSource
+import com.muffledduck.app.settings.Settings
 import com.muffledduck.app.settings.ThemeMode
 import com.muffledduck.app.ui.Tool
 import com.muffledduck.app.ui.ToolContext
@@ -50,6 +52,27 @@ private fun SectionTitle(text: String) {
 }
 
 @Composable
+private fun SmoothingControl(frames: Int, onChange: (Int) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            stringResource(R.string.smoothing_value, frames, frames * 1000 / Settings.READINGS_PER_SECOND),
+            modifier = Modifier.weight(1f).testTag("smoothing_value"),
+        )
+        TextButton(onClick = { onChange(Settings.DEFAULT_SMOOTHING_FRAMES) }) {
+            Text(stringResource(R.string.smoothing_reset))
+        }
+    }
+    Slider(
+        value = frames.toFloat(),
+        onValueChange = { onChange(it.roundToInt()) },
+        valueRange = Settings.MIN_SMOOTHING_FRAMES.toFloat()..Settings.MAX_SMOOTHING_FRAMES.toFloat(),
+        steps = Settings.MAX_SMOOTHING_FRAMES - Settings.MIN_SMOOTHING_FRAMES - 1,
+        modifier = Modifier.testTag("smoothing_slider"),
+    )
+    Text(stringResource(R.string.smoothing_help), style = MaterialTheme.typography.bodySmall)
+}
+
+@Composable
 private fun SettingsScreen(context: ToolContext) {
     val settings by context.settings.settings.collectAsState()
     val input by context.audio.inputSource.collectAsState()
@@ -60,6 +83,10 @@ private fun SettingsScreen(context: ToolContext) {
     ) {
         SectionTitle(stringResource(R.string.section_instrument))
         InstrumentControls(context.settings)
+        HorizontalDivider()
+
+        SectionTitle(stringResource(R.string.section_tuner_response))
+        SmoothingControl(settings.smoothingFrames) { frames -> context.settings.update { it.copy(smoothingFrames = frames) } }
         HorizontalDivider()
 
         SectionTitle(stringResource(R.string.section_theme))

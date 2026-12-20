@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.muffledduck.app.model.Instrument
@@ -34,7 +35,7 @@ class DataStoreSettingsStore(context: Context, private val scope: CoroutineScope
     }
 
     override fun update(transform: (Settings) -> Settings) {
-        state.update { current -> transform(current).let { it.copy(a4Hz = Settings.clampA4(it.a4Hz)) } }
+        state.update { current -> transform(current).clamped() }
         val snapshot = state.value
         scope.launch {
             store.edit { preferences ->
@@ -42,6 +43,7 @@ class DataStoreSettingsStore(context: Context, private val scope: CoroutineScope
                 preferences[A4_HZ] = snapshot.a4Hz
                 preferences[SHOW_WRITTEN] = snapshot.showWritten
                 preferences[THEME] = snapshot.theme.name
+                preferences[SMOOTHING_FRAMES] = snapshot.smoothingFrames
             }
         }
     }
@@ -51,6 +53,7 @@ class DataStoreSettingsStore(context: Context, private val scope: CoroutineScope
         a4Hz = Settings.clampA4(this[A4_HZ] ?: Settings.DEFAULT_A4_HZ),
         showWritten = this[SHOW_WRITTEN] ?: true,
         theme = ThemeMode.entries.firstOrNull { it.name == this[THEME] } ?: ThemeMode.System,
+        smoothingFrames = Settings.clampSmoothing(this[SMOOTHING_FRAMES] ?: Settings.DEFAULT_SMOOTHING_FRAMES),
     )
 
     private companion object {
@@ -58,5 +61,6 @@ class DataStoreSettingsStore(context: Context, private val scope: CoroutineScope
         val A4_HZ = floatPreferencesKey("a4_hz")
         val SHOW_WRITTEN = booleanPreferencesKey("show_written")
         val THEME = stringPreferencesKey("theme")
+        val SMOOTHING_FRAMES = intPreferencesKey("smoothing_frames")
     }
 }

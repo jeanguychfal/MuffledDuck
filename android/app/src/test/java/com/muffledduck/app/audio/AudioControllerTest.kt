@@ -115,9 +115,10 @@ class AudioControllerTest {
 
     @Test
     fun settingsReachTheEngine() {
-        controller.applySettings(Settings(instrument = Instrument.TenorSax, a4Hz = 442f))
+        controller.applySettings(Settings(instrument = Instrument.TenorSax, a4Hz = 442f, smoothingFrames = 15))
         assertEquals(Instrument.TenorSax, tuner.currentInstrument)
         assertEquals(442f, tuner.currentA4)
+        assertEquals(15, tuner.currentSmoothing)
     }
 
     @Test

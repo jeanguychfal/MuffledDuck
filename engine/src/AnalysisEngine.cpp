@@ -55,7 +55,14 @@ void AnalysisEngine::prepare(double sampleRate) {
 void AnalysisEngine::configureLocked(profiles::InstrumentId instrument) {
     m_configuredInstrument = instrument;
     m_yin.prepare(profiles::yinSettingsFor(profiles::profileFor(instrument), m_sampleRate.load()));
-    m_stabilizer.configure({});
+    configureStabilizerLocked(m_smoothingFrames.load());
+}
+
+void AnalysisEngine::configureStabilizerLocked(int smoothingFrames) {
+    m_configuredSmoothing = smoothingFrames;
+    dsp::StabilizerSettings settings;
+    settings.medianLength = static_cast<std::size_t>(smoothingFrames);
+    m_stabilizer.configure(settings);
     m_stabilizer.setA4Hz(m_a4Hz.load());
 }
 
@@ -92,6 +99,14 @@ profiles::InstrumentId AnalysisEngine::instrument() const noexcept {
 
 double AnalysisEngine::a4Hz() const noexcept {
     return m_a4Hz.load();
+}
+
+void AnalysisEngine::setSmoothingFrames(int frames) noexcept {
+    m_smoothingFrames = std::clamp(frames, 1, static_cast<int>(dsp::MedianFilter::kMaxLength));
+}
+
+int AnalysisEngine::smoothingFrames() const noexcept {
+    return m_smoothingFrames.load();
 }
 
 bool AnalysisEngine::spectrumEnabled() const noexcept {
@@ -143,6 +158,8 @@ void AnalysisEngine::analyzeLocked() {
     const profiles::InstrumentId instrumentNow = static_cast<profiles::InstrumentId>(m_instrument.load());
     if (instrumentNow != m_configuredInstrument) {
         configureLocked(instrumentNow);  // analysis thread: allocation is allowed here
+    } else if (const int smoothing = m_smoothingFrames.load(); smoothing != m_configuredSmoothing) {
+        configureStabilizerLocked(smoothing);
     }
     const double a4 = m_a4Hz.load();
     m_stabilizer.setA4Hz(a4);

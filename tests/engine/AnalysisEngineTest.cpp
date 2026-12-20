@@ -111,6 +111,49 @@ TEST(AnalysisEngine, InstrumentCanChangeWhileRunning) {
     EXPECT_EQ(dsp::noteName(engine->tuner().writtenMidi), "C5");  // the sax player's written note
 }
 
+/// Plays 440 Hz, then 444 Hz (+16 cents: a small drift, not a new note), one hop at a time, and
+/// returns how many readings it takes for the displayed cents to follow the new pitch.
+int readingsToFollowASmallDrift(int smoothingFrames) {
+    auto engine = makeEngine(InstrumentId::Guitar);
+    engine->setSmoothingFrames(smoothingFrames);
+    dsp::SignalGenerator generator(dsp::SignalSpec::sine(440.0), kSampleRate);
+    std::vector<float> hop(static_cast<std::size_t>(kSampleRate / AnalysisEngine::kFramesPerSecond));
+    for (int i = 0; i < 40; ++i) {
+        generator.render(hop);
+        engine->onAudio(hop);
+        (void)engine->analyzeOnce();
+    }
+    generator.prepare(dsp::SignalSpec::sine(444.0), kSampleRate);
+    for (int readings = 1; readings <= 60; ++readings) {
+        generator.render(hop);
+        engine->onAudio(hop);
+        EXPECT_TRUE(engine->analyzeOnce());
+        if (engine->pollTuner() && engine->tuner().cents > 10.0f) {
+            return readings;
+        }
+    }
+    return 1000;
+}
+
+TEST(AnalysisEngine, SmoothingSetsHowFastTheReadingFollows) {
+    const int fast = readingsToFollowASmallDrift(1);
+    const int normal = readingsToFollowASmallDrift(5);
+    const int slow = readingsToFollowASmallDrift(21);
+    EXPECT_LE(fast, 3);  // the window still holds some of the old pitch
+    EXPECT_GT(normal, fast);
+    EXPECT_GT(slow, normal + 5);
+    EXPECT_LT(slow, 30);
+}
+
+TEST(AnalysisEngine, SmoothingIsClamped) {
+    AnalysisEngine engine(kSampleRate);
+    EXPECT_EQ(engine.smoothingFrames(), 5);
+    engine.setSmoothingFrames(0);
+    EXPECT_EQ(engine.smoothingFrames(), 1);
+    engine.setSmoothingFrames(1000);
+    EXPECT_EQ(engine.smoothingFrames(), static_cast<int>(dsp::MedianFilter::kMaxLength));
+}
+
 TEST(AnalysisEngine, SpectrumOnlyWhenEnabled) {
     auto engine = makeEngine(InstrumentId::Guitar);
     dsp::SignalGenerator generator(dsp::SignalSpec::saxLike(220.0), kSampleRate);

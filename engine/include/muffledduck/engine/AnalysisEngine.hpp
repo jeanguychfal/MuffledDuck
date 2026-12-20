@@ -51,6 +51,11 @@ public:
     void setInstrument(profiles::InstrumentId instrument) noexcept;
     void setA4Hz(double a4Hz) noexcept;
     void setSpectrumEnabled(bool enabled) noexcept;
+    /// Readings combined by the stabilizer's median (1 = no smoothing; clamped to
+    /// 1..dsp::MedianFilter::kMaxLength). Longer = a steadier needle that follows the pitch more
+    /// slowly; a new note (a jump of more than 150 cents) still shows at once.
+    void setSmoothingFrames(int frames) noexcept;
+    [[nodiscard]] int smoothingFrames() const noexcept;
     [[nodiscard]] profiles::InstrumentId instrument() const noexcept;
     [[nodiscard]] double a4Hz() const noexcept;
     [[nodiscard]] bool spectrumEnabled() const noexcept;
@@ -81,6 +86,7 @@ public:
 
 private:
     void configureLocked(profiles::InstrumentId instrument);
+    void configureStabilizerLocked(int smoothingFrames);
     void drainRingLocked();
     void analyzeLocked();
     void runThread();
@@ -89,6 +95,7 @@ private:
     std::atomic<int> m_instrument{static_cast<int>(profiles::InstrumentId::Guitar)};
     std::atomic<double> m_a4Hz{440.0};
     std::atomic<bool> m_spectrumEnabled{false};
+    std::atomic<int> m_smoothingFrames{static_cast<int>(dsp::StabilizerSettings{}.medianLength)};
 
     SpscRingBuffer<float> m_ring{kRingCapacity};
     std::atomic<std::size_t> m_hopSize{960};  ///< Samples per analysis frame; set by prepare().
@@ -98,6 +105,7 @@ private:
     // Analysis state: touched only under m_analysisMutex (analysis thread or prepare()).
     std::mutex m_analysisMutex;
     profiles::InstrumentId m_configuredInstrument = profiles::InstrumentId::Guitar;
+    int m_configuredSmoothing = 0;
     std::vector<float> m_history;  ///< The latest samples, oldest first.
     std::size_t m_historyFilled = 0;
     std::vector<float> m_drainBuffer;

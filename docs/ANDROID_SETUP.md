@@ -100,6 +100,8 @@ Checklist (note the version from *Settings → About* if something is wrong):
 10. **Settings.** Choose *Test tone*: the tuner analyses a built-in tone without the microphone
     (move the slider: the note follows). Switch back to *Microphone*. Theme: System/Light/Dark.
     *About* shows the input's sample rate, dropped samples (should stay 0) and input starts.
+    *Tuner response → Smoothing* (default 5 readings = 100 ms): higher makes the needle and the
+    pitch line steadier but slower to follow a drift; a new note still shows at once.
 11. **Piano tool.** Your reference keyboard (C4–B4). Full screen in landscape.
 12. Plug in a headset with a microphone while the tuner runs: it continues on the new microphone.
 

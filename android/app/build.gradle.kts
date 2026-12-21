@@ -14,10 +14,14 @@ val versionNameFromCi = System.getenv("MD_VERSION_NAME") ?: "0.1.0-dev"
 val keystorePath: String? = System.getenv("MD_KEYSTORE_PATH")
 val hasReleaseKey = keystorePath != null && file(keystorePath).exists()
 
+// -Pmd.abis=x86_64 builds only the listed ABIs (CI emulator job: half the native build).
+val abisFromProperty: List<String>? =
+    (findProperty("md.abis") as String?)?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }
+
 android {
     namespace = "com.muffledduck.app"
     compileSdk = 35
-    ndkVersion = "27.2.12479018"
+    ndkVersion = "27.3.13750724"  // preinstalled on GitHub ubuntu-24.04 runners (no download in CI)
 
     defaultConfig {
         applicationId = "com.muffledduck.app"
@@ -29,7 +33,7 @@ android {
 
         ndk {
             // arm64-v8a: real phones (Galaxy A17). x86_64: the emulator.
-            abiFilters += listOf("arm64-v8a", "x86_64")
+            abiFilters += abisFromProperty ?: listOf("arm64-v8a", "x86_64")
         }
         externalNativeBuild {
             cmake {
@@ -59,7 +63,7 @@ android {
     externalNativeBuild {
         cmake {
             path = file("src/main/cpp/CMakeLists.txt")
-            version = "3.22.1"
+            version = "3.31.5"  // preinstalled on GitHub ubuntu-24.04 runners
         }
     }
 

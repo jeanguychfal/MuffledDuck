@@ -14,6 +14,11 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 include(cmake/Warnings.cmake)
 
+# Visual Studio builds one project's .cpp files one after another unless /MP is set.
+if(MSVC AND CMAKE_GENERATOR MATCHES "Visual Studio")
+  add_compile_options(/MP)
+endif()
+
 # IDEs (Visual Studio, ...) group projects into these solution folders.
 set_property(GLOBAL PROPERTY USE_FOLDERS ON)
 

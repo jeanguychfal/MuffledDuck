@@ -61,6 +61,47 @@ TEST(AnalysisEngine, PublishesFiftyReadingsPerSecond) {
     EXPECT_NEAR(static_cast<double>(engine->tuner().sequence), 50.0, 1.0);
 }
 
+TEST(AnalysisEngine, PublishesTheConfiguredNumberOfReadings) {
+    for (const int rate : {20, 100, 200}) {
+        auto engine = makeEngine(InstrumentId::Guitar);
+        engine->setReadingsPerSecond(rate);
+        dsp::SignalGenerator generator(dsp::SignalSpec::sine(440.0), kSampleRate);
+        // Blocks smaller than the shortest hop (240 samples at 200 per second): one reading per hop.
+        std::vector<float> block(120);
+        for (int i = 0; i < 400; ++i) {
+            generator.render(block);
+            engine->onAudio(block);
+            (void)engine->analyzeOnce();
+        }
+        ASSERT_TRUE(engine->pollTuner());
+        EXPECT_NEAR(static_cast<double>(engine->tuner().sequence), rate, 1.0) << rate << " per second";
+        EXPECT_EQ(dsp::noteName(engine->tuner().midi), "A4");
+    }
+}
+
+TEST(AnalysisEngine, ReadingsPerSecondIsClamped) {
+    AnalysisEngine engine(kSampleRate);
+    EXPECT_EQ(engine.readingsPerSecond(), AnalysisEngine::kDefaultReadingsPerSecond);
+    engine.setReadingsPerSecond(1);
+    EXPECT_EQ(engine.readingsPerSecond(), AnalysisEngine::kMinReadingsPerSecond);
+    engine.setReadingsPerSecond(100000);
+    EXPECT_EQ(engine.readingsPerSecond(), AnalysisEngine::kMaxReadingsPerSecond);
+}
+
+TEST(AnalysisEngine, NoteHoldLastsTheSameTimeAtAnyRate) {
+    auto engine = makeEngine(InstrumentId::Guitar);
+    engine->setReadingsPerSecond(200);
+    dsp::SignalGenerator generator(dsp::SignalSpec::sine(220.0), kSampleRate);
+    feed(*engine, generator, 0.5);
+    generator.prepare(dsp::SignalSpec::silence(), kSampleRate);
+    feed(*engine, generator, 0.1);  // a short gap: the note stays (8 frames would be only 40 ms here)
+    ASSERT_TRUE(engine->pollTuner());
+    EXPECT_TRUE(engine->tuner().hasPitch);
+    feed(*engine, generator, 0.3);
+    ASSERT_TRUE(engine->pollTuner());
+    EXPECT_FALSE(engine->tuner().hasPitch);
+}
+
 TEST(AnalysisEngine, GuitarModeShowsTheNearestString) {
     auto engine = makeEngine(InstrumentId::Guitar);
     dsp::SignalGenerator generator(dsp::SignalSpec::guitarLike(110.0 * std::pow(2.0, -20.0 / 1200.0)), kSampleRate);
@@ -77,17 +118,6 @@ TEST(AnalysisEngine, FrettedNoteShowsNoString) {
     ASSERT_TRUE(engine->pollTuner());
     EXPECT_TRUE(engine->tuner().hasPitch);
     EXPECT_EQ(engine->tuner().guitarString, 0);
-}
-
-TEST(AnalysisEngine, PianoModeGivesNoTuningAdvice) {
-    auto engine = makeEngine(InstrumentId::Piano);
-    dsp::SignalGenerator generator(dsp::SignalSpec::pianoLike(261.63), kSampleRate);
-    feed(*engine, generator, 0.5);
-    ASSERT_TRUE(engine->pollTuner());
-    EXPECT_TRUE(engine->tuner().hasPitch);
-    EXPECT_FALSE(engine->tuner().tuningAdvice);
-    EXPECT_EQ(dsp::noteName(engine->tuner().midi), "C4");
-    EXPECT_EQ(engine->analysisWindowSize(), 4096u);
 }
 
 TEST(AnalysisEngine, SilenceHasNoPitch) {
@@ -111,14 +141,59 @@ TEST(AnalysisEngine, A4SettingShiftsTheCents) {
 
 TEST(AnalysisEngine, InstrumentCanChangeWhileRunning) {
     auto engine = makeEngine(InstrumentId::Guitar);
-    dsp::SignalGenerator generator(dsp::SignalSpec::pianoLike(55.0), kSampleRate);
+    dsp::SignalGenerator generator(dsp::SignalSpec::guitarLike(110.0), kSampleRate);
     feed(*engine, generator, 0.3);
-    engine->setInstrument(InstrumentId::Piano);
-    generator.prepare(dsp::SignalSpec::pianoLike(30.87), kSampleRate);  // B0: below the guitar range
+    engine->setInstrument(InstrumentId::TenorSax);
+    generator.prepare(dsp::SignalSpec::saxLike(233.08), kSampleRate);  // concert B-flat 3
     feed(*engine, generator, 0.5);
     ASSERT_TRUE(engine->pollTuner());
-    EXPECT_EQ(engine->tuner().instrument, InstrumentId::Piano);
-    EXPECT_EQ(dsp::noteName(engine->tuner().midi), "B0");
+    EXPECT_EQ(engine->tuner().instrument, InstrumentId::TenorSax);
+    EXPECT_EQ(dsp::noteName(engine->tuner().midi), "A#3");
+    EXPECT_EQ(dsp::noteName(engine->tuner().writtenMidi), "C5");  // the sax player's written note
+}
+
+/// Plays 440 Hz, then 444 Hz (+16 cents: a small drift, not a new note), one hop at a time, and
+/// returns how many readings it takes for the displayed cents to follow the new pitch.
+int readingsToFollowASmallDrift(int smoothingFrames) {
+    auto engine = makeEngine(InstrumentId::Guitar);
+    engine->setSmoothingFrames(smoothingFrames);
+    dsp::SignalGenerator generator(dsp::SignalSpec::sine(440.0), kSampleRate);
+    std::vector<float> hop(static_cast<std::size_t>(kSampleRate / AnalysisEngine::kDefaultReadingsPerSecond));
+    for (int i = 0; i < 40; ++i) {
+        generator.render(hop);
+        engine->onAudio(hop);
+        (void)engine->analyzeOnce();
+    }
+    generator.prepare(dsp::SignalSpec::sine(444.0), kSampleRate);
+    for (int readings = 1; readings <= 60; ++readings) {
+        generator.render(hop);
+        engine->onAudio(hop);
+        EXPECT_TRUE(engine->analyzeOnce());
+        if (engine->pollTuner() && engine->tuner().cents > 10.0f) {
+            return readings;
+        }
+    }
+    return 1000;
+}
+
+TEST(AnalysisEngine, SmoothingSetsHowFastTheReadingFollows) {
+    const int fast = readingsToFollowASmallDrift(AnalysisEngine::kMinSmoothingFrames);
+    const int normal = readingsToFollowASmallDrift(AnalysisEngine::kDefaultSmoothingFrames);
+    const int slow = readingsToFollowASmallDrift(AnalysisEngine::kMaxSmoothingFrames);
+    // A median of N follows a step after about N / 2 readings.
+    EXPECT_LE(fast, 5);
+    EXPECT_GT(normal, fast + 5);
+    EXPECT_GT(slow, normal + 10);
+    EXPECT_LT(slow, 40);
+}
+
+TEST(AnalysisEngine, SmoothingIsClamped) {
+    AnalysisEngine engine(kSampleRate);
+    EXPECT_EQ(engine.smoothingFrames(), 20);
+    engine.setSmoothingFrames(0);
+    EXPECT_EQ(engine.smoothingFrames(), 5);
+    engine.setSmoothingFrames(1000);
+    EXPECT_EQ(engine.smoothingFrames(), 50);
 }
 
 TEST(AnalysisEngine, SpectrumOnlyWhenEnabled) {
@@ -170,6 +245,40 @@ TEST(AnalysisEngine, PrepareForANewSampleRate) {
     ASSERT_TRUE(engine->pollTuner());
     EXPECT_EQ(engine->tuner().midi, 69);
     EXPECT_NEAR(engine->tuner().cents, 0.0f, 1.0f);
+}
+
+TEST(AnalysisEngine, ThreadWakesWhenAHopOfAudioArrives) {
+    auto engine = makeEngine(InstrumentId::Guitar);
+    engine->startThread();
+    std::this_thread::sleep_for(std::chrono::milliseconds(20));  // asleep, waiting for audio
+    EXPECT_FALSE(engine->pollTuner());
+
+    const std::size_t hop = static_cast<std::size_t>(kSampleRate / AnalysisEngine::kDefaultReadingsPerSecond);
+    const std::vector<float> almostAHop(hop - 1, 0.1f);
+    engine->onAudio(almostAHop);
+    std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    EXPECT_FALSE(engine->pollTuner()) << "analyzed before a whole hop arrived";
+
+    const std::vector<float> lastSample(1, 0.1f);
+    engine->onAudio(lastSample);
+    bool published = false;
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+    while (!published && std::chrono::steady_clock::now() < deadline) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        published = engine->pollTuner();
+    }
+    EXPECT_TRUE(published);
+    engine->stopThread();  // must not hang while the thread waits for more audio
+    EXPECT_FALSE(engine->isThreadRunning());
+}
+
+TEST(AnalysisEngine, StopsWhileWaitingForAudio) {
+    auto engine = makeEngine(InstrumentId::Guitar);
+    for (int i = 0; i < 20; ++i) {
+        engine->startThread();
+        engine->stopThread();
+    }
+    EXPECT_FALSE(engine->isThreadRunning());
 }
 
 TEST(TunerService, RunsWithASyntheticSourceOnRealThreads) {

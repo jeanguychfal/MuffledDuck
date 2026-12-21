@@ -49,7 +49,7 @@ TEST(OfflineAnalysis, SilentRecordingHasNoSummary) {
 }
 
 // Golden files: real recordings in tests/golden, named <instrument>_<note>.wav, for example
-// guitar_E2.wav, tenor-sax_C4.wav (concert pitch), piano_A0.wav. See tests/golden/README.md.
+// guitar_E2.wav, tenor-sax_C4.wav (concert pitch). See tests/golden/README.md.
 TEST(GoldenRecordings, EachRecordingGivesTheNoteInItsName) {
     const std::filesystem::path directory = MD_GOLDEN_DIR;
     const std::regex pattern(R"(([a-z-]+)_([A-G]#?-?\d)\.wav)");

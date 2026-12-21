@@ -8,7 +8,7 @@ profiles::InstrumentId instrumentOption(Arguments& args) {
     const std::string key = args.option("--instrument").value_or("guitar");
     const std::optional<profiles::InstrumentId> id = profiles::instrumentFromKey(key);
     if (!id) {
-        throw UsageError("unknown instrument '" + key + "' (guitar, tenor-sax, piano)");
+        throw UsageError("unknown instrument '" + key + "' (guitar, tenor-sax)");
     }
     return *id;
 }

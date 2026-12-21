@@ -9,6 +9,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ProcessLifecycleOwner
 import com.muffledduck.app.audio.AudioController
 import com.muffledduck.app.audio.NativeTunerEngine
+import com.muffledduck.app.audio.VsyncFrameClock
 import com.muffledduck.app.settings.DataStoreSettingsStore
 import com.muffledduck.app.ui.ToolContext
 import java.util.concurrent.Executors
@@ -43,6 +44,8 @@ class MuffledDuckApplication : Application() {
             // Opening and closing audio streams can take a moment: never on the UI thread.
             engineDispatcher = Executors.newSingleThreadExecutor { Thread(it, "audio-control") }.asCoroutineDispatcher(),
             postToMain = { work -> mainHandler.post(work) },
+            // Poll in step with the display, on a thread of its own (not the UI thread).
+            pollClock = VsyncFrameClock(),
         )
         toolContext = ToolContext(audio, settings)
 

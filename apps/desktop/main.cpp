@@ -3,7 +3,7 @@
 //   muffledduck-desktop                                  microphone
 //   muffledduck-desktop --synth 110 --timbre guitar      test tone, no microphone needed
 //   muffledduck-desktop --wav recording.wav              a file, looped at real-time speed
-//   options: --instrument guitar|tenor-sax|piano  --a4 HZ  --tab tuner|spectrum|settings
+//   options: --instrument guitar|tenor-sax  --a4 HZ  --tab tuner|spectrum|settings
 //   testing: --screenshot FILE.ppm [--after SECONDS] [--size WxH]  (saves the window, then exits)
 
 #include "DesktopApp.hpp"
@@ -120,7 +120,7 @@ int main(int argc, char** argv) {
     const std::optional<Options> options = parse(argc, argv);
     if (!options) {
         std::cerr << "usage: muffledduck-desktop [--synth HZ [--timbre sine|guitar|sax|piano] | --wav FILE]\n"
-                     "                           [--instrument guitar|tenor-sax|piano] [--a4 HZ]\n"
+                     "                           [--instrument guitar|tenor-sax] [--a4 HZ]\n"
                      "                           [--tab tuner|spectrum|settings]\n"
                      "                           [--screenshot FILE.ppm [--after S] [--size WxH]]\n";
         return EXIT_FAILURE;

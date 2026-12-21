@@ -24,7 +24,6 @@ class ModelTest {
         // Must match profiles::InstrumentId in C++.
         assertEquals(0, Instrument.Guitar.nativeId)
         assertEquals(1, Instrument.TenorSax.nativeId)
-        assertEquals(2, Instrument.Piano.nativeId)
         assertEquals(Instrument.TenorSax, Instrument.fromKey("tenor-sax"))
         assertEquals(Instrument.Guitar, Instrument.fromKey("banjo"))
         assertEquals(14, Instrument.TenorSax.transpositionSemitones)
@@ -32,7 +31,7 @@ class ModelTest {
 
     @Test
     fun tunerReadingDecodesTheNativeLayout() {
-        val fields = floatArrayOf(1f, 233.08f, 58f, 72f, -3f, 0.97f, -18f, 0f, 0f, 1f, 1f, 42f)
+        val fields = floatArrayOf(1f, 233.08f, 58f, 72f, -3f, 0.97f, -18f, 0f, 0f, 1f, 42f)
         val reading = TunerReading.fromFields(fields)
         assertTrue(reading.hasPitch)
         assertEquals(58, reading.midi)
@@ -60,9 +59,19 @@ class ModelTest {
         val store = InMemorySettingsStore()
         store.update { it.copy(a4Hz = 500f) }
         assertEquals(Settings.MAX_A4_HZ, store.settings.value.a4Hz)
-        store.update { it.copy(a4Hz = 438.5f, instrument = Instrument.Piano) }
+        store.update { it.copy(a4Hz = 438.5f, instrument = Instrument.TenorSax) }
         assertEquals(438.5f, store.settings.value.a4Hz)
-        assertEquals(Instrument.Piano, store.settings.value.instrument)
+        assertEquals(Instrument.TenorSax, store.settings.value.instrument)
         assertFalse(Settings.clampA4(Float.NaN).isNaN())
+        store.update { it.copy(smoothingFrames = 0) }
+        assertEquals(Settings.MIN_SMOOTHING_FRAMES, store.settings.value.smoothingFrames)
+        store.update { it.copy(smoothingFrames = 99) }
+        assertEquals(Settings.MAX_SMOOTHING_FRAMES, store.settings.value.smoothingFrames)
+        assertEquals(20, Settings().smoothingFrames)
+        store.update { it.copy(readingsPerSecond = 1) }
+        assertEquals(Settings.MIN_READINGS_PER_SECOND, store.settings.value.readingsPerSecond)
+        store.update { it.copy(readingsPerSecond = 1000, smoothingFrames = 10) }
+        assertEquals(Settings.MAX_READINGS_PER_SECOND, store.settings.value.readingsPerSecond)
+        assertEquals(50, store.settings.value.smoothingMs)  // 10 readings at 200 per second
     }
 }

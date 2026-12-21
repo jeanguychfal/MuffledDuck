@@ -15,6 +15,7 @@ struct StabilizerSettings {
     /// 50 + hysteresisCents away from it, so a note played right between two notes does not flicker.
     double hysteresisCents = 15.0;
     /// Unvoiced frames to wait before the reading goes blank (keeps the note during short gaps).
+    /// AnalysisEngine sets it to 160 ms worth of frames at its reading rate.
     std::size_t holdFrames = 8;
     /// A jump larger than this (in cents) away from the median restarts the median at once,
     /// so a new note shows within one frame instead of waiting for the old values to age out.

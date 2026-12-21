@@ -11,9 +11,8 @@ Short real recordings that the pitch detector must get right. The test
 |---|---|
 | `guitar_E2.wav` | low E string |
 | `tenor-sax_C4.wav` | tenor sax fingering written D5 (sounds C4) |
-| `piano_A0.wav` | lowest piano key |
 
-Instruments: `guitar`, `tenor-sax`, `piano`.
+Instruments: `guitar`, `tenor-sax`.
 
 ## Recording
 

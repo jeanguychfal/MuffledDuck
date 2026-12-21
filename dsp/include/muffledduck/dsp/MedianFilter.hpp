@@ -10,7 +10,7 @@ namespace muffledduck::dsp {
 /// A median ignores single outliers (one octave jump, one bad frame) that a mean would smear in.
 class MedianFilter {
 public:
-    static constexpr std::size_t kMaxLength = 31;
+    static constexpr std::size_t kMaxLength = 50;
 
     explicit MedianFilter(std::size_t length = 5) noexcept { setLength(length); }
 

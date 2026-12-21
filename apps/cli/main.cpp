@@ -19,7 +19,7 @@ namespace {
 void printUsage() {
     std::cerr
         << "usage:\n"
-           "  muffledduck-cli pitch [--instrument guitar|tenor-sax|piano] [--a4 HZ] [--frames] FILE.wav...\n"
+           "  muffledduck-cli pitch [--instrument guitar|tenor-sax] [--a4 HZ] [--frames] FILE.wav...\n"
            "      The note of each recording (--frames: one line per 20 ms frame).\n"
            "  muffledduck-cli tuner [--instrument I] [--a4 HZ] [--seconds S] [--lines]\n"
            "                        [--device N | --wav FILE | --synth HZ [--timbre sine|guitar|sax|piano]]\n"

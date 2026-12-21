@@ -75,9 +75,8 @@ bool TunerHost::readTuner(std::span<float> out) {
     out[6] = r.levelDb;
     out[7] = static_cast<float>(r.guitarString);
     out[8] = r.guitarStringCents;
-    out[9] = r.tuningAdvice ? 1.0f : 0.0f;
-    out[10] = static_cast<float>(static_cast<int>(r.instrument));
-    out[11] = static_cast<float>(r.sequence % 16'000'000);  // exact in a float
+    out[9] = static_cast<float>(static_cast<int>(r.instrument));
+    out[10] = static_cast<float>(r.sequence % 16'000'000);  // exact in a float
     return true;
 }
 

@@ -23,12 +23,14 @@ class PitchHistory(val capacity: Int = 300) {
         count = 0
     }
 
-    /** Oldest first, always [capacity] long (NaN-padded at the start until full). */
+    /** The last [length] values, oldest first, always [length] long (NaN-padded at the start). */
     @Synchronized
-    fun snapshot(): FloatArray {
-        val out = FloatArray(capacity) { Float.NaN }
-        for (i in 0 until count) {
-            out[capacity - count + i] = values[(next - count + i + capacity) % capacity]
+    fun snapshot(length: Int = capacity): FloatArray {
+        val size = length.coerceIn(1, capacity)
+        val shown = minOf(count, size)
+        val out = FloatArray(size) { Float.NaN }
+        for (i in 0 until shown) {
+            out[size - shown + i] = values[(next - shown + i + capacity) % capacity]
         }
         return out
     }

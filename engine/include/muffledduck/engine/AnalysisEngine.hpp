@@ -20,8 +20,10 @@ namespace muffledduck::engine {
 
 /// The glue between an audio input and the UIs.
 ///
-///   audio thread     onAudio(): copies samples into a lock-free ring buffer. Nothing else.
-///   analysis thread  analyzeOnce() (in a loop started by startThread()): takes new samples,
+///   audio thread     onAudio(): copies samples into a lock-free ring buffer and, once a hop of
+///                    new audio is in, wakes the analysis thread. Nothing else.
+///   analysis thread  analyzeOnce() (in a loop started by startThread()): sleeps until woken,
+///                    takes new samples,
 ///                    runs YIN + stabilizer (always) and the FFT spectrum (only when enabled),
 ///                    publishes the results through lock-free triple buffers.
 ///   UI thread        pollTuner()/tuner(), pollSpectrum()/spectrum(): read the latest results;
@@ -30,8 +32,14 @@ namespace muffledduck::engine {
 /// The engine knows nothing about where audio comes from (IAudioSource) or how it is shown.
 class AnalysisEngine final : public audio::IAudioSink {
 public:
-    /// Analysis frames per second (a new reading every 20 ms).
-    static constexpr double kFramesPerSecond = 50.0;
+    /// Readings (analysis frames) per second: the default gives a new reading every 20 ms.
+    static constexpr int kDefaultReadingsPerSecond = 50;
+    static constexpr int kMinReadingsPerSecond = 10;
+    static constexpr int kMaxReadingsPerSecond = 200;
+    /// Readings combined by the stabilizer's median (20 = 400 ms at 50 readings per second).
+    static constexpr int kDefaultSmoothingFrames = 20;
+    static constexpr int kMinSmoothingFrames = 5;
+    static constexpr int kMaxSmoothingFrames = static_cast<int>(dsp::MedianFilter::kMaxLength);  // 50
     static constexpr std::size_t kRingCapacity = std::size_t{1} << 17;  // 2.7 s at 48 kHz
 
     explicit AnalysisEngine(double sampleRate = 48000.0);
@@ -49,6 +57,16 @@ public:
     void setInstrument(profiles::InstrumentId instrument) noexcept;
     void setA4Hz(double a4Hz) noexcept;
     void setSpectrumEnabled(bool enabled) noexcept;
+    /// Readings combined by the stabilizer's median, clamped to
+    /// kMinSmoothingFrames..kMaxSmoothingFrames. Longer = a steadier needle that follows the pitch more
+    /// slowly; a new note (a jump of more than 150 cents) still shows at once.
+    void setSmoothingFrames(int frames) noexcept;
+    [[nodiscard]] int smoothingFrames() const noexcept;
+    /// How often the pitch (and the spectrum, when enabled) is analyzed, clamped to
+    /// kMinReadingsPerSecond..kMaxReadingsPerSecond. More = a reading sooner after the sound and a
+    /// smoother line, for more CPU. The window length (the main delay) does not change.
+    void setReadingsPerSecond(int readingsPerSecond) noexcept;
+    [[nodiscard]] int readingsPerSecond() const noexcept;
     [[nodiscard]] profiles::InstrumentId instrument() const noexcept;
     [[nodiscard]] double a4Hz() const noexcept;
     [[nodiscard]] bool spectrumEnabled() const noexcept;
@@ -79,6 +97,7 @@ public:
 
 private:
     void configureLocked(profiles::InstrumentId instrument);
+    void configureStabilizerLocked(int smoothingFrames, int readingsPerSecond);
     void drainRingLocked();
     void analyzeLocked();
     void runThread();
@@ -87,18 +106,22 @@ private:
     std::atomic<int> m_instrument{static_cast<int>(profiles::InstrumentId::Guitar)};
     std::atomic<double> m_a4Hz{440.0};
     std::atomic<bool> m_spectrumEnabled{false};
+    std::atomic<int> m_smoothingFrames{kDefaultSmoothingFrames};
+    std::atomic<int> m_readingsPerSecond{kDefaultReadingsPerSecond};
 
     SpscRingBuffer<float> m_ring{kRingCapacity};
+    std::atomic<std::size_t> m_hopSize{960};  ///< Samples per analysis frame; set by prepare().
     std::atomic<std::uint64_t> m_received{0};
     std::atomic<std::uint64_t> m_dropped{0};
 
     // Analysis state: touched only under m_analysisMutex (analysis thread or prepare()).
     std::mutex m_analysisMutex;
     profiles::InstrumentId m_configuredInstrument = profiles::InstrumentId::Guitar;
+    int m_configuredSmoothing = 0;
+    int m_configuredReadingsPerSecond = 0;
     std::vector<float> m_history;  ///< The latest samples, oldest first.
     std::size_t m_historyFilled = 0;
     std::vector<float> m_drainBuffer;
-    std::size_t m_hopSize = 960;
     std::size_t m_samplesSinceAnalysis = 0;
     dsp::YinPitchDetector m_yin;
     dsp::PitchStabilizer m_stabilizer;
@@ -109,6 +132,10 @@ private:
     TripleBuffer<SpectrumSnapshot> m_spectrum;
 
     std::atomic<bool> m_threadRunning{false};
+    /// Bumped (and notified) by the audio thread for every hop of new audio, and by stopThread().
+    /// The analysis thread sleeps on it with std::atomic::wait (a futex: no lock, never blocks the
+    /// audio thread, and only a system call when the analysis thread is actually asleep).
+    std::atomic<std::uint32_t> m_wakeups{0};
     std::thread m_thread;
 };
 

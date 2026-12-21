@@ -20,7 +20,6 @@ struct TunerReading {
     float levelDb = -120.0f;    ///< Input level (RMS of the analysis window), dBFS.
     int guitarString = 0;       ///< Open string within a semitone (6 = low E .. 1 = high E), 0 = none.
     float guitarStringCents = 0.0f;
-    bool tuningAdvice = true;   ///< False for piano (stretch tuning): show the note, not "in tune".
     profiles::InstrumentId instrument = profiles::InstrumentId::Guitar;
     float a4Hz = 440.0f;
     std::uint64_t sequence = 0; ///< Increases with every analysis frame.

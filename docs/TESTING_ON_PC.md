@@ -93,7 +93,6 @@ Expected: `guitar_E2.wav: E2      82.41 Hz    +0 cents  (string 6 E2 +0 cents)  
 | Try | Command | Expected |
 |---|---|---|
 | Tenor sax, written pitch | `run.bat --tone 233.08 --timbre sax --seconds 1 sax.wav` then `run.bat pitch --instrument tenor-sax sax.wav` | `A#3 233.09 Hz +0 cents (written C5 for tenor-sax)` |
-| Piano, lowest key | `run.bat --tone 27.5 --timbre piano --seconds 2 a0.wav` then `run.bat pitch --instrument piano a0.wav` | `A0`, a few cents sharp (the test tone imitates a piano's stretched partials) |
 | Detuned note | `run.bat --tone 446 --seconds 1 sharp.wav` then `run.bat pitch sharp.wav` | `A4 ... +23 cents` |
 | Another A4 | `run.bat pitch --a4 442 sharp.wav` | `A4 ... +16 cents` |
 | Frame by frame | `run.bat pitch --frames guitar_E2.wav` | one line per 20 ms: time, note, Hz, cents, confidence, level |
@@ -124,7 +123,6 @@ were dropped (should be 0).
 | Microphone, guitar (default) | `run.bat tuner` |
 | Another microphone | `run.bat tuner --device 2` (number from `--list-devices`) |
 | Tenor sax (shows the written note, then `(concert ...)`) | `run.bat tuner --instrument tenor-sax` |
-| Piano (note only) | `run.bat tuner --instrument piano` |
 | Orchestra at 442 Hz | `run.bat tuner --a4 442` |
 | No microphone: test tone | `run.bat tuner --synth 110 --timbre guitar` |
 | A recording, looped at real-time speed | `run.bat tuner --wav guitar_E2.wav` |
@@ -157,7 +155,6 @@ run_desktop.bat
      the note is within a semitone of a string.
    - Tenor sax: the **written** note in big letters, *written pitch (concert ...)* below. Untick
      *Show written pitch* to see concert pitch.
-   - Piano: *piano: note detection only*; the colour stays blue (no tuning advice).
 4. **A4.** Test tone 440 Hz, A4 slider at 442: the tuner reads about −7.8 cents. *440* resets it.
 5. **Spectrum tab.** The log-frequency spectrum with harmonics 1–8 marked from the detected
    fundamental, and the spectrogram scrolling below. Compare timbres: sine (one peak), guitar
@@ -168,17 +165,17 @@ run_desktop.bat
 8. **Status.** *Settings → Status*: received samples grow, *dropped* stays 0.
 
 Start options (also for shortcuts): `--synth HZ`, `--timbre sine|guitar|sax|piano`, `--wav FILE`,
-`--instrument guitar|tenor-sax|piano`, `--a4 HZ`, `--tab tuner|spectrum|settings`.
+`--instrument guitar|tenor-sax`, `--a4 HZ`, `--tab tuner|spectrum|settings`.
 
 ---
 
 ## 6. Your own recordings (golden files)
 
-Plan step 1 is done when your own guitar, sax and piano recordings give the right note.
+Plan step 1 is done when your own guitar and sax recordings give the right note.
 
 1. Record 1–3 s of one sustained note per instrument (phone or PC), save as WAV.
 2. Name it `<instrument>_<note>.wav` with the **concert** note: `guitar_E2.wav`, `tenor-sax_C4.wav`
-   (that is the written D5 fingering), `piano_A0.wav`. Details in `tests/golden/README.md`.
+   (that is the written D5 fingering). Details in `tests/golden/README.md`.
 3. Check it: `run.bat pitch --instrument guitar tests\golden\guitar_E2.wav`.
 4. Copy it into `tests\golden\` and run `build.bat`: the golden test now checks it on every build
    (also in CI once committed: WAV files in that folder are tracked by git).
@@ -223,7 +220,7 @@ Without the GUI dependencies, configure with `-DMD_BUILD_DESKTOP_GUI=OFF`.
 |---|---|
 | `could not open the microphone` (CLI) or *Input not running* (desktop) | Windows: *Settings → Privacy & security → Microphone*: turn on *Microphone access* and *Let desktop apps access your microphone*. Check the device with `run.bat tuner --list-devices` and pick it with `--device N`. |
 | The tuner shows `--` while you play | Input too quiet (status line level below about −60 dB): move closer, or choose another device. |
-| Wrong octave on a very low note | Choose the right instrument: *piano* listens down to 26 Hz, *guitar* to 60 Hz. |
+| Wrong octave on a very low note | Choose the right instrument: *guitar* listens down to 60 Hz, *tenor sax* to 90 Hz. |
 | First build fails while fetching ImGui/GLFW | It needs internet and Git once. Retry `build.bat`; or build without the GUI: `cmake -S . -B build\windows -A x64 -DMD_BUILD_DESKTOP_GUI=OFF`. |
 | Desktop window does not open | It needs OpenGL 3.3 (any GPU from the last ten years; on a VM, enable 3D acceleration). |
 | `dropped N samples` is not 0 | The PC was too busy for the analysis thread. Report it with the `--lines` output. |

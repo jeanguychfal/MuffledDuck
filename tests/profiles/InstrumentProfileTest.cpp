@@ -22,15 +22,11 @@ TEST(InstrumentProfile, TenorSaxWrittenD5IsConcertC4) {
     EXPECT_NEAR(dsp::frequencyFromMidi(concertMidi(sax, 58)), sax.lowestHz, 0.01);
 }
 
-TEST(InstrumentProfile, GuitarAndPianoDoNotTranspose) {
+TEST(InstrumentProfile, GuitarDoesNotTranspose) {
     EXPECT_EQ(writtenMidi(profileFor(InstrumentId::Guitar), 64), 64);
-    EXPECT_EQ(writtenMidi(profileFor(InstrumentId::Piano), 21), 21);
 }
 
-TEST(InstrumentProfile, OnlyPianoSkipsTuningAdvice) {
-    EXPECT_TRUE(profileFor(InstrumentId::Guitar).givesTuningAdvice);
-    EXPECT_TRUE(profileFor(InstrumentId::TenorSax).givesTuningAdvice);
-    EXPECT_FALSE(profileFor(InstrumentId::Piano).givesTuningAdvice);
+TEST(InstrumentProfile, OnlyGuitarShowsStrings) {
     EXPECT_TRUE(profileFor(InstrumentId::Guitar).showsGuitarStrings);
 }
 
@@ -68,7 +64,6 @@ INSTANTIATE_TEST_SUITE_P(Profiles, EveryProfileAndRate,
 TEST(InstrumentProfile, WindowSizesAt48k) {
     EXPECT_EQ(windowSizeFor(profileFor(InstrumentId::Guitar), 48000.0), 2048u);
     EXPECT_EQ(windowSizeFor(profileFor(InstrumentId::TenorSax), 48000.0), 2048u);
-    EXPECT_EQ(windowSizeFor(profileFor(InstrumentId::Piano), 48000.0), 4096u);
     EXPECT_EQ(windowSizeFor(profileFor(InstrumentId::Guitar), 44100.0), 2048u);
 }
 

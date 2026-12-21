@@ -13,6 +13,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -24,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import com.muffledduck.app.BuildConfig
 import com.muffledduck.app.R
 import com.muffledduck.app.audio.InputSource
+import com.muffledduck.app.settings.Settings
 import com.muffledduck.app.settings.ThemeMode
 import com.muffledduck.app.ui.Tool
 import com.muffledduck.app.ui.ToolContext
@@ -49,6 +51,52 @@ private fun SectionTitle(text: String) {
     Text(text, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
 }
 
+/** A whole-number setting: label, Default button, slider, help text. */
+@Composable
+private fun IntSetting(
+    label: String,
+    value: Int,
+    range: IntRange,
+    default: Int,
+    help: String,
+    tag: String,
+    onChange: (Int) -> Unit,
+) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(label, modifier = Modifier.weight(1f).testTag("${tag}_value"))
+        TextButton(onClick = { onChange(default) }, enabled = value != default) {
+            Text(stringResource(R.string.setting_default))
+        }
+    }
+    Slider(
+        value = value.toFloat(),
+        onValueChange = { onChange(it.roundToInt()) },
+        valueRange = range.first.toFloat()..range.last.toFloat(),
+        modifier = Modifier.testTag("${tag}_slider"),
+    )
+    Text(help, style = MaterialTheme.typography.bodySmall)
+}
+
+@Composable
+private fun TunerResponseControls(settings: Settings, update: ((Settings) -> Settings) -> Unit) {
+    IntSetting(
+        label = stringResource(R.string.smoothing_value, settings.smoothingFrames, settings.smoothingMs),
+        value = settings.smoothingFrames,
+        range = Settings.MIN_SMOOTHING_FRAMES..Settings.MAX_SMOOTHING_FRAMES,
+        default = Settings.DEFAULT_SMOOTHING_FRAMES,
+        help = stringResource(R.string.smoothing_help),
+        tag = "smoothing",
+    ) { frames -> update { it.copy(smoothingFrames = frames) } }
+    IntSetting(
+        label = stringResource(R.string.readings_value, settings.readingsPerSecond),
+        value = settings.readingsPerSecond,
+        range = Settings.MIN_READINGS_PER_SECOND..Settings.MAX_READINGS_PER_SECOND,
+        default = Settings.DEFAULT_READINGS_PER_SECOND,
+        help = stringResource(R.string.readings_help),
+        tag = "readings",
+    ) { rate -> update { it.copy(readingsPerSecond = rate) } }
+}
+
 @Composable
 private fun SettingsScreen(context: ToolContext) {
     val settings by context.settings.settings.collectAsState()
@@ -60,6 +108,10 @@ private fun SettingsScreen(context: ToolContext) {
     ) {
         SectionTitle(stringResource(R.string.section_instrument))
         InstrumentControls(context.settings)
+        HorizontalDivider()
+
+        SectionTitle(stringResource(R.string.section_tuner_response))
+        TunerResponseControls(settings) { change -> context.settings.update(change) }
         HorizontalDivider()
 
         SectionTitle(stringResource(R.string.section_theme))

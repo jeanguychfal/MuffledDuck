@@ -37,6 +37,14 @@ class NativeTunerEngine : TunerEngine {
         if (handle != 0L) nativeSetA4(handle, hz)
     }
 
+    override fun setSmoothing(frames: Int) {
+        if (handle != 0L) nativeSetSmoothing(handle, frames)
+    }
+
+    override fun setReadingsPerSecond(rate: Int) {
+        if (handle != 0L) nativeSetReadingsPerSecond(handle, rate)
+    }
+
     override fun setSpectrumEnabled(enabled: Boolean) {
         if (handle != 0L) nativeSetSpectrumEnabled(handle, enabled)
     }
@@ -79,6 +87,8 @@ class NativeTunerEngine : TunerEngine {
         @JvmStatic external fun nativeIsRunning(handle: Long): Boolean
         @JvmStatic external fun nativeSetInstrument(handle: Long, id: Int)
         @JvmStatic external fun nativeSetA4(handle: Long, hz: Float)
+        @JvmStatic external fun nativeSetSmoothing(handle: Long, frames: Int)
+        @JvmStatic external fun nativeSetReadingsPerSecond(handle: Long, rate: Int)
         @JvmStatic external fun nativeSetSpectrumEnabled(handle: Long, enabled: Boolean)
         @JvmStatic external fun nativeReadTuner(handle: Long, out: FloatArray): Boolean
         @JvmStatic external fun nativeReadSpectrum(handle: Long, out: FloatArray): Boolean

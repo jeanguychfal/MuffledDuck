@@ -36,6 +36,10 @@ public:
     static constexpr int kDefaultReadingsPerSecond = 50;
     static constexpr int kMinReadingsPerSecond = 10;
     static constexpr int kMaxReadingsPerSecond = 200;
+    /// Readings combined by the stabilizer's median (20 = 400 ms at 50 readings per second).
+    static constexpr int kDefaultSmoothingFrames = 20;
+    static constexpr int kMinSmoothingFrames = 5;
+    static constexpr int kMaxSmoothingFrames = static_cast<int>(dsp::MedianFilter::kMaxLength);  // 50
     static constexpr std::size_t kRingCapacity = std::size_t{1} << 17;  // 2.7 s at 48 kHz
 
     explicit AnalysisEngine(double sampleRate = 48000.0);
@@ -53,8 +57,8 @@ public:
     void setInstrument(profiles::InstrumentId instrument) noexcept;
     void setA4Hz(double a4Hz) noexcept;
     void setSpectrumEnabled(bool enabled) noexcept;
-    /// Readings combined by the stabilizer's median (1 = no smoothing; clamped to
-    /// 1..dsp::MedianFilter::kMaxLength). Longer = a steadier needle that follows the pitch more
+    /// Readings combined by the stabilizer's median, clamped to
+    /// kMinSmoothingFrames..kMaxSmoothingFrames. Longer = a steadier needle that follows the pitch more
     /// slowly; a new note (a jump of more than 150 cents) still shows at once.
     void setSmoothingFrames(int frames) noexcept;
     [[nodiscard]] int smoothingFrames() const noexcept;
@@ -102,7 +106,7 @@ private:
     std::atomic<int> m_instrument{static_cast<int>(profiles::InstrumentId::Guitar)};
     std::atomic<double> m_a4Hz{440.0};
     std::atomic<bool> m_spectrumEnabled{false};
-    std::atomic<int> m_smoothingFrames{static_cast<int>(dsp::StabilizerSettings{}.medianLength)};
+    std::atomic<int> m_smoothingFrames{kDefaultSmoothingFrames};
     std::atomic<int> m_readingsPerSecond{kDefaultReadingsPerSecond};
 
     SpscRingBuffer<float> m_ring{kRingCapacity};

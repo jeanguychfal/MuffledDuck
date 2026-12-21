@@ -67,7 +67,7 @@ class ModelTest {
         assertEquals(Settings.MIN_SMOOTHING_FRAMES, store.settings.value.smoothingFrames)
         store.update { it.copy(smoothingFrames = 99) }
         assertEquals(Settings.MAX_SMOOTHING_FRAMES, store.settings.value.smoothingFrames)
-        assertEquals(5, Settings().smoothingFrames)
+        assertEquals(20, Settings().smoothingFrames)
         store.update { it.copy(readingsPerSecond = 1) }
         assertEquals(Settings.MIN_READINGS_PER_SECOND, store.settings.value.readingsPerSecond)
         store.update { it.copy(readingsPerSecond = 1000, smoothingFrames = 10) }

@@ -387,12 +387,13 @@ void DesktopApp::drawSettingsTab() {
 
     ImGui::SeparatorText("Tuner response");
     int smoothing = engine.smoothingFrames();
-    if (ImGui::SliderInt("Smoothing (readings)", &smoothing, 1, static_cast<int>(dsp::MedianFilter::kMaxLength))) {
+    if (ImGui::SliderInt("Smoothing (readings)", &smoothing, engine::AnalysisEngine::kMinSmoothingFrames,
+                         engine::AnalysisEngine::kMaxSmoothingFrames)) {
         engine.setSmoothingFrames(smoothing);
     }
     ImGui::SameLine();
     if (ImGui::Button("Default")) {
-        engine.setSmoothingFrames(static_cast<int>(dsp::StabilizerSettings{}.medianLength));
+        engine.setSmoothingFrames(engine::AnalysisEngine::kDefaultSmoothingFrames);
     }
     ImGui::TextColored(kDim, "%d ms at the current reading rate. More = steadier, follows slow changes later.",
                        engine.smoothingFrames() * 1000 / engine.readingsPerSecond());

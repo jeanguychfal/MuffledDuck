@@ -26,7 +26,7 @@
     <string name="section_theme">Theme</string>
     <string name="section_tuner_response">Tuner response</string>
     <string name="smoothing_value">Smoothing: %1$d readings (%2$d ms)</string>
-    <string name="smoothing_help">How many readings the needle and the pitch line take the median of. More is steadier but follows slow changes later; a new note still shows at once. Default 5.</string>
+    <string name="smoothing_help">How many readings the needle and the pitch line take the median of. More is steadier but follows slow changes later; a new note still shows at once. Default 20.</string>
     <string name="readings_value">Readings: %1$d per second</string>
     <string name="readings_help">How often the pitch is measured. More gives a reading sooner after the sound and a smoother line, and uses more battery. Above about 100 the phone\'s audio blocks may be the limit. Smoothing counts readings, so its time changes with this. Default 50.</string>
     <string name="setting_default">Default</string>

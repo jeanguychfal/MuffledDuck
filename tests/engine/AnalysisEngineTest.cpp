@@ -177,22 +177,23 @@ int readingsToFollowASmallDrift(int smoothingFrames) {
 }
 
 TEST(AnalysisEngine, SmoothingSetsHowFastTheReadingFollows) {
-    const int fast = readingsToFollowASmallDrift(1);
-    const int normal = readingsToFollowASmallDrift(5);
-    const int slow = readingsToFollowASmallDrift(21);
-    EXPECT_LE(fast, 3);  // the window still holds some of the old pitch
-    EXPECT_GT(normal, fast);
-    EXPECT_GT(slow, normal + 5);
-    EXPECT_LT(slow, 30);
+    const int fast = readingsToFollowASmallDrift(AnalysisEngine::kMinSmoothingFrames);
+    const int normal = readingsToFollowASmallDrift(AnalysisEngine::kDefaultSmoothingFrames);
+    const int slow = readingsToFollowASmallDrift(AnalysisEngine::kMaxSmoothingFrames);
+    // A median of N follows a step after about N / 2 readings.
+    EXPECT_LE(fast, 5);
+    EXPECT_GT(normal, fast + 5);
+    EXPECT_GT(slow, normal + 10);
+    EXPECT_LT(slow, 40);
 }
 
 TEST(AnalysisEngine, SmoothingIsClamped) {
     AnalysisEngine engine(kSampleRate);
-    EXPECT_EQ(engine.smoothingFrames(), 5);
+    EXPECT_EQ(engine.smoothingFrames(), 20);
     engine.setSmoothingFrames(0);
-    EXPECT_EQ(engine.smoothingFrames(), 1);
+    EXPECT_EQ(engine.smoothingFrames(), 5);
     engine.setSmoothingFrames(1000);
-    EXPECT_EQ(engine.smoothingFrames(), static_cast<int>(dsp::MedianFilter::kMaxLength));
+    EXPECT_EQ(engine.smoothingFrames(), 50);
 }
 
 TEST(AnalysisEngine, SpectrumOnlyWhenEnabled) {

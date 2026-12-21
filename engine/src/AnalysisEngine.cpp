@@ -111,7 +111,7 @@ double AnalysisEngine::a4Hz() const noexcept {
 }
 
 void AnalysisEngine::setSmoothingFrames(int frames) noexcept {
-    m_smoothingFrames = std::clamp(frames, 1, static_cast<int>(dsp::MedianFilter::kMaxLength));
+    m_smoothingFrames = std::clamp(frames, kMinSmoothingFrames, kMaxSmoothingFrames);
 }
 
 int AnalysisEngine::smoothingFrames() const noexcept {

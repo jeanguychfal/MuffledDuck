@@ -16,7 +16,7 @@ data class Settings(
     val showWritten: Boolean = true,
     val theme: ThemeMode = ThemeMode.System,
     /**
-     * Readings combined by the tuner's median smoothing (5 = 100 ms at 50 per second). Larger: a
+     * Readings combined by the tuner's median smoothing (20 = 400 ms at 50 per second). Larger: a
      * steadier needle and pitch line that follow slow changes later. A new note shows at once.
      */
     val smoothingFrames: Int = DEFAULT_SMOOTHING_FRAMES,
@@ -38,10 +38,10 @@ data class Settings(
     )
 
     companion object {
-        const val DEFAULT_SMOOTHING_FRAMES = 5
-        const val MIN_SMOOTHING_FRAMES = 1
-        /** dsp::MedianFilter::kMaxLength in C++. */
-        const val MAX_SMOOTHING_FRAMES = 31
+        /** AnalysisEngine::kDefault/kMin/kMaxSmoothingFrames in C++. */
+        const val DEFAULT_SMOOTHING_FRAMES = 20
+        const val MIN_SMOOTHING_FRAMES = 5
+        const val MAX_SMOOTHING_FRAMES = 50
         /** AnalysisEngine::kDefault/kMin/kMaxReadingsPerSecond in C++. */
         const val DEFAULT_READINGS_PER_SECOND = 50
         const val MIN_READINGS_PER_SECOND = 10

@@ -28,6 +28,8 @@ Only these may change, plus the dev log `docs/devlog/001-06.md`.
    `finishTake()`, like the real recorder. `recoveryNeverOverwritesAndReturnsNewestFirst` really checks the order.
 5. From 001-04: `startTake` returns true even if the input has stopped; the take then ends by itself after 2 s without sound. This must
    give the `CouldNotStart` notice.
+6. From 001-05: `PlaybackController.close()` gives up its hold on the microphone, so call it before `KeepOpen`. It returns false for a
+   recording that failed: no wait is needed then.
 
 ## Done when
 

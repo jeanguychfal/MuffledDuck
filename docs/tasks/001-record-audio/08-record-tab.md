@@ -29,6 +29,8 @@ Only these may change, plus the dev log `docs/devlog/001-08.md`.
 1. Build both layouts and every state of the design. The tab sits between Spectrum and Piano.
 2. Use `android.*` only for resources.
 3. Add screenshots at the usual sizes, and at 360 × 640 and 640 × 360 dp.
+4. From 001-05: `PlaybackController.play()` does not refuse during a take, and would close its microphone. The row must disable it whenever
+   `phase` is not `Idle` (AC34), with a test.
 
 ## Done when
 

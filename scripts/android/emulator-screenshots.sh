@@ -75,10 +75,13 @@ shot record 0 record_portrait
 tap content-desc "$menu"
 tap text Delete
 capture record_delete_portrait
+# The user_rotation setting that shot() writes does not turn this emulator: ask the window manager.
+adb shell wm user-rotation lock 1
 shot record 1 record_landscape
 tap content-desc "$menu"
 tap text Rename
 capture record_rename_landscape
+adb shell wm user-rotation lock 0
 
 # The device tests that follow start without it.
 adb shell am force-stop "$pkg"

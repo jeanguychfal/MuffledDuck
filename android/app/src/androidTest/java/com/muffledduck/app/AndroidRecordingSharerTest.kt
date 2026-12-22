@@ -16,6 +16,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -32,6 +33,12 @@ class AndroidRecordingSharerTest {
             }
         },
     )
+
+    /** It is there on a phone once a take was made. A path through it ("recordings/..") needs it. */
+    @Before
+    fun setUp() {
+        File(context.filesDir, "recordings").mkdirs()
+    }
 
     @After
     fun tearDown() {

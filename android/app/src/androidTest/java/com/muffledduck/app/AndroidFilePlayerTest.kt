@@ -150,11 +150,20 @@ class AndroidFilePlayerTest {
         var first = false
         var again = false
         var reached = 0L
+        // The first playback after the device has started can take seconds to begin: not inside the block below.
+        onMain { first = player.play() }
+        assertTrue("audio focus refused", first)
+        waitFor("playing") { position() > 200 }
+        onMain { player.pause() }
         // The end passes while the main thread is busy, so its callback only arrives once it plays again.
         onMain {
             player.seekTo(1800)
             first = player.play()
-            Thread.sleep(1500)
+            val deadline = System.currentTimeMillis() + 10_000
+            while (player.positionMs < player.durationMs - 20 && System.currentTimeMillis() < deadline) {
+                Thread.sleep(20)
+            }
+            Thread.sleep(500) // the last samples, and the callback of the end
             reached = player.positionMs
             player.seekTo(0)
             again = player.play()

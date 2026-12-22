@@ -198,7 +198,7 @@ Missing numbers were removed when the Product Owner set takes at a few minutes.
 - **AC17:** If the sound can no longer be written, the take stops and what was written is playable. The app never
   skips sound to keep a take going.
 - **AC45:** In AC12 to AC15 and AC17, the notice "Recording stopped early. Saved as *name*." is shown, unless the user left
-  the app first or the saved file cannot be read.
+  the app first (even if the end of the take could not be saved) or the saved file cannot be read.
 - **AC41:** During a call, with less than 50 MB free, or if no sound arrives within 2 seconds, **Record** adds nothing to the
   list, shows "Recording could not start. Check that no call is using the microphone and that the phone has free
   space.", and can be tapped again.

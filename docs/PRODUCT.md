@@ -42,6 +42,8 @@ Newest first. The PM adds a line for each decision.
 
 | Date | Decision | Details |
 |---|---|---|
+| 2026-12-22 | Every handled error writes a line to the log, so that it can be investigated | [task 001-12](tasks/001-record-audio/12-silent-leave-and-error-log.md) |
+| 2026-12-22 | 001: leaving the app never shows a notice on return, even when the end of the take could not be saved | [task 001-12](tasks/001-record-audio/12-silent-leave-and-error-log.md) |
 | 2026-12-22 | 001: design and ADRs 0004 and 0005 approved; development of the 9 tasks starts | [ADR 0004](adr/0004-take-recorder.md), [ADR 0005](adr/0005-recording-in-the-app.md) |
 | 2026-12-22 | 001: takes last a couple of minutes at most. Do not design for hours of recording | [design](design/001-record-audio.md) |
 | 2026-12-22 | 001: leaving the app or pressing the power button ends the take and saves it. A ringing phone does not end it, so the ringtone may be heard | [design](design/001-record-audio.md) |

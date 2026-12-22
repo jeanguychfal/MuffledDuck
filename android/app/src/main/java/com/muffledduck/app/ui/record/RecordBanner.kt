@@ -24,6 +24,7 @@ import com.muffledduck.app.R
 import com.muffledduck.app.record.RecordController
 import com.muffledduck.app.record.RecordNotice
 import com.muffledduck.app.record.TakePhase
+import com.muffledduck.app.ui.TunerColors
 
 /**
  * The place above the tool. A notice of the recording shows on any tab, until OK; a take shows as a strip with
@@ -51,7 +52,7 @@ internal fun takeTime(seconds: Int): String = "${seconds / 60}:${(seconds % 60).
 private fun Strip(time: String, canStop: Boolean, onStop: () -> Unit) {
     Surface(color = MaterialTheme.colorScheme.surfaceVariant, modifier = Modifier.fillMaxWidth().testTag("record_strip")) {
         Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(12.dp).background(MaterialTheme.colorScheme.error, CircleShape))
+            Box(Modifier.size(12.dp).background(TunerColors.Off, CircleShape))
             Text(stringResource(R.string.record_strip, time), modifier = Modifier.padding(start = 8.dp).weight(1f))
             Button(onClick = onStop, enabled = canStop, modifier = Modifier.testTag("record_strip_stop")) {
                 Text(stringResource(R.string.record_stop))

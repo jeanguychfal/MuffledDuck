@@ -1,6 +1,10 @@
 package com.muffledduck.app
 
 import android.content.Context
+import android.media.AudioFocusRequest
+import android.media.AudioManager
+import android.os.Handler
+import android.os.Looper
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.muffledduck.app.audio.NativeTunerEngine
@@ -8,6 +12,7 @@ import com.muffledduck.app.record.AndroidFilePlayer
 import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -25,15 +30,20 @@ class AndroidFilePlayerTest {
     private val file = File(folder, "take #1?.wav")
     private val player = AndroidFilePlayer(context)
 
-    /** Two seconds of the test tone, through the real recorder. */
+    /** Two seconds of the test tone. */
     @Before
     fun recordAFile() {
         folder.deleteRecursively()
         assertTrue(folder.mkdirs())
+        recordTone(file, 2.0)
+    }
+
+    /** [seconds] of the test tone, through the real recorder. */
+    private fun recordTone(target: File, seconds: Double) {
         NativeTunerEngine().use { engine ->
             assertTrue(engine.startTestTone(440f))
-            assertTrue(engine.startTake(file, 2.0))
-            val deadline = System.currentTimeMillis() + 10_000
+            assertTrue(engine.startTake(target, seconds))
+            val deadline = System.currentTimeMillis() + (seconds * 1000).toLong() + 10_000
             while (engine.takeElapsedMs() != null) {
                 check(System.currentTimeMillis() < deadline) { "the take did not end" }
                 Thread.sleep(20)
@@ -101,6 +111,85 @@ class AndroidFilePlayerTest {
         assertTrue("never reached the end", stopped.await(10, TimeUnit.SECONDS))
         assertFalse(failed)
         waitFor("back at the start") { position() == 0L }
+    }
+
+    @Test
+    fun losingAudioFocusToASecondRequestPausesPlaybackForGood() {
+        // Longer than the wait for the loss, so that reaching the end cannot pass for a pause.
+        val long = File(folder, "long.wav")
+        recordTone(long, 8.0)
+        val stopped = CountDownLatch(1)
+        var failed = true
+        assertTrue(
+            player.open(long) {
+                failed = it
+                stopped.countDown()
+            },
+        )
+        var playing = false
+        onMain { playing = player.play() }
+        assertTrue("audio focus refused", playing)
+        waitFor("playing") { position() > 200 }
+
+        // A second request, as another app's would be. (Between two requests of one app Android never lowers the
+        // sound by itself, so this says nothing about setWillPauseWhenDucked.)
+        val audio = context.getSystemService(AudioManager::class.java)
+        val other = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+            .setOnAudioFocusChangeListener({}, Handler(Looper.getMainLooper()))
+            .build()
+        assertEquals(AudioManager.AUDIOFOCUS_REQUEST_GRANTED, audio.requestAudioFocus(other))
+        val paused: Long
+        try {
+            assertTrue("not told", stopped.await(5, TimeUnit.SECONDS))
+            assertFalse(failed)
+            paused = position()
+            assertTrue("not paused where it was: $paused ms", paused > 0 && paused < player.durationMs - 1000)
+            Thread.sleep(300)
+            assertEquals("still playing", paused.toDouble(), position().toDouble(), 50.0)
+        } finally {
+            audio.abandonAudioFocusRequest(other)
+        }
+        Thread.sleep(500)
+        assertEquals("resumed by itself", paused.toDouble(), position().toDouble(), 50.0)
+    }
+
+    /**
+     * The end of the sound reaches the app as a message of the MediaPlayer, which then posts it on to
+     * AndroidFilePlayer. Playing again right after that message is handled comes between the two.
+     */
+    @Test
+    fun theEndOfAPlayerThatIsPlayingAgainIsIgnored() {
+        val stops = AtomicInteger()
+        assertTrue(player.open(file) { stops.incrementAndGet() })
+        val restarted = CountDownLatch(1)
+        var again = false
+        var ending = false
+        try {
+            onMain {
+                Looper.getMainLooper().setMessageLogging { line ->
+                    if (line.startsWith(">>>>>") && line.contains("MediaPlayer\$EventHandler") && line.endsWith(": 2")) {
+                        ending = true // 2: MEDIA_PLAYBACK_COMPLETE
+                    } else if (ending && line.startsWith("<<<<<") && restarted.count > 0) {
+                        player.seekTo(0)
+                        again = player.play()
+                        restarted.countDown()
+                    }
+                }
+            }
+            var playing = false
+            onMain {
+                player.seekTo(1800)
+                playing = player.play()
+            }
+            assertTrue("audio focus refused", playing)
+            assertTrue("the end was not reached", restarted.await(10, TimeUnit.SECONDS))
+        } finally {
+            onMain { Looper.getMainLooper().setMessageLogging(null) }
+        }
+        assertTrue(again)
+
+        waitFor("playing again, from the start") { position() in 300..1500 }
+        assertEquals("told that it stopped", 0, stops.get())
     }
 
     @Test

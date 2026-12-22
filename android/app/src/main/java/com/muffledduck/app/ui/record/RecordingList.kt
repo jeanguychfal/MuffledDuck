@@ -2,6 +2,7 @@ package com.muffledduck.app.ui.record
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -13,6 +14,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -48,6 +51,9 @@ import com.muffledduck.app.ui.tuner.dimColor
 private const val BYTES_PER_MB = 1_000_000f
 private const val DIMMED_ALPHA = 0.38f
 
+/** What the menu of a row asks to confirm or to type. */
+private enum class Asking { Rename, Delete }
+
 /**
  * The recordings, newest first. Only the rows scroll: the title above and the uninstall warning below stay.
  * During a take the rows are dimmed and cannot be played. [oneLine]: the short rows of landscape.
@@ -60,6 +66,9 @@ fun RecordingList(record: RecordController, oneLine: Boolean, modifier: Modifier
     val idle = state.phase == TakePhase.Idle
     val listState = rememberLazyListState()
     ShowNewTake(recordings, listState)
+    // Keys of their own, so that an open dialog survives a rotation that changes the layout.
+    var asking by rememberSaveable(key = "recording_asking") { mutableStateOf<Asking?>(null) }
+    var askingAbout by rememberSaveable(key = "recording_asking_about") { mutableStateOf<String?>(null) }
     Column(modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
         Text(stringResource(R.string.recordings_title), style = MaterialTheme.typography.titleSmall)
         if (state.phase == TakePhase.Recording || state.phase == TakePhase.Saving) {
@@ -82,6 +91,15 @@ fun RecordingList(record: RecordController, oneLine: Boolean, modifier: Modifier
                     onPlay = { record.playback.play(recording) },
                     onPause = { record.playback.pause() },
                     onSeek = { record.playback.seekTo(it) },
+                    onRename = {
+                        askingAbout = recording.name
+                        asking = Asking.Rename
+                    },
+                    onShare = { record.sharer.share(recording) },
+                    onDelete = {
+                        askingAbout = recording.name
+                        asking = Asking.Delete
+                    },
                 )
             }
         }
@@ -91,6 +109,30 @@ fun RecordingList(record: RecordController, oneLine: Boolean, modifier: Modifier
             style = MaterialTheme.typography.bodySmall,
             color = dimColor(),
         )
+    }
+    val chosen = recordings?.firstOrNull { it.name == askingAbout }
+    if (chosen != null) {
+        val close = { asking = null }
+        when (asking) {
+            Asking.Rename -> RenameDialog(
+                chosen.name,
+                others = recordings.orEmpty().filter { it.file != chosen.file }.map { it.name },
+                onSave = {
+                    record.rename(chosen, it)
+                    close()
+                },
+                onDismiss = close,
+            )
+            Asking.Delete -> DeleteDialog(
+                chosen.name,
+                onDelete = {
+                    record.delete(chosen)
+                    close()
+                },
+                onDismiss = close,
+            )
+            null -> Unit
+        }
     }
 }
 
@@ -128,6 +170,9 @@ private fun RecordingRow(
     onPlay: () -> Unit,
     onPause: () -> Unit,
     onSeek: (Long) -> Unit,
+    onRename: () -> Unit,
+    onShare: () -> Unit,
+    onDelete: () -> Unit,
 ) {
     val duration = recording.durationMs?.let { takeTime((it / 1000).toInt()) }
     val dim = if (enabled) Modifier else Modifier.alpha(DIMMED_ALPHA)
@@ -136,9 +181,12 @@ private fun RecordingRow(
     var asked by remember { mutableStateOf(false) }
     if (asked && open != null) {
         LaunchedEffect(Unit) {
-            withFrameNanos {} // the slider has its place in the row from the next frame
-            view.bringIntoView()
-            asked = false
+            try {
+                withFrameNanos {} // the slider has its place in the row from the next frame
+                view.bringIntoView()
+            } finally {
+                asked = false // also when a finger cancels the scroll: the next tap on play asks again
+            }
         }
     }
     Column(Modifier.fillMaxWidth().bringIntoViewRequester(view).testTag("recording_${recording.name}")) {
@@ -169,6 +217,7 @@ private fun RecordingRow(
                 },
                 onPause = onPause,
             )
+            RowMenu(recording.name, enabled, onRename, onShare, onDelete)
         }
         if (open != null) {
             if (open.failed) {
@@ -203,6 +252,49 @@ private fun PlayButton(name: String, playing: Boolean, enabled: Boolean, onPlay:
                 }
                 drawPath(triangle, color)
             }
+        }
+    }
+}
+
+/** The ⋮ of a row: rename, share, delete. */
+@Composable
+private fun RowMenu(name: String, enabled: Boolean, onRename: () -> Unit, onShare: () -> Unit, onDelete: () -> Unit) {
+    val label = stringResource(R.string.recording_menu, name)
+    var open by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { open = true }, enabled = enabled, modifier = Modifier.testTag("menu_$name")) {
+            val color = LocalContentColor.current
+            Canvas(Modifier.size(16.dp).semantics { contentDescription = label }) {
+                for (dot in 0..2) {
+                    drawCircle(color, radius = size.width / 9f, center = Offset(size.width / 2f, size.height * (1 + 3 * dot) / 8f))
+                }
+            }
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.recording_rename)) },
+                onClick = {
+                    open = false
+                    onRename()
+                },
+                modifier = Modifier.testTag("menu_rename"),
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.recording_share)) },
+                onClick = {
+                    open = false
+                    onShare()
+                },
+                modifier = Modifier.testTag("menu_share"),
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.recording_delete)) },
+                onClick = {
+                    open = false
+                    onDelete()
+                },
+                modifier = Modifier.testTag("menu_delete"),
+            )
         }
     }
 }

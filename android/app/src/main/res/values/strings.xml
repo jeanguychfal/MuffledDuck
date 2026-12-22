@@ -66,5 +66,14 @@
     <string name="pause_recording">Pause %1$s</string>
     <string name="playback_position">Position</string>
     <string name="playback_failed">Cannot be played now.</string>
+    <string name="recording_menu">More actions for %1$s</string>
+    <string name="recording_rename">Rename</string>
+    <string name="recording_share">Share</string>
+    <string name="recording_delete">Delete</string>
+    <string name="rename_save">Save</string>
+    <string name="dialog_cancel">Cancel</string>
+    <string name="delete_question">Delete %1$s? This cannot be undone.</string>
+    <string name="name_forbidden">A name cannot contain / \\ : * ? \" &lt; &gt; | or start or end with a dot.</string>
+    <string name="name_used">Another recording has this name.</string>
     <string name="start_failed">Could not open the audio output</string>
 </resources>

@@ -123,9 +123,10 @@ class AndroidFilePlayerTest {
         assertTrue("audio focus refused", playing)
         waitFor("playing") { position() > 200 }
 
-        // Another sound that would only need ours lower: a recording is paused for it too.
+        // A second request, as another app's would be. (Between two requests of one app Android never lowers the
+        // sound by itself, so this says nothing about setWillPauseWhenDucked.)
         val audio = context.getSystemService(AudioManager::class.java)
-        val other = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+        val other = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
             .setOnAudioFocusChangeListener({}, Handler(Looper.getMainLooper()))
             .build()
         assertEquals(AudioManager.AUDIOFOCUS_REQUEST_GRANTED, audio.requestAudioFocus(other))
@@ -143,33 +144,40 @@ class AndroidFilePlayerTest {
         assertEquals("resumed by itself", paused.toDouble(), position().toDouble(), 50.0)
     }
 
+    /**
+     * The end of the sound reaches the app as a message of the MediaPlayer, which then posts it on to
+     * AndroidFilePlayer. Playing again right after that message is handled comes between the two.
+     */
     @Test
     fun theEndOfAPlayerThatIsPlayingAgainIsIgnored() {
         val stops = AtomicInteger()
         assertTrue(player.open(file) { stops.incrementAndGet() })
-        var first = false
+        val restarted = CountDownLatch(1)
         var again = false
-        var reached = 0L
-        // The first playback after the device has started can take seconds to begin: not inside the block below.
-        onMain { first = player.play() }
-        assertTrue("audio focus refused", first)
-        waitFor("playing") { position() > 200 }
-        onMain { player.pause() }
-        // The end passes while the main thread is busy, so its callback only arrives once it plays again.
-        onMain {
-            player.seekTo(1800)
-            first = player.play()
-            val deadline = System.currentTimeMillis() + 10_000
-            while (player.positionMs < player.durationMs - 20 && System.currentTimeMillis() < deadline) {
-                Thread.sleep(20)
+        var ending = false
+        try {
+            onMain {
+                Looper.getMainLooper().setMessageLogging { line ->
+                    if (line.startsWith(">>>>>") && line.contains("MediaPlayer\$EventHandler") && line.endsWith(": 2")) {
+                        ending = true // 2: MEDIA_PLAYBACK_COMPLETE
+                    } else if (ending && line.startsWith("<<<<<") && restarted.count > 0) {
+                        player.seekTo(0)
+                        again = player.play()
+                        restarted.countDown()
+                    }
+                }
             }
-            Thread.sleep(500) // the last samples, and the callback of the end
-            reached = player.positionMs
-            player.seekTo(0)
-            again = player.play()
+            var playing = false
+            onMain {
+                player.seekTo(1800)
+                playing = player.play()
+            }
+            assertTrue("audio focus refused", playing)
+            assertTrue("the end was not reached", restarted.await(10, TimeUnit.SECONDS))
+        } finally {
+            onMain { Looper.getMainLooper().setMessageLogging(null) }
         }
-        assertTrue(first && again)
-        assertTrue("the end was not reached: $reached ms", reached >= 1900)
+        assertTrue(again)
 
         waitFor("playing again, from the start") { position() in 300..1500 }
         assertEquals("told that it stopped", 0, stops.get())

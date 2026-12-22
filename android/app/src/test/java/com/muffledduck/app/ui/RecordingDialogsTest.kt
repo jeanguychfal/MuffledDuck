@@ -421,6 +421,10 @@ class RecordingDialogsTest {
         compose.onNodeWithTag("play_$name").performSemanticsAction(SemanticsActions.OnClick)
     }
 
+    /**
+     * The behaviour only: in this version of Compose a scroll that a finger stops returns normally to the caller,
+     * so this passes without the `finally` around it as well.
+     */
     @Test
     fun aScrollStoppedByAFingerDoesNotStopTheNextOne() {
         val names = Array(30) { "take $it" }

@@ -1,6 +1,8 @@
-# File I/O lives apart from core so the Android engine does not pull it in.
+# File I/O lives apart from core: only the code that reads or writes files links it.
 add_library(md_io
+  include/muffledduck/io/WavAppender.hpp
   include/muffledduck/io/WavFile.hpp
+  src/WavAppender.cpp
   src/WavFile.cpp)
 add_library(muffledduck::io ALIAS md_io)
 target_include_directories(md_io PUBLIC include)

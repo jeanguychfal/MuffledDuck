@@ -29,6 +29,8 @@ Only these may change, plus the dev log `docs/devlog/001-07.md`.
 1. Create the controllers once in the application, on the same `audio-control` dispatcher. Call `RecordController.setForeground(false)` before the one of `AudioController`.
 2. Show the strip on the other tabs and the notices on any tab, with the exact texts of the design.
 3. Add `onKeepScreenOn`, the banner text "Recording needs the microphone.", and disable the Input choice during a take.
+4. From 001-06: call `RecordController.pollOnce` once per display frame off the UI thread, like `AudioController.pollOnce` (the class has no
+   loop of its own), and `start()` once, at app start.
 
 ## Done when
 

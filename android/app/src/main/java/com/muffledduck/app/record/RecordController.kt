@@ -88,6 +88,9 @@ class RecordController(
     @Volatile private var take: Take? = null
     private var tabVisible = false
 
+    /** A notice of the recovery that came after a tap on Record, to show once the take is over. Main thread. */
+    private var heldNotice: RecordNotice? = null
+
     // The meter, main thread.
     private var meterAtNanos = 0L
     private var loudInTake = false
@@ -102,7 +105,12 @@ class RecordController(
                 _recordings.value = list
                 // A take that cannot be read gets no notice.
                 recovered.firstOrNull { it.durationMs != null }?.let {
-                    _state.value = _state.value.copy(notice = RecordNotice.StoppedEarly(it.name))
+                    val notice = RecordNotice.StoppedEarly(it.name)
+                    if (_state.value.phase == TakePhase.Idle) {
+                        _state.value = _state.value.copy(notice = notice)
+                    } else {
+                        heldNotice = notice
+                    }
                 }
             }
         }
@@ -132,7 +140,8 @@ class RecordController(
     }
 
     fun dismissNotice() {
-        _state.value = _state.value.copy(notice = null)
+        _state.value = _state.value.copy(notice = heldNotice)
+        heldNotice = null
     }
 
     fun rename(recording: Recording, newName: String) {
@@ -161,7 +170,8 @@ class RecordController(
         if (value) {
             return
         }
-        take?.let {
+        // A take that is already ending keeps its notice: the user did not leave first.
+        take?.takeUnless { it.ending }?.let {
             it.leftApp = true
             end(it, interrupted = false)
         }
@@ -256,7 +266,11 @@ class RecordController(
         }
         val list = store.list()
         postToMain {
-            val notice = notice(ended, interrupted, result, saved)
+            var notice = notice(ended, interrupted, result, saved)
+            if (notice == null) {
+                notice = heldNotice
+                heldNotice = null
+            }
             _recordings.value = list
             take = null
             _state.value = RecordState(notice = notice)

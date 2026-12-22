@@ -179,6 +179,55 @@ class RecordControllerTest {
         assertEquals("$startName (2).wav.part", engine.file?.name)
     }
 
+    @Test
+    fun aRecoveryNoticeAfterATapOnRecordIsShownWhenTheTakeIsOver() {
+        file("cut.wav.part", 2000)
+        record.start()
+        record.record()
+        run()
+        assertEquals("the strip keeps its place during the take", RecordState(TakePhase.Starting), record.state.value)
+        engine.hear(1000)
+        poll()
+        record.stop()
+        run()
+        assertIdle(RecordNotice.StoppedEarly("cut"))
+        record.dismissNotice()
+        assertIdle(notice = null)
+
+        startRecording()
+        record.stop()
+        run()
+        assertIdle(notice = null)
+    }
+
+    @Test
+    fun aRecoveryNoticeWaitsForTheNoticeOfTheTake() {
+        file("cut.wav.part", 2000)
+        calls.active = true
+        record.start()
+        record.record()
+        run()
+        assertIdle(RecordNotice.CouldNotStart)
+        record.dismissNotice()
+        assertIdle(RecordNotice.StoppedEarly("cut"))
+        record.dismissNotice()
+        assertIdle(notice = null)
+    }
+
+    @Test
+    fun aRecoveryNoticeBehindAnotherSurvivesATryAgain() {
+        file("cut.wav.part", 2000)
+        calls.active = true
+        record.start()
+        record.record()
+        run()
+        calls.active = false
+        startRecording() // without OK on the notice
+        record.stop()
+        run()
+        assertIdle(RecordNotice.StoppedEarly("cut"))
+    }
+
     // The take table.
 
     @Test
@@ -547,14 +596,24 @@ class RecordControllerTest {
     }
 
     @Test
-    fun aCallScreenThatCoversTheAppWhileStartingGivesNoNotice() {
+    fun leavingTheAppAfterACallEndedTheTakeKeepsItsNotice() {
         record.record()
         run()
         calls.active = true
-        record.pollOnce(0)
+        record.pollOnce(0) // the call ends the take, whose save has not run yet
+        record.setForeground(false) // the call screen covers the app
+        run()
+        assertIdle(RecordNotice.CouldNotStart)
+    }
+
+    @Test
+    fun leavingTheAppWhileAStoppedTakeIsSavedKeepsItsNotice() {
+        startRecording()
+        engine.hear(0) // the first write failed
+        record.stop()
         record.setForeground(false)
         run()
-        assertIdle(notice = null)
+        assertIdle(RecordNotice.CouldNotStart)
     }
 
     @Test
@@ -762,6 +821,19 @@ class RecordControllerTest {
         run()
         assertTrue(tooLoudAt(1000, 1f))
         assertFalse(tooLoudAt(4000))
+    }
+
+    @Test
+    fun tooLoudDuringTheWaitAfterPlaybackGoesAwayAfter3Seconds() {
+        playSomething()
+        record.record()
+        run()
+        assertEquals("still waiting for the speaker", 0, engine.starts)
+        assertTrue(tooLoudAt(0, 1f))
+        advance(500)
+        assertEquals(1, engine.starts)
+        assertTrue(tooLoudAt(2999))
+        assertFalse(tooLoudAt(3000))
     }
 
     @Test

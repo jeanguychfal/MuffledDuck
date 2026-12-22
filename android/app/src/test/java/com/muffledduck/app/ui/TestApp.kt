@@ -1,12 +1,19 @@
 package com.muffledduck.app.ui
 
 import com.muffledduck.app.audio.AudioController
+import com.muffledduck.app.createRecordController
+import com.muffledduck.app.fakes.FakeCallMonitor
+import com.muffledduck.app.fakes.FakeFilePlayer
+import com.muffledduck.app.fakes.FakeRecorderEngine
+import com.muffledduck.app.fakes.FakeRecordingSharer
 import com.muffledduck.app.fakes.FakeToneEngine
 import com.muffledduck.app.fakes.FakeTunerEngine
 import com.muffledduck.app.model.Instrument
 import com.muffledduck.app.model.TunerReading
 import com.muffledduck.app.settings.InMemorySettingsStore
 import com.muffledduck.app.settings.Settings
+import java.io.File
+import java.nio.file.Files
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 
@@ -16,7 +23,15 @@ class TestApp(settings: Settings = Settings()) {
     val tone = FakeToneEngine()
     val audio = AudioController(tuner, tone, CoroutineScope(Dispatchers.Unconfined), autoPoll = false)
     val store = InMemorySettingsStore(settings)
-    val context = ToolContext(audio, store)
+    val recorder = FakeRecorderEngine()
+    val calls = FakeCallMonitor()
+    val player = FakeFilePlayer()
+    val folder: File = Files.createTempDirectory("recordings").toFile()
+    val record = createRecordController(
+        audio, recorder, folder, calls, player, FakeRecordingSharer(), CoroutineScope(Dispatchers.Unconfined),
+        engineDispatcher = Dispatchers.Unconfined, postToMain = { it() },
+    )
+    val context = ToolContext(audio, store, record)
 
     init {
         audio.setForeground(true)

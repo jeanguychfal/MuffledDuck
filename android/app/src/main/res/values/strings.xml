@@ -43,5 +43,11 @@
 
     <string name="mic_permission_needed">The tuner needs the microphone.</string>
     <string name="mic_allow">Allow</string>
+    <string name="record_mic_permission_needed">Recording needs the microphone.</string>
+    <string name="record_strip">Recording %1$s</string>
+    <string name="record_stop">Stop</string>
+    <string name="record_stopped_early">Recording stopped early. Saved as %1$s.</string>
+    <string name="record_could_not_start">Recording could not start. Check that no call is using the microphone and that the phone has free space.</string>
+    <string name="notice_ok">OK</string>
     <string name="start_failed">Could not open the audio output</string>
 </resources>

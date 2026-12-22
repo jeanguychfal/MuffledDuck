@@ -11,7 +11,7 @@ Unmix has the most unknowns: its design may start earlier, alongside another fea
 | Feature | Status | What exists |
 |---|---|---|
 | Pitch detection for several instruments | Available | Guitar and tenor sax, phone and PC |
-| [001-record-audio](#001-record-audio) | Design not started | Microphone input, permission and an in-memory WAV writer. Nothing saves a recording |
+| [001-record-audio](#001-record-audio) | In design | Microphone input, permission and an in-memory WAV writer. Nothing saves a recording |
 | Autotune | Not started | Pitch detection. Pitch shifting is missing |
 | Unmix a file into tracks | Not started | [Brainstorm](brainstorm/plan-v2-separation.md) |
 | Mix several files together | Not started | WAV read and write, gain |
@@ -32,6 +32,8 @@ Newest first. The PM adds a line for each decision.
 
 | Date | Decision | Details |
 |---|---|---|
+| 2026-12-22 | 001: the usage tool is missing in cloud sessions, so the whole feature runs without usage checks, at most 1 developer at a time | [001](#001-record-audio) |
+| 2026-12-22 | 001: recordings are kept in the app's private storage; uninstalling deletes them, Share copies one out | [001](#001-record-audio) |
 | 2026-12-22 | Record audio is the first feature, on the phone first. Its screen avoids Android-only code where possible; the move to one Compose UI on the PC comes right after | [001](#001-record-audio) |
 | 2026-12-22 | No new task at 80% of the 5-hour limit: restart after the reset. At 80% of the weekly limit, ask the PO | [team/](team/README.md#usage-limits) |
 | 2026-12-22 | Small tasks, in parallel when possible, merged into a feature branch. One pull request into `main` per feature | [team/](team/README.md) |

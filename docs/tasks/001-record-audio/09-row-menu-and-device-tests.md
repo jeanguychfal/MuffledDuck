@@ -38,6 +38,7 @@ Only these may change, plus the dev log `docs/devlog/001-09.md`.
    effect just after the app opened. `RecordingLifecycleTest` taps many tabs: make it wait until a tap has worked, not only send it.
 6. From 001-08: with five tabs, the labels of the bar break in two at font size 1.5 ("Recor-d"). Keep each on one line, readable.
 7. Add screenshots of the open menu and of both dialogs, and look at them.
+8. From the second review of 001-08: in `RecordingList.kt`, reset `asked` in a `finally`, so that a cancelled scroll does not block the next one.
 
 ## Done when
 

@@ -3,6 +3,7 @@ package com.muffledduck.app
 import android.Manifest
 import android.content.pm.ActivityInfo
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ActivityScenario
@@ -49,17 +50,36 @@ class AppLifecycleTest {
         }
     }
 
+    /** False too while the screen is being recreated. */
+    private fun exists(tag: String): Boolean =
+        compose.onAllNodesWithTag(tag).fetchSemanticsNodes(atLeastOneRootRequired = false).isNotEmpty()
+
+    /** Taps, and waits until the tap has worked: [done] tells what it should change. */
+    private fun tap(tag: String, what: String, done: () -> Boolean) {
+        compose.onNodeWithTag(tag).performClick()
+        waitUntil("$what, after a tap on $tag", condition = done)
+    }
+
+    /** Starts the app, and waits until its window can be touched and its microphone runs. */
+    private fun launchApp(): ActivityScenario<MainActivity> {
+        val scenario = ActivityScenario.launch(MainActivity::class.java)
+        waitUntil("the window in front") {
+            var focused = false
+            scenario.onActivity { focused = it.hasWindowFocus() }
+            focused
+        }
+        waitUntil("input running") { audio.status.value.inputRunning }
+        return scenario
+    }
+
     @Test
     fun microphoneSurvivesTabSwitchesAndRotationAndFollowsTheForeground() {
-        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-            waitUntil("input running") { audio.status.value.inputRunning }
+        launchApp().use { scenario ->
             val starts = audio.status.value.startCount
 
             // Tuner → Spectrum → Tuner: same stream.
-            compose.onNodeWithTag("nav_spectrum").performClick()
-            compose.onNodeWithTag("tool_spectrum").assertExists()
-            compose.onNodeWithTag("nav_tuner").performClick()
-            compose.waitForIdle()
+            tap("nav_spectrum", "the Spectrum tab") { exists("tool_spectrum") }
+            tap("nav_tuner", "the Tuner tab") { exists("tool_tuner") }
             assertEquals(starts, audio.status.value.startCount)
 
             // Rotate: the Activity is recreated, the audio is not.
@@ -87,12 +107,9 @@ class AppLifecycleTest {
 
     @Test
     fun settingsToolStopsTheMicrophoneAndTunerRestartsIt() {
-        ActivityScenario.launch(MainActivity::class.java).use {
-            waitUntil("input running") { audio.status.value.inputRunning }
-            compose.onNodeWithTag("nav_settings").performClick()
-            waitUntil("input stopped on Settings") { !audio.status.value.inputRunning }
-            compose.onNodeWithTag("nav_tuner").performClick()
-            waitUntil("input running on Tuner") { audio.status.value.inputRunning }
+        launchApp().use {
+            tap("nav_settings", "input stopped on Settings") { !audio.status.value.inputRunning }
+            tap("nav_tuner", "input running on Tuner") { audio.status.value.inputRunning }
         }
     }
 }

@@ -62,11 +62,13 @@ class MuffledDuckApplication : Application() {
         val postToMain: (() -> Unit) -> Unit = { work -> mainHandler.post(work) }
         // Poll in step with the display, on a thread of its own (not the UI thread).
         val frames = VsyncFrameClock()
+        // Where the portable classes write what they do and what goes wrong.
+        val log: (String) -> Unit = { Log.i(TAG, it) }
         val audio = AudioController(
             engine,
             NativeAudioEngine(),
             scope,
-            log = { Log.i(TAG, it) },
+            log = log,
             engineDispatcher = engineDispatcher,
             postToMain = postToMain,
             pollClock = frames,
@@ -76,11 +78,12 @@ class MuffledDuckApplication : Application() {
             engine,
             folder = File(filesDir, "recordings"),
             calls = AndroidCallMonitor(this),
-            player = AndroidFilePlayer(this),
+            player = AndroidFilePlayer(this, log),
             sharer = AndroidRecordingSharer(this),
             scope = scope,
             engineDispatcher = engineDispatcher,
             postToMain = postToMain,
+            log = log,
         )
         toolContext = ToolContext(audio, settings, record)
 
@@ -94,7 +97,7 @@ class MuffledDuckApplication : Application() {
 
 /**
  * The take and the playback, on the same [engineDispatcher] as [audio]. [engine] is the one behind the tuner:
- * one stream, one owner. [folder] holds the recordings.
+ * one stream, one owner. [folder] holds the recordings. [log] gets the errors of the take and of the files.
  */
 internal fun createRecordController(
     audio: AudioController,
@@ -106,15 +109,17 @@ internal fun createRecordController(
     scope: CoroutineScope,
     engineDispatcher: CoroutineDispatcher,
     postToMain: (() -> Unit) -> Unit,
+    log: (String) -> Unit = {},
 ): RecordController = RecordController(
     engine,
-    RecordingStore(folder, engine::wavDurationMs),
+    RecordingStore(folder, engine::wavDurationMs, log),
     calls,
     audio,
     scope,
     engineDispatcher,
     postToMain,
     DeviceClock(),
+    log = log,
     playback = PlaybackController(player, audio, scope, engineDispatcher, postToMain),
     sharer = sharer,
 )

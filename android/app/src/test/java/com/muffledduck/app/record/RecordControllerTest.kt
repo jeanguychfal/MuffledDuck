@@ -3,6 +3,7 @@ package com.muffledduck.app.record
 import com.muffledduck.app.audio.AudioController
 import com.muffledduck.app.audio.AudioNeed
 import com.muffledduck.app.audio.InputSource
+import com.muffledduck.app.createRecordController
 import com.muffledduck.app.fakes.FakeCallMonitor
 import com.muffledduck.app.fakes.FakeFilePlayer
 import com.muffledduck.app.fakes.FakeRecorderEngine
@@ -52,6 +53,7 @@ class RecordControllerTest {
     private val tuner = FakeTunerEngine()
     private val player = FakeFilePlayer()
     private val sharer = FakeRecordingSharer()
+    private val lines = mutableListOf<String>()
     private val scope = TestScope(StandardTestDispatcher())
     private val dispatcher = StandardTestDispatcher(scope.testScheduler)
     private val audio =
@@ -71,9 +73,9 @@ class RecordControllerTest {
     fun setUp() {
         folder = Folder(File(temporary.root, "recordings").path)
         record = RecordController(
-            engine, RecordingStore(folder, engine::wavDurationMs), calls, audio, scope, dispatcher,
+            engine, RecordingStore(folder, engine::wavDurationMs, lines::add), calls, audio, scope, dispatcher,
             postToMain = { work -> if (holdPosts) posted.add(work) else work() },
-            clock = clock, playback = playback, sharer = sharer,
+            clock = clock, log = lines::add, playback = playback, sharer = sharer,
         )
         audio.setForeground(true)
         audio.setMicPermission(true)
@@ -617,17 +619,20 @@ class RecordControllerTest {
     }
 
     @Test
-    fun aFailedLastWriteGivesTheNoticeAfterStopAndAfterLeaving() {
+    fun aFailedLastWriteGivesTheNoticeAfterStopOnly() {
         engine.failLastWrite = true
         startRecording()
         record.stop()
         run()
         assertIdle(RecordNotice.StoppedEarly(startName))
+        record.dismissNotice()
+        lines.clear()
 
         startRecording()
         record.setForeground(false)
         run()
-        assertIdle(RecordNotice.StoppedEarly("$startName (2)"))
+        assertIdle(notice = null)
+        assertLine("take ended: left the app, result EndedEarly, saved: true, free: 1000 MB")
     }
 
     @Test
@@ -734,6 +739,93 @@ class RecordControllerTest {
         calls.active = false
         record.record()
         assertEquals(RecordState(TakePhase.Starting), record.state.value)
+    }
+
+    // The log: one line for every take, with no name in it.
+
+    private fun assertLine(expected: String) {
+        assertEquals(listOf(expected), lines)
+        assertTrue(lines.none { it.contains(startName) || it.contains(temporary.root.path) })
+        lines.clear()
+    }
+
+    @Test
+    fun aStoppedTakeWritesOneLine() {
+        startRecording()
+        assertEquals(emptyList<String>(), lines)
+        record.stop()
+        record.setForeground(false) // too late to be the reason
+        run()
+        assertLine("take ended: stop, result Saved, saved: true, free: 1000 MB")
+    }
+
+    @Test
+    fun aTakeEndedByTheUserLeavingACallOrTheEngineSaysSo() {
+        startRecording()
+        record.setForeground(false)
+        run()
+        assertLine("take ended: left the app, result Saved, saved: true, free: 1000 MB")
+
+        startRecording()
+        calls.active = true
+        poll(atMs = 1000)
+        assertLine("take ended: call, result Saved, saved: true, free: 1000 MB")
+        calls.active = false
+
+        startRecording()
+        engine.endByItself()
+        poll()
+        assertLine("take ended: engine, result EndedEarly, saved: true, free: 1000 MB")
+    }
+
+    @Test
+    fun aRefusedTakeSaysWhatRefusedIt() {
+        calls.active = true
+        record.record()
+        run()
+        assertLine("take ended: refused: call, result NoSound, saved: false, free: 1000 MB")
+        calls.active = false
+
+        folder.usableBytes = 49_999_999
+        record.record()
+        run()
+        assertLine("take ended: refused: free space, result NoSound, saved: false, free: 49 MB")
+        folder.usableBytes = 1_000_000_000
+
+        engine.startSucceeds = false
+        record.record()
+        run()
+        assertLine("take ended: refused: engine, result NoSound, saved: false, free: 1000 MB")
+    }
+
+    @Test
+    fun aTakeThatCouldNotBeRenamedIsLoggedAsNotSaved() {
+        startRecording()
+        engine.onFinishTake = { assertTrue(checkNotNull(engine.file).delete()) }
+        record.stop()
+        run()
+        assertEquals(
+            listOf(
+                "rename of a finished take failed: file exists: false, folder writable: true",
+                "take ended: stop, result Saved, saved: false, free: 1000 MB",
+            ),
+            lines,
+        )
+    }
+
+    @Test
+    fun theAppGivesTheStoreAndTheTakesTheSameLog() {
+        val both = createRecordController(
+            audio, engine, folder, calls, player, sharer, scope, dispatcher, { it() }, log = lines::add,
+        )
+        file("$startName.wav.part", 2000)
+        both.start()
+        calls.active = true
+        both.record()
+        run()
+        assertEquals("recovery: 1 kept, 0 without sound", lines.first())
+        assertTrue("$lines", lines.last().startsWith("take ended: refused: call, "))
+        assertEquals(2, lines.size)
     }
 
     // The meter.

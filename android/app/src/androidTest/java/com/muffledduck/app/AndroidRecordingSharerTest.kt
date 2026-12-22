@@ -52,10 +52,11 @@ class AndroidRecordingSharerTest {
         return Recording(file.name.removeSuffix(".wav"), file, file.length(), 1)
     }
 
+    /** No recording of the user can have that name ("?" is refused), so none is overwritten or deleted. */
     @Suppress("DEPRECATION") // the typed getters need Android 13
     @Test
     fun aRecordingIsSharedAsAWavThatCanBeReadUnderItsName() {
-        sharer.share(recording(File(context.filesDir, "recordings/share test #1.wav")))
+        sharer.share(recording(File(context.filesDir, "recordings/share test #1?.wav")))
 
         val chooser = started!!
         assertEquals(Intent.ACTION_CHOOSER, chooser.action)
@@ -71,7 +72,7 @@ class AndroidRecordingSharerTest {
         assertArrayEquals(byteArrayOf(1, 2, 3, 4), context.contentResolver.openInputStream(uri)!!.use { it.readBytes() })
         context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)!!.use {
             it.moveToFirst()
-            assertEquals("share test #1.wav", it.getString(0))
+            assertEquals("share test #1?.wav", it.getString(0))
         }
     }
 

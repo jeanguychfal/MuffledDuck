@@ -11,6 +11,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
+import java.io.IOException
 import java.time.LocalDateTime
 
 class RecordingStoreTest {
@@ -18,6 +19,7 @@ class RecordingStoreTest {
     val temporary = TemporaryFolder()
 
     private val engine = FakeRecorderEngine()
+    private val lines = mutableListOf<String>()
     private val start = LocalDateTime.of(2026, 12, 22, 14, 30, 5)
     private val startName = "2026-12-22 14.30.05"
     private lateinit var folder: File
@@ -26,7 +28,7 @@ class RecordingStoreTest {
     @Before
     fun setUp() {
         folder = File(temporary.root, "recordings") // does not exist yet, as at the first start
-        store = RecordingStore(folder, engine::wavDurationMs)
+        store = RecordingStore(folder, engine::wavDurationMs, lines::add)
     }
 
     /** A file of the folder; [ageSeconds] sets its place in the list. */
@@ -67,7 +69,7 @@ class RecordingStoreTest {
     fun anUnreadableFileIsListedWithoutALengthAndDoesNotAffectTheOthers() {
         file("good.wav", 3000)
         file("damaged.wav", null, ageSeconds = 1)
-        val throwing = RecordingStore(folder) { if (it.name == "damaged.wav") error("bad file") else 3000 }
+        val throwing = RecordingStore(folder, durationMs = { if (it.name == "damaged.wav") error("bad file") else 3000 })
 
         assertEquals(listOf(3000L, null), store.list().map { it.durationMs })
         assertEquals(listOf(3000L, null), throwing.list().map { it.durationMs })
@@ -242,5 +244,118 @@ class RecordingStoreTest {
         assertNotNull(store.commit(take))
 
         assertEquals(2500L, store.list().single().durationMs)
+    }
+
+    // The log. No line holds a name or a path: names are the user's words.
+
+    private val secret = "my secret song"
+
+    private fun assertLines(vararg expected: String) {
+        assertEquals(expected.toList(), lines)
+        assertTrue("a name or a path in $lines", lines.none { it.contains(secret) || it.contains(temporary.root.path) })
+        lines.clear()
+    }
+
+    /** A directory that is not empty, in the place of a file: it cannot be deleted, even by root. */
+    private fun undeletable(name: String): File {
+        val directory = File(folder, name)
+        assertTrue(File(directory, "inside").mkdirs())
+        return directory
+    }
+
+    @Test
+    fun whatWorksWritesNothing() {
+        store.list()
+        store.recover()
+        store.freeBytes()
+        val take = store.newTake(start)
+        FakeRecorderEngine.writeWav(take.partFile, 2000)
+        store.rename(store.commit(take)!!, secret)
+        store.delete(recording(secret))
+        store.discard(store.newTake(start)) // no file yet, as after a refused take
+        store.delete(Recording(secret, File(folder, "$secret.wav"), 0, null)) // gone already
+
+        assertLines()
+    }
+
+    @Test
+    fun aRefusedRenameIsLoggedWithItsProblem() {
+        file("$secret.wav", 1000)
+        file("other.wav", 1000)
+
+        store.rename(recording("other"), secret)
+        store.rename(recording("other"), "$secret/")
+        store.rename(recording("other"), " ")
+
+        assertLines("rename refused: AlreadyUsed", "rename refused: Forbidden", "rename refused: Empty")
+    }
+
+    @Test
+    fun aFailedRenameIsLogged() {
+        file("$secret.wav", 1000)
+
+        store.rename(recording(secret), secret + "x".repeat(300)) // longer than a file name can be
+
+        assertLines("rename failed: file exists: true, folder writable: true")
+    }
+
+    @Test
+    fun aFailedDeleteOrDiscardIsLogged() {
+        val directory = undeletable("$secret.wav")
+        val part = undeletable("$secret.wav.part")
+
+        store.delete(Recording(secret, directory, 0, null))
+        store.discard(RecordingStore.PendingTake(secret, part))
+
+        assertLines(
+            "delete failed: file exists: true, folder writable: true",
+            "discard of a take failed: file exists: true, folder writable: true",
+        )
+    }
+
+    @Test
+    fun aTakeThatCannotBeRenamedIsLogged() {
+        assertNull(store.commit(RecordingStore.PendingTake(secret, File(folder, "$secret.wav.part"))))
+
+        assertLines("rename of a finished take failed: file exists: false, folder writable: false")
+    }
+
+    @Test
+    fun aFolderThatCannotBeCreatedOrReadIsLogged() {
+        folder.writeText("a file where the folder should be")
+
+        store.freeBytes()
+        assertLines("recordings folder cannot be created: something else is there: true, parent writable: true")
+
+        assertEquals(emptyList<Recording>(), store.list())
+        assertLines("recordings folder cannot be read: directory: false, readable: true")
+    }
+
+    @Test
+    fun anExceptionWhileReadingALengthIsLoggedWithoutThePath() {
+        val file = file("$secret.wav", 1000)
+        val throwing = RecordingStore(
+            folder,
+            durationMs = { throw IOException("${it.absolutePath}: open failed: EACCES") },
+            log = lines::add,
+        )
+
+        assertNull(throwing.list().single().durationMs)
+
+        assertTrue(file.exists())
+        assertLines("length not read: java.io.IOException: <file>: open failed: EACCES")
+    }
+
+    @Test
+    fun recoverySaysHowManyItKeptAndHowManyHadNoSound() {
+        file("$secret.wav.part", 4000)
+        file("$secret 2.wav.part", null)
+        file("$secret 3.wav.part", 0)
+
+        store.recover()
+        assertLines("recovery: 2 kept, 1 without sound")
+
+        store.recover()
+        assertLines()
     }
 }

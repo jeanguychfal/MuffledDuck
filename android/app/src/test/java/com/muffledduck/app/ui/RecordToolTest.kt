@@ -111,6 +111,16 @@ class RecordToolTest {
         compose.onNodeWithText(blocked).assertDoesNotExist()
     }
 
+    @Test
+    fun nothingIsSaidToBeEmptyBeforeTheFolderIsRead() {
+        show()
+        compose.onNodeWithText("No recordings yet.").assertDoesNotExist()
+        compose.onNodeWithText(warning).assertIsDisplayed()
+        app.record.start()
+        compose.waitForIdle()
+        compose.onNodeWithText("No recordings yet.").assertIsDisplayed()
+    }
+
     // The meter.
 
     @Test
@@ -153,9 +163,11 @@ class RecordToolTest {
         compose.onNodeWithTag("level_message").assertTextEquals("")
         app.record.record()
         compose.waitForIdle()
+        val button = bounds("record_button")
         app.recorder.peak = 1f
         hear(1000)
         compose.onNodeWithText("Too loud: move the phone away").assertIsDisplayed()
+        assertEquals("Stop does not move under the finger", button, bounds("record_button"))
         click("record_button")
         poll(10_000_000_000)
         compose.onNodeWithText("Too loud: move the phone away").assertIsDisplayed()

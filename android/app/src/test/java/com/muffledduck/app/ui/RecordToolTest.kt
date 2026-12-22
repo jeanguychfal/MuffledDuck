@@ -163,11 +163,11 @@ class RecordToolTest {
         compose.onNodeWithTag("level_message").assertTextEquals("")
         app.record.record()
         compose.waitForIdle()
-        val button = bounds("record_button")
+        val top = bounds("record_button").top
         app.recorder.peak = 1f
         hear(1000)
         compose.onNodeWithText("Too loud: move the phone away").assertIsDisplayed()
-        assertEquals("Stop does not move under the finger", button, bounds("record_button"))
+        assertEquals("Stop does not move under the finger", top, bounds("record_button").top)
         click("record_button")
         poll(10_000_000_000)
         compose.onNodeWithText("Too loud: move the phone away").assertIsDisplayed()

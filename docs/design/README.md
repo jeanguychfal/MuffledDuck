@@ -5,6 +5,7 @@ Index of the Main Designer. One document per feature, named after the feature id
 
 | Feature | Design in one line | ADRs | Status |
 |---|---|---|---|
+| [001-record-audio](001-record-audio.md) | A Record tab: level meter, takes written while recording, so an interruption keeps them, list to play, rename, share and delete | None yet | Draft |
 
 ## UX decisions that apply everywhere
 

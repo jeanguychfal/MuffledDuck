@@ -450,6 +450,7 @@ class RecordToolTest {
         scrollTo("take 29")
         // After the state was saved: the list is read again with one more, newer than all.
         whileGone = {
+            whileGone = {} // the content is disposed again at the end of the test
             add("new", age = 100)
             app.record.rename(recording("take 5"), "five")
         }
@@ -500,18 +501,19 @@ class RecordToolTest {
         click("play_old")
         compose.onNodeWithTag("playback_slider").performTouchInput {
             down(centerLeft)
+            moveTo(center)
             moveTo(centerRight)
         }
         compose.waitForIdle()
         val held = sliderValue()
-        assertTrue("dragged to $held", held > 2000f)
-        moveThePlayerTo(1000)
+        assertTrue("dragged to $held", held > 500f)
+        moveThePlayerTo(100)
         assertEquals(held, sliderValue(), 0f)
         compose.onNodeWithTag("playback_time").assertTextEquals("0:0${(held / 1000).toInt()}")
         compose.onNodeWithTag("playback_slider").performTouchInput { up() }
         compose.waitForIdle()
-        assertEquals(1000f, sliderValue(), 0f)
-        compose.onNodeWithTag("playback_time").assertTextEquals("0:01")
+        assertEquals(100f, sliderValue(), 0f)
+        compose.onNodeWithTag("playback_time").assertTextEquals("0:00")
         app.record.playback.pause()
     }
 

@@ -8,7 +8,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.material3.IconButton
@@ -22,6 +24,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -55,12 +58,14 @@ fun RecordingList(record: RecordController, oneLine: Boolean, modifier: Modifier
     val recordings by record.recordings.collectAsState()
     val playback by record.playback.state.collectAsState()
     val idle = state.phase == TakePhase.Idle
+    val listState = rememberLazyListState()
+    ShowNewTake(recordings, listState)
     Column(modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
         Text(stringResource(R.string.recordings_title), style = MaterialTheme.typography.titleSmall)
         if (state.phase == TakePhase.Recording || state.phase == TakePhase.Saving) {
             Text(stringResource(R.string.recordings_blocked), style = MaterialTheme.typography.bodyMedium)
         }
-        LazyColumn(Modifier.fillMaxWidth().weight(1f).testTag("recording_list")) {
+        LazyColumn(Modifier.fillMaxWidth().weight(1f).testTag("recording_list"), state = listState) {
             // Null until the folder has been read: nothing is known to be empty yet.
             val list = recordings ?: return@LazyColumn
             if (list.isEmpty()) {
@@ -86,6 +91,29 @@ fun RecordingList(record: RecordController, oneLine: Boolean, modifier: Modifier
             style = MaterialTheme.typography.bodySmall,
             color = dimColor(),
         )
+    }
+}
+
+/**
+ * Scrolls to the top when a new recording is first in the list: the list would otherwise keep its first visible row
+ * in place, with the new one above it. A rename or a delete adds nothing, so it moves nothing.
+ */
+@Composable
+private fun ShowNewTake(recordings: List<Recording>?, listState: LazyListState) {
+    // Saved with the scroll position, so that a take saved while the screen is recreated is still seen as new.
+    var count by rememberSaveable { mutableStateOf<Int?>(null) }
+    var first by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(recordings) {
+        if (recordings == null) {
+            return@LaunchedEffect
+        }
+        val before = count
+        val added = before != null && recordings.size > before && recordings.first().name != first
+        count = recordings.size
+        first = recordings.firstOrNull()?.name
+        if (added) {
+            listState.scrollToItem(0)
+        }
     }
 }
 

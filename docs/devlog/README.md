@@ -13,3 +13,4 @@ line here when the task is merged, so parallel tasks do not conflict.
 | [001-11](001-11.md) | io | A growing WAV file can be read on Windows | On Windows, close a file before deleting it in a test. Only a CI run started by hand, or a pull request into `main`, builds Windows |
 | [001-05](001-05.md) | android | `InputHold` in `AudioController`; `PlaybackController` | `PlaybackController` compiles and is tested without Android. Close playback before a take sets `KeepOpen`, or the take loses its microphone |
 | [001-06](001-06.md) | android | `RecordController`: the take, the meter, the list, the notices | The app must call `pollOnce` once per frame off the UI thread. Every end of a take goes through one path: `finishTake`, then commit or discard |
+| [001-07](001-07.md) | android | The app creates the recording classes; strip, notices, screen on | Wiring that takes interfaces (`createRecordController`, `AppForeground`) can be tested on the JVM |

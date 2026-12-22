@@ -8,6 +8,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertContentDescriptionEquals
@@ -499,12 +500,14 @@ class RecordToolTest {
     fun theSliderStaysUnderTheFingerUntilItIsLifted() {
         showWith("old")
         click("play_old")
-        compose.onNodeWithTag("playback_slider").performTouchInput {
-            down(centerLeft)
-            moveTo(center)
-            moveTo(centerRight)
-        }
+        val slider = compose.onNodeWithTag("playback_slider")
+        slider.performTouchInput { down(Offset(width * 0.2f, height / 2f)) }
         compose.waitForIdle()
+        repeat(4) {
+            slider.performTouchInput { moveBy(Offset(width * 0.15f, 0f)) }
+            compose.waitForIdle()
+        }
+        assertTrue("the drag moved nothing", app.player.seeks > 0)
         val held = sliderValue()
         assertTrue("dragged to $held", held > 500f)
         moveThePlayerTo(100)

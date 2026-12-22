@@ -26,6 +26,8 @@ Only these may change, plus the dev log `docs/devlog/001-06.md`.
 3. A recovered take that cannot be read (null `durationMs`) gets no notice (AC45).
 4. From the review of 001-03: `FakeRecorderEngine.startTake` returns false while the previous take has not been collected with
    `finishTake()`, like the real recorder. `recoveryNeverOverwritesAndReturnsNewestFirst` really checks the order.
+5. From 001-04: `startTake` returns true even if the input has stopped; the take then ends by itself after 2 s without sound. This must
+   give the `CouldNotStart` notice.
 
 ## Done when
 

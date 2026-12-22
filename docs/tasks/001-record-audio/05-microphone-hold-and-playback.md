@@ -24,6 +24,8 @@ Only these may change, plus the dev log `docs/devlog/001-05.md`.
 
 1. Add `AudioNeed.InputLevel`, `InputHold` and `setInputHold`, including the reopening of a dead stream with `KeepOpen`.
 2. Implement `PlaybackController`. It imports nothing from `android.*`.
+3. From 001-04: `FilePlayer.close()` does not cancel an `open()` in progress on the `audio-control` thread. If playback was closed, or another
+   recording chosen, meanwhile, close the player again when `open()` returns.
 
 ## Done when
 

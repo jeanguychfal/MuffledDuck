@@ -44,7 +44,7 @@ import com.muffledduck.app.record.TakePhase
 import com.muffledduck.app.ui.record.RecordBanner
 
 /** A label of the bar is never made smaller than this share of its size. */
-private const val MIN_LABEL_SCALE = 0.5f
+private const val MIN_LABEL_SCALE = 1f
 private const val LABEL_SCALE_STEP = 0.95f
 
 /**

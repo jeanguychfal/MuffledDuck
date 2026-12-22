@@ -36,7 +36,7 @@ import com.muffledduck.app.record.RecordingNames
 @Composable
 internal fun RenameDialog(name: String, others: List<String>, onSave: (String) -> Unit, onDismiss: () -> Unit) {
     // A key of its own: portrait and landscape call the list from different places.
-    var typed by rememberSaveable(stateSaver = TextFieldValue.Saver, key = "rename_text") {
+    var typed by rememberSaveable(stateSaver = TextFieldValue.Saver) {
         mutableStateOf(TextFieldValue(name, TextRange(0, name.length)))
     }
     val problem = RecordingNames.problem(typed.text, others)

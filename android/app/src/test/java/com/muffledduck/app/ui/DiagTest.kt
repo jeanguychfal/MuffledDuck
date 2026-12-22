@@ -8,6 +8,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.ui.window.Dialog
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -23,6 +25,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 @Composable
 private fun Field(focused: Boolean, scroll: Boolean, fill: Boolean) {
@@ -43,73 +46,8 @@ private fun InDialog(content: @Composable () -> Unit) {
 }
 
 @RunWith(RobolectricTestRunner::class)
-@Config(application = Application::class, sdk = [34], qualifiers = AppShellTest.PORTRAIT)
-class DiagBareTest {
-    @get:Rule
-    val compose = createComposeRule()
-
-    @Test
-    fun idles() {
-        compose.setContent { InDialog { Field(false, false, false) } }
-        compose.waitForIdle()
-    }
-}
-
-@RunWith(RobolectricTestRunner::class)
-@Config(application = Application::class, sdk = [34], qualifiers = AppShellTest.PORTRAIT)
-class DiagFocusTest {
-    @get:Rule
-    val compose = createComposeRule()
-
-    @Test
-    fun idles() {
-        compose.setContent { InDialog { Field(true, false, false) } }
-        compose.waitForIdle()
-    }
-}
-
-@RunWith(RobolectricTestRunner::class)
-@Config(application = Application::class, sdk = [34], qualifiers = AppShellTest.PORTRAIT)
-class DiagFillTest {
-    @get:Rule
-    val compose = createComposeRule()
-
-    @Test
-    fun idles() {
-        compose.setContent { InDialog { Field(false, false, true) } }
-        compose.waitForIdle()
-    }
-}
-
-@RunWith(RobolectricTestRunner::class)
-@Config(application = Application::class, sdk = [34], qualifiers = AppShellTest.PORTRAIT)
-class DiagScrollTest {
-    @get:Rule
-    val compose = createComposeRule()
-
-    @Test
-    fun idles() {
-        compose.setContent { InDialog { Field(false, true, false) } }
-        compose.waitForIdle()
-    }
-}
-
-@RunWith(RobolectricTestRunner::class)
-@Config(application = Application::class, sdk = [34], qualifiers = AppShellTest.PORTRAIT)
-class DiagFocusScrollTest {
-    @get:Rule
-    val compose = createComposeRule()
-
-    @Test
-    fun idles() {
-        compose.setContent { InDialog { Field(true, true, false) } }
-        compose.waitForIdle()
-    }
-}
-
-@RunWith(RobolectricTestRunner::class)
-@Config(application = Application::class, sdk = [34], qualifiers = AppShellTest.PORTRAIT)
-class DiagAllTest {
+@Config(application = Application::class, sdk = [34], qualifiers = "w411dp-h891dp-port-mdpi")
+class DiagMdpiTest {
     @get:Rule
     val compose = createComposeRule()
 
@@ -121,27 +59,95 @@ class DiagAllTest {
 }
 
 @RunWith(RobolectricTestRunner::class)
-@Config(application = Application::class, sdk = [34], qualifiers = AppShellTest.PORTRAIT)
-class DiagNoDialogTest {
+@Config(application = Application::class, sdk = [34], qualifiers = "w360dp-h640dp-port-mdpi")
+class DiagSmallMdpiTest {
     @get:Rule
     val compose = createComposeRule()
 
     @Test
     fun idles() {
-        compose.setContent { Field(true, true, true) }
+        compose.setContent { InDialog { Field(true, true, true) } }
         compose.waitForIdle()
     }
 }
 
 @RunWith(RobolectricTestRunner::class)
-@Config(application = Application::class, sdk = [34], qualifiers = AppShellTest.PORTRAIT)
-class DiagNoFieldTest {
+@Config(application = Application::class, sdk = [34], qualifiers = "w640dp-h360dp-land-mdpi")
+class DiagLandMdpiTest {
     @get:Rule
     val compose = createComposeRule()
 
     @Test
     fun idles() {
-        compose.setContent { InDialog { Column(Modifier.verticalScroll(rememberScrollState())) { Text("x", Modifier.fillMaxWidth()) } } }
+        compose.setContent { InDialog { Field(true, true, true) } }
+        compose.waitForIdle()
+    }
+}
+
+@RunWith(RobolectricTestRunner::class)
+@Config(application = Application::class, sdk = [34], qualifiers = "xhdpi")
+class DiagDefaultXhdpiTest {
+    @get:Rule
+    val compose = createComposeRule()
+
+    @Test
+    fun idles() {
+        compose.setContent { InDialog { Field(true, true, true) } }
+        compose.waitForIdle()
+    }
+}
+
+@RunWith(RobolectricTestRunner::class)
+@Config(application = Application::class, sdk = [34], qualifiers = "w360dp-h640dp-port-xhdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class DiagNativeTest {
+    @get:Rule
+    val compose = createComposeRule()
+
+    @Test
+    fun idles() {
+        compose.setContent { InDialog { Field(true, true, true) } }
+        compose.waitForIdle()
+    }
+}
+
+@RunWith(RobolectricTestRunner::class)
+@Config(application = Application::class, sdk = [34], qualifiers = "w360dp-h640dp-port-mdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class DiagNativeMdpiTest {
+    @get:Rule
+    val compose = createComposeRule()
+
+    @Test
+    fun idles() {
+        compose.setContent { InDialog { Field(true, true, true) } }
+        compose.waitForIdle()
+    }
+}
+
+@RunWith(RobolectricTestRunner::class)
+@Config(application = Application::class, sdk = [34], qualifiers = "w411dp-h891dp-port-xxhdpi")
+class DiagBasicTest {
+    @get:Rule
+    val compose = createComposeRule()
+
+    @Test
+    fun idles() {
+        compose.setContent { Dialog(onDismissRequest = {}) { BasicTextField("old", {}) } }
+        compose.waitForIdle()
+    }
+}
+
+@RunWith(RobolectricTestRunner::class)
+@Config(application = Application::class, sdk = [34], qualifiers = "w411dp-h891dp-port-xxhdpi")
+@GraphicsMode(GraphicsMode.Mode.LEGACY)
+class DiagLegacyTest {
+    @get:Rule
+    val compose = createComposeRule()
+
+    @Test
+    fun idles() {
+        compose.setContent { InDialog { Field(true, true, true) } }
         compose.waitForIdle()
     }
 }

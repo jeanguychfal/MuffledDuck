@@ -208,9 +208,12 @@ class AndroidFilePlayerTest {
         UiDevice.getInstance(instrumentation).executeShellCommand("logcat -d -s MuffledDuck:E")
             .lines().filter { "MuffledDuck" in it }
 
+    /** A file that is no sound, under a name that must not reach a log. */
+    private fun damagedFile(): File = File(folder, "secret #1?.wav").apply { writeText("not a sound file") }
+
     @Test
-    fun aDamagedOrMissingFileWritesALineWithoutItsName() {
-        val damaged = File(folder, "secret #1?.wav").apply { writeText("not a sound file") }
+    fun aDamagedOrMissingFileThatCannotBePlayedIsLoggedWithoutItsName() {
+        val damaged = damagedFile()
         val lines = mutableListOf<String>()
         val logging = AndroidFilePlayer(context, lines::add)
 
@@ -221,8 +224,12 @@ class AndroidFilePlayerTest {
         assertTrue("$lines", lines.all { it.startsWith("cannot open for playback: java.io.") })
         assertTrue("the cause of the missing file: $lines", "<file>" in lines[1] && "ENOENT" in lines[1])
         assertTrue("a name or a path: $lines", lines.none { "secret" in it || folder.path in it })
+    }
 
-        // The length is read in C++, which writes to logcat itself.
+    /** The length is read in C++, which writes to logcat itself. */
+    @Test
+    fun aDamagedFileWhoseLengthIsNotReadIsLoggedWithoutItsName() {
+        val damaged = damagedFile()
         val before = errorLines().toSet()
         NativeTunerEngine().use { assertNull(it.wavDurationMs(damaged)) }
         var written = emptyList<String>()

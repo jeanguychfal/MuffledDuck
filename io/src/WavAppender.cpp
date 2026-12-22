@@ -8,6 +8,7 @@
 
 #ifdef _WIN32
 #include <io.h>
+#include <share.h>
 #else
 #include <unistd.h>
 #endif
@@ -43,11 +44,8 @@ std::int32_t toPcm24(float sample) {
 
 std::FILE* openForWriting(const std::filesystem::path& path) {
 #ifdef _WIN32
-    std::FILE* file = nullptr;
-    if (_wfopen_s(&file, path.c_str(), L"wb") != 0) {
-        return nullptr;
-    }
-    return file;
+    // Others may read the file while it grows, but not write to it. _wfopen_s() would not let them read either.
+    return _wfsopen(path.c_str(), L"wb", _SH_DENYWR);
 #else
     return std::fopen(path.c_str(), "wb");
 #endif

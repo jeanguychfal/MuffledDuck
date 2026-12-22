@@ -11,6 +11,7 @@
 #include <fstream>
 #include <limits>
 #include <numbers>
+#include <optional>
 #include <span>
 #include <type_traits>
 #include <utility>
@@ -92,7 +93,7 @@ TEST(WavAppender, KeepsValuesExactlyAndClampsToFullScale) {
 
 TEST(WavAppender, FileIsCompleteAfterEveryAppend) {
     const std::filesystem::path path = tempPath("md_appender_complete.wav");
-    io::WavAppender appender(path, 44100);
+    std::optional<io::WavAppender> appender(std::in_place, path, 44100);
     std::vector<float> expected;
     EXPECT_EQ(std::filesystem::file_size(path), wholeSize(0));
     EXPECT_TRUE(readMono(path).empty());
@@ -102,10 +103,10 @@ TEST(WavAppender, FileIsCompleteAfterEveryAppend) {
         for (std::size_t i = 0; i < length; ++i) {
             block[i] = static_cast<float>((expected.size() + i) % 1000U) / 1024.0f;
         }
-        appender.append(block);
+        appender->append(block);
         expected.insert(expected.end(), block.begin(), block.end());
 
-        EXPECT_EQ(appender.numFrames(), expected.size());
+        EXPECT_EQ(appender->numFrames(), expected.size());
         EXPECT_EQ(std::filesystem::file_size(path), wholeSize(expected.size()));
         EXPECT_EQ(readMono(path), expected);
         EXPECT_DOUBLE_EQ(io::readWavDuration(path), static_cast<double>(expected.size()) / 44100.0);
@@ -119,6 +120,7 @@ TEST(WavAppender, FileIsCompleteAfterEveryAppend) {
                                        (static_cast<std::uint32_t>(size[3]) << 24U);
         EXPECT_EQ(riffSize, wholeSize(expected.size()) - 8U);
     }
+    appender.reset();  // Windows cannot delete an open file
     std::filesystem::remove(path);
 }
 
@@ -126,21 +128,25 @@ TEST(WavAppender, ReplacesAnExistingFile) {
     const std::filesystem::path path = tempPath("md_appender_replace.wav");
     io::WavAppender(path, 48000).append(std::vector<float>(1000, 0.25f));
 
-    const io::WavAppender appender(path, 48000);
-    EXPECT_EQ(appender.numFrames(), 0u);
-    EXPECT_EQ(std::filesystem::file_size(path), wholeSize(0));
+    {
+        const io::WavAppender appender(path, 48000);
+        EXPECT_EQ(appender.numFrames(), 0u);
+        EXPECT_EQ(std::filesystem::file_size(path), wholeSize(0));
+    }  // closed: Windows cannot delete an open file
     std::filesystem::remove(path);
 }
 
 TEST(WavAppender, AMovedAppenderGoesOnWithTheSameFile) {
     const std::filesystem::path path = tempPath("md_appender_move.wav");
-    io::WavAppender first(path, 48000);
-    first.append(std::vector<float>{0.5f});
-    io::WavAppender second(std::move(first));
-    second.append(std::vector<float>{-0.5f});
+    {
+        io::WavAppender first(path, 48000);
+        first.append(std::vector<float>{0.5f});
+        io::WavAppender second(std::move(first));
+        second.append(std::vector<float>{-0.5f});
 
-    EXPECT_EQ(second.numFrames(), 2u);
-    EXPECT_EQ(readMono(path), (std::vector<float>{0.5f, -0.5f}));
+        EXPECT_EQ(second.numFrames(), 2u);
+        EXPECT_EQ(readMono(path), (std::vector<float>{0.5f, -0.5f}));
+    }  // closed: Windows cannot delete an open file
     std::filesystem::remove(path);
 }
 

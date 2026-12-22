@@ -5,3 +5,4 @@ Kept by the Production Manager. Status: `Waiting` · `Ready` · `In progress` ·
 
 | Task | Feature | Title | Needs | Status | Branch or PR |
 |---|---|---|---|---|---|
+| Design | 001-record-audio | Design doc and ADR, then PO approval | PO answers | Waiting | |

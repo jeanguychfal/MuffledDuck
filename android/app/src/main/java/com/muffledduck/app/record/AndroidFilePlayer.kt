@@ -39,7 +39,7 @@ class AndroidFilePlayer(private val context: Context) : FilePlayer {
         .setAudioAttributes(attributes)
         .setWillPauseWhenDucked(true)
         .setOnAudioFocusChangeListener(
-            { change -> if (change < 0) pauseByItself() }, // every kind of loss
+            { _ -> },
             mainHandler,
         )
         .build()

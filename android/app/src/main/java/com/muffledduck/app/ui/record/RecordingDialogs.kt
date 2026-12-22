@@ -91,7 +91,7 @@ private fun limited(before: TextFieldValue, after: TextFieldValue): TextFieldVal
     return when {
         after.text.length <= max || after.text.length <= before.text.length -> after
         // Typing into a full field changes nothing. Pasting over a selection is cut, as into a field with room.
-        before.text.length >= max && before.selection.collapsed -> before
+        before.text.length >= max -> before
         else -> {
             var text = after.text.take(max)
             // Not half of a character that takes two places, such as an emoji.

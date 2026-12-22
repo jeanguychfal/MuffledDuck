@@ -163,12 +163,13 @@ class RecordingStoreTest {
     @Test
     fun recoveryNeverOverwritesAndReturnsNewestFirst() {
         file("a.wav", 1000, ageSeconds = 100)
-        file("a.wav.part", 2000, ageSeconds = 50)
-        file("a (2).wav.part", 3000, ageSeconds = 10)
+        // The newer one is second by file name, the order in which they are recovered.
+        file("a.wav.part", 2000, ageSeconds = 10)
+        file("a (2).wav.part", 3000, ageSeconds = 50)
 
         val recovered = store.recover()
 
-        assertEquals(listOf(3000L, 2000L), recovered.map { it.durationMs })
+        assertEquals(listOf(2000L, 3000L), recovered.map { it.durationMs })
         assertEquals(1000L, recording("a").durationMs)
         assertEquals(3, store.list().size)
         assertTrue(content().none { it.endsWith(".part") })

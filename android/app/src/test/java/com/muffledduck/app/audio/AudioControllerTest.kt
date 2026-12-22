@@ -177,6 +177,16 @@ class AudioControllerTest {
     }
 
     @Test
+    fun withoutATakeADeadStreamStaysClosed() {
+        readyForMic()
+        controller.setNeeds(levelNeeds)
+        tuner.die()
+        controller.setInputHold(InputHold.None)
+        assertFalse(tuner.running)
+        assertEquals(1, tuner.startCount)
+    }
+
+    @Test
     fun aTakeReopensADeadStream() {
         readyForMic()
         controller.setNeeds(levelNeeds)

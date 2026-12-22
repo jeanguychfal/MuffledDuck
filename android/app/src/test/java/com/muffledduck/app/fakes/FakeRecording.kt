@@ -38,7 +38,8 @@ class FakeRecorderEngine : RecorderEngine {
 
     override fun startTake(file: File, maxSeconds: Double): Boolean {
         onStartTake()
-        if (!startSucceeds) {
+        // Like the real recorder, not before the previous take is collected.
+        if (!startSucceeds || taking) {
             return false
         }
         writeWav(file, 0)
@@ -92,7 +93,13 @@ class FakeRecorderEngine : RecorderEngine {
 }
 
 class FakeCallMonitor(var active: Boolean = false) : CallMonitor {
-    override fun inCall(): Boolean = active
+    var reads = 0
+        private set
+
+    override fun inCall(): Boolean {
+        reads++
+        return active
+    }
 }
 
 /** A FilePlayer that plays nothing. The test moves [positionMs] and triggers what Android would. */
@@ -109,6 +116,11 @@ class FakeFilePlayer : FilePlayer {
         private set
     var closes = 0
         private set
+    var seeks = 0
+        private set
+
+    /** The callback of every file opened, so that a test can send one late, after the file was closed. */
+    val callbacks = mutableListOf<(Boolean) -> Unit>()
     private var onStopped: ((Boolean) -> Unit)? = null
 
     override var positionMs: Long = 0
@@ -121,6 +133,7 @@ class FakeFilePlayer : FilePlayer {
         }
         this.file = file
         this.onStopped = onStopped
+        callbacks.add(onStopped)
         opens++
         return true
     }
@@ -135,6 +148,7 @@ class FakeFilePlayer : FilePlayer {
     }
 
     override fun seekTo(positionMs: Long) {
+        seeks++
         this.positionMs = positionMs.coerceIn(0, durationMs)
     }
 

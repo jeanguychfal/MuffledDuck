@@ -183,7 +183,10 @@ class RecordingLifecycleTest {
             waitUntil("the microphone on again") { audio.status.value.inputRunning }
 
             compose.onNodeWithTag("menu_${take.name}").performClick()
-            tap("menu_share", "the share sheet in front") { device.currentPackageName != app.packageName }
+            tap("menu_share", "the share sheet in front") {
+                val front = device.currentPackageName // null between two windows
+                front != null && front != app.packageName
+            }
             Log.i("MuffledDuck", "shared to ${device.currentPackageName}")
             device.pressBack()
             waitUntil("the app in front again") { device.currentPackageName == app.packageName }
@@ -206,6 +209,10 @@ class RecordingLifecycleTest {
             device.executeShellCommand(
                 "am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n ${app.packageName}/.MainActivity",
             )
+            // The screen of a stopped app can still be found: first the app is in front, with its microphone.
+            waitUntil("the app in front again") {
+                device.currentPackageName == app.packageName && audio.status.value.inputRunning
+            }
             waitUntil("the take on screen") { exists("recording_${take.name}") }
             assertFalse(exists("record_notice"))
         }

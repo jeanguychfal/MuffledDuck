@@ -46,7 +46,8 @@ internal fun RenameDialog(name: String, others: List<String>, onSave: (String) -
         modifier = Modifier.testTag("rename_dialog"),
         title = { Text(stringResource(R.string.recording_rename)) },
         text = {
-            // Scrolls where the keyboard leaves little height.
+            // Scrolls where the dialog has too little height for it. With the keyboard open on a very low screen, the
+            // buttons can be behind the keyboard until its Done key closes it.
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 OutlinedTextField(
                     value = typed,
@@ -89,7 +90,8 @@ private fun limited(before: TextFieldValue, after: TextFieldValue): TextFieldVal
     val max = RecordingNames.MAX_LENGTH
     return when {
         after.text.length <= max || after.text.length <= before.text.length -> after
-        before.text.length >= max -> before
+        // Typing into a full field changes nothing. Pasting over a selection is cut, as into a field with room.
+        before.text.length >= max && before.selection.collapsed -> before
         else -> {
             var text = after.text.take(max)
             // Not half of a character that takes two places, such as an emoji.

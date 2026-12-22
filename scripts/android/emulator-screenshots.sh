@@ -2,6 +2,7 @@
 # Installs the debug app on a running emulator (or a USB phone), opens each tool in portrait and
 # landscape and saves screenshots, and the menu and dialogs of a recording. Most use the built-in test tone (CI emulators have no real
 # microphone); one run uses the microphone and checks in the log that the input stream opened.
+# On a phone it keeps the recordings: it adds one under a name of its own, and removes that one only.
 #
 #   cd android && ../scripts/android/emulator-screenshots.sh ../emulator-screenshots
 set -euo pipefail
@@ -10,6 +11,10 @@ out=${1:-emulator-screenshots}
 mkdir -p "$out"
 apk=app/build/outputs/apk/debug/app-debug.apk
 pkg=com.muffledduck.app
+# Names that nothing else on the device has.
+id=screenshot_$(date +%s)_$$
+recording=files/recordings/$id.wav
+dump=/sdcard/$id.xml
 
 adb install -r -g "$apk" >/dev/null          # -g grants the microphone permission
 adb shell settings put system accelerometer_rotation 0
@@ -38,9 +43,9 @@ shot tuner    0 tuner_portrait_microphone
 # tap <text|content-desc> <value>: taps the middle of the first element on screen that has it.
 tap() {
     local xml node
-    adb shell rm -f /sdcard/window.xml
-    adb shell uiautomator dump /sdcard/window.xml >/dev/null
-    xml=$(adb exec-out cat /sdcard/window.xml)
+    adb shell rm -f "$dump"
+    adb shell uiautomator dump "$dump" >/dev/null
+    xml=$(adb exec-out cat "$dump")
     node=$(grep -m1 -F "$1=\"$2\"" <<<"${xml//>/$'>\n'}")
     [[ $node =~ bounds=\"\[([0-9]+),([0-9]+)\]\[([0-9]+),([0-9]+)\]\" ]]
     adb shell input tap $(((BASH_REMATCH[1] + BASH_REMATCH[3]) / 2)) $(((BASH_REMATCH[2] + BASH_REMATCH[4]) / 2))
@@ -52,7 +57,20 @@ capture() {
     echo "saved $out/$1.png"
 }
 
+# Removes what this script made, however it ends. (Not possible once the device is unplugged.)
+cleanup() {
+    adb shell am force-stop "$pkg" || true
+    adb shell run-as "$pkg" rm -f "$recording" || true
+    adb shell rm -f "$dump" || true
+}
+
 # A recording for the Record tab: 3 s of silence.
+if adb shell run-as "$pkg" test -e "$recording"; then
+    echo "$recording is on the device already" >&2
+    exit 1
+fi
+trap cleanup EXIT
+trap 'exit 130' INT TERM HUP
 wav=$(mktemp)
 python3 - "$wav" <<'PY'
 import sys, wave
@@ -62,10 +80,11 @@ with wave.open(sys.argv[1], "wb") as recording:
     recording.setframerate(48000)
     recording.writeframes(bytes(2 * 48000 * 3))
 PY
-adb exec-in "run-as $pkg sh -c 'mkdir -p files/recordings && cat > files/recordings/guitar_E2.wav'" < "$wav"
+# set -C: never over a file that is there.
+adb exec-in "run-as $pkg sh -c 'mkdir -p files/recordings && set -C && cat > $recording'" < "$wav"
 rm "$wav"
 
-menu="More actions for guitar_E2"
+menu="More actions for $id"
 shot record 0 record_portrait
 tap content-desc "$menu"
 capture record_menu_portrait
@@ -84,8 +103,7 @@ capture record_rename_landscape
 adb shell wm user-rotation lock 0
 
 # The device tests that follow start without it.
-adb shell am force-stop "$pkg"
-adb shell run-as "$pkg" rm -rf files/recordings
+cleanup
 
 adb shell settings put system user_rotation 0
 adb logcat -d -s MuffledDuck > "$out/logcat.txt"

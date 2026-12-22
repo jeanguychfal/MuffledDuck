@@ -285,6 +285,17 @@ class RecordingDialogsTest {
     }
 
     @Test
+    fun longerTextPastedOverASelectedFullNameIsCut() {
+        val full = "a".repeat(60)
+        showWith(full)
+        choose(full, "rename")
+        // The dialog opens with the name selected: this replaces it.
+        compose.onNodeWithTag("rename_field").performTextInput("b".repeat(70))
+        compose.waitForIdle()
+        assertEquals("b".repeat(60), typed())
+    }
+
+    @Test
     fun aNameThatIsTooLongAlreadyCanBeShortened() {
         val long = "a".repeat(64)
         showWith(long)

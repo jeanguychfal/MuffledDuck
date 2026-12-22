@@ -30,15 +30,20 @@ class AndroidFilePlayerTest {
     private val file = File(folder, "take #1?.wav")
     private val player = AndroidFilePlayer(context)
 
-    /** Two seconds of the test tone, through the real recorder. */
+    /** Two seconds of the test tone. */
     @Before
     fun recordAFile() {
         folder.deleteRecursively()
         assertTrue(folder.mkdirs())
+        recordTone(file, 2.0)
+    }
+
+    /** [seconds] of the test tone, through the real recorder. */
+    private fun recordTone(target: File, seconds: Double) {
         NativeTunerEngine().use { engine ->
             assertTrue(engine.startTestTone(440f))
-            assertTrue(engine.startTake(file, 2.0))
-            val deadline = System.currentTimeMillis() + 10_000
+            assertTrue(engine.startTake(target, seconds))
+            val deadline = System.currentTimeMillis() + (seconds * 1000).toLong() + 10_000
             while (engine.takeElapsedMs() != null) {
                 check(System.currentTimeMillis() < deadline) { "the take did not end" }
                 Thread.sleep(20)
@@ -110,10 +115,13 @@ class AndroidFilePlayerTest {
 
     @Test
     fun losingAudioFocusToASecondRequestPausesPlaybackForGood() {
+        // Longer than the wait for the loss, so that reaching the end cannot pass for a pause.
+        val long = File(folder, "long.wav")
+        recordTone(long, 8.0)
         val stopped = CountDownLatch(1)
         var failed = true
         assertTrue(
-            player.open(file) {
+            player.open(long) {
                 failed = it
                 stopped.countDown()
             },
@@ -135,6 +143,7 @@ class AndroidFilePlayerTest {
             assertTrue("not told", stopped.await(5, TimeUnit.SECONDS))
             assertFalse(failed)
             paused = position()
+            assertTrue("not paused where it was: $paused ms", paused > 0 && paused < player.durationMs - 1000)
             Thread.sleep(300)
             assertEquals("still playing", paused.toDouble(), position().toDouble(), 50.0)
         } finally {

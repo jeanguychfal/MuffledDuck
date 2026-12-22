@@ -2,6 +2,8 @@ package com.muffledduck.app.ui
 
 import android.app.Application
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
@@ -13,6 +15,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Density
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.github.takahirom.roborazzi.captureScreenRoboImage
@@ -238,6 +241,22 @@ class ScreenshotTest {
     fun tabLabelsStayOnOneLineWithLargeTextInLandscape() {
         showTabs(largeText = true)
         assertTabLabels(1.5f)
+    }
+
+    @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
+    fun tabLabelsStopShrinkingAtHalfTheirSize() {
+        val app = TestApp()
+        compose.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale = 4f)) {
+                MuffledDuckApp(app.context, onRequestMicPermission = {}, initialToolId = "record")
+            }
+        }
+        compose.waitForIdle()
+        val results = mutableListOf<TextLayoutResult>()
+        compose.onNode(hasText("Spectrum") and hasAnyAncestor(hasTestTag("nav_spectrum")), useUnmergedTree = true)
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(results) }
+        // Half of the 12 sp of a label: the name does not fit even there.
+        assertEquals(6f, results.single().layoutInput.style.fontSize.value, 0.01f)
     }
 
     @Test @Config(qualifiers = AppShellTest.PORTRAIT)

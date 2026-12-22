@@ -140,6 +140,9 @@ class AndroidFilePlayer(private val context: Context) : FilePlayer {
     private fun onCompletion(player: MediaPlayer) {
         val onStopped = synchronized(lock) {
             val current = loaded?.takeIf { it.player === player } ?: return // closed meanwhile
+            if (current.player.isPlaying) {
+                return // played again before this arrived
+            }
             current.player.seekTo(0)
             stopListening()
             current.onStopped

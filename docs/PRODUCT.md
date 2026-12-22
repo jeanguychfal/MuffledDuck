@@ -32,6 +32,7 @@ Newest first. The PM adds a line for each decision.
 
 | Date | Decision | Details |
 |---|---|---|
+| 2026-12-22 | 001: leaving the app or pressing the power button ends the take and saves it. A ringing phone does not end it, so the ringtone may be heard | [design](design/001-record-audio.md) |
 | 2026-12-22 | 001: the usage tool is missing in cloud sessions, so the whole feature runs without usage checks, at most 1 developer at a time | [001](#001-record-audio) |
 | 2026-12-22 | 001: recordings are kept in the app's private storage; uninstalling deletes them, Share copies one out | [001](#001-record-audio) |
 | 2026-12-22 | Record audio is the first feature, on the phone first. Its screen avoids Android-only code where possible; the move to one Compose UI on the PC comes right after | [001](#001-record-audio) |

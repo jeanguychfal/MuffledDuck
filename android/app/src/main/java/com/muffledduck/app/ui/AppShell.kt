@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -21,14 +22,18 @@ import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffo
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteType
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableFloatState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -37,6 +42,10 @@ import com.muffledduck.app.R
 import com.muffledduck.app.audio.AudioNeed
 import com.muffledduck.app.record.TakePhase
 import com.muffledduck.app.ui.record.RecordBanner
+
+/** A label of the bar is never made smaller than this share of its size. */
+private const val MIN_LABEL_SCALE = 0.5f
+private const val LABEL_SCALE_STEP = 0.95f
 
 /**
  * The app: a toolbox of [ToolRegistry] tools. Bottom bar in portrait, navigation rail in landscape.
@@ -73,6 +82,10 @@ fun MuffledDuckApp(
         }
         LaunchedEffect(layout) { onLayoutChanged(layout) }
         KeepScreenOn(context, onKeepScreenOn)
+        // One size for all the labels of the bar: as large as lets the longest stay on its line.
+        val labelScale = remember(layout, configuration.screenWidthDp, LocalDensity.current.fontScale) {
+            mutableFloatStateOf(1f)
+        }
 
         NavigationSuiteScaffold(
             layoutType = if (layout == ToolLayout.Landscape) NavigationSuiteType.NavigationRail else NavigationSuiteType.NavigationBar,
@@ -83,7 +96,7 @@ fun MuffledDuckApp(
                         selected = entry.id == selectedId,
                         onClick = { selectedId = entry.id },
                         icon = { Icon(painterResource(entry.icon), contentDescription = null) },
-                        label = { Text(stringResource(entry.title)) },
+                        label = { TabLabel(stringResource(entry.title), labelScale) },
                         modifier = Modifier.testTag("nav_${entry.id}"),
                     )
                 }
@@ -105,6 +118,24 @@ fun MuffledDuckApp(
             }
         }
     }
+}
+
+/** The name of a tab on one line, also with a large font size: [scale] shrinks until no label is cut. */
+@Composable
+private fun TabLabel(title: String, scale: MutableFloatState) {
+    val style = LocalTextStyle.current
+    val current = scale.floatValue
+    Text(
+        title,
+        maxLines = 1,
+        softWrap = false,
+        style = style.copy(fontSize = style.fontSize * current, letterSpacing = style.letterSpacing * current),
+        onTextLayout = {
+            if (it.hasVisualOverflow && current > MIN_LABEL_SCALE) {
+                scale.floatValue = minOf(scale.floatValue, current * LABEL_SCALE_STEP)
+            }
+        },
+    )
 }
 
 /** A composable of its own, so that the time and the position of a take or playback do not redraw the shell. */

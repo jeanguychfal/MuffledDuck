@@ -2,13 +2,27 @@ package com.muffledduck.app.ui
 
 import android.app.Application
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.text.TextLayoutResult
+import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.captureRoboImage
+import com.github.takahirom.roborazzi.captureScreenRoboImage
 import com.muffledduck.app.model.Instrument
 import com.muffledduck.app.settings.Settings
 import com.muffledduck.app.settings.ThemeMode
 import java.io.File
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -152,4 +166,86 @@ class ScreenshotTest {
         captureRecord(Record.Ready, "long_name_landscape", newest = RecordToolTest.LONG_NAME)
     @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
     fun recordLargeTextSmallPortrait() = captureRecord(Record.Recording, "large_text_portrait", largeText = true)
+
+    // The menu of a recording and its dialogs: windows of their own, so the whole screen is captured.
+
+    @OptIn(ExperimentalRoborazziApi::class)
+    private fun captureDialog(file: String, item: String?, typed: String? = null) {
+        val app = TestApp(Settings(theme = ThemeMode.Dark))
+        for (name in listOf("guitar_E2", "sax solo")) {
+            File(app.folder, "$name.wav").writeText("3000")
+        }
+        app.record.start()
+        compose.setContent { MuffledDuckApp(app.context, onRequestMicPermission = {}, initialToolId = "record") }
+        compose.onNodeWithTag("menu_guitar_E2").performClick()
+        if (item != null) {
+            compose.onNodeWithTag("menu_$item").performClick()
+        }
+        if (typed != null) {
+            compose.onNodeWithTag("rename_field").performTextReplacement(typed)
+        }
+        compose.waitForIdle()
+        captureScreenRoboImage("build/outputs/roborazzi/$file.png")
+    }
+
+    @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
+    fun recordMenuSmallPortrait() = captureDialog("record_menu_portrait", null)
+    @Test @Config(qualifiers = RecordToolTest.SMALL_LANDSCAPE)
+    fun recordMenuSmallLandscape() = captureDialog("record_menu_landscape", null)
+    @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
+    fun recordRenameSmallPortrait() = captureDialog("record_rename_portrait", "rename")
+    @Test @Config(qualifiers = RecordToolTest.SMALL_LANDSCAPE)
+    fun recordRenameRefusedSmallLandscape() = captureDialog("record_rename_refused_landscape", "rename", "what?")
+    @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
+    fun recordDeleteSmallPortrait() = captureDialog("record_delete_portrait", "delete")
+
+    // The names of the tabs: one line each, and not cut.
+
+    private fun assertTabLabels(fontScale: Float) {
+        for ((id, title) in listOf("tuner" to "Tuner", "spectrum" to "Spectrum", "record" to "Record", "piano" to "Piano", "settings" to "Settings")) {
+            val results = mutableListOf<TextLayoutResult>()
+            compose.onNode(hasText(title) and hasAnyAncestor(hasTestTag("nav_$id")), useUnmergedTree = true)
+                .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(results) }
+            val layout = results.single()
+            assertEquals("$title is on several lines", 1, layout.lineCount)
+            assertFalse("$title is cut", layout.hasVisualOverflow)
+            val size = layout.layoutInput.style.fontSize.value * fontScale
+            assertTrue("$title is too small to read: $size sp", size >= 11f)
+        }
+    }
+
+    private fun showTabs(largeText: Boolean) {
+        val app = TestApp()
+        compose.setContent {
+            val screen = @Composable { MuffledDuckApp(app.context, onRequestMicPermission = {}, initialToolId = "record") }
+            if (largeText) {
+                LargeText(screen)
+            } else {
+                screen()
+            }
+        }
+        compose.waitForIdle()
+    }
+
+    @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
+    fun tabLabelsStayOnOneLineWithLargeText() {
+        showTabs(largeText = true)
+        assertTabLabels(1.5f)
+    }
+
+    @Test @Config(qualifiers = RecordToolTest.SMALL_LANDSCAPE)
+    fun tabLabelsStayOnOneLineWithLargeTextInLandscape() {
+        showTabs(largeText = true)
+        assertTabLabels(1.5f)
+    }
+
+    @Test @Config(qualifiers = AppShellTest.PORTRAIT)
+    fun tabLabelsKeepTheirSizeWhereThereIsRoom() {
+        showTabs(largeText = false)
+        assertTabLabels(1f)
+        val results = mutableListOf<TextLayoutResult>()
+        compose.onNode(hasText("Tuner") and hasAnyAncestor(hasTestTag("nav_tuner")), useUnmergedTree = true)
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(results) }
+        assertEquals(12f, results.single().layoutInput.style.fontSize.value, 0.01f)
+    }
 }

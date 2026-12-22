@@ -1,6 +1,10 @@
 package com.muffledduck.app
 
 import android.content.Context
+import android.media.AudioFocusRequest
+import android.media.AudioManager
+import android.os.Handler
+import android.os.Looper
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.muffledduck.app.audio.NativeTunerEngine
@@ -8,6 +12,7 @@ import com.muffledduck.app.record.AndroidFilePlayer
 import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -101,6 +106,64 @@ class AndroidFilePlayerTest {
         assertTrue("never reached the end", stopped.await(10, TimeUnit.SECONDS))
         assertFalse(failed)
         waitFor("back at the start") { position() == 0L }
+    }
+
+    @Test
+    fun losingAudioFocusToASecondRequestPausesPlaybackForGood() {
+        val stopped = CountDownLatch(1)
+        var failed = true
+        assertTrue(
+            player.open(file) {
+                failed = it
+                stopped.countDown()
+            },
+        )
+        var playing = false
+        onMain { playing = player.play() }
+        assertTrue("audio focus refused", playing)
+        waitFor("playing") { position() > 200 }
+
+        // Another sound that would only need ours lower: a recording is paused for it too.
+        val audio = context.getSystemService(AudioManager::class.java)
+        val other = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+            .setOnAudioFocusChangeListener({}, Handler(Looper.getMainLooper()))
+            .build()
+        assertEquals(AudioManager.AUDIOFOCUS_REQUEST_GRANTED, audio.requestAudioFocus(other))
+        val paused: Long
+        try {
+            assertTrue("not told", stopped.await(5, TimeUnit.SECONDS))
+            assertFalse(failed)
+            paused = position()
+            Thread.sleep(300)
+            assertEquals("still playing", paused.toDouble(), position().toDouble(), 50.0)
+        } finally {
+            audio.abandonAudioFocusRequest(other)
+        }
+        Thread.sleep(500)
+        assertEquals("resumed by itself", paused.toDouble(), position().toDouble(), 50.0)
+    }
+
+    @Test
+    fun theEndOfAPlayerThatIsPlayingAgainIsIgnored() {
+        val stops = AtomicInteger()
+        assertTrue(player.open(file) { stops.incrementAndGet() })
+        var first = false
+        var again = false
+        var reached = 0L
+        // The end passes while the main thread is busy, so its callback only arrives once it plays again.
+        onMain {
+            player.seekTo(1800)
+            first = player.play()
+            Thread.sleep(1500)
+            reached = player.positionMs
+            player.seekTo(0)
+            again = player.play()
+        }
+        assertTrue(first && again)
+        assertTrue("the end was not reached: $reached ms", reached >= 1900)
+
+        waitFor("playing again, from the start") { position() in 300..1500 }
+        assertEquals("told that it stopped", 0, stops.get())
     }
 
     @Test

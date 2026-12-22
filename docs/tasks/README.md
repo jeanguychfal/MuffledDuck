@@ -10,8 +10,8 @@ Kept by the Production Manager. Status: `Waiting` · `Ready` · `In progress` ·
 | [001-03](001-record-audio/03-kotlin-api-and-store.md) | 001-record-audio | Recording interfaces, names and file store | none | Merged | [PR 9](https://github.com/jeanguychfal/MuffledDuck/pull/9) |
 | [001-04](001-record-audio/04-jni-and-android-adapters.md) | 001-record-audio | JNI for takes, and the Android classes | 001-02, 001-03 | Merged | [PR 12](https://github.com/jeanguychfal/MuffledDuck/pull/12) |
 | [001-05](001-record-audio/05-microphone-hold-and-playback.md) | 001-record-audio | Microphone hold and playback rules | 001-03 | Merged | [PR 14](https://github.com/jeanguychfal/MuffledDuck/pull/14) |
-| [001-06](001-record-audio/06-record-controller.md) | 001-record-audio | The take, the meter, the list and the notice | 001-05 | In review | `task/001-record-audio-06` |
-| [001-07](001-record-audio/07-wiring-strip-and-notices.md) | 001-record-audio | Wiring, recording strip, notices and screen on | 001-04, 001-06 | Waiting | `task/001-record-audio-07` |
+| [001-06](001-record-audio/06-record-controller.md) | 001-record-audio | The take, the meter, the list and the notice | 001-05 | Merged | [PR 15](https://github.com/jeanguychfal/MuffledDuck/pull/15) |
+| [001-07](001-record-audio/07-wiring-strip-and-notices.md) | 001-record-audio | Wiring, recording strip, notices and screen on | 001-04, 001-06 | In progress | `task/001-record-audio-07` |
 | [001-08](001-record-audio/08-record-tab.md) | 001-record-audio | Record tab | 001-07 | Waiting | `task/001-record-audio-08` |
 | [001-09](001-record-audio/09-row-menu-and-device-tests.md) | 001-record-audio | Row menu, dialogs and whole-app device test | 001-08 | Waiting | `task/001-record-audio-09` |
 | [001-10](001-record-audio/10-analysis-stop-hang.md) | 001-record-audio | Fix the analysis thread that can hang on stop (existing bug, found by 001-02) | none | Merged | [PR 11](https://github.com/jeanguychfal/MuffledDuck/pull/11) |

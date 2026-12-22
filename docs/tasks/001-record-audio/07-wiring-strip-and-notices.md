@@ -23,6 +23,8 @@ Only these may change, plus the dev log `docs/devlog/001-07.md`.
 - `android/app/src/main/res/values/strings.xml`: change
 - `android/app/src/test/java/com/muffledduck/app/ui/TestApp.kt`: change
 - `android/app/src/test/java/com/muffledduck/app/ui/RecordBannerTest.kt`: create
+- `android/app/src/main/java/com/muffledduck/app/record/RecordController.kt`: change, item 5 only
+- `android/app/src/test/java/com/muffledduck/app/record/RecordControllerTest.kt`: change, item 5 only
 
 ## To do
 
@@ -31,6 +33,10 @@ Only these may change, plus the dev log `docs/devlog/001-07.md`.
 3. Add `onKeepScreenOn`, the banner text "Recording needs the microphone.", and disable the Input choice during a take.
 4. From 001-06: call `RecordController.pollOnce` once per display frame off the UI thread, like `AudioController.pollOnce` (the class has no
    loop of its own), and `start()` once, at app start.
+5. From the review of 001-06 (remarks 3, 4 and 6 in its dev log), each with a test: a recovery notice is not lost if **Record** is tapped
+   before recovery is over; leaving the app while a take is already ending does not remove its notice; a too-loud peak during the wait
+   after playback goes away after 3 s.
+6. The clock given to `RecordController` follows a change of time zone (remark 8).
 
 ## Done when
 

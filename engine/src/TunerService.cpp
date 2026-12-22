@@ -9,7 +9,7 @@ bool TunerService::start(std::unique_ptr<audio::IAudioSource> source) {
         m_lastError = "no audio source";
         return false;
     }
-    if (!source->start(m_engine)) {
+    if (!source->start(m_sink)) {
         m_lastError = source->lastError();
         if (m_lastError.empty()) {
             m_lastError = "the audio input could not start";

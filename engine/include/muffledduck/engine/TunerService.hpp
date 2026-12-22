@@ -1,6 +1,7 @@
 #pragma once
 
 #include "muffledduck/audio/IAudioSource.hpp"
+#include "muffledduck/audio/SplitSink.hpp"
 #include "muffledduck/engine/AnalysisEngine.hpp"
 
 #include <memory>
@@ -12,7 +13,8 @@ namespace muffledduck::engine {
 /// together. Front ends (CLI, desktop GUI, Android) use this instead of wiring threads themselves.
 class TunerService {
 public:
-    TunerService() = default;
+    /// tap: an optional second receiver of the same audio. Not owned; must outlive the service.
+    explicit TunerService(audio::IAudioSink* tap = nullptr) : m_sink(m_engine, tap) {}
     ~TunerService() { stop(); }
 
     TunerService(const TunerService&) = delete;
@@ -31,6 +33,7 @@ public:
 
 private:
     AnalysisEngine m_engine;
+    audio::SplitSink m_sink;  ///< What the source feeds: the engine, then the tap.
     std::unique_ptr<audio::IAudioSource> m_source;
     std::string m_lastError;
 };

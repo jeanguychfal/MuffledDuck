@@ -23,3 +23,7 @@ android/local.properties
 # Audio produced while testing
 *.wav
 !tests/golden/*.wav
+
+# Claude Code: local files only (.claude/agents and .claude/skills are shared)
+.claude/worktrees/
+.claude/settings.local.json

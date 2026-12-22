@@ -23,35 +23,47 @@ if(NOT EXISTS ${MD_POCKETFFT_DIR}/pocketfft_hdronly.h)
     TLS_VERIFY ON)
 endif()
 
-add_executable(md_tests
-  support/SignalMath.hpp
-  dsp/FftTest.cpp
-  dsp/MedianFilterTest.cpp
-  dsp/NoteMathTest.cpp
-  dsp/PitchStabilizerTest.cpp
-  dsp/SignalGeneratorTest.cpp
-  dsp/SpectrumAnalyzerTest.cpp
-  dsp/WindowTest.cpp
-  dsp/YinPitchDetectorTest.cpp
-  engine/AnalysisEngineTest.cpp
-  engine/OfflineAnalysisTest.cpp
-  engine/SpscRingBufferTest.cpp
-  engine/TripleBufferTest.cpp
-  profiles/InstrumentProfileTest.cpp
-  core/AudioBufferTest.cpp
-  core/DecibelsTest.cpp
-  core/LinearSmootherTest.cpp
-  core/ProcessorChainTest.cpp
-  core/SineGeneratorTest.cpp
-  plugins/GainTest.cpp
-  io/WavFileTest.cpp)
-target_include_directories(md_tests PRIVATE .)
-target_include_directories(md_tests SYSTEM PRIVATE ${MD_POCKETFFT_DIR})
-target_compile_definitions(md_tests PRIVATE POCKETFFT_NO_MULTITHREADING
-  MD_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/golden")
-target_link_libraries(md_tests PRIVATE
-  muffledduck::core muffledduck::dsp muffledduck::profiles muffledduck::engine muffledduck::audio_wav muffledduck::plugin_gain muffledduck::io GTest::gtest_main)
-md_set_warnings(md_tests)
-
 include(GoogleTest)
-gtest_discover_tests(md_tests)
+
+# One test program per library: md_tests_<module>, sources in tests/<module>/, CTest label <module>.
+# A branch can then build and run only what it changed:
+#   cmake --build --preset dev --target md_tests_dsp && ctest --preset dev -L dsp
+# scripts/ci/affected.py reads these calls to choose what CI runs on a branch.
+function(md_add_module_tests module)
+  cmake_parse_arguments(ARG "" "" "SOURCES;LINK" ${ARGN})
+  set(target md_tests_${module})
+  list(TRANSFORM ARG_SOURCES PREPEND ${module}/)
+  add_executable(${target} support/SignalMath.hpp ${ARG_SOURCES})
+  target_include_directories(${target} PRIVATE .)
+  target_link_libraries(${target} PRIVATE ${ARG_LINK} GTest::gtest_main)
+  md_set_warnings(${target})
+  gtest_discover_tests(${target} PROPERTIES LABELS ${module})
+endfunction()
+
+md_add_module_tests(core
+  SOURCES AudioBufferTest.cpp DecibelsTest.cpp LinearSmootherTest.cpp ProcessorChainTest.cpp SineGeneratorTest.cpp
+  LINK muffledduck::core)
+
+md_add_module_tests(dsp
+  SOURCES FftTest.cpp MedianFilterTest.cpp NoteMathTest.cpp PitchStabilizerTest.cpp SignalGeneratorTest.cpp
+    SpectrumAnalyzerTest.cpp WindowTest.cpp YinPitchDetectorTest.cpp
+  LINK muffledduck::dsp)
+target_include_directories(md_tests_dsp SYSTEM PRIVATE ${MD_POCKETFFT_DIR})
+target_compile_definitions(md_tests_dsp PRIVATE POCKETFFT_NO_MULTITHREADING)
+
+md_add_module_tests(profiles
+  SOURCES InstrumentProfileTest.cpp
+  LINK muffledduck::profiles)
+
+md_add_module_tests(engine
+  SOURCES AnalysisEngineTest.cpp OfflineAnalysisTest.cpp SpscRingBufferTest.cpp TripleBufferTest.cpp
+  LINK muffledduck::engine muffledduck::audio_wav muffledduck::io)
+target_compile_definitions(md_tests_engine PRIVATE MD_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/golden")
+
+md_add_module_tests(plugins
+  SOURCES GainTest.cpp
+  LINK muffledduck::plugin_gain)
+
+md_add_module_tests(io
+  SOURCES WavFileTest.cpp
+  LINK muffledduck::io)

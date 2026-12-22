@@ -31,12 +31,12 @@
 ## 2. Branches and pull requests
 
 - `main` is what ships: **every push to `main` publishes a new APK release.**
-- Work happens on branches (`claude/<topic>` for Claude's work). Every push to any branch runs the
-  `core` and `android` jobs, so problems show up before merging.
-- Merge into `main` through a pull request once CI is green.
-- The emulator device tests run on the pull request, not on each branch push: open the PR (or start
-  the workflow by hand: Actions → CI → Run workflow) to run them before merging.
-- A branch build's APK is still downloadable from the run's **Artifacts** section on GitHub
+- Work happens on branches: `feature/<id>` for a feature and `task/<id>-<nn>` for one task of it
+  ([team/README.md](team/README.md)), `claude/<topic>` for anything else.
+- A push to a branch tests only what changed (next section). Task pull requests go into their feature
+  branch and add no CI run.
+- The pull request into `main` runs everything. Merge it once CI is green.
+- The APK of a pull request (or of a branch that changed the app) is downloadable from the run's **Artifacts** section on GitHub
   (as a zip), for testing before merging.
 
 ## 3. GitHub Actions
@@ -45,14 +45,18 @@ Workflow: `.github/workflows/ci.yml`.
 
 | Job | Runs on | What it checks / produces |
 |---|---|---|
-| `core` | every push and PR | Compiles with warnings as errors, runs unit tests, smoke-tests the CLI (`pitch`, `tuner` on a test tone). Linux GCC takes screenshots of the desktop app (artifact **desktop-screenshots**). Windows uploads `muffledduck-cli.exe` and `muffledduck-desktop.exe` (artifact **muffledduck-windows**). |
-| `android` | every push and PR, in parallel with `core` | JVM tests (controller, layouts, Compose UI, Roborazzi screenshots → artifact **android-screenshots**), then `assembleRelease` → `MuffledDuck-0.1.N.apk`. |
-| `android-emulator` | PRs, pushes to `main` and manual runs (not plain branch pushes), in parallel with `core` | Starts an Android 14 emulator, installs the debug app, takes screenshots of every tool in both orientations and checks that the microphone stream opens, then runs the device tests (JNI engine, microphone, rotation/background lifecycle). Artifact **emulator-results**. |
+| `changes` | every run | Chooses the jobs below with `scripts/ci/affected.py`. |
+| `branch-checks` | branch pushes that changed C++ | Linux GCC only: builds and tests the changed libraries and those that depend on them. Builds everything when an app or a shared build file changed. |
+| `core` | PRs into `main`, pushes to `main`, manual runs | Compiles with warnings as errors, runs unit tests, smoke-tests the CLI (`pitch`, `tuner` on a test tone). Linux GCC takes screenshots of the desktop app (artifact **desktop-screenshots**). Windows uploads `muffledduck-cli.exe` and `muffledduck-desktop.exe` (artifact **muffledduck-windows**). |
+| `android` | same as `core`, and branch pushes that changed `android/` | JVM tests (controller, layouts, Compose UI, Roborazzi screenshots → artifact **android-screenshots**), then `assembleRelease` → `MuffledDuck-0.1.N.apk`. |
+| `android-emulator` | same as `core` | Starts an Android 14 emulator, installs the debug app, takes screenshots of every tool in both orientations and checks that the microphone stream opens, then runs the device tests (JNI engine, microphone, rotation/background lifecycle). Artifact **emulator-results**. |
 | `release` | pushes to `main` | Creates GitHub Release `v0.1.N` with the APK (needs `core` and both Android jobs). |
 
 Keeping CI fast (about 6 minutes; it was ~20 before these were in place):
 
-- No job waits for another except `release`.
+- Branch pushes test only what they changed ([ADR 0001](adr/0001-ci-scope.md)). Once a pull request into
+  `main` is open, the branch push run stops after `changes`, because the pull request run covers it.
+- Jobs wait only for `changes` (a few seconds); `release` waits for all of them.
 - Linux C++ builds use ccache and the packaged GoogleTest; Windows compiles once, through
   `build.bat` (Visual Studio, `/MP`).
 - Android uses the NDK and CMake versions preinstalled on GitHub's `ubuntu-24.04` runners
@@ -80,6 +84,8 @@ installing a newer build.
 | Goal | Command |
 |---|---|
 | Build + test the libraries | `cmake --preset dev && cmake --build --preset dev && ctest --preset dev` |
+| Test one library | `cmake --build --preset dev --target md_tests_dsp && ctest --preset dev -L dsp` |
+| See what CI would test for this branch | `python scripts/ci/affected.py` |
 | Build the APK locally (needs Android Studio / SDK) | `cd android && ./gradlew assembleDebug` |
 | Install on a USB-connected phone | `cd android && ./gradlew installDebug` |
 

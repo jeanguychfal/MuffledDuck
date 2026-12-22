@@ -32,6 +32,8 @@ Only these may change, plus the dev log `docs/devlog/001-09.md`.
 3. Describe recording in `docs/ARCHITECTURE.md`: classes, threads and the file path.
 4. From the review of 001-04: `onCompletion` in `AndroidFilePlayer` ignores a player that is playing again. New device tests: losing audio
    focus to a second request pauses playback; the `FileProvider` gives a URI for a file in the recordings folder and refuses one outside it.
+5. In CI run 51137263384, `AppLifecycleTest.settingsToolStopsTheMicrophoneAndTunerRestartsIt` failed once: its tap on the Settings tab had no
+   effect just after the app opened. `RecordingLifecycleTest` taps many tabs: make it wait until a tap has worked, not only send it.
 
 ## Done when
 

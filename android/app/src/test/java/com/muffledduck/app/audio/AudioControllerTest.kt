@@ -26,6 +26,7 @@ class AudioControllerTest {
     private val controller = AudioController(tuner, tone, scope, autoPoll = false)
     private val tunerNeeds = setOf(AudioNeed.TunerReadings)
     private val spectrumNeeds = setOf(AudioNeed.TunerReadings, AudioNeed.Spectrum)
+    private val levelNeeds = setOf(AudioNeed.InputLevel)
 
     private fun readyForMic() {
         controller.setForeground(true)
@@ -93,6 +94,123 @@ class AudioControllerTest {
         controller.setNeeds(tunerNeeds)
         controller.setNeeds(emptySet())
         assertFalse(tuner.running)
+    }
+
+    @Test
+    fun theLevelMeterKeepsTheMicOpenAndAsksForThePermission() {
+        controller.setForeground(true)
+        controller.setNeeds(levelNeeds)
+        assertFalse(tuner.running)
+        assertTrue(controller.status.value.needsPermission)
+        controller.setMicPermission(true)
+        assertTrue(tuner.running)
+        assertFalse(controller.status.value.needsPermission)
+    }
+
+    @Test
+    fun oneStreamThroughRecordAllTabsAndBack() {
+        readyForMic()
+        controller.setNeeds(levelNeeds)
+        controller.setInputHold(InputHold.KeepOpen)
+        // Tuner, Spectrum, Piano, Settings, and back to Record.
+        controller.setNeeds(tunerNeeds)
+        controller.setNeeds(spectrumNeeds)
+        controller.setNeeds(setOf(AudioNeed.ToneOutput))
+        assertTrue("a take goes on over the piano", tuner.running)
+        controller.setNeeds(emptySet())
+        assertTrue("and over Settings", tuner.running)
+        controller.setNeeds(levelNeeds)
+        controller.setInputHold(InputHold.None)
+        assertTrue(tuner.running)
+        assertEquals(1, tuner.startCount)
+        assertEquals(1, controller.status.value.startCount)
+        assertEquals(0, tuner.stops)
+    }
+
+    @Test
+    fun theEndOfATakeClosesTheMicIfTheToolDoesNotNeedIt() {
+        readyForMic()
+        controller.setNeeds(levelNeeds)
+        controller.setInputHold(InputHold.KeepOpen)
+        controller.setNeeds(emptySet())
+        controller.setInputHold(InputHold.None)
+        assertFalse(tuner.running)
+    }
+
+    @Test
+    fun theInputCannotBeChangedDuringATake() {
+        readyForMic()
+        controller.setNeeds(levelNeeds)
+        controller.setInputHold(InputHold.KeepOpen)
+        controller.setInput(InputSource.TestTone(220f))
+        assertEquals(InputSource.Microphone, controller.inputSource.value)
+        assertNull(tuner.usingTestTone)
+        assertEquals(1, tuner.startCount)
+        controller.setInputHold(InputHold.None)
+        controller.setInput(InputSource.TestTone(220f))
+        assertEquals(220f, tuner.usingTestTone)
+    }
+
+    @Test
+    fun theBackgroundClosesTheMicEvenDuringATake() {
+        readyForMic()
+        controller.setNeeds(levelNeeds)
+        controller.setInputHold(InputHold.KeepOpen)
+        controller.setForeground(false)
+        assertFalse(tuner.running)
+        controller.setInputHold(InputHold.KeepOpen)
+        assertFalse(tuner.running)
+    }
+
+    @Test
+    fun aClosedHoldClosesTheMicUntilItIsReleased() {
+        readyForMic()
+        controller.setNeeds(levelNeeds)
+        controller.setInputHold(InputHold.Closed)
+        assertFalse(tuner.running)
+        assertFalse(controller.status.value.inputRunning)
+        controller.setNeeds(tunerNeeds)
+        assertFalse("still playing on another tab", tuner.running)
+        controller.setInputHold(InputHold.None)
+        assertTrue(tuner.running)
+        assertEquals(2, tuner.startCount)
+    }
+
+    @Test
+    fun aTakeReopensADeadStream() {
+        readyForMic()
+        controller.setNeeds(levelNeeds)
+        tuner.die()
+        controller.setInputHold(InputHold.KeepOpen)
+        assertTrue(tuner.running)
+        assertEquals(2, tuner.startCount)
+    }
+
+    @Test
+    fun aTakeReopensADeadTestToneWithoutRetuningIt() {
+        controller.setForeground(true)
+        controller.setInput(InputSource.TestTone(220f))
+        controller.setNeeds(levelNeeds)
+        tuner.die()
+        controller.setInputHold(InputHold.KeepOpen)
+        assertTrue(tuner.running)
+        assertEquals(2, tuner.startCount)
+    }
+
+    @Test
+    fun aTakeTriesAgainAMicThatCouldNotBeOpened() {
+        tuner.micAvailable = false
+        readyForMic()
+        controller.setNeeds(levelNeeds)
+        assertEquals("could not open the microphone", controller.status.value.error)
+        controller.setInputHold(InputHold.KeepOpen)
+        assertFalse(tuner.running)
+        assertEquals("could not open the microphone", controller.status.value.error)
+        controller.setInputHold(InputHold.None)
+        tuner.micAvailable = true
+        controller.setInputHold(InputHold.KeepOpen)
+        assertTrue(tuner.running)
+        assertEquals("", controller.status.value.error)
     }
 
     @Test

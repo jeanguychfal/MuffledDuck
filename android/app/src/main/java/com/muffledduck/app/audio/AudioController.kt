@@ -17,7 +17,26 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /** What a tool needs from the audio side while it is on screen. */
-enum class AudioNeed { TunerReadings, Spectrum, ToneOutput }
+enum class AudioNeed {
+    TunerReadings,
+    Spectrum,
+    ToneOutput,
+
+    /** The level meter: the microphone stays open, and the tuner analysis runs too. */
+    InputLevel,
+}
+
+/** What recording and playback ask of the microphone, whatever the tool on screen needs. */
+enum class InputHold {
+    /** The tools on screen decide. */
+    None,
+
+    /** A take: the microphone stays open on every tab, and the input cannot be changed. */
+    KeepOpen,
+
+    /** Playing: the microphone is closed. */
+    Closed,
+}
 
 /** Where the analysis gets its audio. */
 sealed interface InputSource {
@@ -39,7 +58,8 @@ data class AudioStatus(
  * resources: they only say what they need ([setNeeds]), read results and send commands.
  *
  * The microphone runs while: the app is in the foreground, and at least one visible tool needs
- * readings, and (for the microphone) the permission is granted. Because none of this depends on
+ * readings or the input level, and (for the microphone) the permission is granted. A take keeps it
+ * open on every tab, and playback keeps it closed ([setInputHold]). Because none of this depends on
  * Activities, rotating the phone or switching between Tuner and Spectrum does not touch the stream.
  * The FFT spectrum is only computed while a tool that shows it is visible.
  *
@@ -72,6 +92,7 @@ class AudioController(
     }
 
     private var foreground = false
+    private var hold = InputHold.None
     @Volatile private var micPermission = false
     @Volatile private var needs: Set<AudioNeed> = emptySet()
     @Volatile private var input: InputSource = InputSource.Microphone
@@ -121,10 +142,28 @@ class AudioController(
         reconcile()
     }
 
+    /** Ignored during a take ([InputHold.KeepOpen]). */
     fun setInput(source: InputSource) {
+        if (hold == InputHold.KeepOpen) {
+            return
+        }
         input = source
         _input.value = source
         reconcile()
+    }
+
+    /**
+     * [InputHold.KeepOpen] also reopens a stream that has died or could not be opened, so that a take can be tried
+     * again. The app in the background closes the microphone whatever the hold.
+     */
+    fun setInputHold(value: InputHold) {
+        hold = value
+        val before = target
+        reconcile()
+        // A target that just changed is being opened anyway.
+        if (value == InputHold.KeepOpen && before is Target.Running && target == before) {
+            onEngineThread { reopenIfDead(before) }
+        }
     }
 
     fun applySettings(settings: Settings) {
@@ -162,9 +201,17 @@ class AudioController(
         updateStatus()
     }
 
-    private fun wantsAnalysis(): Boolean =
-        foreground && (AudioNeed.TunerReadings in needs || AudioNeed.Spectrum in needs) &&
-            (input is InputSource.TestTone || micPermission)
+    private fun toolNeedsInput(): Boolean =
+        AudioNeed.TunerReadings in needs || AudioNeed.Spectrum in needs || AudioNeed.InputLevel in needs
+
+    private fun wantsAnalysis(): Boolean {
+        val wanted = when (hold) {
+            InputHold.None -> toolNeedsInput()
+            InputHold.KeepOpen -> true
+            InputHold.Closed -> false
+        }
+        return foreground && wanted && (input is InputSource.TestTone || micPermission)
+    }
 
     private fun reconcile() {
         tuner.setSpectrumEnabled(AudioNeed.Spectrum in needs)  // an atomic flag: cheap, any thread
@@ -172,7 +219,7 @@ class AudioController(
         if (desired != target) {
             val previous = target
             target = desired
-            log("foreground=$foreground permission=$micPermission needs=$needs input=$input: $previous -> $desired")
+            log("foreground=$foreground permission=$micPermission needs=$needs hold=$hold input=$input: $previous -> $desired")
             onEngineThread { applyTarget(previous, desired) }
         }
 
@@ -193,6 +240,15 @@ class AudioController(
 
     private fun onEngineThread(work: () -> Unit) {
         scope.launch(engineDispatcher) { work() }
+    }
+
+    /** Engine thread. */
+    private fun reopenIfDead(wanted: Target.Running) {
+        if (tuner.isRunning) {
+            return
+        }
+        engineRunning = false // nothing left to retune or to stop: starting replaces the dead stream
+        applyTarget(wanted, wanted)
     }
 
     /** Engine thread: opens, retunes or closes the input. */
@@ -252,7 +308,7 @@ class AudioController(
     }
 
     private fun updateStatus() {
-        val needsMic = (AudioNeed.TunerReadings in needs || AudioNeed.Spectrum in needs) && input == InputSource.Microphone
+        val needsMic = toolNeedsInput() && input == InputSource.Microphone
         _status.value = AudioStatus(
             inputRunning = engineRunning,
             needsPermission = needsMic && !micPermission,

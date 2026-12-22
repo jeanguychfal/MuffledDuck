@@ -67,8 +67,8 @@ fun RecordingList(record: RecordController, oneLine: Boolean, modifier: Modifier
     val listState = rememberLazyListState()
     ShowNewTake(recordings, listState)
     // Keys of their own, so that an open dialog survives a rotation that changes the layout.
-    var asking by rememberSaveable { mutableStateOf<Asking?>(null) }
-    var askingAbout by rememberSaveable { mutableStateOf<String?>(null) }
+    var asking by rememberSaveable(key = "recording_asking") { mutableStateOf<Asking?>(null) }
+    var askingAbout by rememberSaveable(key = "recording_asking_about") { mutableStateOf<String?>(null) }
     Column(modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
         Text(stringResource(R.string.recordings_title), style = MaterialTheme.typography.titleSmall)
         if (state.phase == TakePhase.Recording || state.phase == TakePhase.Saving) {
@@ -181,9 +181,12 @@ private fun RecordingRow(
     var asked by remember { mutableStateOf(false) }
     if (asked && open != null) {
         LaunchedEffect(Unit) {
-            withFrameNanos {}
-            view.bringIntoView()
-            asked = false
+            try {
+                withFrameNanos {} // the slider has its place in the row from the next frame
+                view.bringIntoView()
+            } finally {
+                asked = false // also when a finger cancels the scroll: the next tap on play asks again
+            }
         }
     }
     Column(Modifier.fillMaxWidth().bringIntoViewRequester(view).testTag("recording_${recording.name}")) {
@@ -259,7 +262,7 @@ private fun RowMenu(name: String, enabled: Boolean, onRename: () -> Unit, onShar
     val label = stringResource(R.string.recording_menu, name)
     var open by remember { mutableStateOf(false) }
     Box {
-        IconButton(onClick = { open = true }, modifier = Modifier.testTag("menu_$name")) {
+        IconButton(onClick = { open = true }, enabled = enabled, modifier = Modifier.testTag("menu_$name")) {
             val color = LocalContentColor.current
             Canvas(Modifier.size(16.dp).semantics { contentDescription = label }) {
                 for (dot in 0..2) {

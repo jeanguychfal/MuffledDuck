@@ -5,12 +5,14 @@ import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import com.muffledduck.app.audio.AudioController
 import com.muffledduck.app.audio.AudioNeed
+import com.muffledduck.app.record.RecordController
 import com.muffledduck.app.settings.SettingsStore
 
 /** What a tool's screen may use: results to read and commands to send. It owns no resources. */
 class ToolContext(
     val audio: AudioController,
     val settings: SettingsStore,
+    val record: RecordController,
 )
 
 /**

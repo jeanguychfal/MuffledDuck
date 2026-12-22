@@ -1,5 +1,6 @@
 package com.muffledduck.app.ui
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -33,10 +34,14 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.muffledduck.app.R
+import com.muffledduck.app.audio.AudioNeed
+import com.muffledduck.app.record.TakePhase
+import com.muffledduck.app.ui.record.RecordBanner
 
 /**
  * The app: a toolbox of [ToolRegistry] tools. Bottom bar in portrait, navigation rail in landscape.
  * It tells the audio controller what the visible tool needs; it never starts or stops audio itself.
+ * The tool that shows the input level is the Record tab.
  */
 @Composable
 fun MuffledDuckApp(
@@ -45,6 +50,7 @@ fun MuffledDuckApp(
     initialToolId: String? = null,
     onLayoutChanged: (ToolLayout) -> Unit = {},
     tools: List<Tool> = ToolRegistry.tools,
+    onKeepScreenOn: (Boolean) -> Unit = {},
 ) {
     val settings by context.settings.settings.collectAsState()
     MuffledDuckTheme(settings.theme) {
@@ -53,8 +59,20 @@ fun MuffledDuckApp(
         var selectedId by rememberSaveable { mutableStateOf(initialToolId?.takeIf { id -> tools.any { it.id == id } } ?: tools.first().id) }
         val tool = tools.first { it.id == selectedId }
 
-        LaunchedEffect(tool) { context.audio.setNeeds(tool.needs) }
+        val onRecordTab = AudioNeed.InputLevel in tool.needs
+
+        LaunchedEffect(tool) {
+            // In this order, the microphone is not opened only to be changed or closed again at once.
+            if (onRecordTab) {
+                context.record.setTabVisible(true)
+                context.audio.setNeeds(tool.needs)
+            } else {
+                context.audio.setNeeds(tool.needs)
+                context.record.setTabVisible(false)
+            }
+        }
         LaunchedEffect(layout) { onLayoutChanged(layout) }
+        KeepScreenOn(context, onKeepScreenOn)
 
         NavigationSuiteScaffold(
             layoutType = if (layout == ToolLayout.Landscape) NavigationSuiteType.NavigationRail else NavigationSuiteType.NavigationBar,
@@ -73,7 +91,13 @@ fun MuffledDuckApp(
         ) {
             Surface(Modifier.fillMaxSize()) {
                 Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
-                    MicPermissionBanner(context, onRequestMicPermission)
+                    RecordBanner(context.record, showStrip = !onRecordTab) {
+                        MicPermissionBanner(
+                            context,
+                            if (onRecordTab) R.string.record_mic_permission_needed else R.string.mic_permission_needed,
+                            onRequestMicPermission,
+                        )
+                    }
                     Box(Modifier.fillMaxWidth().weight(1f).testTag("tool_${tool.id}")) {
                         if (layout == ToolLayout.Landscape) tool.landscape(context) else tool.portrait(context)
                     }
@@ -83,8 +107,17 @@ fun MuffledDuckApp(
     }
 }
 
+/** A composable of its own, so that the time and the position of a take or playback do not redraw the shell. */
 @Composable
-private fun MicPermissionBanner(context: ToolContext, onRequest: () -> Unit) {
+private fun KeepScreenOn(context: ToolContext, onKeepScreenOn: (Boolean) -> Unit) {
+    val record by context.record.state.collectAsState()
+    val playback by context.record.playback.state.collectAsState()
+    val keepOn = record.phase != TakePhase.Idle || playback.playing
+    LaunchedEffect(keepOn) { onKeepScreenOn(keepOn) }
+}
+
+@Composable
+private fun MicPermissionBanner(context: ToolContext, @StringRes permissionText: Int, onRequest: () -> Unit) {
     val status by context.audio.status.collectAsState()
     if (!status.needsPermission && status.error.isEmpty()) {
         return
@@ -92,7 +125,7 @@ private fun MicPermissionBanner(context: ToolContext, onRequest: () -> Unit) {
     Surface(color = MaterialTheme.colorScheme.errorContainer, modifier = Modifier.fillMaxWidth().testTag("mic_banner")) {
         Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
-                if (status.needsPermission) stringResource(R.string.mic_permission_needed) else status.error,
+                if (status.needsPermission) stringResource(permissionText) else status.error,
                 modifier = Modifier.weight(1f),
                 color = MaterialTheme.colorScheme.onErrorContainer,
             )

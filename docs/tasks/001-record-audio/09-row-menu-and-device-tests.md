@@ -24,6 +24,8 @@ Only these may change, plus the dev log `docs/devlog/001-09.md`.
 - `android/app/src/main/java/com/muffledduck/app/record/AndroidFilePlayer.kt`: change
 - `android/app/src/androidTest/java/com/muffledduck/app/AndroidFilePlayerTest.kt`: change
 - `android/app/src/androidTest/java/com/muffledduck/app/AndroidRecordingSharerTest.kt`: create
+- `android/app/src/main/java/com/muffledduck/app/ui/AppShell.kt`: change, tab labels only
+- `android/app/src/test/java/com/muffledduck/app/ui/ScreenshotTest.kt`: change
 
 ## To do
 
@@ -34,6 +36,8 @@ Only these may change, plus the dev log `docs/devlog/001-09.md`.
    focus to a second request pauses playback; the `FileProvider` gives a URI for a file in the recordings folder and refuses one outside it.
 5. In CI run 51137263384, `AppLifecycleTest.settingsToolStopsTheMicrophoneAndTunerRestartsIt` failed once: its tap on the Settings tab had no
    effect just after the app opened. `RecordingLifecycleTest` taps many tabs: make it wait until a tap has worked, not only send it.
+6. From 001-08: with five tabs, the labels of the bar break in two at font size 1.5 ("Recor-d"). Keep each on one line, readable.
+7. Add screenshots of the open menu and of both dialogs, and look at them.
 
 ## Done when
 

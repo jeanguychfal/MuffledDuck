@@ -136,7 +136,8 @@ struct WavInfo {
 [[nodiscard]] WavInfo readWavInfo(const std::filesystem::path& path);
 
 /// Completes a file that WavStreamWriter left unfinished, from its length. Returns its frames (0 = no sound).
-/// Harmless on a complete file. Throws WavError if the file is not one of WavStreamWriter's.
+/// Harmless on a complete file. A file shorter than the header counts as no sound. Throws WavError if the
+/// header is not WavStreamWriter's (e.g. zeroed by a power loss) or if the file cannot be opened or written.
 std::uint64_t repairWav(const std::filesystem::path& path);
 ```
 
@@ -152,7 +153,8 @@ enum class TakeEnd { None, Stopped, InputChanged, InputLost, LimitReached, LowSp
 
 /// Every limit is a parameter, so tests can reach it in seconds.
 struct TakeLimits {
-    double maxSeconds = 6.0 * 3600.0;            ///< Also capped by WavStreamWriter::kMaxFrames.
+    /// Default pending the Product Owner: 4 h (proposed) or 6 h. The app always passes its own value.
+    double maxSeconds = 4.0 * 3600.0;            ///< Also capped by WavStreamWriter::kMaxFrames.
     std::uint64_t minFreeBytes = 50'000'000;
     double inputTimeoutSeconds = 2.0;            ///< No audio for this long ends the take (InputLost).
 };
@@ -162,7 +164,7 @@ struct TakeStatus {
     TakeEnd end = TakeEnd::None;        ///< Why the take ended; None while active or before any take.
     std::uint64_t numFrames = 0;        ///< Kept so far, including what still waits in the ring.
     std::uint64_t lostFrames = 0;
-    std::uint64_t zeroTailFrames = 0;   ///< Digital zeros at the end of the input, also between takes.
+    std::uint64_t zeroTailFrames = 0;   ///< Digital zeros at the end of the input, also between takes. prepare() resets it.
     double sampleRate = 0.0;
 };
 
@@ -226,8 +228,8 @@ All on the PC, in `md_tests_io` and `md_tests_engine`. The two new test files ar
 | Exact values | Every multiple of 1/32768 in [-1, 1) comes back equal. +1.5 and -1.5 come back as 8388607/8388608 and -1 |
 | Odd length | 1, 2 and 3 frames: file size is 44 + data + pad, and `readWav` gives the length |
 | Crash | Destroy the writer without `finish()`, cut the file at each of 0 to 50 bytes and at a non-whole frame: `repairWav` never crashes and gives the number of whole frames |
-| 6 hours | Sparse file of 3.11 GB (Linux only): `repairWav` and `readWavInfo` give 1,036,800,000 frames |
-| Bad files | Text, empty and header-only files: `readWavInfo` throws or returns 0 frames |
+| 6 hours, the longer of the two limits considered | Sparse file of 3.11 GB (Linux only): `repairWav` and `readWavInfo` give 1,036,800,000 frames |
+| Bad files | Text, empty and header-only files: `readWavInfo` throws or returns 0 frames. 1,000 zero bytes: `repairWav` and `readWavInfo` throw. Sizes still unknown but header intact: `readWavInfo` gives the length |
 | Continuity (AC6) | A ramp pushed by a second thread in blocks of 1 to 1,000 samples: the file holds the same ramp, no gap or repeat |
 | Peak (AC20) | 1 kHz sine at -20 dBFS: `takePeak()` within 0.1 dB. A second call without audio returns 0 |
 | Lost samples (AC19) | Push 2 x `kRingCapacity` in one call: frames in the file + `lostFrames` = pushed |
@@ -236,6 +238,7 @@ All on the PC, in `md_tests_io` and `md_tests_engine`. The two new test files ar
 | Write failure (AC17) | Linux: `RLIMIT_FSIZE` of 100 kB with `SIGXFSZ` ignored: `WriteFailed`, file readable |
 | Input changed or lost (AC13) | `prepare(44100)` during a take: `InputChanged`, file still marked 48 kHz. No `onAudio` with a 0.2 s timeout: `InputLost` |
 | Kill (AC14) | Copy the file during a take fed at real-time pace: the repaired copy misses less than 0.5 s |
+| Zero tail (AC12, AC40) | 1 s of zeros: 48,000. One non-zero block, or `prepare()`: 0 |
 | Split | Both sinks get the same blocks; a null second sink works |
 
 ## Parts that can be built in parallel
@@ -249,4 +252,4 @@ See [ADR 0005](0005-recording-in-the-app.md#parts-that-can-be-built-in-parallel)
 - `engine` now depends on `io`, so a change in `io` also runs the engine tests (it already did).
 - **Assumptions:** a phone's `fsync` stays well under 10.9 s; `fsync` on a new file also saves its directory entry on Android's
   file systems. The first is checked on the phone from the log, the second by the battery test, if done.
-- Not counted: sound lost by Android before it reaches our callback. See objection 1 in ADR 0005.
+- Not counted: sound lost by Android before it reaches our callback. See the [design review](0005-recording-in-the-app.md#design-review) in ADR 0005.

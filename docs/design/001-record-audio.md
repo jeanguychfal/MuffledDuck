@@ -1,7 +1,7 @@
 # 001-record-audio: Record audio
 
 - **Status:** Draft
-- **ADRs:** none yet. The architect starts from this document; see [Technical answers needed](#technical-answers-needed)
+- **ADRs:** [0004: writing the take](../adr/0004-take-recorder.md), [0005: recording in the app](../adr/0005-recording-in-the-app.md) (both proposed)
 
 ## Goal
 
@@ -86,26 +86,41 @@ copy*. Nothing else on this screen should be specific to the phone.
 - A take belongs to the app, not to the screen: rotating or changing tab does not touch it.
 - Tuner and Spectrum keep working while recording. Everything the microphone hears is in the take, including
   the Piano tab's tones and another app's music from the speaker.
-- Longest take: **6 hours**, then it stops and is saved. This keeps the file under the 4 GB limit of WAV.
+- Longest take: **4 hours, pending the Product Owner** ([open question](#open-questions-for-the-po)). It then stops and is saved.
+- Between the tap on **Record** and the first sound received, the button reads **Starting…** and is disabled, with no red dot
+  and the time at 0:00. This is usually too short to notice. After playback, or if the microphone is slow, it can last about a
+  second. After 2 seconds without sound, the start fails with a notice.
+- After **Stop**, the button is disabled until the take is in the list.
+
+A start that does not work shows a notice, and no recording is added to the list:
+
+| Case | Notice |
+|---|---|
+| A call is in progress, or another app has the microphone | Cannot record during a call, or while another app is using the microphone. |
+| No sound arrives, or the file cannot be created | Recording could not start. Try again. |
 
 What ends a take besides **Stop**. In every case what was recorded is saved, and a notice says why:
 
 | Event | What happens | Notice |
 |---|---|---|
-| Home, another app covers MuffledDuck, power button | Stops | Recording stopped because you left the app. |
+| Home, another app covers MuffledDuck, power button | Stops. Up to 1 second after leaving may be in the take | Recording stopped because you left the app. |
 | Screen timeout | Cannot happen: the screen stays on while recording | |
-| Phone rings | Continues. The ringtone may be heard in the take | |
+| Phone rings | Continues. The ringtone may be heard in the take. If the phone shows the call full screen instead of a pop-up, that covers the app and ends the take | |
 | Call answered, or another app takes the microphone | Stops, rather than recording silence | Recording stopped because another app is using the microphone. |
-| Microphone lost or changed (e.g. a headset plugged in) | Stops | Recording stopped because the microphone changed. |
+| Microphone lost or changed (e.g. a headset plugged in). On some phones, headphones without a microphone may do it too | Stops | Recording stopped because the microphone was changed or lost. |
 | Less than 50 MB free | Stops | Recording stopped because the phone is almost full. |
 | Write failure | Stops, keeps what was written | Recording stopped because the file could not be written. |
-| 6 hours reached | Stops | Recording stopped at the 6-hour limit. |
+| Time limit reached | Stops | Recording stopped at the 4-hour limit. (pending, see above) |
 | App killed, crash, battery empty | The take is recovered at the next start, without its last seconds (5 at most) | The last recording was interrupted. 12:31 recovered. |
 
-Each notice ends with "Saved as *name*.", or "Nothing was saved." if there was no sound to save. It shows on
-whichever tab is open, in the place of the strip, until the user taps **OK**.
+Each of these notices ends with "Saved as *name*.", or "Nothing was saved." only if there was no sound to save. If the sound
+is on the phone but the file could not be completed, it ends with "It will be recovered the next time the app starts."
+Every notice shows on whichever tab is open, in the place of the strip, until the user taps **OK**. If Android closes the app
+in the background before the user comes back, the notice is lost; the take is in the list.
 
-If the phone was too slow and some sound is missing from a take, a notice says so: "0.2 s of sound was lost."
+If the phone was too slow to write some of the sound, a notice says so: "At least 0.2 s of sound is missing from *name*."
+Limit: the app cannot see sound that Android itself lost before handing it over, so no notice does not prove that a take
+is complete.
 
 ### Level meter
 
@@ -126,6 +141,8 @@ If the phone was too slow and some sound is missing from a take, a notice says s
 - Playback pauses, and never restarts by itself, when: the user changes tab or leaves the app, a call arrives,
   another app starts playing, or headphones are unplugged.
 - No playback while recording: the speaker would be recorded.
+- If playback cannot start, the row says why: "Cannot play during a call." or "This phone cannot play this recording. You can
+  still share it."
 
 ### Names
 
@@ -146,8 +163,10 @@ Spaces at both ends, and a typed `.wav`, are removed. `#` is allowed (`guitar_F#
 ### Delete and share
 
 - **Delete** asks: "Delete *name*? This cannot be undone." [Cancel] [Delete]. There is no recycle bin.
-- **Share** opens the phone's share sheet with a copy of the WAV file. The recording stays in the app. The app that
-  receives it may refuse a large file or convert it to another format.
+- **Share** opens the phone's share sheet with the WAV file. The other app makes its own copy, and the recording stays
+  in the app. The other app may refuse a large file or convert it to another format. If the recording is deleted
+  or renamed before that copy is finished, the share can fail.
+- If a rename or a delete fails, a notice says so: "*name* could not be renamed." or "*name* could not be deleted."
 - Rename and Delete stop the playback of that recording.
 
 ## States
@@ -155,7 +174,9 @@ Spaces at both ends, and a typed `.wav`, are removed. `#` is allowed (`guitar_F#
 | State | What the user sees | What they can do |
 |---|---|---|
 | Empty | "No recordings yet." and the uninstall warning. The meter moves | Record |
+| Loading | At startup, while the list is read: an empty list without "No recordings yet." **Record** disabled | Wait, usually unnoticed |
 | Ready | Meter, **Record**, the list, newest take first | Everything |
+| Starting | **Starting…**, disabled. List dimmed | Wait, change tab |
 | Recording | Red dot, time, meter, **Stop**. List dimmed, with "Stop recording to play or manage recordings." | Stop, change tab, rotate |
 | Playing | Pause and slider in the row. Meter empty | Pause, move, record, manage |
 | Little space (under 30 minutes) | "About 12 min of space left." under the button | Everything |
@@ -170,9 +191,10 @@ Spaces at both ends, and a typed `.wav`, are removed. `#` is allowed (`guitar_F#
 **Recording**
 
 - **AC1:** With the permission granted, the meter moves on the Record tab before any recording.
-- **AC2:** **Record** starts a take and the time counts up. Any sound made after the button shows **Stop** is in the file.
+- **AC2:** **Record** starts a take and the time counts up. Until sound arrives the button reads **Starting…**, disabled. Any sound
+  made after it shows **Stop** is in the file.
 - **AC3:** **Stop** saves the take. It is first in the list within 1 second, even after 1 hour of recording, and
-  its length matches the elapsed time within 0.2 s.
+  its length matches the elapsed time shown, within 1 second.
 - **AC4:** Memory used by the app does not grow with the length of the take.
 - **AC5:** The file is a mono WAV that `muffledduck-cli pitch` reads, with no gain, effect or noise reduction added by
   the app.
@@ -186,14 +208,14 @@ Spaces at both ends, and a typed `.wav`, are removed. `#` is allowed (`guitar_F#
 **Interruptions**
 
 - **AC10:** Pressing Home, opening another app or pressing the power button stops and saves the take. Back in the app,
-  the notice gives the reason and the name.
-- **AC11:** A call that rings and is not answered does not stop the take.
+  the notice gives the reason and the name, unless Android closed the app meanwhile.
+- **AC11:** A call that rings in a pop-up and is not answered does not stop the take.
 - **AC12:** Answering a call stops and saves the take, with its notice. The file does not end with more than 1
   second of silence caused by the call.
 - **AC13:** If the microphone is lost or changes, the take is saved, with its notice.
 - **AC14:** After the app is killed during a take, the next start lists that take under its normal name, playable,
   missing at most its last 5 seconds, with its notice.
-- **AC15:** At 6 hours the take stops and is saved, with its notice.
+- **AC15:** At the time limit (4 hours, pending the PO) the take stops and is saved, with its notice.
 
 **Storage**
 
@@ -201,7 +223,8 @@ Spaces at both ends, and a typed `.wav`, are removed. `#` is allowed (`guitar_F#
 - **AC17:** When less than 50 MB is free while recording, or when a write fails, the take stops, what was written is
   playable, and the notice gives the reason.
 - **AC18:** Under 30 minutes of space, the remaining time is shown, before and during a take.
-- **AC19:** If sound was lost during a take, a notice gives the amount.
+- **AC19:** If the app could not write some of the sound, a notice gives the amount, rounded up to 0.1 s. Sound lost by Android
+  before it reaches the app is not covered.
 
 **Meter**
 
@@ -247,27 +270,32 @@ Spaces at both ends, and a typed `.wav`, are removed. `#` is allowed (`guitar_F#
 - **AC39:** The Record screen uses Android-only code only for resources (texts and icons), like the current screens.
   Sharing, keeping the screen on and the permission are behind interfaces.
 
-## Technical answers needed
+**Failures** (added in review round 1; numbers above are unchanged)
 
-The architect answers these in the ADR. A "no" changes the criteria in brackets.
+- **AC40:** **Record** during a call, or while Android silences the microphone for another app, starts nothing, adds nothing to the
+  list, and shows "Cannot record during a call, or while another app is using the microphone."
+- **AC41:** If no sound arrives within 2 seconds, or the file cannot be created, the button returns to **Record** with "Recording
+  could not start. Try again." and nothing is added to the list.
+- **AC42:** If playback cannot start, the row shows one of the two messages of [Playback](#playback).
+- **AC43:** An interrupted take that cannot be repaired is listed as "Cannot be read", so it can be deleted. "Nothing was
+  saved." is never shown when sound is still on the phone.
+- **AC44:** A rename or a delete that fails shows its notice, and the list still shows the real state of the file.
 
-- **T1:** Can one microphone stream feed the file, the meter, the tuner and the spectrum, without restarting when the tab
-  changes? If not, Tuner and Spectrum pause while recording. The take must still continue. (AC7)
-- **T2:** Can the app detect that a call or another app has taken the microphone, on every supported Android version
-  (8 and later)? Newer versions may deliver silence without an error. (AC12)
-- **T3:** How is a file kept readable at all times, and is 5 seconds the right maximum loss, also when the
-  battery dies? (AC14)
-- **T4:** Which sample format? The user needs 48 kHz mono, files that common apps open, and enough quality for later
-  editing. The sizes here assume 24-bit: 8.6 MB per minute. `io::writeWav` only writes 32-bit float, from memory.
-  (AC4, AC5)
-- **T5:** The microphone uses the *VoiceRecognition* preset, chosen for the tuner. Is it also the most neutral for
-  recording music? The phone maker may still process the sound, so AC5 only covers what the app does.
-- **T6:** Can stopping when the app leaves the screen always finish the file before Android freezes the app? (AC10)
-- **T7:** Today the stream reopens by itself when the microphone changes. Can a take end cleanly instead? Does plugging
-  in headphones without a microphone also trigger it? (AC13)
-- **T8:** How long does the microphone take to reopen after playback? The button waits for it. (AC2, AC25)
-- **T9:** How are the call, kill, full-storage and 6-hour cases tested without a real phone? The limits should be
-  adjustable in tests.
+## Technical answers
+
+Full answers in [ADR 0005](../adr/0005-recording-in-the-app.md#answers-to-t1-to-t9).
+
+| | Question | Answer |
+|---|---|---|
+| T1 | One microphone stream for the file, meter, tuner and spectrum | Yes, on every tab (AC7) |
+| T2 | Detecting a call or another app on the microphone | Yes, within 1 second (AC12) |
+| T3 | Recovery after a kill or an empty battery | About 0.1 s and 2 s lost. The promise stays 5 s (AC14) |
+| T4 | Sample format | 24-bit, 48 kHz, mono: 8.64 MB per minute. Playing it on Android 8 is an assumption (AC42) |
+| T5 | Neutral microphone setting | Keep the tuner's. The phone maker may still process the sound (AC5) |
+| T6 | Finishing the file when the app is left | Yes, normally. Otherwise the take is recovered (AC10) |
+| T7 | Ending a take when the microphone changes | Yes. Headphones without a microphone: test by hand (AC13) |
+| T8 | Time to reopen the microphone after playback | Assumed 0.1 to 0.5 s, not measured on the phone (AC2, AC25) |
+| T9 | Testing the rare cases | Adjustable limits and fakes, plus a list of checks by hand |
 
 ## Not in this version
 
@@ -278,11 +306,13 @@ The architect answers these in the ADR. A "no" changes the criteria in brackets.
 - Pausing a take, countdown, metronome.
 - Search, sorting, folders, selecting several recordings, undoing a delete, importing files.
 
+## Decided by the PO
+
+- 2026-12-22: leaving the app or pressing the power button ends the take and saves it.
+- 2026-12-22: a ringing phone does not end the take, so the ringtone may be in it.
+
 ## Open questions for the PO
 
-None blocks the ADR. The design uses the proposed answer until the PO says otherwise.
-
-1. An accidental press of Home or the power button ends the take (saved, but cut in two). This follows from excluding
-   recording with the screen off. Proposed: accept it for this version.
-2. A ringing phone does not end the take, so the ringtone may be in it. Proposed: keep it, because a refused call should
-   not cost a good take. The user can turn on Do Not Disturb.
+1. **Longest take: 4 or 6 hours?** Pending. The first draft said 6 hours, a 3.1 GB file. The architect proposes 4 hours, 2.07 GB, because some
+   programs are believed to fail on WAV files above 2.1 GB. The designer agrees: a take that cannot be opened elsewhere is
+   of little use, and 4 hours is long for one take. If the PO chooses 6, only the limit and its notice change.

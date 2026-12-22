@@ -6,6 +6,7 @@
 
 #include <jni.h>
 
+#include <filesystem>
 #include <span>
 #include <string>
 
@@ -33,6 +34,24 @@ jboolean readInto(JNIEnv* env, jfloatArray array, Reader&& reader) {
     const bool wrote = reader(std::span<float>(elements, static_cast<std::size_t>(length)));
     env->ReleaseFloatArrayElements(array, elements, wrote ? 0 : JNI_ABORT);
     return wrote ? JNI_TRUE : JNI_FALSE;
+}
+
+/// Paths cross JNI as UTF-8 bytes: GetStringUTFChars gives *modified* UTF-8, which breaks names with an emoji.
+std::filesystem::path pathFromUtf8(JNIEnv* env, jbyteArray utf8) {
+    const jsize length = env->GetArrayLength(utf8);
+    std::string bytes(static_cast<std::size_t>(length), '\0');
+    env->GetByteArrayRegion(utf8, 0, length, reinterpret_cast<jbyte*>(bytes.data()));
+    return {bytes};
+}
+
+/// No C++ exception may cross JNI: returns the fallback instead.
+template <typename Result, typename Work>
+Result orFallback(Result fallback, Work&& work) noexcept {
+    try {
+        return work();
+    } catch (...) {
+        return fallback;
+    }
 }
 
 }  // namespace
@@ -73,7 +92,8 @@ JNIEXPORT void JNICALL Java_com_muffledduck_app_NativeAudioEngine_nativeSetToneO
 // ---- Tuner (NativeTunerEngine.kt) ----
 
 JNIEXPORT jlong JNICALL Java_com_muffledduck_app_audio_NativeTunerEngine_nativeCreate(JNIEnv*, jclass) {
-    return reinterpret_cast<jlong>(new TunerHost());
+    // The take recorder allocates its buffers here. 0: Kotlin then does nothing.
+    return orFallback(jlong{0}, [] { return reinterpret_cast<jlong>(new TunerHost()); });
 }
 
 JNIEXPORT void JNICALL Java_com_muffledduck_app_audio_NativeTunerEngine_nativeDestroy(JNIEnv*, jclass, jlong handle) {
@@ -176,6 +196,37 @@ JNIEXPORT jstring JNICALL Java_com_muffledduck_app_audio_NativeTunerEngine_nativ
                                                                                           jlong handle) {
     const std::string error = tunerFromHandle(handle)->lastError();
     return env->NewStringUTF(error.c_str());
+}
+
+// ---- Takes (NativeTunerEngine.kt as RecorderEngine) ----
+
+JNIEXPORT jboolean JNICALL Java_com_muffledduck_app_audio_NativeTunerEngine_nativeStartTake(JNIEnv* env, jclass,
+                                                                                           jlong handle,
+                                                                                           jbyteArray path,
+                                                                                           jdouble maxSeconds) {
+    return orFallback(jboolean{JNI_FALSE}, [&]() -> jboolean {
+        return tunerFromHandle(handle)->startTake(pathFromUtf8(env, path), maxSeconds) ? JNI_TRUE : JNI_FALSE;
+    });
+}
+
+JNIEXPORT jint JNICALL Java_com_muffledduck_app_audio_NativeTunerEngine_nativeFinishTake(JNIEnv*, jclass, jlong handle) {
+    return orFallback(static_cast<jint>(TunerHost::TakeOutcome::NoSound),
+                      [handle] { return static_cast<jint>(tunerFromHandle(handle)->finishTake()); });
+}
+
+JNIEXPORT jlong JNICALL Java_com_muffledduck_app_audio_NativeTunerEngine_nativeTakeElapsedMs(JNIEnv*, jclass,
+                                                                                            jlong handle) {
+    return static_cast<jlong>(tunerFromHandle(handle)->takeElapsedMs());
+}
+
+JNIEXPORT jfloat JNICALL Java_com_muffledduck_app_audio_NativeTunerEngine_nativeTakePeak(JNIEnv*, jclass, jlong handle) {
+    return tunerFromHandle(handle)->takePeak();
+}
+
+JNIEXPORT jlong JNICALL Java_com_muffledduck_app_audio_NativeTunerEngine_nativeWavDurationMs(JNIEnv* env, jclass,
+                                                                                            jbyteArray path) {
+    return orFallback(jlong{-1},
+                      [&] { return static_cast<jlong>(TunerHost::wavDurationMs(pathFromUtf8(env, path))); });
 }
 
 }  // extern "C"

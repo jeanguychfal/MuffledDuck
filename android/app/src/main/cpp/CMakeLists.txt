@@ -17,6 +17,7 @@ target_link_libraries(muffledduck_jni PRIVATE
   muffledduck::core
   muffledduck::plugin_gain
   muffledduck::engine
+  muffledduck::io
   oboe::oboe
   log)
 md_set_warnings(muffledduck_jni)

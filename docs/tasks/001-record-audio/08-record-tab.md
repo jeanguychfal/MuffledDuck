@@ -23,6 +23,7 @@ Only these may change, plus the dev log `docs/devlog/001-08.md`.
 - `android/app/src/test/java/com/muffledduck/app/ui/AppShellTest.kt`: change
 - `android/app/src/test/java/com/muffledduck/app/ui/ScreenshotTest.kt`: change
 - `android/app/src/test/java/com/muffledduck/app/ui/RecordToolTest.kt`: create
+- `android/app/src/main/java/com/muffledduck/app/ui/record/RecordBanner.kt`: change, color of the dot only (review)
 
 ## To do
 

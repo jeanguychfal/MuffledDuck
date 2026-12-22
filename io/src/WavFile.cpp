@@ -1,5 +1,6 @@
 #include "muffledduck/io/WavFile.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <cstring>
@@ -32,6 +33,26 @@ void writeU32(std::ofstream& out, std::uint32_t v) {
 void writeU16(std::ofstream& out, std::uint16_t v) {
     const std::array<char, 2> bytes{static_cast<char>(v & 0xFFU), static_cast<char>((v >> 8U) & 0xFFU)};
     out.write(bytes.data(), bytes.size());
+}
+
+struct SampleFormat {
+    std::uint16_t format = 0;
+    std::uint16_t channels = 0;
+    std::uint16_t bits = 0;
+    std::uint32_t sampleRate = 0;
+};
+
+/// `body` is the content of a "fmt " chunk, of at least 16 bytes.
+SampleFormat readSampleFormat(const std::uint8_t* body, std::size_t size) {
+    SampleFormat result{readU16(body), readU16(body + 2), readU16(body + 14), readU32(body + 4)};
+    if (result.format == kFormatExtensible && size >= 26) {
+        result.format = readU16(body + 24);  // first two bytes of the sub-format GUID
+    }
+    return result;
+}
+
+bool isSupported(std::uint16_t format, std::uint16_t bits) {
+    return (format == kFormatFloat && bits == 32) || (format == kFormatPcm && (bits == 16 || bits == 24));
 }
 
 float decodeSample(const std::uint8_t* p, std::uint16_t format, std::uint16_t bits) {
@@ -67,10 +88,7 @@ WavData readWav(const std::filesystem::path& path) {
         throw WavError("not a RIFF/WAVE file: " + path.string());
     }
 
-    std::uint16_t format = 0;
-    std::uint16_t channels = 0;
-    std::uint16_t bits = 0;
-    std::uint32_t sampleRate = 0;
+    SampleFormat fmt;
     const std::uint8_t* data = nullptr;
     std::size_t dataSize = 0;
 
@@ -81,13 +99,7 @@ WavData readWav(const std::filesystem::path& path) {
         const std::size_t available = bytes.size() - pos - 8;
         const std::size_t bodySize = size < available ? size : available;
         if (std::memcmp(chunk, "fmt ", 4) == 0 && bodySize >= 16) {
-            format = readU16(chunk + 8);
-            channels = readU16(chunk + 10);
-            sampleRate = readU32(chunk + 12);
-            bits = readU16(chunk + 22);
-            if (format == kFormatExtensible && bodySize >= 26) {
-                format = readU16(chunk + 32);  // first two bytes of the sub-format GUID
-            }
+            fmt = readSampleFormat(chunk + 8, bodySize);
         } else if (std::memcmp(chunk, "data", 4) == 0) {
             data = chunk + 8;
             dataSize = bodySize;
@@ -95,6 +107,10 @@ WavData readWav(const std::filesystem::path& path) {
         pos += 8 + size + (size & 1U);  // chunks are padded to even sizes
     }
 
+    const std::uint16_t format = fmt.format;
+    const std::uint16_t channels = fmt.channels;
+    const std::uint16_t bits = fmt.bits;
+    const std::uint32_t sampleRate = fmt.sampleRate;
     if (channels == 0 || bits == 0 || sampleRate == 0 || data == nullptr) {
         throw WavError("missing fmt or data chunk in " + path.string());
     }
@@ -109,6 +125,56 @@ WavData readWav(const std::filesystem::path& path) {
         }
     }
     return result;
+}
+
+double readWavDuration(const std::filesystem::path& path) {
+    std::ifstream in(path, std::ios::binary);
+    if (!in) {
+        throw WavError("cannot open " + path.string());
+    }
+    std::array<std::uint8_t, 12> riff{};
+    if (!in.read(reinterpret_cast<char*>(riff.data()), riff.size()) || std::memcmp(riff.data(), "RIFF", 4) != 0 ||
+        std::memcmp(riff.data() + 8, "WAVE", 4) != 0) {
+        throw WavError("not a RIFF/WAVE file: " + path.string());
+    }
+    in.seekg(0, std::ios::end);
+    const std::uint64_t fileSize = static_cast<std::uint64_t>(in.tellg());
+
+    SampleFormat fmt;
+    bool hasData = false;
+    std::uint64_t dataSize = 0;
+
+    std::uint64_t pos = riff.size();
+    while (pos + 8 <= fileSize) {
+        std::array<std::uint8_t, 8> chunk{};
+        in.seekg(static_cast<std::streamoff>(pos));
+        if (!in.read(reinterpret_cast<char*>(chunk.data()), chunk.size())) {
+            throw WavError("cannot read " + path.string());
+        }
+        const std::uint64_t size = readU32(chunk.data() + 4);
+        const std::uint64_t bodySize = std::min(size, fileSize - pos - 8);
+        if (std::memcmp(chunk.data(), "fmt ", 4) == 0 && bodySize >= 16) {
+            std::array<std::uint8_t, 26> body{};
+            const std::size_t length = static_cast<std::size_t>(std::min<std::uint64_t>(bodySize, body.size()));
+            if (!in.read(reinterpret_cast<char*>(body.data()), static_cast<std::streamsize>(length))) {
+                throw WavError("cannot read " + path.string());
+            }
+            fmt = readSampleFormat(body.data(), length);
+        } else if (std::memcmp(chunk.data(), "data", 4) == 0) {
+            hasData = true;
+            dataSize = bodySize;
+        }
+        pos += 8 + size + (size & 1U);
+    }
+
+    if (fmt.channels == 0 || fmt.sampleRate == 0 || !hasData) {
+        throw WavError("missing fmt or data chunk in " + path.string());
+    }
+    if (!isSupported(fmt.format, fmt.bits)) {
+        throw WavError("unsupported WAV sample format");
+    }
+    const std::uint64_t bytesPerFrame = std::uint64_t{fmt.bits / 8U} * fmt.channels;
+    return static_cast<double>(dataSize / bytesPerFrame) / static_cast<double>(fmt.sampleRate);
 }
 
 void writeWav(const std::filesystem::path& path, core::AudioBuffer& buffer, double sampleRate) {

@@ -20,6 +20,9 @@ struct WavData {
 /// Reads 16-bit PCM, 24-bit PCM or 32-bit float WAV files. Throws WavError.
 [[nodiscard]] WavData readWav(const std::filesystem::path& path);
 
+/// Length in seconds, from the chunk headers only. Throws WavError if it is not a WAV file that readWav() can read.
+[[nodiscard]] double readWavDuration(const std::filesystem::path& path);
+
 /// Writes a 32-bit float WAV file. Throws WavError.
 void writeWav(const std::filesystem::path& path, core::AudioBuffer& buffer, double sampleRate);
 

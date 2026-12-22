@@ -16,11 +16,16 @@ Only these may change, plus the dev log `docs/devlog/001-06.md`.
 
 - `android/app/src/main/java/com/muffledduck/app/record/RecordController.kt`: create, with its state types
 - `android/app/src/test/java/com/muffledduck/app/record/RecordControllerTest.kt`: create
+- `android/app/src/test/java/com/muffledduck/app/fakes/FakeRecording.kt`: change
+- `android/app/src/test/java/com/muffledduck/app/record/RecordingStoreTest.kt`: change
 
 ## To do
 
 1. Implement every line of the "A take" table, the call check, recovery at start, the meter, rename and delete.
 2. It imports nothing from `android.*`.
+3. A recovered take that cannot be read (null `durationMs`) gets no notice (AC45).
+4. From the review of 001-03: `FakeRecorderEngine.startTake` returns false while the previous take has not been collected with
+   `finishTake()`, like the real recorder. `recoveryNeverOverwritesAndReturnsNewestFirst` really checks the order.
 
 ## Done when
 

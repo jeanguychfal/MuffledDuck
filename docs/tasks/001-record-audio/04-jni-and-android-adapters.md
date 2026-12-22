@@ -30,8 +30,9 @@ Only these may change, plus the dev log `docs/devlog/001-04.md`.
 ## To do
 
 1. Add `TakeRecorder` to `TunerHost` with the member order and locking of "Native side". Paths cross JNI as UTF-8 byte arrays. No C++ exception crosses JNI.
-2. Implement the three `Android*` classes.
-3. Write the emulator tests: 3 s of the 440 Hz test tone through JNI, recovery of a copied `.part` file, `AndroidFilePlayer` opening and seeking in a 24-bit file.
+2. `wavDurationMs` never rounds a file with sound down to 0: `RecordingStore.recover()` deletes a take of 0 ms.
+3. Implement the three `Android*` classes.
+4. Write the emulator tests: 3 s of the 440 Hz test tone through JNI, recovery of a copied `.part` file, `AndroidFilePlayer` opening and seeking in a 24-bit file.
 
 ## Done when
 

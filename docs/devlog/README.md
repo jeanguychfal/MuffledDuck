@@ -6,3 +6,4 @@ line here when the task is merged, so parallel tasks do not conflict.
 | Task | Libraries | What was done | Lesson for the next developer |
 |---|---|---|---|
 | [001-01](001-01.md) | io | `WavAppender`, a 24-bit WAV that is whole after every append; `readWavDuration` | If its constructor throws, an empty file can stay on disk: remove it or list it as unreadable |
+| [001-03](001-03.md) | android | Recording interfaces, `RecordingNames`, `RecordingStore` with recovery, fakes | `File.usableSpace` is 0 for a folder that does not exist yet. Kotlin without `android.*` can be tested in the cloud container with Maven |

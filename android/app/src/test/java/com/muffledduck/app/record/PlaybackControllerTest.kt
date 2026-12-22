@@ -150,8 +150,10 @@ class PlaybackControllerTest {
         fake.stopByItself()
         assertEquals(PlaybackState(first, positionMs = 500, durationMs = 3000), playback.state.value)
         assertTrue(tuner.running)
+        fake.positionMs = 900
         scope.advanceTimeBy(1000)
         assertFalse(fake.playing)
+        assertEquals("no updates any more", 500, playback.state.value.positionMs)
     }
 
     @Test
@@ -294,6 +296,35 @@ class PlaybackControllerTest {
         playback.play(first)
         assertTrue(fake.playing)
         assertEquals(1, fake.opens)
+    }
+
+    @Test
+    fun movedThenPausedWhileOpeningItKeepsThatPosition() {
+        val playback = queued()
+        playback.play(first)
+        playback.seekTo(1500)
+        assertEquals("the player has no file to move in yet", 0, fake.seeks)
+        playback.pause()
+        assertEquals(PlaybackState(first, positionMs = 1500, durationMs = 3000), playback.state.value)
+        scope.runCurrent()
+        runMain()
+        assertFalse(fake.playing)
+        assertEquals(1500, fake.positionMs)
+        assertEquals(1500, playback.state.value.positionMs)
+    }
+
+    @Test
+    fun whatThePlayerReportsAfterACloseIsIgnored() {
+        playback.play(first)
+        playback.close()
+        fake.callbacks[0](true)
+        assertEquals(PlaybackState(), playback.state.value)
+        playback.play(second)
+        fake.callbacks[0](false)
+        fake.callbacks[0](true)
+        assertEquals(PlaybackState(second, playing = true, durationMs = 3000), playback.state.value)
+        assertTrue(fake.playing)
+        assertFalse(tuner.running)
     }
 
     @Test

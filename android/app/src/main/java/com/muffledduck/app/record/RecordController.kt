@@ -1,0 +1,320 @@
+package com.muffledduck.app.record
+
+import com.muffledduck.app.audio.AudioController
+import com.muffledduck.app.audio.InputHold
+import com.muffledduck.app.audio.InputSource
+import java.time.Clock
+import java.time.LocalDateTime
+import kotlin.math.log10
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+
+enum class TakePhase { Idle, Starting, Recording, Saving }
+
+sealed interface RecordNotice {
+    /** A take ended without the user; what it had is saved as [name]. */
+    data class StoppedEarly(val name: String) : RecordNotice
+
+    data object CouldNotStart : RecordNotice
+}
+
+data class RecordState(
+    val phase: TakePhase = TakePhase.Idle,
+    /** Whole seconds of sound kept so far. */
+    val elapsedSeconds: Int = 0,
+    val notice: RecordNotice? = null,
+)
+
+/** Apart from RecordState, so that 60 updates per second only redraw the meter. Null level = microphone off. */
+data class LevelState(val levelDb: Float? = null, val tooLoud: Boolean = false)
+
+/**
+ * The take, the level meter, the list of recordings and the notice. Created once for the whole app, and given to
+ * the screens as `context.record`.
+ *
+ * Called on the main thread, except [pollOnce]. Every blocking call runs on [engineDispatcher] (the audio-control
+ * thread, the same instance as [AudioController], so that its order replaces locks) and the outcome is posted back
+ * with [postToMain]. [scope] is a main-thread scope. [clock] names the takes.
+ */
+class RecordController(
+    private val engine: RecorderEngine,
+    private val store: RecordingStore,
+    private val calls: CallMonitor,
+    private val audio: AudioController,
+    private val scope: CoroutineScope,
+    private val engineDispatcher: CoroutineDispatcher,
+    private val postToMain: (() -> Unit) -> Unit,
+    private val clock: Clock,
+    private val maxSeconds: Double = 1800.0,
+    /** The wait after playback, so that the speaker is quiet. */
+    private val playbackTailMs: Long = 500,
+    val playback: PlaybackController,
+    val sharer: RecordingSharer,
+) {
+    /** One tap on Record, until it is saved or given up. */
+    private class Take {
+        /** Its end is decided. Written on the main thread. */
+        @Volatile var ending = false
+
+        /** The engine runs it. Written on the engine thread. */
+        @Volatile var started = false
+
+        /** Engine thread. */
+        var file: RecordingStore.PendingTake? = null
+
+        /** Main thread. */
+        var leftApp = false
+
+        /** Poll thread. */
+        var callCheckedAtNanos: Long? = null
+    }
+
+    private val _state = MutableStateFlow(RecordState())
+    val state: StateFlow<RecordState> = _state.asStateFlow()
+
+    private val _level = MutableStateFlow(LevelState())
+    val level: StateFlow<LevelState> = _level.asStateFlow()
+
+    private val _recordings = MutableStateFlow<List<Recording>?>(null)
+    /** Newest first; null until read once. */
+    val recordings: StateFlow<List<Recording>?> = _recordings.asStateFlow()
+
+    /** The take in progress, if any. Written on the main thread. */
+    @Volatile private var take: Take? = null
+    private var tabVisible = false
+
+    // The meter, main thread.
+    private var meterAtNanos = 0L
+    private var loudInTake = false
+    private var loudUntilNanos: Long? = null
+
+    /** At app start: recovers the interrupted takes, then reads the list. */
+    fun start() {
+        scope.launch(engineDispatcher) {
+            val recovered = store.recover()
+            val list = store.list()
+            postToMain {
+                _recordings.value = list
+                // A take that cannot be read gets no notice.
+                recovered.firstOrNull { it.durationMs != null }?.let {
+                    _state.value = _state.value.copy(notice = RecordNotice.StoppedEarly(it.name))
+                }
+            }
+        }
+    }
+
+    fun record() {
+        if (_state.value.phase != TakePhase.Idle) {
+            return
+        }
+        val mine = Take()
+        take = mine
+        _state.value = RecordState(TakePhase.Starting)
+        loudInTake = false
+        loudUntilNanos = null
+        _level.value = _level.value.copy(tooLoud = false)
+        // Before the hold: closing the playback gives up a hold on the microphone.
+        val wasPlaying = playback.close()
+        audio.setInputHold(InputHold.KeepOpen)
+        scope.launch(engineDispatcher) { startTake(mine, wasPlaying) }
+    }
+
+    fun stop() {
+        val current = take ?: return
+        if (_state.value.phase == TakePhase.Recording) {
+            end(current, interrupted = false)
+        }
+    }
+
+    fun dismissNotice() {
+        _state.value = _state.value.copy(notice = null)
+    }
+
+    fun rename(recording: Recording, newName: String) {
+        changeFile(recording) { store.rename(recording, newName) }
+    }
+
+    fun delete(recording: Recording) {
+        changeFile(recording) { store.delete(recording) }
+    }
+
+    /** From the shell. A rotation repeats the same value and changes nothing. */
+    fun setTabVisible(visible: Boolean) {
+        if (visible == tabVisible) {
+            return
+        }
+        tabVisible = visible
+        if (visible) {
+            audio.setInput(InputSource.Microphone)
+        } else {
+            playback.pause()
+        }
+    }
+
+    /** False: ends the take and pauses playback. Call it before [AudioController.setForeground]. */
+    fun setForeground(value: Boolean) {
+        if (value) {
+            return
+        }
+        take?.let {
+            it.leftApp = true
+            end(it, interrupted = false)
+        }
+        playback.pause()
+    }
+
+    /** Once per display frame, off the UI thread. [nowNanos] is a monotonic time. */
+    fun pollOnce(nowNanos: Long) {
+        val peak = engine.takePeak()
+        val current = take?.takeUnless { it.ending }
+        var inCall = false
+        var endedByItself = false
+        var elapsedMs = 0L
+        if (current != null) {
+            val checked = current.callCheckedAtNanos
+            if (checked == null || nowNanos - checked >= CALL_CHECK_NANOS) {
+                current.callCheckedAtNanos = nowNanos
+                inCall = calls.inCall()
+            }
+            // Before the engine runs the take, it has no time to give.
+            if (current.started) {
+                val elapsed = engine.takeElapsedMs()
+                endedByItself = elapsed == null
+                elapsedMs = elapsed ?: 0
+            }
+        }
+        postToMain {
+            updateMeter(peak, nowNanos)
+            // A take that is not the current one any more has ended too.
+            if (current != null && !current.ending) {
+                if (inCall || endedByItself) {
+                    end(current, interrupted = true)
+                } else if (elapsedMs > 0) {
+                    _state.value = _state.value.copy(
+                        phase = TakePhase.Recording,
+                        elapsedSeconds = (elapsedMs / 1000).toInt(),
+                    )
+                }
+            }
+        }
+    }
+
+    /** Engine thread. */
+    private suspend fun startTake(mine: Take, wasPlaying: Boolean) {
+        if (calls.inCall() || store.freeBytes() < MIN_FREE_BYTES) {
+            refuse(mine)
+            return
+        }
+        if (wasPlaying) {
+            delay(playbackTailMs)
+        }
+        // The take may have been given up during the wait.
+        if (mine.ending) {
+            return
+        }
+        val file = store.newTake(LocalDateTime.now(clock))
+        mine.file = file
+        if (engine.startTake(file.partFile, maxSeconds)) {
+            mine.started = true
+        } else {
+            refuse(mine)
+        }
+    }
+
+    private fun refuse(mine: Take) {
+        postToMain { end(mine, interrupted = true) }
+    }
+
+    /** Main thread. [interrupted]: by anything but Stop or leaving the app. */
+    private fun end(ended: Take, interrupted: Boolean) {
+        if (ended.ending) {
+            return
+        }
+        ended.ending = true
+        if (_state.value.phase == TakePhase.Recording) {
+            _state.value = _state.value.copy(phase = TakePhase.Saving)
+        }
+        // Queued now, so that the take is finished before a microphone close that is asked after this.
+        scope.launch(engineDispatcher) { save(ended, interrupted) }
+    }
+
+    /** Engine thread. */
+    private fun save(ended: Take, interrupted: Boolean) {
+        val result = engine.finishTake()
+        var saved: Recording? = null
+        ended.file?.let {
+            if (result == TakeResult.NoSound) {
+                store.discard(it)
+            } else {
+                saved = store.commit(it)
+            }
+        }
+        val list = store.list()
+        postToMain {
+            val notice = notice(ended, interrupted, result, saved)
+            _recordings.value = list
+            take = null
+            _state.value = RecordState(notice = notice)
+            audio.setInputHold(InputHold.None)
+        }
+    }
+
+    private fun notice(ended: Take, interrupted: Boolean, result: TakeResult, saved: Recording?): RecordNotice? = when {
+        result == TakeResult.NoSound -> if (ended.leftApp) null else RecordNotice.CouldNotStart
+        // Not renamed (recovered at the next start), or it cannot be read.
+        saved?.durationMs == null -> null
+        interrupted || result == TakeResult.EndedEarly -> RecordNotice.StoppedEarly(saved.name)
+        else -> null
+    }
+
+    private fun changeFile(recording: Recording, change: () -> Unit) {
+        if (_state.value.phase != TakePhase.Idle) {
+            return
+        }
+        if (playback.state.value.recording?.file == recording.file) {
+            playback.close()
+        }
+        scope.launch(engineDispatcher) {
+            change()
+            val list = store.list()
+            postToMain { _recordings.value = list }
+        }
+    }
+
+    /** Main thread. */
+    private fun updateMeter(peak: Float, nowNanos: Long) {
+        if (peak >= TOO_LOUD_PEAK) {
+            if (take?.started == true) {
+                loudInTake = true
+            } else {
+                loudUntilNanos = nowNanos + TOO_LOUD_NANOS
+            }
+        }
+        var levelDb: Float? = null
+        if (audio.status.value.inputRunning) {
+            var floorDb = MIN_DB
+            _level.value.levelDb?.let {
+                floorDb = it - FALL_DB_PER_SECOND * ((nowNanos - meterAtNanos) / NANOS_PER_SECOND)
+            }
+            levelDb = maxOf(20 * log10(peak), floorDb).coerceIn(MIN_DB, 0f)
+        }
+        meterAtNanos = nowNanos
+        val until = loudUntilNanos
+        _level.value = LevelState(levelDb, loudInTake || (until != null && nowNanos < until))
+    }
+
+    private companion object {
+        const val MIN_FREE_BYTES = 50_000_000L
+        const val CALL_CHECK_NANOS = 250_000_000L
+        const val TOO_LOUD_PEAK = 0.999f
+        const val TOO_LOUD_NANOS = 3_000_000_000L
+        const val MIN_DB = -60f
+        const val FALL_DB_PER_SECOND = 20f
+        const val NANOS_PER_SECOND = 1e9f
+    }
+}

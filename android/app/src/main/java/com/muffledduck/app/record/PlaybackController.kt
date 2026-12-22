@@ -90,7 +90,10 @@ class PlaybackController(
         _state.value = current.copy(positionMs = target)
     }
 
-    /** Stops and forgets the recording. True if one was open. */
+    /**
+     * Stops and forgets the recording. True if one was open. False for a recording that failed, although its row
+     * was still shown: it is not playing, so nothing needs to wait for the speaker.
+     */
     fun close(): Boolean {
         val current = _state.value
         forget()

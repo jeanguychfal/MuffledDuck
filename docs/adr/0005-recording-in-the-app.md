@@ -1,6 +1,6 @@
 # 0005: The app owns the take; playback uses Android's player; Android code sits behind interfaces
 
-- **Status:** Accepted (Product Owner, 2026-12-22)
+- **Status:** Accepted (Product Owner, 2026-12-22). Amended the same day at their request: silent leave, [error log](#error-log)
 - **Date:** 2026-12-22
 - **Feature:** 001-record-audio
 - **Design doc:** [001-record-audio](../design/001-record-audio.md)
@@ -66,8 +66,10 @@ MuffledDuckApplication creates once
 | Starting | Refused, or the take ended without sound | `finishTake()`, `store.discard()`, `Idle`. Notice `CouldNotStart`, unless the user left the app |
 | Starting | First sound received (elapsed over 0) | `Recording`: only now does the button show **Stop** (AC2) |
 | Recording | Stop, app left, call, or the engine ended the take | `Saving`. On `audio-control`: `finishTake()`, `store.commit()`, read the list. Then `Idle` and `InputHold.None` |
+| Recording | The same, but no sound was kept (the first write failed) | As above, with `store.discard()` instead of `commit()`. Notice `CouldNotStart`, unless the user left the app |
 
-- Notice `StoppedEarly(name)`: when the take ended for any reason but **Stop** or leaving the app, or when the last write failed.
+- Notice `StoppedEarly(name)`: when the take ended for any reason but **Stop**, or when the last write failed.
+- If the user left the app first, the take gives **no notice at all**, even when its last write failed (AC45). The log has it.
 - The call check runs every 250 ms while starting and recording. In call and in communication count, with their redirected forms;
   ringing does not.
 - Leaving the app calls `RecordController.setForeground(false)` **before** `AudioController.setForeground(false)`.
@@ -95,6 +97,27 @@ MuffledDuckApplication creates once
 - `MuffledDuckApp` gets `onKeepScreenOn: (Boolean) -> Unit`, like `onLayoutChanged`. `MainActivity` sets the window flag.
 - Sharing: `FileProvider` (in `androidx.core`, already a dependency), limited to the recordings folder, type `audio/wav`.
 - No new dependency, and no new permission in the release app.
+
+### Error log
+
+Every handled error writes one line to logcat, tag `MuffledDuck`, where its cause is known. No file, no upload, no screen.
+
+- **Kotlin:** `RecordingStore`, `RecordController` and `AndroidFilePlayer` take `log: (String) -> Unit = {}`, as `AudioController` does.
+  `MuffledDuckApplication` gives all of them the same function. **C++:** `__android_log_print`, in the JNI library only.
+- **Content:** what failed, and the cause: exception, error code or free space. **Never a recording's name or path**: names are the user's
+  words, and a log can be shared in a bug report. Exception messages contain the path, so it is replaced by `<file>`.
+- **Never** on the audio thread, nor in what runs once per frame (`pollOnce`, `takeElapsedMs`, `takePeak`).
+
+| Where | Line |
+|---|---|
+| `RecordController.save()` | One for every take: why it ended (stop, left the app, call, engine, or refused: call / free space / engine), the `TakeResult`, whether it was saved, and the free MB |
+| `RecordingStore` | A rename or delete that failed, a folder that cannot be created or read, a rename refused with its `NameProblem`, an exception while reading a length. Recovery, if it found something: how many kept, how many without sound |
+| `AndroidFilePlayer` | Open: the exception. `onError`: both codes. Audio focus refused: the result |
+| `TunerHost.wavDurationMs()` | The `WavError`. A damaged file writes it each time the list is read |
+| `JniBridge.cpp`, `orFallback` | The name of the call and the exception's message |
+
+`TakeRecorder` does not say why a file could not be created or written. The free space covers the likely cause, a full disk, so the C++
+libraries do not change.
 
 ## API
 
@@ -151,7 +174,7 @@ object RecordingNames {
 }
 
 /** The folder. Blocking: audio-control thread only. Portable. Never throws. */
-class RecordingStore(private val folder: File, private val durationMs: (File) -> Long?) {
+class RecordingStore(private val folder: File, private val durationMs: (File) -> Long?, private val log: (String) -> Unit = {}) {
     class PendingTake(val name: String, val partFile: File)
     fun recover(): List<Recording>     // once, before anything else: the interrupted takes, now in the list
     fun list(): List<Recording>
@@ -187,7 +210,7 @@ data class LevelState(val levelDb: Float? = null, val tooLoud: Boolean = false)
 
 /** What ToolContext gives to the screens, as `context.record`. */
 class RecordController(
-    /* engine, store, calls, audio, scope, engineDispatcher, postToMain, clock, maxSeconds = 1800, playbackTailMs = 500, */
+    /* engine, store, calls, audio, scope, engineDispatcher, postToMain, clock, maxSeconds = 1800, playbackTailMs = 500, log = {}, */
     val playback: PlaybackController, val sharer: RecordingSharer,
 ) {
     val state: StateFlow<RecordState>
@@ -218,7 +241,7 @@ exception crosses JNI.
 | Where | What |
 |---|---|
 | **PC (C++)** | The file and the take: [ADR 0004](0004-take-recorder.md#tests) |
-| **JVM** | Names. Store in a temporary folder: recovery with sound, without, and unreadable; collisions; rename. Every line of the take table, with fakes. Playback rules. `AudioController`: one `startCount` through Record, all tabs and back; a dead stream reopens. Meter: a steady -18 dB peak shows -18 ± 1 dB |
+| **JVM** | Names. Store in a temporary folder: recovery with sound, without, and unreadable; collisions; rename. Every line of the take table, with fakes. The error log: a line per case of `RecordController` and `RecordingStore`, none with a recording's name. Playback rules. `AudioController`: one `startCount` through Record, all tabs and back; a dead stream reopens. Meter: a steady -18 dB peak shows -18 ± 1 dB |
 | **JVM, Robolectric** | Screen states, strip, notices, dialogs across recreation, disabled actions, spoken labels. Screenshots, also at 360 × 640 and 640 × 360 dp |
 | **CI emulator (Android 14)** | Record the 440 Hz test tone for 3 s through JNI: right length, right pitch, `droppedSamples` 0. Copy the `.part` file during a take and recover it (AC14). `MediaPlayer` opens and seeks in a 24-bit file. Record, rotate, visit every tab, stop: same `startCount`, one file, length within 1 s. Home during a take: in the list. `setMode(MODE_IN_COMMUNICATION)` ends a take and refuses a start; it needs `MODIFY_AUDIO_SETTINGS`, in `src/debug/AndroidManifest.xml` only |
 

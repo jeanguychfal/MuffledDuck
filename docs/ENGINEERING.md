@@ -79,6 +79,11 @@ No `using namespace` in headers.
 - `[[nodiscard]]` on queries, `noexcept` on everything real-time.
 - No raw `new`/`delete` (one documented exception: the JNI handle in `JniBridge.cpp`).
 
+## Handled errors
+
+An error that the code handles writes one log line with its cause, never on the audio thread or per frame, and never with
+names the user typed. Portable Kotlin takes `log: (String) -> Unit`; see [ADR 0005](adr/0005-recording-in-the-app.md#error-log).
+
 ## Workflow
 
 Features follow [team/README.md](team/README.md). For anything else:

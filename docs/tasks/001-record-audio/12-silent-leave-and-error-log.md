@@ -2,7 +2,7 @@
 
 - **Feature branch:** `feature/001-record-audio`
 - **Task branch:** `task/001-record-audio-12`
-- **ADR:** [0005](../../adr/0005-recording-in-the-app.md), being amended by the architect for this task
+- **ADR:** [0005](../../adr/0005-recording-in-the-app.md), "A take" and "Error log"
 - **Design:** [001-record-audio](../../design/001-record-audio.md), AC45
 - **Needs:** 001-09
 
@@ -15,11 +15,29 @@ Two decisions of the Product Owner, 2026-12-22:
 
 ## Files
 
-Listed by the Production Manager once the ADR is amended.
+Only these may change, plus the dev log `docs/devlog/001-12.md`. Under `android/app/src/main`:
+
+- `java/com/muffledduck/app/record/RecordController.kt`, `RecordingStore.kt`, `AndroidFilePlayer.kt`: change
+- `java/com/muffledduck/app/MuffledDuckApplication.kt`: change
+- `cpp/JniBridge.cpp`, `cpp/TunerHost.cpp`: change
+
+Tests: `RecordControllerTest.kt`, `RecordingStoreTest.kt`, `AndroidFilePlayerTest.kt`, and any test that builds a `RecordingStore`
+with a trailing lambda (it would now bind to `log`: write `durationMs = { ... }`).
 
 ## To do
 
-Written by the Production Manager once the ADR is amended.
+1. `RecordController.notice()`: null first if the user left the app.
+2. `RecordController`: carry the reason of an end or a refusal to `save()`, which writes one line per take.
+3. `RecordingStore`: `log` as the last parameter, and the lines of the ADR table. Log a delete or discard only if the file is still there
+   afterwards, and `mkdirs` only if the folder is still missing.
+4. `AndroidFilePlayer`: log open exceptions, `onError` codes and refused focus.
+5. `MuffledDuckApplication`: give the same `log` to all, through `createRecordController`.
+6. `orFallback`: take the name of the call, and log it with the exception. `wavDurationMs`: log the `WavError`.
+7. No recording name or path in any line: replace paths in exception messages by `<file>`.
+
+Tests: `aFailedLastWriteGivesTheNoticeAfterStopAndAfterLeaving` changes to "after Stop only", because the Product Owner changed the
+behavior; one line per reason of an end or a refusal; each failure and recovery of the store; no line contains a recording's name; on the
+emulator, a damaged file writes a line without its name.
 
 ## Done when
 

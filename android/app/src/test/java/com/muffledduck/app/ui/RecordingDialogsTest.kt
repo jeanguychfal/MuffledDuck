@@ -44,10 +44,15 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/** The menu of a row of the list, its rename and delete dialogs, and the scroll that follows a tap on play. */
+/**
+ * The menu of a row of the list, its rename and delete dialogs, and the scroll that follows a tap on play.
+ *
+ * The screen is 320 dp wide: under Robolectric, a dialog with a text field never becomes idle on a wider one
+ * (Android then measures the window of a dialog more than once).
+ */
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
-@Config(application = Application::class, sdk = [34], qualifiers = AppShellTest.PORTRAIT)
+@Config(application = Application::class, sdk = [34], qualifiers = RecordingDialogsTest.NARROW)
 class RecordingDialogsTest {
     @get:Rule
     val compose = createComposeRule()
@@ -445,5 +450,9 @@ class RecordingDialogsTest {
         compose.waitForIdle()
         assertTrue("not brought into view again", isWhole("playback_slider"))
         app.record.playback.pause()
+    }
+
+    companion object {
+        const val NARROW = "w320dp-h640dp-port-xhdpi"
     }
 }

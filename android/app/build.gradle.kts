@@ -81,10 +81,6 @@ android {
                 it.systemProperty("robolectric.pixelCopyRenderMode", "hardware")
                 // Always write the Roborazzi screenshots (reviewed as a CI artifact, not compared).
                 it.systemProperty("roborazzi.test.record", "true")
-                // TEMPORARY diagnosis, reverted in the next commit.
-                it.setForkEvery(1)
-                it.filter.includeTestsMatching("*Diag*")
-                it.testLogging.exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
             }
         }
     }

@@ -167,7 +167,8 @@ class ScreenshotTest {
     @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
     fun recordLargeTextSmallPortrait() = captureRecord(Record.Recording, "large_text_portrait", largeText = true)
 
-    // The menu of a recording and its dialogs: windows of their own, so the whole screen is captured.
+    // The menu of a recording and its dialogs: windows of their own, so the whole screen is captured. Rename only
+    // on a narrow screen (see RecordingDialogsTest); the emulator screenshots show it wider and in landscape.
 
     @OptIn(ExperimentalRoborazziApi::class)
     private fun captureDialog(file: String, item: String?, typed: String? = null) {
@@ -192,10 +193,10 @@ class ScreenshotTest {
     fun recordMenuSmallPortrait() = captureDialog("record_menu_portrait", null)
     @Test @Config(qualifiers = RecordToolTest.SMALL_LANDSCAPE)
     fun recordMenuSmallLandscape() = captureDialog("record_menu_landscape", null)
-    @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
-    fun recordRenameSmallPortrait() = captureDialog("record_rename_portrait", "rename")
-    @Test @Config(qualifiers = RecordToolTest.SMALL_LANDSCAPE)
-    fun recordRenameRefusedSmallLandscape() = captureDialog("record_rename_refused_landscape", "rename", "what?")
+    @Test @Config(qualifiers = RecordingDialogsTest.NARROW)
+    fun recordRenameNarrowPortrait() = captureDialog("record_rename_portrait", "rename")
+    @Test @Config(qualifiers = RecordingDialogsTest.NARROW)
+    fun recordRenameRefusedNarrowPortrait() = captureDialog("record_rename_refused_portrait", "rename", "what?")
     @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
     fun recordDeleteSmallPortrait() = captureDialog("record_delete_portrait", "delete")
 

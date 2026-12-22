@@ -18,6 +18,9 @@ Only these may change, plus the dev log `docs/devlog/001-06.md`.
 - `android/app/src/test/java/com/muffledduck/app/record/RecordControllerTest.kt`: create
 - `android/app/src/test/java/com/muffledduck/app/fakes/FakeRecording.kt`: change
 - `android/app/src/test/java/com/muffledduck/app/record/RecordingStoreTest.kt`: change
+- `android/app/src/test/java/com/muffledduck/app/record/PlaybackControllerTest.kt`: change
+- `android/app/src/test/java/com/muffledduck/app/audio/AudioControllerTest.kt`: change
+- `android/app/src/main/java/com/muffledduck/app/record/PlaybackController.kt`: change, comment of `close()` only
 
 ## To do
 
@@ -30,6 +33,9 @@ Only these may change, plus the dev log `docs/devlog/001-06.md`.
    give the `CouldNotStart` notice.
 6. From 001-05: `PlaybackController.close()` gives up its hold on the microphone, so call it before `KeepOpen`. It returns false for a
    recording that failed: no wait is needed then.
+7. From the review of 001-05 (remarks 1 to 4 and 6 in its dev log), missing tests: a player callback that arrives after `close()` (the fake
+   must be able to send it late); slider moved while opening, then pause; no position update after the player pauses by itself;
+   `InputHold.None` does not reopen a dead stream. The comment of `close()` says that a failed recording gives false.
 
 ## Done when
 

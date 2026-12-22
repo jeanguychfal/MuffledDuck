@@ -14,6 +14,24 @@ cmake --preset dev && cmake --build --preset dev && ctest --preset dev
 - The Android APK cannot be built in the container (Android SDK hosts are not allowed). Push the
   branch and check the `Android APK` job of the CI workflow with `gh run list` / `gh run view`.
 
+Test one library: build target `md_tests_<library>`, then `ctest --preset dev -L <library>`.
+`python scripts/ci/affected.py` lists what a branch must test. The `dev` preset needs Ninja; on Windows
+without it, use `build.bat`.
+
+## Team
+
+Features go through a team of agents, described in docs/team/README.md. `/feature` makes the main session the
+Production Manager; the agents are in `.claude/agents/`. No feature code before the Product Owner (the user)
+approves its ADR and design doc.
+
+| Look for | In |
+|---|---|
+| Vision, features, Product Owner decisions | docs/PRODUCT.md |
+| Technical decisions | docs/adr/README.md |
+| Designs and UX decisions | docs/design/README.md |
+| Task board | docs/tasks/README.md |
+| Past work and lessons | docs/devlog/README.md |
+
 ## Rules
 
 - C++ coding standard (full version in docs/ENGINEERING.md):

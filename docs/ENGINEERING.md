@@ -12,7 +12,8 @@
 
 ## Testing
 
-- Every core class and plugin has unit tests in `tests/`, mirroring the source layout.
+- Every core class and plugin has unit tests in `tests/`, mirroring the source layout: one test program per
+  library (`md_tests_<library>`, declared in `tests/CMakeLists.txt`).
 - DSP is tested **numerically**: level (RMS/peak), frequency (zero crossings, later FFT), continuity
   across blocks, smoothing (no jumps), edge values (silence, clamping).
 - Bug fix ⇒ first a failing test that reproduces it.
@@ -80,7 +81,9 @@ No `using namespace` in headers.
 
 ## Workflow
 
-1. Branch from `main` (`claude/<topic>` or `feature/<topic>`).
+Features follow [team/README.md](team/README.md). For anything else:
+
+1. Branch from `main` (`claude/<topic>`).
 2. Small commits with clear messages.
-3. Push. CI must be green.
-4. Pull request into `main`. Merging publishes a new APK.
+3. Push. CI tests what changed.
+4. Pull request into `main`. CI tests everything and must be green. Merging publishes a new APK.

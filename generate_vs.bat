@@ -29,7 +29,7 @@ if not exist "%SLN%" (
 echo.
 echo Solution: %SLN%
 echo   F5 runs muffledduck-cli under the debugger (arguments: project Properties ^> Debugging).
-echo   Tests: Test ^> Test Explorer, or set md_tests as startup project.
+echo   Tests: Test ^> Test Explorer, or set md_tests_^<library^> as startup project.
 
 if /i "%~1"=="--no-open" goto :done
 if defined CI goto :done

@@ -82,6 +82,9 @@ Install the latest build on a phone: see [docs/ANDROID_SETUP.md](docs/ANDROID_SE
 
 ## Documentation
 
+- [docs/team/README.md](docs/team/README.md): how features are built by the agent team (`/feature`)
+- [docs/PRODUCT.md](docs/PRODUCT.md): vision, features and Product Owner decisions
+- [docs/adr/README.md](docs/adr/README.md): technical decisions
 - [docs/brainstorm/plan-v1-realtime.md](docs/brainstorm/plan-v1-realtime.md): plan v1 (tuner and spectrum)
 - [docs/TESTING_ON_PC.md](docs/TESTING_ON_PC.md): how to test the tuner and spectrum on Windows and Linux
 - [docs/PIPELINE.md](docs/PIPELINE.md): how code goes from a Claude cloud session to your phone

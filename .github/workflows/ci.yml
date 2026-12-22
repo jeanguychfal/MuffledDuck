@@ -1,10 +1,14 @@
 # Build, test and deliver MuffledDuck.
 #
+#   changes           decides what to run (docs/adr/0001-ci-scope.md)
+#   branch-checks     branch pushes: Linux GCC build + tests of the changed libraries and their dependents
 #   core              C++ libraries + unit tests on Linux (GCC, Clang) and Windows (MSVC), CLI and GUI checks
-#   android           JVM tests (logic, Compose UI, screenshots) + APK build (needs core to pass)
+#   android           JVM tests (logic, Compose UI, screenshots) + APK build
 #   android-emulator  on-device tests on an Android emulator: JNI engine, microphone, app lifecycle
-#                     (pull requests, main and manual runs only: branch pushes skip it)
 #   release           on pushes to main only: publish the APK as a GitHub Release
+#
+# Pull requests into main, pushes to main and manual runs run everything. A push to any other branch
+# runs branch-checks, plus android when the app changed.
 #
 # Speed (target: about 5 minutes end to end): the Android jobs do not wait for the C++ jobs,
 # Linux builds go through ccache, Windows builds once (through build.bat), Android uses the NDK
@@ -15,6 +19,7 @@ on:
   push:
     branches: ["**"]
   pull_request:
+    branches: [main]
   workflow_dispatch:
 
 concurrency:
@@ -25,8 +30,92 @@ permissions:
   contents: read
 
 jobs:
+  changes:
+    name: Choose what to run
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      full: ${{ steps.scope.outputs.full }}
+      modules: ${{ steps.scope.outputs.modules }}
+      apps: ${{ steps.scope.outputs.apps }}
+      android: ${{ steps.scope.outputs.android }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0  # the comparison with main needs the history
+
+      - name: Scope
+        id: scope
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" != "push" || "$GITHUB_REF" == "refs/heads/main" ]]; then
+            echo "full=true" | tee -a "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "full=false" | tee -a "$GITHUB_OUTPUT"
+          # An open pull request into main already runs everything on this commit.
+          open_prs=$(gh pr list --repo "$GITHUB_REPOSITORY" --head "$BRANCH" --base main --state open --json number --jq length)
+          if [[ "$open_prs" != "0" ]]; then
+            echo "Pull request open: its own run covers this push."
+            exit 0
+          fi
+          python3 scripts/ci/affected.py --base origin/main | tee -a "$GITHUB_OUTPUT"
+
+  branch-checks:
+    name: Changed libraries (Linux GCC)
+    needs: changes
+    if: needs.changes.outputs.full != 'true' && (needs.changes.outputs.modules != '' || needs.changes.outputs.apps == 'true')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      MODULES: ${{ needs.changes.outputs.modules }}
+      APPS: ${{ needs.changes.outputs.apps }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install build tools
+        run: |
+          packages=(ninja-build libgtest-dev)
+          if [[ "$APPS" == "true" ]]; then
+            packages+=(libglfw3-dev libgl-dev)
+          fi
+          sudo apt-get update -q >/dev/null
+          sudo apt-get install -y -q "${packages[@]}" >/dev/null
+
+      - name: Compiler cache
+        uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          key: Linux GCC
+          max-size: 500M
+
+      - name: Configure
+        run: >
+          cmake -S . -B build -G Ninja -DMD_WARNINGS_AS_ERRORS=ON -DCMAKE_BUILD_TYPE=Release
+          -DCMAKE_CXX_COMPILER=g++ -DMD_BUILD_DESKTOP_GUI="$APPS"
+          -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+
+      - name: Build
+        run: |
+          if [[ "$APPS" == "true" ]]; then
+            cmake --build build --parallel
+          else
+            read -ra modules <<< "$MODULES"
+            cmake --build build --parallel --target "${modules[@]/#/md_tests_}"
+          fi
+
+      - name: Unit tests
+        if: env.MODULES != ''
+        run: ctest --test-dir build --output-on-failure --no-tests=error -L "^(${MODULES// /|})$"
+
   core:
     name: Core (${{ matrix.name }})
+    needs: changes
+    if: needs.changes.outputs.full == 'true'
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -126,6 +215,8 @@ jobs:
 
   android:
     name: Android APK
+    needs: changes
+    if: needs.changes.outputs.full == 'true' || needs.changes.outputs.android == 'true'
     runs-on: ubuntu-24.04
     env:
       MD_VERSION_CODE: ${{ github.run_number }}
@@ -189,8 +280,9 @@ jobs:
 
   android-emulator:
     name: Android emulator (device tests)
-    # Slowest job (~6 min): not on every branch push, but before anything is merged or released.
-    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main'
+    # Slowest job (~6 min): not on branch pushes, but before anything is merged or released.
+    needs: changes
+    if: needs.changes.outputs.full == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:

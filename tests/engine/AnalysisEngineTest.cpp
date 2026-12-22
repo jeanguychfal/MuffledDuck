@@ -6,6 +6,7 @@
 
 #include <gtest/gtest.h>
 
+#include <atomic>
 #include <chrono>
 #include <memory>
 #include <thread>
@@ -279,6 +280,48 @@ TEST(AnalysisEngine, StopsWhileWaitingForAudio) {
         engine->stopThread();
     }
     EXPECT_FALSE(engine->isThreadRunning());
+}
+
+/// stopThread() must return even when it runs while the analysis thread is about to go to sleep. The
+/// window is only a few instructions wide, so this needs many starts and stops, stopped after varying
+/// delays so that some land while the new thread is entering its loop.
+TEST(AnalysisEngine, QuickStartsAndStopsNeverHang) {
+    constexpr int kCycles = 30000;
+    struct State {
+        AnalysisEngine engine{kSampleRate};
+        std::atomic<int> cycles{0};
+    };
+    // Shared: after a hang, the stuck thread is left behind and still uses this.
+    const std::shared_ptr<State> state = std::make_shared<State>();
+    std::thread worker([state] {
+        for (int i = 0; i < kCycles; ++i) {
+            state->engine.startThread();
+            // Busy wait, 0 to 100 us: sleeping is far too coarse for this.
+            const auto stopAt = std::chrono::steady_clock::now() + std::chrono::nanoseconds((i * 137) % 100000);
+            while (std::chrono::steady_clock::now() < stopAt) {
+            }
+            state->engine.stopThread();
+            state->cycles = i + 1;
+        }
+    });
+
+    // A limit on the time without progress, not on the whole loop: slow machines must not fail.
+    int seen = 0;
+    auto lastProgress = std::chrono::steady_clock::now();
+    while (seen < kCycles && std::chrono::steady_clock::now() - lastProgress < std::chrono::seconds(10)) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        const int now = state->cycles.load();
+        if (now != seen) {
+            seen = now;
+            lastProgress = std::chrono::steady_clock::now();
+        }
+    }
+    if (seen < kCycles) {
+        worker.detach();
+        FAIL() << "stopThread() did not return after " << seen << " starts and stops";
+    }
+    worker.join();
+    EXPECT_FALSE(state->engine.isThreadRunning());
 }
 
 TEST(TunerService, RunsWithASyntheticSourceOnRealThreads) {

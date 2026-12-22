@@ -258,10 +258,14 @@ void AnalysisEngine::stopThread() {
 }
 
 void AnalysisEngine::runThread() {
-    while (m_threadRunning.load()) {
-        // Read the counter before looking for audio: a wake-up that comes in between changes it,
-        // so wait() returns at once instead of missing it.
+    while (true) {
+        // Read the counter before looking for audio and for a stop request: a wake-up that comes in
+        // afterwards changes it, so wait() returns at once instead of missing it. In the other order,
+        // a whole stopThread() could fit between the two reads and the thread would sleep for good.
         const std::uint32_t seen = m_wakeups.load(std::memory_order_acquire);
+        if (!m_threadRunning.load()) {
+            return;
+        }
         if (!analyzeOnce()) {
             m_wakeups.wait(seen, std::memory_order_acquire);
         }

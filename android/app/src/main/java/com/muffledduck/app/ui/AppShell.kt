@@ -132,7 +132,7 @@ private fun TabLabel(title: String, scale: MutableFloatState) {
         style = style.copy(fontSize = style.fontSize * current, letterSpacing = style.letterSpacing * current),
         onTextLayout = {
             if (it.hasVisualOverflow && current > MIN_LABEL_SCALE) {
-                scale.floatValue = minOf(scale.floatValue, current * LABEL_SCALE_STEP)
+                scale.floatValue = minOf(scale.floatValue, maxOf(MIN_LABEL_SCALE, current * LABEL_SCALE_STEP))
             }
         },
     )

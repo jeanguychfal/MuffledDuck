@@ -35,6 +35,7 @@ import com.muffledduck.app.audio.AudioNeed
 import com.muffledduck.app.record.TakePhase
 import com.muffledduck.app.ui.Tool
 import com.muffledduck.app.ui.ToolContext
+import com.muffledduck.app.ui.TunerColors
 
 /** Records takes and plays them: time, level meter and button above the list, or beside it in landscape. */
 val RecordTool = Tool(
@@ -90,7 +91,7 @@ private fun TakeTime(context: ToolContext) {
             val recording = stringResource(R.string.record_state_recording)
             Box(
                 Modifier.size(16.dp)
-                    .background(MaterialTheme.colorScheme.error, CircleShape)
+                    .background(TunerColors.Off, CircleShape)
                     .semantics { contentDescription = recording }
                     .testTag("record_dot"),
             )

@@ -1,6 +1,13 @@
 package com.muffledduck.app.ui
 
 import android.app.Application
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertContentDescriptionEquals
@@ -366,6 +373,195 @@ class RecordToolTest {
         compose.onNodeWithText(warning).assertIsDisplayed()
     }
 
+    // Where the list stands. It keeps its first visible row in place when rows are added above it.
+
+    private val thirty = Array(30) { "take $it" }
+
+    private fun scrollTo(name: String) {
+        compose.onNodeWithTag("recording_list").performScrollToNode(hasTestTag("recording_$name"))
+        compose.waitForIdle()
+    }
+
+    private fun takeOneSecond(): String {
+        click("record_button")
+        hear(1000)
+        click("record_button")
+        return app.record.recordings.value!!.first().name
+    }
+
+    private fun recording(name: String) = app.record.recordings.value!!.single { it.name == name }
+
+    private fun assertStillAtTheBottom() {
+        compose.waitForIdle()
+        compose.onNodeWithTag("recording_take 29").assertIsDisplayed()
+    }
+
+    @Test
+    fun theNewTakeIsShownAboveTheOneThatWasFirst() {
+        showWith("guitar_E2")
+        val name = takeOneSecond()
+        compose.onNodeWithTag("recording_$name").assertIsDisplayed()
+    }
+
+    @Test
+    fun theNewTakeIsShownFromTheBottomOfTheList() {
+        showWith(*thirty)
+        scrollTo("take 29")
+        val name = takeOneSecond()
+        compose.onNodeWithTag("recording_$name").assertIsDisplayed()
+    }
+
+    @Test
+    fun theListStaysWhereItIsWhenItChangesOtherwise() {
+        showWith(*thirty)
+        scrollTo("take 29")
+        // The first one goes, then the new first one gets another name.
+        app.record.delete(recording("take 0"))
+        assertStillAtTheBottom()
+        app.record.rename(recording("take 1"), "renamed")
+        assertStillAtTheBottom()
+        // One more in the list, but not a newer one.
+        add("older", age = -1)
+        app.record.rename(recording("take 2"), "two")
+        assertStillAtTheBottom()
+    }
+
+    @Test
+    fun theListStaysWhereItIsWhenTheScreenIsRecreated() {
+        thirty.forEachIndexed { index, name -> add(name, age = thirty.size - index) }
+        app.record.start()
+        val restoration = StateRestorationTester(compose)
+        restoration.setContent { MuffledDuckApp(app.context, onRequestMicPermission = {}, initialToolId = "record") }
+        scrollTo("take 29")
+        restoration.emulateSavedInstanceStateRestore()
+        assertStillAtTheBottom()
+    }
+
+    @Test
+    fun aTakeThatAppearsWhileTheScreenIsRecreatedIsShown() {
+        thirty.forEachIndexed { index, name -> add(name, age = thirty.size - index) }
+        app.record.start()
+        var whileGone = {}
+        val restoration = StateRestorationTester(compose)
+        restoration.setContent {
+            DisposableEffect(Unit) { onDispose { whileGone() } }
+            MuffledDuckApp(app.context, onRequestMicPermission = {}, initialToolId = "record")
+        }
+        scrollTo("take 29")
+        // After the state was saved: the list is read again with one more, newer than all.
+        whileGone = {
+            add("new", age = 100)
+            app.record.rename(recording("take 5"), "five")
+        }
+        restoration.emulateSavedInstanceStateRestore()
+        compose.waitForIdle()
+        compose.onNodeWithTag("recording_new").assertIsDisplayed()
+    }
+
+    @Test
+    fun theSliderOfTheLowestRowIsBroughtIntoView() {
+        showWith(*thirty)
+        // The rows touch each other, so the lowest one that can be seen reaches the edge: its slider opens below.
+        val lowest = thirty.last { name ->
+            compose.onAllNodesWithTag("recording_$name").fetchSemanticsNodes().any { it.boundsInRoot.height > 0f }
+        }
+        compose.onNodeWithTag("play_$lowest").performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForIdle()
+        assertOnScreen("playback_slider")
+        assertTrue(bounds("playback_slider").bottom <= bounds("recording_list").bottom)
+        app.record.playback.pause()
+    }
+
+    // The position.
+
+    private fun moveThePlayerTo(positionMs: Long) {
+        app.player.positionMs = positionMs
+        compose.waitUntil(5000) { app.record.playback.state.value.positionMs == positionMs }
+        compose.waitForIdle()
+    }
+
+    private fun sliderValue(): Float =
+        compose.onNodeWithTag("playback_slider").fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo].current
+
+    @Test
+    fun theShownPositionAdvancesWhilePlaying() {
+        showWith("old")
+        click("play_old")
+        moveThePlayerTo(2000)
+        compose.onNodeWithTag("playback_time").assertTextEquals("0:02")
+        assertEquals(2000f, sliderValue(), 0f)
+        assertEquals(0, app.player.seeks)
+        app.record.playback.pause()
+    }
+
+    @Test
+    fun theSliderStaysUnderTheFingerUntilItIsLifted() {
+        showWith("old")
+        click("play_old")
+        compose.onNodeWithTag("playback_slider").performTouchInput {
+            down(centerLeft)
+            moveTo(centerRight)
+        }
+        compose.waitForIdle()
+        val held = sliderValue()
+        assertTrue("dragged to $held", held > 2000f)
+        moveThePlayerTo(1000)
+        assertEquals(held, sliderValue(), 0f)
+        compose.onNodeWithTag("playback_time").assertTextEquals("0:0${(held / 1000).toInt()}")
+        compose.onNodeWithTag("playback_slider").performTouchInput { up() }
+        compose.waitForIdle()
+        assertEquals(1000f, sliderValue(), 0f)
+        compose.onNodeWithTag("playback_time").assertTextEquals("0:01")
+        app.record.playback.pause()
+    }
+
+    @Test
+    @Config(qualifiers = SMALL_LANDSCAPE)
+    fun anUnreadableRecordingHasNoLengthInLandscape() {
+        add("damaged", durationMs = null)
+        app.record.start()
+        show()
+        compose.onNodeWithText("damaged").assertIsDisplayed()
+        compose.onNodeWithText("0:00", substring = true).assertExists() // the time above the meter, and no other
+        compose.onNodeWithText("MB", substring = true).assertDoesNotExist()
+        compose.onNodeWithTag("play_damaged").assertIsEnabled()
+    }
+
+    // Long names and large text.
+
+    @Test
+    @Config(qualifiers = SMALL_PORTRAIT)
+    fun aLongNameLeavesItsPlayButtonInPortrait() {
+        showWith(LONG_NAME)
+        assertOnScreen("recording_$LONG_NAME", "play_$LONG_NAME")
+    }
+
+    @Test
+    @Config(qualifiers = SMALL_LANDSCAPE)
+    fun aLongNameLeavesItsPlayButtonInLandscape() {
+        showWith(LONG_NAME)
+        assertOnScreen("recording_$LONG_NAME", "play_$LONG_NAME")
+    }
+
+    @Test
+    @Config(qualifiers = SMALL_PORTRAIT)
+    fun withLargeTextStopCanBeUsedAndTheListKeepsSomeHeight() {
+        add("old")
+        app.record.start()
+        compose.setContent {
+            LargeText { MuffledDuckApp(app.context, onRequestMicPermission = {}, initialToolId = "record") }
+        }
+        app.record.record()
+        compose.waitForIdle()
+        app.recorder.peak = 1f
+        hear(42_000)
+        assertOnScreen("record_button", "uninstall_warning")
+        val list = bounds("recording_list")
+        assertTrue("the list: $list", (list.bottom - list.top).value >= 72f)
+        click("record_button")
+        assertEquals(TakePhase.Idle, app.record.state.value.phase)
+    }
+
     // Recreation, as at a rotation.
 
     private fun recreatedDuring(begin: () -> Unit, check: () -> Unit) {
@@ -463,7 +659,14 @@ class RecordToolTest {
     }
 
     companion object {
+        const val LONG_NAME = "sax and guitar, second movement, slower, with the new reed 2"
         const val SMALL_PORTRAIT = "w360dp-h640dp-port-xhdpi"
         const val SMALL_LANDSCAPE = "w640dp-h360dp-land-xhdpi"
     }
+}
+
+/** The content with the phone's font size set to 1.5. */
+@Composable
+internal fun LargeText(content: @Composable () -> Unit) {
+    CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale = 1.5f), content = content)
 }

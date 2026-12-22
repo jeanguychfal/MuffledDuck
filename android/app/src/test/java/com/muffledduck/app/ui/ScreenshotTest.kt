@@ -1,6 +1,7 @@
 package com.muffledduck.app.ui
 
 import android.app.Application
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -59,10 +60,16 @@ class ScreenshotTest {
 
     private enum class Record { Empty, Ready, Playing, Starting, Recording, Failed, NoPermission }
 
-    private fun captureRecord(state: Record, size: String, theme: ThemeMode = ThemeMode.Dark) {
+    private fun captureRecord(
+        state: Record,
+        size: String,
+        theme: ThemeMode = ThemeMode.Dark,
+        newest: String = "2026-12-22 14.30.05",
+        largeText: Boolean = false,
+    ) {
         val app = TestApp(Settings(theme = theme))
         if (state != Record.Empty) {
-            val takes = listOf("sax solo" to 31_000L, "guitar_E2" to 3000L, "2026-12-22 14.30.05" to 42_000L)
+            val takes = listOf("sax solo" to 31_000L, "guitar_E2" to 3000L, newest to 42_000L)
             takes.forEachIndexed { age, (name, durationMs) ->
                 val file = File(app.folder, "$name.wav")
                 // Padded to the size of a real take of this length: 24-bit, 48 kHz, mono.
@@ -74,7 +81,14 @@ class ScreenshotTest {
         if (state == Record.NoPermission) {
             app.audio.setMicPermission(false)
         }
-        compose.setContent { MuffledDuckApp(app.context, onRequestMicPermission = {}, initialToolId = "record") }
+        compose.setContent {
+            val screen = @Composable { MuffledDuckApp(app.context, onRequestMicPermission = {}, initialToolId = "record") }
+            if (largeText) {
+                LargeText(screen)
+            } else {
+                screen()
+            }
+        }
         compose.waitForIdle()
         app.recorder.peak = if (state == Record.Recording) 1f else 0.126f
         app.record.pollOnce(0)
@@ -130,4 +144,12 @@ class ScreenshotTest {
     fun recordFailedSmallLandscape() = captureRecord(Record.Failed, "small_landscape", ThemeMode.Light)
     @Test @Config(qualifiers = RecordToolTest.SMALL_LANDSCAPE)
     fun recordNoPermissionSmallLandscape() = captureRecord(Record.NoPermission, "small_landscape")
+    @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
+    fun recordLongNameSmallPortrait() =
+        captureRecord(Record.Ready, "long_name_portrait", newest = RecordToolTest.LONG_NAME)
+    @Test @Config(qualifiers = RecordToolTest.SMALL_LANDSCAPE)
+    fun recordLongNameSmallLandscape() =
+        captureRecord(Record.Ready, "long_name_landscape", newest = RecordToolTest.LONG_NAME)
+    @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
+    fun recordLargeTextSmallPortrait() = captureRecord(Record.Recording, "large_text_portrait", largeText = true)
 }

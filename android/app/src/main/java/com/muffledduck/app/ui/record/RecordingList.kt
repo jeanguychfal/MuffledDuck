@@ -1,6 +1,7 @@
 package com.muffledduck.app.ui.record
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -8,14 +9,21 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -82,6 +90,7 @@ fun RecordingList(record: RecordController, oneLine: Boolean, modifier: Modifier
 }
 
 /** [open]: the playback, if it is of this recording. */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun RecordingRow(
     recording: Recording,
@@ -94,7 +103,17 @@ private fun RecordingRow(
 ) {
     val duration = recording.durationMs?.let { takeTime((it / 1000).toInt()) }
     val dim = if (enabled) Modifier else Modifier.alpha(DIMMED_ALPHA)
-    Column(Modifier.fillMaxWidth().testTag("recording_${recording.name}")) {
+    val view = remember { BringIntoViewRequester() }
+    // Only after a tap on play: a row that is merely scrolled into sight must not move the list.
+    var asked by remember { mutableStateOf(false) }
+    if (asked && open != null) {
+        LaunchedEffect(Unit) {
+            withFrameNanos {} // the slider has its place in the row from the next frame
+            view.bringIntoView()
+            asked = false
+        }
+    }
+    Column(Modifier.fillMaxWidth().bringIntoViewRequester(view).testTag("recording_${recording.name}")) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (oneLine) {
                 Text(recording.name, modifier = dim.weight(1f))
@@ -112,7 +131,16 @@ private fun RecordingRow(
                     )
                 }
             }
-            PlayButton(recording.name, playing = open?.playing == true, enabled = enabled, onPlay = onPlay, onPause = onPause)
+            PlayButton(
+                recording.name,
+                playing = open?.playing == true,
+                enabled = enabled,
+                onPlay = {
+                    asked = true
+                    onPlay()
+                },
+                onPause = onPause,
+            )
         }
         if (open != null) {
             if (open.failed) {
@@ -154,15 +182,22 @@ private fun PlayButton(name: String, playing: Boolean, enabled: Boolean, onPlay:
 @Composable
 private fun PositionBar(playback: PlaybackState, onSeek: (Long) -> Unit) {
     val label = stringResource(R.string.playback_position)
+    // While a finger moves the slider, the updates of the position would pull the thumb away from it.
+    var dragged by remember { mutableStateOf<Float?>(null) }
+    val position = dragged ?: playback.positionMs.toFloat()
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(
-            takeTime((playback.positionMs / 1000).toInt()),
+            takeTime((position / 1000).toInt()),
             modifier = Modifier.testTag("playback_time"),
             style = MaterialTheme.typography.bodySmall,
         )
         Slider(
-            value = playback.positionMs.toFloat(),
-            onValueChange = { onSeek(it.toLong()) },
+            value = position,
+            onValueChange = {
+                dragged = it
+                onSeek(it.toLong())
+            },
+            onValueChangeFinished = { dragged = null },
             // The length is not known yet while a damaged file is being opened.
             valueRange = 0f..playback.durationMs.coerceAtLeast(1).toFloat(),
             modifier = Modifier.weight(1f).padding(horizontal = 8.dp).semantics { contentDescription = label }.testTag("playback_slider"),

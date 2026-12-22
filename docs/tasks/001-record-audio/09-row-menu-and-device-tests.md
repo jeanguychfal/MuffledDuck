@@ -21,12 +21,17 @@ Only these may change, plus the dev log `docs/devlog/001-09.md`.
 - `android/app/src/androidTest/java/com/muffledduck/app/RecordingLifecycleTest.kt`: create
 - `scripts/android/emulator-screenshots.sh`: change
 - `docs/ARCHITECTURE.md`: change
+- `android/app/src/main/java/com/muffledduck/app/record/AndroidFilePlayer.kt`: change
+- `android/app/src/androidTest/java/com/muffledduck/app/AndroidFilePlayerTest.kt`: change
+- `android/app/src/androidTest/java/com/muffledduck/app/AndroidRecordingSharerTest.kt`: create
 
 ## To do
 
 1. Add the **⋮** menu and the rename and delete dialogs, with the exact texts of the design.
 2. Write `RecordingLifecycleTest`: record, rotate, visit every tab, stop; Home during a take; call mode ends a take and refuses a start.
 3. Describe recording in `docs/ARCHITECTURE.md`: classes, threads and the file path.
+4. From the review of 001-04: `onCompletion` in `AndroidFilePlayer` ignores a player that is playing again. New device tests: losing audio
+   focus to a second request pauses playback; the `FileProvider` gives a URI for a file in the recordings folder and refuses one outside it.
 
 ## Done when
 

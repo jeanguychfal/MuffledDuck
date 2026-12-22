@@ -26,6 +26,16 @@ Record the microphone to WAV files on the phone, and manage the recordings.
 - A list of recordings: play, rename, delete, share.
 - Not included: waveform display, effects, multitrack, recording with the screen off, the PC version.
 
+**Checks by hand on the phone, before the merge into `main`** (the emulator cannot do them):
+
+- A call refused, then a call answered, during a take. **Record** during a call.
+- A headset with a microphone, then headphones without one, plugged in during a take. Headphones unplugged while playing.
+- Another app starts playing while a recording plays.
+- Power button, and force stop, during a take.
+- **Record** while playing, on the phone's speaker and on a Bluetooth speaker: nothing of it is in the take.
+- Share to two apps.
+- If an Android 8 phone or emulator is at hand: play a recording.
+
 ## Product Owner decisions
 
 Newest first. The PM adds a line for each decision.

@@ -21,7 +21,7 @@ Only these may change, plus the dev log `docs/devlog/001-12.md`. Under `android/
 - `java/com/muffledduck/app/MuffledDuckApplication.kt`: change
 - `cpp/JniBridge.cpp`, `cpp/TunerHost.cpp`: change
 
-Tests: `RecordControllerTest.kt`, `RecordingStoreTest.kt`, `AndroidFilePlayerTest.kt`, and any test that builds a `RecordingStore`
+Tests: `RecordControllerTest.kt`, `RecordingStoreTest.kt`, `AndroidFilePlayerTest.kt`, `AppLifecycleTest.kt` (item 8), and any test that builds a `RecordingStore`
 with a trailing lambda (it would now bind to `log`: write `durationMs = { ... }`).
 
 ## To do
@@ -34,6 +34,9 @@ with a trailing lambda (it would now bind to `log`: write `durationMs = { ... }`
 5. `MuffledDuckApplication`: give the same `log` to all, through `createRecordController`.
 6. `orFallback`: take the name of the call, and log it with the exception. `wavDurationMs`: log the `WavError`.
 7. No recording name or path in any line: replace paths in exception messages by `<file>`.
+8. `AppLifecycleTest` has failed twice (two different tests) because the first tap after the launch had no effect. Wait for the window
+   focus and for what each tap changes, as `RecordingLifecycleTest` does. Find out whether only the test is at fault: if the app itself can
+   lose a tap, report it and do not hide it. No check may be weakened.
 
 Tests: `aFailedLastWriteGivesTheNoticeAfterStopAndAfterLeaving` changes to "after Stop only", because the Product Owner changed the
 behavior; one line per reason of an end or a refusal; each failure and recovery of the store; no line contains a recording's name; on the

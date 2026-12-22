@@ -17,6 +17,7 @@ Only these may change, plus the dev log `docs/devlog/001-04.md`.
 - `android/app/src/main/cpp/TunerHost.hpp`: change
 - `android/app/src/main/cpp/TunerHost.cpp`: change
 - `android/app/src/main/cpp/JniBridge.cpp`: change
+- `android/app/src/main/cpp/CMakeLists.txt`: change, link `muffledduck::io`
 - `android/app/src/main/java/com/muffledduck/app/audio/NativeTunerEngine.kt`: change, implements `RecorderEngine`
 - `android/app/src/main/java/com/muffledduck/app/record/AndroidCallMonitor.kt`: create
 - `android/app/src/main/java/com/muffledduck/app/record/AndroidFilePlayer.kt`: create

@@ -1,6 +1,6 @@
 # 0005: The app owns the take; playback uses Android's player; Android code sits behind interfaces
 
-- **Status:** Proposed
+- **Status:** Accepted (Product Owner, 2026-12-22)
 - **Date:** 2026-12-22
 - **Feature:** 001-record-audio
 - **Design doc:** [001-record-audio](../design/001-record-audio.md)

@@ -1,7 +1,7 @@
 # 001-record-audio: Record audio
 
-- **Status:** Draft
-- **ADRs:** [0004: writing the take](../adr/0004-take-recorder.md), [0005: recording in the app](../adr/0005-recording-in-the-app.md) (both proposed)
+- **Status:** Approved (Product Owner, 2026-12-22)
+- **ADRs:** [0004: writing the take](../adr/0004-take-recorder.md), [0005: recording in the app](../adr/0005-recording-in-the-app.md) (both accepted)
 
 ## Goal
 

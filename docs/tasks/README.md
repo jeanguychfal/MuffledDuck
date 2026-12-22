@@ -5,4 +5,12 @@ Kept by the Production Manager. Status: `Waiting` · `Ready` · `In progress` ·
 
 | Task | Feature | Title | Needs | Status | Branch or PR |
 |---|---|---|---|---|---|
-| Design | 001-record-audio | Design doc and ADR, then PO approval | none | In progress | `feature/001-record-audio` |
+| [001-01](001-record-audio/01-wav-appender.md) | 001-record-audio | Growing WAV file and WAV duration | none | In progress | `task/001-record-audio-01` |
+| [001-02](001-record-audio/02-take-recorder.md) | 001-record-audio | Take recorder fed by the microphone stream | 001-01 | Waiting | `task/001-record-audio-02` |
+| [001-03](001-record-audio/03-kotlin-api-and-store.md) | 001-record-audio | Recording interfaces, names and file store | none | Ready | `task/001-record-audio-03` |
+| [001-04](001-record-audio/04-jni-and-android-adapters.md) | 001-record-audio | JNI for takes, and the Android classes | 001-02, 001-03 | Waiting | `task/001-record-audio-04` |
+| [001-05](001-record-audio/05-microphone-hold-and-playback.md) | 001-record-audio | Microphone hold and playback rules | 001-03 | Waiting | `task/001-record-audio-05` |
+| [001-06](001-record-audio/06-record-controller.md) | 001-record-audio | The take, the meter, the list and the notice | 001-05 | Waiting | `task/001-record-audio-06` |
+| [001-07](001-record-audio/07-wiring-strip-and-notices.md) | 001-record-audio | Wiring, recording strip, notices and screen on | 001-04, 001-06 | Waiting | `task/001-record-audio-07` |
+| [001-08](001-record-audio/08-record-tab.md) | 001-record-audio | Record tab | 001-07 | Waiting | `task/001-record-audio-08` |
+| [001-09](001-record-audio/09-row-menu-and-device-tests.md) | 001-record-audio | Row menu, dialogs and whole-app device test | 001-08 | Waiting | `task/001-record-audio-09` |

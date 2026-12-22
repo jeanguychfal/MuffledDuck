@@ -1,0 +1,35 @@
+# Task 001-06: The take, the meter, the list and the notice
+
+- **Feature branch:** `feature/001-record-audio`
+- **Task branch:** `task/001-record-audio-06`
+- **ADR:** [0005](../../adr/0005-recording-in-the-app.md), sections "Classes and threads", "A take", "Files", "API" and "Tests"
+- **Design:** [Behavior](../../design/001-record-audio.md#behavior)
+- **Needs:** 001-05
+
+## Goal
+
+`RecordController`: the state machine of a take, the level meter values, the list of recordings and the two notices.
+
+## Files
+
+Only these may change, plus the dev log `docs/devlog/001-06.md`.
+
+- `android/app/src/main/java/com/muffledduck/app/record/RecordController.kt`: create, with its state types
+- `android/app/src/test/java/com/muffledduck/app/record/RecordControllerTest.kt`: create
+
+## To do
+
+1. Implement every line of the "A take" table, the call check, recovery at start, the meter, rename and delete.
+2. It imports nothing from `android.*`.
+
+## Done when
+
+- [ ] AC2, AC3, AC10 to AC15, AC17, AC41, AC45 (controller part)
+- [ ] AC20, AC21: meter fall, too-loud message kept during a take, 3 s otherwise
+- [ ] AC25, AC34: playback closed before a take; rename and delete ignored unless idle
+- [ ] Unit tests: every line of the take table and each notice, with fakes and a test clock
+- [ ] Reviewer approved, dev log written
+
+## Out of scope
+
+Wiring and screens.

@@ -11,7 +11,7 @@ Unmix has the most unknowns: its design may start earlier, alongside another fea
 | Feature | Status | What exists |
 |---|---|---|
 | Pitch detection for several instruments | Available | Guitar and tenor sax, phone and PC |
-| [001-record-audio](#001-record-audio) | In design | Microphone input, permission and an in-memory WAV writer. Nothing saves a recording |
+| [001-record-audio](#001-record-audio) | In development | Microphone input, permission and an in-memory WAV writer. Nothing saves a recording |
 | Autotune | Not started | Pitch detection. Pitch shifting is missing |
 | Unmix a file into tracks | Not started | [Brainstorm](brainstorm/plan-v2-separation.md) |
 | Mix several files together | Not started | WAV read and write, gain |
@@ -32,6 +32,7 @@ Newest first. The PM adds a line for each decision.
 
 | Date | Decision | Details |
 |---|---|---|
+| 2026-12-22 | 001: design and ADRs 0004 and 0005 approved; development of the 9 tasks starts | [ADR 0004](adr/0004-take-recorder.md), [ADR 0005](adr/0005-recording-in-the-app.md) |
 | 2026-12-22 | 001: takes last a couple of minutes at most. Do not design for hours of recording | [design](design/001-record-audio.md) |
 | 2026-12-22 | 001: leaving the app or pressing the power button ends the take and saves it. A ringing phone does not end it, so the ringtone may be heard | [design](design/001-record-audio.md) |
 | 2026-12-22 | 001: the usage tool is missing in cloud sessions, so the whole feature runs without usage checks, at most 1 developer at a time | [001](#001-record-audio) |

@@ -35,7 +35,7 @@ class AppShellTest {
         val app = TestApp()
         show(app)
         compose.onNodeWithTag("tool_tuner").assertIsDisplayed()
-        for (id in listOf("spectrum", "piano", "settings", "tuner")) {
+        for (id in listOf("spectrum", "record", "piano", "settings", "tuner")) {
             compose.onNodeWithTag("nav_$id").performClick()
             compose.onNodeWithTag("tool_$id").assertIsDisplayed()
         }
@@ -52,6 +52,10 @@ class AppShellTest {
         compose.onNodeWithTag("nav_spectrum").performClick()
         compose.waitForIdle()
         assertTrue(app.tuner.spectrumOn)
+        compose.onNodeWithTag("nav_record").performClick()
+        compose.waitForIdle()
+        assertTrue("the level meter needs the microphone", app.tuner.running)
+        assertFalse(app.tuner.spectrumOn)
         compose.onNodeWithTag("nav_settings").performClick()
         compose.waitForIdle()
         assertFalse("settings needs no audio", app.tuner.running)
@@ -131,8 +135,9 @@ class AppShellTest {
 
     @Test
     fun registryToolsDeclareTheirNeeds() {
-        assertEquals(listOf("tuner", "spectrum", "piano", "settings"), ToolRegistry.tools.map { it.id })
+        assertEquals(listOf("tuner", "spectrum", "record", "piano", "settings"), ToolRegistry.tools.map { it.id })
         assertTrue(AudioNeed.Spectrum in ToolRegistry.byId("spectrum")!!.needs)
+        assertEquals(setOf(AudioNeed.InputLevel), ToolRegistry.byId("record")!!.needs)
         assertTrue(ToolRegistry.byId("settings")!!.needs.isEmpty())
     }
 

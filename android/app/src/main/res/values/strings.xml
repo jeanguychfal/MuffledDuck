@@ -4,6 +4,7 @@
 
     <string name="tool_tuner">Tuner</string>
     <string name="tool_spectrum">Spectrum</string>
+    <string name="tool_record">Record</string>
     <string name="tool_piano">Piano</string>
     <string name="tool_settings">Settings</string>
 
@@ -49,5 +50,21 @@
     <string name="record_stopped_early">Recording stopped early. Saved as %1$s.</string>
     <string name="record_could_not_start">Recording could not start. Check that no call is using the microphone and that the phone has free space.</string>
     <string name="notice_ok">OK</string>
+    <string name="record_start">Record</string>
+    <string name="record_starting">Starting…</string>
+    <string name="record_state_recording">Recording</string>
+    <string name="record_level_db">%1$d dB</string>
+    <string name="record_level_off">– dB</string>
+    <string name="record_too_loud">Too loud: move the phone away</string>
+    <string name="recordings_title">Recordings</string>
+    <string name="recordings_empty">No recordings yet.</string>
+    <string name="recordings_blocked">Stop recording to play or manage recordings.</string>
+    <string name="recordings_uninstall">Uninstalling the app deletes recordings. Share to keep one.</string>
+    <string name="recording_details">%1$s · %2$s</string>
+    <string name="recording_size">%1$.1f MB</string>
+    <string name="play_recording">Play %1$s</string>
+    <string name="pause_recording">Pause %1$s</string>
+    <string name="playback_position">Position</string>
+    <string name="playback_failed">Cannot be played now.</string>
     <string name="start_failed">Could not open the audio output</string>
 </resources>

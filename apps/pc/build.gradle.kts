@@ -42,6 +42,7 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-swing:1.9.0")
 
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.jetbrains.compose.ui:ui-test-junit4:1.7.3")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")
 }
 
@@ -52,6 +53,8 @@ tasks.withType<Test>().configureEach {
     systemProperty("md.native.dir", folder.absolutePath)
     // Without a locale, as in a bare container, Java on Linux cannot name a file with an accent.
     environment("LC_ALL", "C.UTF-8")
+    // The screen tests print their pictures: CI artifacts cannot be read where the app is developed (ADR 0006).
+    testLogging.showStandardStreams = true
 }
 
 compose.desktop {

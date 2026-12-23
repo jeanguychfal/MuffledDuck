@@ -1,8 +1,7 @@
 package com.muffledduck.app.ui
 
-import androidx.annotation.DrawableRes
-import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.vector.ImageVector
 import com.muffledduck.app.audio.AudioController
 import com.muffledduck.app.audio.AudioNeed
 import com.muffledduck.app.record.RecordController
@@ -13,6 +12,7 @@ class ToolContext(
     val audio: AudioController,
     val settings: SettingsStore,
     val record: RecordController,
+    val platform: AppPlatform = AppPlatform(),
 )
 
 /**
@@ -22,8 +22,8 @@ class ToolContext(
  */
 class Tool(
     val id: String,
-    @StringRes val title: Int,
-    @DrawableRes val icon: Int,
+    val title: Phrase,
+    val icon: ImageVector,
     val needs: Set<AudioNeed>,
     /** Whether the landscape layout hides the settings behind the ⚙ button. */
     val hasSettingsSheet: Boolean,

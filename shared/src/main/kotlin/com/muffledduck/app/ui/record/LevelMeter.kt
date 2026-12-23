@@ -20,12 +20,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import com.muffledduck.app.R
 import com.muffledduck.app.record.RecordController
+import com.muffledduck.app.ui.Phrase
+import com.muffledduck.app.ui.Phrases
 import com.muffledduck.app.ui.TunerColors
+import com.muffledduck.app.ui.phrase
 import kotlin.math.roundToInt
 
 private const val MIN_DB = -60f
@@ -42,7 +43,7 @@ internal fun meterColor(levelDb: Float): Color = when {
  * microphone is off. The level changes 60 times a second: it is read here only, so that nothing else redraws.
  */
 @Composable
-fun LevelMeter(record: RecordController, messageLines: Int) {
+fun LevelMeter(record: RecordController, tooLoud: Phrase, messageLines: Int) {
     val level by record.level.collectAsState()
     val levelDb = level.levelDb
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -65,9 +66,9 @@ fun LevelMeter(record: RecordController, messageLines: Int) {
             }
             Text(
                 if (levelDb != null) {
-                    stringResource(R.string.record_level_db, levelDb.roundToInt())
+                    phrase(Phrases.recordLevelDb, levelDb.roundToInt())
                 } else {
-                    stringResource(R.string.record_level_off)
+                    phrase(Phrases.recordLevelOff)
                 },
                 modifier = Modifier.padding(start = 8.dp).widthIn(min = 52.dp).testTag("level_db"),
                 textAlign = TextAlign.End,
@@ -75,7 +76,7 @@ fun LevelMeter(record: RecordController, messageLines: Int) {
         }
         // Its lines are kept when it is empty, so that the button below does not move when it appears.
         Text(
-            if (level.tooLoud) stringResource(R.string.record_too_loud) else "",
+            if (level.tooLoud) phrase(tooLoud) else "",
             modifier = Modifier.padding(top = 4.dp).testTag("level_message"),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.error,

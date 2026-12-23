@@ -18,20 +18,21 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.muffledduck.app.R
 import com.muffledduck.app.audio.AudioNeed
+import com.muffledduck.app.ui.Phrases
 import com.muffledduck.app.ui.SettingsSheetHost
 import com.muffledduck.app.ui.Tool
 import com.muffledduck.app.ui.ToolContext
+import com.muffledduck.app.ui.ToolIcons
+import com.muffledduck.app.ui.phrase
 import com.muffledduck.app.ui.settings.InstrumentControls
 
 val TunerTool = Tool(
     id = "tuner",
-    title = R.string.tool_tuner,
-    icon = R.drawable.ic_tool_tuner,
+    title = Phrases.toolTuner,
+    icon = ToolIcons.tuner,
     needs = setOf(AudioNeed.TunerReadings),
     hasSettingsSheet = true,
     portrait = { TunerPortrait(it) },
@@ -50,7 +51,7 @@ private fun TunerPortrait(context: ToolContext) {
     ) {
         TunerReadout(reading, settings.showWritten, noteSize = 96.sp, modifier = Modifier.fillMaxWidth())
         TunerNeedle(reading)
-        Text(stringResource(R.string.pitch_history), style = MaterialTheme.typography.labelMedium, color = dimColor())
+        Text(phrase(Phrases.pitchHistory), style = MaterialTheme.typography.labelMedium, color = dimColor())
         PitchStrip(history, Modifier.fillMaxWidth().height(72.dp))
         Spacer(Modifier.height(4.dp))
         InstrumentControls(context.settings)
@@ -69,7 +70,7 @@ private fun TunerLandscape(context: ToolContext) {
                 TunerNeedle(reading, height = 80.dp)
             }
             Column(Modifier.weight(1.2f).fillMaxHeight().padding(start = 16.dp, top = 40.dp, bottom = 8.dp)) {
-                Text(stringResource(R.string.pitch_history), style = MaterialTheme.typography.labelMedium, color = dimColor())
+                Text(phrase(Phrases.pitchHistory), style = MaterialTheme.typography.labelMedium, color = dimColor())
                 PitchStrip(history, Modifier.fillMaxSize())
             }
         }

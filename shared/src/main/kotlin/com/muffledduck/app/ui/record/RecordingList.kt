@@ -37,15 +37,17 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import com.muffledduck.app.R
 import com.muffledduck.app.record.PlaybackState
 import com.muffledduck.app.record.RecordController
 import com.muffledduck.app.record.Recording
 import com.muffledduck.app.record.TakePhase
+import com.muffledduck.app.ui.Phrase
+import com.muffledduck.app.ui.Phrases
+import com.muffledduck.app.ui.PlatformTexts
+import com.muffledduck.app.ui.phrase
 import com.muffledduck.app.ui.tuner.dimColor
 
 private const val BYTES_PER_MB = 1_000_000f
@@ -59,7 +61,7 @@ private enum class Asking { Rename, Delete }
  * During a take the rows are dimmed and cannot be played. [oneLine]: the short rows of landscape.
  */
 @Composable
-fun RecordingList(record: RecordController, oneLine: Boolean, modifier: Modifier = Modifier) {
+fun RecordingList(record: RecordController, texts: PlatformTexts, oneLine: Boolean, modifier: Modifier = Modifier) {
     val state by record.state.collectAsState()
     val recordings by record.recordings.collectAsState()
     val playback by record.playback.state.collectAsState()
@@ -70,16 +72,16 @@ fun RecordingList(record: RecordController, oneLine: Boolean, modifier: Modifier
     var asking by rememberSaveable(key = "recording_asking") { mutableStateOf<Asking?>(null) }
     var askingAbout by rememberSaveable(key = "recording_asking_about") { mutableStateOf<String?>(null) }
     Column(modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-        Text(stringResource(R.string.recordings_title), style = MaterialTheme.typography.titleSmall)
+        Text(phrase(Phrases.recordingsTitle), style = MaterialTheme.typography.titleSmall)
         if (state.phase == TakePhase.Recording || state.phase == TakePhase.Saving) {
-            Text(stringResource(R.string.recordings_blocked), style = MaterialTheme.typography.bodyMedium)
+            Text(phrase(Phrases.recordingsBlocked), style = MaterialTheme.typography.bodyMedium)
         }
         LazyColumn(Modifier.fillMaxWidth().weight(1f).testTag("recording_list"), state = listState) {
             // Null until the folder has been read: nothing is known to be empty yet.
             val list = recordings ?: return@LazyColumn
             if (list.isEmpty()) {
                 item {
-                    Text(stringResource(R.string.recordings_empty), modifier = Modifier.padding(vertical = 16.dp))
+                    Text(phrase(Phrases.recordingsEmpty), modifier = Modifier.padding(vertical = 16.dp))
                 }
             }
             items(list, key = { it.name }) { recording ->
@@ -88,6 +90,7 @@ fun RecordingList(record: RecordController, oneLine: Boolean, modifier: Modifier
                     open = playback.takeIf { it.recording?.file == recording.file },
                     enabled = idle,
                     oneLine = oneLine,
+                    share = texts.share,
                     onPlay = { record.playback.play(recording) },
                     onPause = { record.playback.pause() },
                     onSeek = { record.playback.seekTo(it) },
@@ -104,7 +107,7 @@ fun RecordingList(record: RecordController, oneLine: Boolean, modifier: Modifier
             }
         }
         Text(
-            stringResource(R.string.recordings_uninstall),
+            phrase(texts.recordingsKept),
             modifier = Modifier.padding(top = 4.dp).testTag("uninstall_warning"),
             style = MaterialTheme.typography.bodySmall,
             color = dimColor(),
@@ -167,6 +170,7 @@ private fun RecordingRow(
     open: PlaybackState?,
     enabled: Boolean,
     oneLine: Boolean,
+    share: Phrase,
     onPlay: () -> Unit,
     onPause: () -> Unit,
     onSeek: (Long) -> Unit,
@@ -199,9 +203,9 @@ private fun RecordingRow(
             } else {
                 Column(dim.weight(1f).padding(vertical = 4.dp)) {
                     Text(recording.name)
-                    val size = stringResource(R.string.recording_size, recording.sizeBytes / BYTES_PER_MB)
+                    val size = phrase(Phrases.recordingSize, recording.sizeBytes / BYTES_PER_MB)
                     Text(
-                        if (duration != null) stringResource(R.string.recording_details, duration, size) else size,
+                        if (duration != null) phrase(Phrases.recordingDetails, duration, size) else size,
                         style = MaterialTheme.typography.bodySmall,
                         color = dimColor(),
                     )
@@ -217,12 +221,12 @@ private fun RecordingRow(
                 },
                 onPause = onPause,
             )
-            RowMenu(recording.name, enabled, onRename, onShare, onDelete)
+            RowMenu(recording.name, enabled, share, onRename, onShare, onDelete)
         }
         if (open != null) {
             if (open.failed) {
                 Text(
-                    stringResource(R.string.playback_failed),
+                    phrase(Phrases.playbackFailed),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.error,
                 )
@@ -235,7 +239,7 @@ private fun RecordingRow(
 
 @Composable
 private fun PlayButton(name: String, playing: Boolean, enabled: Boolean, onPlay: () -> Unit, onPause: () -> Unit) {
-    val label = stringResource(if (playing) R.string.pause_recording else R.string.play_recording, name)
+    val label = phrase(if (playing) Phrases.pauseRecording else Phrases.playRecording, name)
     IconButton(onClick = if (playing) onPause else onPlay, enabled = enabled, modifier = Modifier.testTag("play_$name")) {
         val color = LocalContentColor.current
         Canvas(Modifier.size(16.dp).semantics { contentDescription = label }) {
@@ -258,8 +262,15 @@ private fun PlayButton(name: String, playing: Boolean, enabled: Boolean, onPlay:
 
 /** The ⋮ of a row: rename, share, delete. */
 @Composable
-private fun RowMenu(name: String, enabled: Boolean, onRename: () -> Unit, onShare: () -> Unit, onDelete: () -> Unit) {
-    val label = stringResource(R.string.recording_menu, name)
+private fun RowMenu(
+    name: String,
+    enabled: Boolean,
+    share: Phrase,
+    onRename: () -> Unit,
+    onShare: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    val label = phrase(Phrases.recordingMenu, name)
     var open by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { open = true }, enabled = enabled, modifier = Modifier.testTag("menu_$name")) {
@@ -272,7 +283,7 @@ private fun RowMenu(name: String, enabled: Boolean, onRename: () -> Unit, onShar
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             DropdownMenuItem(
-                text = { Text(stringResource(R.string.recording_rename)) },
+                text = { Text(phrase(Phrases.recordingRename)) },
                 onClick = {
                     open = false
                     onRename()
@@ -280,7 +291,7 @@ private fun RowMenu(name: String, enabled: Boolean, onRename: () -> Unit, onShar
                 modifier = Modifier.testTag("menu_rename"),
             )
             DropdownMenuItem(
-                text = { Text(stringResource(R.string.recording_share)) },
+                text = { Text(phrase(share)) },
                 onClick = {
                     open = false
                     onShare()
@@ -288,7 +299,7 @@ private fun RowMenu(name: String, enabled: Boolean, onRename: () -> Unit, onShar
                 modifier = Modifier.testTag("menu_share"),
             )
             DropdownMenuItem(
-                text = { Text(stringResource(R.string.recording_delete)) },
+                text = { Text(phrase(Phrases.recordingDelete)) },
                 onClick = {
                     open = false
                     onDelete()
@@ -301,7 +312,7 @@ private fun RowMenu(name: String, enabled: Boolean, onRename: () -> Unit, onShar
 
 @Composable
 private fun PositionBar(playback: PlaybackState, onSeek: (Long) -> Unit) {
-    val label = stringResource(R.string.playback_position)
+    val label = phrase(Phrases.playbackPosition)
     // While a finger moves the slider, the updates of the position would pull the thumb away from it.
     var dragged by remember { mutableStateOf<Float?>(null) }
     val position = dragged ?: playback.positionMs.toFloat()

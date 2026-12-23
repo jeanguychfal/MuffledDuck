@@ -1,6 +1,5 @@
 package com.muffledduck.app.ui
 
-import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -32,13 +31,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import com.muffledduck.app.R
 import com.muffledduck.app.audio.AudioNeed
 import com.muffledduck.app.record.TakePhase
 import com.muffledduck.app.ui.record.RecordBanner
@@ -50,12 +45,16 @@ private const val LABEL_SCALE_STEP = 0.95f
 /**
  * The app: a toolbox of [ToolRegistry] tools. Bottom bar in portrait, navigation rail in landscape.
  * It tells the audio controller what the visible tool needs; it never starts or stops audio itself.
- * The tool that shows the input level is the Record tab.
+ * The tool that shows the input level is the Record tab. [widthDp] and [heightDp] are the window's size.
+ * [onRetryMicrophone]: null where there is no "Try again" (the phone).
  */
 @Composable
-fun MuffledDuckApp(
+fun AppShell(
     context: ToolContext,
+    widthDp: Int,
+    heightDp: Int,
     onRequestMicPermission: () -> Unit,
+    onRetryMicrophone: (() -> Unit)? = null,
     initialToolId: String? = null,
     onLayoutChanged: (ToolLayout) -> Unit = {},
     tools: List<Tool> = ToolRegistry.tools,
@@ -63,8 +62,7 @@ fun MuffledDuckApp(
 ) {
     val settings by context.settings.settings.collectAsState()
     MuffledDuckTheme(settings.theme) {
-        val configuration = LocalConfiguration.current
-        val layout = toolLayoutFor(configuration.screenWidthDp, configuration.screenHeightDp)
+        val layout = toolLayoutFor(widthDp, heightDp)
         var selectedId by rememberSaveable { mutableStateOf(initialToolId?.takeIf { id -> tools.any { it.id == id } } ?: tools.first().id) }
         val tool = tools.first { it.id == selectedId }
 
@@ -83,7 +81,7 @@ fun MuffledDuckApp(
         LaunchedEffect(layout) { onLayoutChanged(layout) }
         KeepScreenOn(context, onKeepScreenOn)
         // One size for all the labels of the bar: as large as lets the longest stay on its line.
-        val labelScale = remember(layout, configuration.screenWidthDp, LocalDensity.current.fontScale) {
+        val labelScale = remember(layout, widthDp, LocalDensity.current.fontScale) {
             mutableFloatStateOf(1f)
         }
 
@@ -95,8 +93,8 @@ fun MuffledDuckApp(
                     item(
                         selected = entry.id == selectedId,
                         onClick = { selectedId = entry.id },
-                        icon = { Icon(painterResource(entry.icon), contentDescription = null) },
-                        label = { TabLabel(stringResource(entry.title), labelScale) },
+                        icon = { Icon(entry.icon, contentDescription = null) },
+                        label = { TabLabel(phrase(entry.title), labelScale) },
                         modifier = Modifier.testTag("nav_${entry.id}"),
                     )
                 }
@@ -104,11 +102,12 @@ fun MuffledDuckApp(
         ) {
             Surface(Modifier.fillMaxSize()) {
                 Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
-                    RecordBanner(context.record, showStrip = !onRecordTab) {
+                    RecordBanner(context.record, context.platform.texts.couldNotStart, showStrip = !onRecordTab) {
                         MicPermissionBanner(
                             context,
-                            if (onRecordTab) R.string.record_mic_permission_needed else R.string.mic_permission_needed,
+                            if (onRecordTab) Phrases.recordMicPermissionNeeded else Phrases.micPermissionNeeded,
                             onRequestMicPermission,
+                            onRetryMicrophone,
                         )
                     }
                     Box(Modifier.fillMaxWidth().weight(1f).testTag("tool_${tool.id}")) {
@@ -148,7 +147,12 @@ private fun KeepScreenOn(context: ToolContext, onKeepScreenOn: (Boolean) -> Unit
 }
 
 @Composable
-private fun MicPermissionBanner(context: ToolContext, @StringRes permissionText: Int, onRequest: () -> Unit) {
+private fun MicPermissionBanner(
+    context: ToolContext,
+    permissionText: Phrase,
+    onRequest: () -> Unit,
+    onRetry: (() -> Unit)?,
+) {
     val status by context.audio.status.collectAsState()
     if (!status.needsPermission && status.error.isEmpty()) {
         return
@@ -156,13 +160,18 @@ private fun MicPermissionBanner(context: ToolContext, @StringRes permissionText:
     Surface(color = MaterialTheme.colorScheme.errorContainer, modifier = Modifier.fillMaxWidth().testTag("mic_banner")) {
         Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
-                if (status.needsPermission) stringResource(permissionText) else status.error,
+                if (status.needsPermission) phrase(permissionText) else errorText(context.platform.texts, status.error),
                 modifier = Modifier.weight(1f),
                 color = MaterialTheme.colorScheme.onErrorContainer,
             )
             if (status.needsPermission) {
-                Button(onClick = onRequest, modifier = Modifier.testTag("mic_allow")) { Text(stringResource(R.string.mic_allow)) }
+                Button(onClick = onRequest, modifier = Modifier.testTag("mic_allow")) { Text(phrase(Phrases.micAllow)) }
+            } else if (onRetry != null) {
+                Button(onClick = onRetry, modifier = Modifier.testTag("mic_retry")) { Text(phrase(Phrases.micRetry)) }
             }
         }
     }
 }
+
+private fun errorText(texts: PlatformTexts, systemError: String): String =
+    texts.microphoneError?.let { phrase(it) } ?: systemError

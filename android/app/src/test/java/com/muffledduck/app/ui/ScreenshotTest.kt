@@ -3,10 +3,12 @@ package com.muffledduck.app.ui
 import android.app.Application
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotDisplayed
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -18,11 +20,14 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.github.takahirom.roborazzi.captureScreenRoboImage
+import com.muffledduck.app.Note
+import com.muffledduck.app.PianoLayout
 import com.muffledduck.app.audio.InputSource
 import com.muffledduck.app.fakes.FakeRecorderEngine
 import com.muffledduck.app.model.Instrument
@@ -50,13 +55,21 @@ class ScreenshotTest {
     @get:Rule
     val compose = createComposeRule()
 
-    private fun capture(tool: String, landscape: Boolean, settings: Settings, reading: com.muffledduck.app.model.TunerReading) {
-        val app = TestApp(settings.copy(theme = ThemeMode.Dark))
+    private fun capture(
+        tool: String,
+        landscape: Boolean,
+        settings: Settings,
+        reading: com.muffledduck.app.model.TunerReading,
+        theme: ThemeMode = ThemeMode.Dark,
+    ) {
+        val app = TestApp(settings.copy(theme = theme))
         compose.setContent { MuffledDuckApp(app.context, onRequestMicPermission = {}, initialToolId = tool) }
         compose.waitForIdle()
         app.feed(reading)
         compose.waitForIdle()
-        compose.onRoot().captureRoboImage("build/outputs/roborazzi/${tool}_${if (landscape) "landscape" else "portrait"}.png")
+        val variant = if (theme == ThemeMode.Light) "light_" else ""
+        val orientation = if (landscape) "landscape" else "portrait"
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/${tool}_$variant$orientation.png")
     }
 
     private val sax = Settings(instrument = Instrument.TenorSax)
@@ -78,6 +91,31 @@ class ScreenshotTest {
     fun settingsPortrait() = capture("settings", false, sax, TestApp.SaxReading)
     @Test @Config(qualifiers = AppShellTest.LANDSCAPE)
     fun settingsLandscape() = capture("settings", true, guitar, TestApp.GuitarReading)
+
+    @Test @Config(qualifiers = AppShellTest.PORTRAIT)
+    fun tunerLightPortrait() = capture("tuner", false, sax, TestApp.SaxReading, ThemeMode.Light)
+    @Test @Config(qualifiers = AppShellTest.PORTRAIT)
+    fun spectrumLightPortrait() = capture("spectrum", false, guitar, TestApp.GuitarReading, ThemeMode.Light)
+    @Test @Config(qualifiers = AppShellTest.PORTRAIT)
+    fun pianoLightPortrait() = capture("piano", false, guitar, TestApp.GuitarReading, ThemeMode.Light)
+
+    /** Two fingers stay on the keyboard: one white key and one black key. */
+    @Test @Config(qualifiers = AppShellTest.PORTRAIT)
+    fun pianoPressedPortrait() {
+        val app = TestApp(guitar.copy(theme = ThemeMode.Dark))
+        show(app, "piano")
+        compose.onNodeWithTag("piano_keyboard").performTouchInput {
+            val keys = PianoLayout(width.toFloat(), height.toFloat())
+            // Near the lower end, where no other key is on top.
+            for ((finger, note) in listOf(Note.G4, Note.CSharp4).withIndex()) {
+                val key = keys.bounds(note)
+                down(finger, Offset((key.left + key.right) / 2, key.bottom * 0.9f))
+            }
+        }
+        compose.waitForIdle()
+        assertEquals(Note.CSharp4.frequencyHz, app.tone.sounding)
+        captureRoot("piano_pressed_portrait")
+    }
 
     // The settings sheet, the lower part of Settings, the notices above the tool and a decimal comma.
 
@@ -133,6 +171,20 @@ class ScreenshotTest {
             compose.waitForIdle()
             node.captureRoboImage("build/outputs/roborazzi/settings_about_$file.png")
         }
+    }
+
+    /** A take keeps the input running on the Settings tab. */
+    @Test @Config(qualifiers = AppShellTest.PORTRAIT)
+    fun settingsAboutRunningInput() {
+        val app = TestApp(sax.copy(theme = ThemeMode.Dark))
+        show(app, "settings")
+        app.record.record()
+        compose.waitForIdle()
+        val node = compose.onNodeWithTag("status_line")
+        node.performScrollTo()
+        compose.waitForIdle()
+        node.assertTextEquals("Input: 48000 Hz · dropped samples 0 · input starts 1")
+        node.captureRoboImage("build/outputs/roborazzi/settings_about_status_running.png")
     }
 
     @Test @Config(qualifiers = AppShellTest.PORTRAIT)

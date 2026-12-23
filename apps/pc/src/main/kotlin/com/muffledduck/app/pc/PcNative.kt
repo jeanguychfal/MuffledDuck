@@ -26,7 +26,10 @@ internal object PcNative {
     /** Time this computer has slept since it started. Any thread. */
     external fun sleptMs(): Long
 
-    /** audio-control thread. Loads the file, paused at 0. */
+    /**
+     * Loads the file, paused at 0. On the audio-control thread; on the main thread when [PcFilePlayer] plays again a
+     * clip that it had closed.
+     */
     external fun clipOpen(path: ByteArray): Long
 
     /** False if there is no output. Opens a lost device again. */

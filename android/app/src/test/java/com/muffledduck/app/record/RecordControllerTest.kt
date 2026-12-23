@@ -307,6 +307,27 @@ class RecordControllerTest {
     }
 
     @Test
+    fun aSleepOfTheComputerSavesTheTakeWithTheNotice() {
+        startRecording(soundMs = 5000)
+        record.interrupt()
+        assertEquals(TakePhase.Saving, record.state.value.phase)
+        run()
+        assertIdle(RecordNotice.StoppedEarly(startName))
+        assertEquals(5000L, recording(startName).durationMs)
+        assertTrue(lines.any { "take ended: computer slept" in it })
+    }
+
+    @Test
+    fun aSleepWithoutATakeChangesNothing() {
+        playSomething()
+        record.interrupt()
+        run()
+        assertIdle(notice = null)
+        assertEquals(0, engine.finishes)
+        assertTrue(player.playing)
+    }
+
+    @Test
     fun stopIsIgnoredUnlessRecording() {
         record.stop()
         record.record()

@@ -58,28 +58,13 @@ internal data class PcOptions(
     }
 }
 
-/** Where the app writes: [data] for the settings and the log, [recordings] for the takes. */
-internal data class PcDirectories(val data: File, val recordings: File)
-
 /**
- * The user's folders (ADR 0007), or both inside [replacement]. [musicFolder] is the system's, null on Linux.
+ * The line of the log for an exception caught nowhere, or at the start. The classes and our own places only: a message
+ * may hold the name or the path of a recording. The places are those of the deepest cause, where it began.
  */
-internal fun pcDirectories(
-    replacement: File?,
-    windows: Boolean = System.getProperty("os.name").startsWith("Windows"),
-    localAppData: String? = System.getenv("LOCALAPPDATA"),
-    home: File = File(System.getProperty("user.home")),
-    musicFolder: () -> String? = { PcNative.musicFolder()?.toString(Charsets.UTF_8) },
-): PcDirectories {
-    if (replacement != null) {
-        val folder = replacement.absoluteFile
-        return PcDirectories(folder, File(folder, "recordings"))
-    }
-    val appData = if (windows) {
-        localAppData?.let { File(it) } ?: File(home, "AppData/Local")
-    } else {
-        File(home, ".local/share")
-    }
-    val music = musicFolder()?.let { File(it) } ?: File(home, "Music")
-    return PcDirectories(File(appData, "MuffledDuck"), File(music, "MuffledDuck"))
+internal fun describeFailure(what: String, failure: Throwable): String {
+    val causes = generateSequence(failure) { it.cause }.take(4).joinToString(", caused by ") { it.javaClass.simpleName }
+    val deepest = generateSequence(failure) { it.cause }.take(16).last()
+    val places = deepest.stackTrace.take(8).joinToString("; ") { "${it.className}.${it.methodName}:${it.lineNumber}" }
+    return "$what: $causes at $places"
 }

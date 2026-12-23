@@ -17,10 +17,12 @@ import androidx.compose.ui.test.runDesktopComposeUiTest
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import com.muffledduck.app.fakes.FakeRecorderEngine
+import com.muffledduck.app.record.TakePhase
 import com.muffledduck.app.ui.TestApp
 import java.awt.Insets
 import java.io.File
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 @OptIn(ExperimentalTestApi::class)
@@ -71,6 +73,23 @@ class PcWindowTest {
             onNodeWithTag(layout).assertIsDisplayed()
             onNodeWithTag("tool_piano").assertIsDisplayed()
         }
+    }
+
+    @Test
+    fun aResizeDoesNotTouchATake() = runDesktopComposeUiTest(1920, 1000) {
+        show(tool = "record")
+        onNodeWithTag("record_button").performClick()
+        app.recorder.hear(2000)
+        app.record.pollOnce(0)
+        waitForIdle()
+        for ((width, height) in listOf(360 to 480, 1920 to 1000, 839 to 640, 1000 to 640)) {
+            resize(width, height)
+            onNodeWithTag("record_time").assertTextContains("0:02")
+            assertEquals(TakePhase.Recording, app.record.state.value.phase)
+        }
+        assertEquals(1, app.recorder.starts)
+        assertEquals(0, app.recorder.finishes)
+        assertTrue(app.tuner.running)
     }
 
     @Test

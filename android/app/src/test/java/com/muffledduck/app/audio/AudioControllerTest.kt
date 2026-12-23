@@ -373,6 +373,46 @@ class AudioControllerTest {
     }
 
     @Test
+    fun checkInputShowsAMicLostAndReturnedWhileOnlyATakeHoldsIt() {
+        readyForMic()
+        controller.setNeeds(emptySet())
+        controller.setInputHold(InputHold.KeepOpen)
+        scope.runCurrent()
+        assertTrue(controller.status.value.inputRunning)
+        tuner.die()
+        controller.checkInput()
+        scope.runCurrent()
+        assertFalse(controller.status.value.inputRunning)
+        assertEquals("the input stopped", controller.status.value.error)
+        tuner.running = true
+        controller.checkInput()
+        scope.runCurrent()
+        assertTrue(controller.status.value.inputRunning)
+        assertEquals("", controller.status.value.error)
+    }
+
+    @Test
+    fun aCheckQueuedWhenTheInputIsClosedSaysNothing() {
+        val lines = mutableListOf<String>()
+        val queued = AudioController(
+            tuner, tone, scope, autoPoll = false, log = { lines.add(it) },
+            engineDispatcher = StandardTestDispatcher(scope.testScheduler),
+        )
+        queued.setForeground(true)
+        queued.setMicPermission(true)
+        queued.setNeeds(tunerNeeds)
+        scope.runCurrent()
+        // Neither the check nor the closing has run yet.
+        queued.checkInput()
+        queued.setNeeds(emptySet())
+        tuner.die()
+        scope.runCurrent()
+        assertTrue(lines.toString(), lines.none { "input lost" in it })
+        assertFalse(queued.status.value.inputRunning)
+        assertEquals("", queued.status.value.error)
+    }
+
+    @Test
     fun retryInputReopensAMicThatCouldNotBeOpened() {
         tuner.micAvailable = false
         readyForMic()

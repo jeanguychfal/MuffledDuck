@@ -602,17 +602,29 @@ class EditControllerTest {
     fun theCursorIsUpdatedAtLeast25TimesASecond() {
         open()
         play()
+        val updates = updatesInASecond()
+        assertTrue("$updates", updates >= 25)
+        // Resumed: the same file, still open in the player.
+        editor.pause()
+        play()
+        val resumed = updatesInASecond()
+        assertTrue("$resumed", resumed >= 25)
+    }
+
+    /** How often the cursor moves in a second of a sound that moves every millisecond. */
+    private fun updatesInASecond(): Int {
         var updates = 0
         var last = state.cursor
+        val from = fake.positionMs
         for (ms in 1..1000) {
-            fake.positionMs = ms.toLong()
+            fake.positionMs = from + ms
             advance(1)
             if (state.cursor != last) {
                 updates++
                 last = state.cursor
             }
         }
-        assertTrue("$updates", updates >= 25)
+        return updates
     }
 
     @Test

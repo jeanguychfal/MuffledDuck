@@ -3,6 +3,7 @@
 #include <android/log.h>
 
 #include <algorithm>
+#include <span>
 
 namespace muffledduck::android {
 namespace {
@@ -12,10 +13,7 @@ constexpr std::size_t kChannels = 2;
 
 }  // namespace
 
-AudioEngine::AudioEngine() {
-    m_tone = &m_chain.add(std::make_unique<core::SineGenerator>(440.0f, 0.0f));
-    m_gain = &m_chain.add(std::make_unique<plugins::Gain>(-12.0f));
-}
+AudioEngine::AudioEngine() = default;
 
 AudioEngine::~AudioEngine() {
     stop();
@@ -51,8 +49,7 @@ bool AudioEngine::openAndStartLocked() {
 
     // Allocate everything before the audio thread starts.
     const std::size_t maxBlock = static_cast<std::size_t>(std::max(stream->getFramesPerBurst(), 256));
-    m_scratch.resize(kChannels, maxBlock);
-    m_chain.prepare({static_cast<double>(stream->getSampleRate()), maxBlock, kChannels});
+    m_renderer.prepare(static_cast<double>(stream->getSampleRate()), maxBlock);
 
     if (const oboe::Result result = stream->requestStart(); result != oboe::Result::OK) {
         __android_log_print(ANDROID_LOG_ERROR, kTag, "requestStart failed: %s", oboe::convertToText(result));
@@ -75,23 +72,8 @@ void AudioEngine::closeLocked() {
 
 oboe::DataCallbackResult AudioEngine::onAudioReady(oboe::AudioStream* /*stream*/, void* audioData,
                                                    int32_t numFrames) {
-    float* out = static_cast<float*>(audioData);
-    std::size_t remaining = static_cast<std::size_t>(numFrames);
-
-    // Oboe may ask for more frames than our block size: process in chunks.
-    while (remaining > 0) {
-        const std::size_t frames = std::min(remaining, m_scratch.numFrames());
-        core::AudioBufferView block = m_scratch.view(frames);
-        m_chain.process(block);
-
-        // The chain works on planar buffers; Oboe wants interleaved samples.
-        for (std::size_t frame = 0; frame < frames; ++frame) {
-            for (std::size_t ch = 0; ch < kChannels; ++ch) {
-                *out++ = block.channel(ch)[frame];
-            }
-        }
-        remaining -= frames;
-    }
+    m_renderer.render(std::span<float>(static_cast<float*>(audioData),
+                                       static_cast<std::size_t>(numFrames) * kChannels));
     return oboe::DataCallbackResult::Continue;
 }
 

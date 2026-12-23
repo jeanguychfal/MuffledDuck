@@ -4,6 +4,7 @@
 #   md_audio_miniaudio  desktop microphone through miniaudio
 # The Android microphone (Oboe) adapter lives in android/, next to the Oboe dependency.
 add_library(md_audio
+  include/muffledduck/audio/IAudioRenderer.hpp
   include/muffledduck/audio/IAudioSink.hpp
   include/muffledduck/audio/IAudioSource.hpp
   include/muffledduck/audio/SplitSink.hpp

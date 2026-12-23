@@ -1,26 +1,27 @@
-// JNI glue: NativeAudioEngine.kt <-> AudioEngine (tone output, piano tool) and
+// JNI glue: NativeAudioEngine.kt <-> IToneOutput (tone output, piano tool) and
 // NativeTunerEngine.kt <-> TunerHost (microphone analysis). Keep it thin: no logic here.
+// Compiled into each app's JNI library, which implements JniPlatform.hpp.
 
-#include "AudioEngine.hpp"
-#include "TunerHost.hpp"
+#include "JniPlatform.hpp"
 
-#include <android/log.h>
+#include "muffledduck/bridge/TunerHost.hpp"
+
 #include <jni.h>
 
-#include <cctype>
-#include <cstring>
 #include <exception>
 #include <filesystem>
 #include <span>
 #include <string>
 
-using muffledduck::android::AudioEngine;
-using muffledduck::android::TunerHost;
+using muffledduck::bridge::IToneOutput;
+using muffledduck::bridge::logFailure;
+using muffledduck::bridge::TunerHost;
+namespace platform = muffledduck::bridge::jni;
 
 namespace {
 
-AudioEngine* fromHandle(jlong handle) {
-    return reinterpret_cast<AudioEngine*>(handle);  // NOLINT(performance-no-int-to-ptr)
+IToneOutput* fromHandle(jlong handle) {
+    return reinterpret_cast<IToneOutput*>(handle);  // NOLINT(performance-no-int-to-ptr)
 }
 
 TunerHost* tunerFromHandle(jlong handle) {
@@ -43,33 +44,20 @@ jboolean readInto(JNIEnv* env, jfloatArray array, Reader&& reader) {
 /// Paths cross JNI as UTF-8 bytes: GetStringUTFChars gives *modified* UTF-8, which breaks names with an emoji.
 std::filesystem::path pathFromUtf8(JNIEnv* env, jbyteArray utf8) {
     const jsize length = env->GetArrayLength(utf8);
-    std::string bytes(static_cast<std::size_t>(length), '\0');
+    std::u8string bytes(static_cast<std::size_t>(length), u8'\0');  // a std::string would break accents on Windows
     env->GetByteArrayRegion(utf8, 0, length, reinterpret_cast<jbyte*>(bytes.data()));
     return {bytes};
 }
 
-/// How much of an exception's message can be logged: up to its first absolute path, which could hold a name
-/// that the user typed. Allocates nothing: the error may be a lack of memory.
-int lengthBeforePath(const char* message) noexcept {
-    std::size_t i = 0;
-    while (message[i] != '\0' &&
-           !(message[i] == '/' && (i == 0 || std::isalnum(static_cast<unsigned char>(message[i - 1])) == 0))) {
-        ++i;
-    }
-    return static_cast<int>(i);
-}
-
-/// No C++ exception may cross JNI: logs it under the name of the call, and returns the fallback instead.
+/// No C++ exception may cross JNI: logs it as `failure`, without any path, and returns the fallback instead.
 template <typename Result, typename Work>
-Result orFallback(const char* call, Result fallback, Work&& work) noexcept {
+Result orFallback(const char* failure, Result fallback, Work&& work) noexcept {
     try {
         return work();
     } catch (const std::exception& error) {
-        const int length = lengthBeforePath(error.what());
-        __android_log_print(ANDROID_LOG_ERROR, "MuffledDuck", "%s failed: %.*s%s", call, length, error.what(),
-                            static_cast<std::size_t>(length) < std::strlen(error.what()) ? "<file>" : "");
+        logFailure(platform::log(), failure, error.what());
     } catch (...) {
-        __android_log_print(ANDROID_LOG_ERROR, "MuffledDuck", "%s failed: unknown exception", call);
+        logFailure(platform::log(), failure, "unknown exception");
     }
     return fallback;
 }
@@ -79,7 +67,7 @@ Result orFallback(const char* call, Result fallback, Work&& work) noexcept {
 extern "C" {
 
 JNIEXPORT jlong JNICALL Java_com_muffledduck_app_NativeAudioEngine_nativeCreate(JNIEnv*, jclass) {
-    return reinterpret_cast<jlong>(new AudioEngine());
+    return reinterpret_cast<jlong>(platform::makeToneOutput().release());
 }
 
 JNIEXPORT void JNICALL Java_com_muffledduck_app_NativeAudioEngine_nativeDestroy(JNIEnv*, jclass, jlong handle) {
@@ -113,7 +101,9 @@ JNIEXPORT void JNICALL Java_com_muffledduck_app_NativeAudioEngine_nativeSetToneO
 
 JNIEXPORT jlong JNICALL Java_com_muffledduck_app_audio_NativeTunerEngine_nativeCreate(JNIEnv*, jclass) {
     // The take recorder allocates its buffers here. 0: Kotlin then does nothing.
-    return orFallback("create of the tuner", jlong{0}, [] { return reinterpret_cast<jlong>(new TunerHost()); });
+    return orFallback("create of the tuner failed", jlong{0}, [] {
+        return reinterpret_cast<jlong>(new TunerHost(&platform::makeMicrophone, platform::log()));
+    });
 }
 
 JNIEXPORT void JNICALL Java_com_muffledduck_app_audio_NativeTunerEngine_nativeDestroy(JNIEnv*, jclass, jlong handle) {
@@ -224,13 +214,13 @@ JNIEXPORT jboolean JNICALL Java_com_muffledduck_app_audio_NativeTunerEngine_nati
                                                                                            jlong handle,
                                                                                            jbyteArray path,
                                                                                            jdouble maxSeconds) {
-    return orFallback("start of a take", jboolean{JNI_FALSE}, [&]() -> jboolean {
+    return orFallback("start of a take failed", jboolean{JNI_FALSE}, [&]() -> jboolean {
         return tunerFromHandle(handle)->startTake(pathFromUtf8(env, path), maxSeconds) ? JNI_TRUE : JNI_FALSE;
     });
 }
 
 JNIEXPORT jint JNICALL Java_com_muffledduck_app_audio_NativeTunerEngine_nativeFinishTake(JNIEnv*, jclass, jlong handle) {
-    return orFallback("end of a take", static_cast<jint>(TunerHost::TakeOutcome::NoSound),
+    return orFallback("end of a take failed", static_cast<jint>(TunerHost::TakeOutcome::NoSound),
                       [handle] { return static_cast<jint>(tunerFromHandle(handle)->finishTake()); });
 }
 
@@ -245,8 +235,9 @@ JNIEXPORT jfloat JNICALL Java_com_muffledduck_app_audio_NativeTunerEngine_native
 
 JNIEXPORT jlong JNICALL Java_com_muffledduck_app_audio_NativeTunerEngine_nativeWavDurationMs(JNIEnv* env, jclass,
                                                                                             jbyteArray path) {
-    return orFallback("length of a file", jlong{-1},
-                      [&] { return static_cast<jlong>(TunerHost::wavDurationMs(pathFromUtf8(env, path))); });
+    return orFallback("length of a file failed", jlong{-1}, [&] {
+        return static_cast<jlong>(TunerHost::wavDurationMs(pathFromUtf8(env, path), platform::log()));
+    });
 }
 
 }  // extern "C"

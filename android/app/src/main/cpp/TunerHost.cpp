@@ -11,6 +11,7 @@
 #include <chrono>
 #include <cmath>
 #include <memory>
+#include <string>
 
 namespace muffledduck::android {
 namespace {
@@ -142,7 +143,15 @@ long long TunerHost::takeElapsedMs() const noexcept {
 long long TunerHost::wavDurationMs(const std::filesystem::path& path) {
     try {
         return toMsRoundedUp(io::readWavDuration(path));
-    } catch (const io::WavError&) {
+    } catch (const io::WavError& error) {
+        // The message can hold the path, and so a name that the user typed: never in the log.
+        std::string message = error.what();
+        const std::string file = path.string();
+        const std::size_t at = message.find(file);
+        if (!file.empty() && at != std::string::npos) {
+            message.replace(at, file.size(), "<file>");
+        }
+        __android_log_print(ANDROID_LOG_ERROR, kTag, "length not read: %s", message.c_str());
         return -1;
     }
 }

@@ -7,6 +7,7 @@ import android.os.Handler
 import android.os.Looper
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.UiDevice
 import com.muffledduck.app.audio.NativeTunerEngine
 import com.muffledduck.app.record.AndroidFilePlayer
 import java.io.File
@@ -16,6 +17,7 @@ import java.util.concurrent.atomic.AtomicInteger
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -199,5 +201,42 @@ class AndroidFilePlayerTest {
         assertFalse(player.open(File(folder, "missing.wav")) {})
         assertEquals(0L, player.durationMs)
         onMain { assertFalse(player.play()) }
+    }
+
+    /** The app's own error lines in logcat. */
+    private fun errorLines(): List<String> =
+        UiDevice.getInstance(instrumentation).executeShellCommand("logcat -d -s MuffledDuck:E")
+            .lines().filter { "MuffledDuck" in it }
+
+    /** A file that is no sound, under a name that must not reach a log. */
+    private fun damagedFile(): File = File(folder, "secret #1?.wav").apply { writeText("not a sound file") }
+
+    @Test
+    fun aDamagedOrMissingFileThatCannotBePlayedIsLoggedWithoutItsName() {
+        val damaged = damagedFile()
+        val lines = mutableListOf<String>()
+        val logging = AndroidFilePlayer(context, lines::add)
+
+        assertFalse(logging.open(damaged) {})
+        assertFalse(logging.open(File(folder, "secret missing?.wav")) {})
+
+        assertEquals("$lines", 2, lines.size)
+        assertTrue("$lines", lines.all { it.startsWith("cannot open for playback: java.io.") })
+        assertTrue("the cause of the missing file: $lines", "<file>" in lines[1] && "ENOENT" in lines[1])
+        assertTrue("a name or a path: $lines", lines.none { "secret" in it || folder.path in it })
+    }
+
+    /** The length is read in C++, which writes to logcat itself. */
+    @Test
+    fun aDamagedFileWhoseLengthIsNotReadIsLoggedWithoutItsName() {
+        val damaged = damagedFile()
+        val before = errorLines().toSet()
+        NativeTunerEngine().use { assertNull(it.wavDurationMs(damaged)) }
+        var written = emptyList<String>()
+        waitFor("the line of the length") {
+            written = errorLines().filter { it !in before }
+            written.isNotEmpty()
+        }
+        assertTrue("$written", written.single().endsWith("length not read: not a RIFF/WAVE file: <file>"))
     }
 }

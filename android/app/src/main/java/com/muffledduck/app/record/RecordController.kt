@@ -53,9 +53,22 @@ class RecordController(
     private val maxSeconds: Double = 1800.0,
     /** The wait after playback, so that the speaker is quiet. */
     private val playbackTailMs: Long = 500,
+    /** One line for every take, saved or not. */
+    private val log: (String) -> Unit = {},
     val playback: PlaybackController,
     val sharer: RecordingSharer,
 ) {
+    /** Why a take ends, or was never started. [words] is what its log line says. */
+    private enum class End(val words: String) {
+        Stop("stop"),
+        LeftApp("left the app"),
+        Call("call"),
+        Engine("engine"),
+        RefusedCall("refused: call"),
+        RefusedFreeSpace("refused: free space"),
+        RefusedEngine("refused: engine"),
+    }
+
     /** One tap on Record, until it is saved or given up. */
     private class Take {
         /** Its end is decided. Written on the main thread. */
@@ -66,9 +79,6 @@ class RecordController(
 
         /** Engine thread. */
         var file: RecordingStore.PendingTake? = null
-
-        /** Main thread. */
-        var leftApp = false
 
         /** Poll thread. */
         var callCheckedAtNanos: Long? = null
@@ -135,7 +145,7 @@ class RecordController(
     fun stop() {
         val current = take ?: return
         if (_state.value.phase == TakePhase.Recording) {
-            end(current, interrupted = false)
+            end(current, End.Stop)
         }
     }
 
@@ -171,10 +181,7 @@ class RecordController(
             return
         }
         // A take that is already ending keeps its notice: the user did not leave first.
-        take?.takeUnless { it.ending }?.let {
-            it.leftApp = true
-            end(it, interrupted = false)
-        }
+        take?.takeUnless { it.ending }?.let { end(it, End.LeftApp) }
         playback.pause()
     }
 
@@ -203,7 +210,7 @@ class RecordController(
             // A take that is not the current one any more has ended too.
             if (current != null && !current.ending) {
                 if (inCall || endedByItself) {
-                    end(current, interrupted = true)
+                    end(current, if (inCall) End.Call else End.Engine)
                 } else if (elapsedMs > 0) {
                     _state.value = _state.value.copy(
                         phase = TakePhase.Recording,
@@ -216,8 +223,12 @@ class RecordController(
 
     /** Engine thread. */
     private suspend fun startTake(mine: Take, wasPlaying: Boolean) {
-        if (calls.inCall() || store.freeBytes() < MIN_FREE_BYTES) {
-            refuse(mine)
+        if (calls.inCall()) {
+            refuse(mine, End.RefusedCall)
+            return
+        }
+        if (store.freeBytes() < MIN_FREE_BYTES) {
+            refuse(mine, End.RefusedFreeSpace)
             return
         }
         if (wasPlaying) {
@@ -232,16 +243,16 @@ class RecordController(
         if (engine.startTake(file.partFile, maxSeconds)) {
             mine.started = true
         } else {
-            refuse(mine)
+            refuse(mine, End.RefusedEngine)
         }
     }
 
-    private fun refuse(mine: Take) {
-        postToMain { end(mine, interrupted = true) }
+    private fun refuse(mine: Take, reason: End) {
+        postToMain { end(mine, reason) }
     }
 
-    /** Main thread. [interrupted]: by anything but Stop or leaving the app. */
-    private fun end(ended: Take, interrupted: Boolean) {
+    /** Main thread. The first [reason] wins. */
+    private fun end(ended: Take, reason: End) {
         if (ended.ending) {
             return
         }
@@ -250,11 +261,11 @@ class RecordController(
             _state.value = _state.value.copy(phase = TakePhase.Saving)
         }
         // Queued now, so that the take is finished before a microphone close that is asked after this.
-        scope.launch(engineDispatcher) { save(ended, interrupted) }
+        scope.launch(engineDispatcher) { save(ended, reason) }
     }
 
     /** Engine thread. */
-    private fun save(ended: Take, interrupted: Boolean) {
+    private fun save(ended: Take, reason: End) {
         val result = engine.finishTake()
         var saved: Recording? = null
         ended.file?.let {
@@ -264,9 +275,11 @@ class RecordController(
                 saved = store.commit(it)
             }
         }
+        val freeMb = store.freeBytes() / 1_000_000
+        log("take ended: ${reason.words}, result $result, saved: ${saved != null}, free: $freeMb MB")
         val list = store.list()
         postToMain {
-            var notice = notice(ended, interrupted, result, saved)
+            var notice = notice(reason, result, saved)
             if (notice == null) {
                 notice = heldNotice
                 heldNotice = null
@@ -278,11 +291,13 @@ class RecordController(
         }
     }
 
-    private fun notice(ended: Take, interrupted: Boolean, result: TakeResult, saved: Recording?): RecordNotice? = when {
-        result == TakeResult.NoSound -> if (ended.leftApp) null else RecordNotice.CouldNotStart
+    private fun notice(reason: End, result: TakeResult, saved: Recording?): RecordNotice? = when {
+        // The user left first: silence, whatever happened after. The log has it.
+        reason == End.LeftApp -> null
+        result == TakeResult.NoSound -> RecordNotice.CouldNotStart
         // Not renamed (recovered at the next start), or it cannot be read.
         saved?.durationMs == null -> null
-        interrupted || result == TakeResult.EndedEarly -> RecordNotice.StoppedEarly(saved.name)
+        reason != End.Stop || result == TakeResult.EndedEarly -> RecordNotice.StoppedEarly(saved.name)
         else -> null
     }
 

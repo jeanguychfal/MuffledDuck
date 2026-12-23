@@ -20,8 +20,9 @@ import java.io.IOException
  *
  * [open] runs on the audio-control thread and prepares the new player outside the lock, so that the
  * main thread never waits for it.
+ * [log] takes one line for each failure, never with a name or a path.
  */
-class AndroidFilePlayer(private val context: Context) : FilePlayer {
+class AndroidFilePlayer(private val context: Context, private val log: (String) -> Unit = {}) : FilePlayer {
     private class Loaded(val player: MediaPlayer, val durationMs: Long, val onStopped: (failed: Boolean) -> Unit)
 
     private val audio: AudioManager = context.getSystemService(AudioManager::class.java)
@@ -61,14 +62,13 @@ class AndroidFilePlayer(private val context: Context) : FilePlayer {
             FileInputStream(file).use { player.setDataSource(it.fd) }
             player.prepare()
         } catch (e: IOException) {
-            player.release()
-            return false
+            return giveUp(player, file, e)
         } catch (e: RuntimeException) { // MediaPlayer's IllegalState, IllegalArgument, Security
-            player.release()
-            return false
+            return giveUp(player, file, e)
         }
         player.setOnCompletionListener { mainHandler.post { onCompletion(player) } }
-        player.setOnErrorListener { _, _, _ ->
+        player.setOnErrorListener { _, what, extra ->
+            log("playback error: what $what, extra $extra")
             mainHandler.post { onError(player) }
             true // handled: no completion callback on top
         }
@@ -78,9 +78,17 @@ class AndroidFilePlayer(private val context: Context) : FilePlayer {
         return true
     }
 
+    private fun giveUp(player: MediaPlayer, file: File, e: Exception): Boolean {
+        player.release()
+        log("cannot open for playback: ${e.describedWithout(file)}")
+        return false
+    }
+
     override fun play(): Boolean = synchronized(lock) {
         val current = loaded ?: return false
-        if (audio.requestAudioFocus(focusRequest) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
+        val focus = audio.requestAudioFocus(focusRequest)
+        if (focus != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
+            log("playback refused: audio focus result $focus")
             return false
         }
         current.player.start()

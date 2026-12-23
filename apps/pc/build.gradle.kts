@@ -16,6 +16,15 @@ java {
     targetCompatibility = JavaVersion.VERSION_17
 }
 kotlin {
+    // Shared with the phone, which has a build of its own (docs/adr/0006).
+    sourceSets {
+        named("main") {
+            kotlin.srcDir("../../shared/src/main/kotlin")
+        }
+        named("test") {
+            kotlin.srcDir("../../shared/src/testFixtures/kotlin")
+        }
+    }
     compilerOptions {
         jvmTarget.set(JvmTarget.JVM_17)
     }

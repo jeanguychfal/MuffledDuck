@@ -44,7 +44,8 @@ class PianoView(context: Context) : View(context) {
             canvas.drawRect(key.left, key.top, key.right, key.bottom, border)
             text.color = PianoStyle.WHITE_TEXT
             text.textSize = PianoStyle.WHITE_TEXT_SIZE * density
-            canvas.drawText(note.sharpName, (key.left + key.right) / 2, key.bottom - PianoStyle.WHITE_TEXT_BOTTOM * density, text)
+            val baseline = key.bottom - PianoStyle.WHITE_TEXT_BOTTOM * density
+            canvas.drawText(note.sharpName, (key.left + key.right) / 2, baseline, text)
         }
         for (note in Note.blackKeys) {
             val key = layout.bounds(note)

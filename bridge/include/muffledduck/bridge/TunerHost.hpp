@@ -1,5 +1,7 @@
 #pragma once
 
+#include "muffledduck/audio/IAudioSource.hpp"
+#include "muffledduck/bridge/ILog.hpp"
 #include "muffledduck/engine/TakeRecorder.hpp"
 #include "muffledduck/engine/TunerService.hpp"
 
@@ -7,13 +9,15 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <functional>
+#include <memory>
 #include <mutex>
 #include <span>
 #include <string>
 
-namespace muffledduck::android {
+namespace muffledduck::bridge {
 
-/// What the JNI bridge talks to: one TunerService fed by the microphone (Oboe) or a test tone.
+/// What the JNI bridge talks to: one TunerService fed by the microphone or a test tone.
 /// Results are packed into float arrays so Kotlin reads them without creating objects.
 class TunerHost {
 public:
@@ -25,6 +29,10 @@ public:
         kSpectrumHeader + engine::SpectrumSnapshot::kBands + engine::SpectrumSnapshot::kMaxHarmonics;
     /// How a take ended (see TakeResult in RecorderEngine.kt, whose order this must match).
     enum class TakeOutcome { NoSound, Saved, EndedEarly };
+
+    using MicrophoneFactory = std::function<std::unique_ptr<audio::IAudioSource>()>;
+    /// microphone makes a new input for each start. log must outlive this.
+    TunerHost(MicrophoneFactory microphone, ILog& log);
 
     bool startMicrophone();
     bool startTestTone(float frequencyHz);
@@ -61,13 +69,15 @@ public:
     /// Largest |sample| since the last call (one reader thread).
     float takePeak() noexcept { return m_recorder.takePeak(); }
     /// Length of a WAV file, rounded up so that a file with sound is never 0; -1 if it cannot be read.
-    [[nodiscard]] static long long wavDurationMs(const std::filesystem::path& path);
+    [[nodiscard]] static long long wavDurationMs(const std::filesystem::path& path, ILog& log);
 
 private:
+    const MicrophoneFactory m_microphone;
+    ILog& m_log;
     std::mutex m_mutex;  // JNI calls can come from different threads
     engine::TakeRecorder m_recorder;  // before m_service, which feeds it: destroyed after it
     engine::TunerService m_service{&m_recorder};
     std::atomic<int> m_startCount{0};
 };
 
-}  // namespace muffledduck::android
+}  // namespace muffledduck::bridge

@@ -9,15 +9,13 @@ add_subdirectory(${MD_ROOT} muffledduck)
 find_package(oboe REQUIRED CONFIG)
 
 add_library(muffledduck_jni SHARED
+  ${MD_ROOT}/bridge/jni/JniBridge.cpp
   AudioEngine.cpp
-  JniBridge.cpp
-  OboeInputSource.cpp
-  TunerHost.cpp)
+  JniPlatformAndroid.cpp
+  OboeInputSource.cpp)
+target_include_directories(muffledduck_jni PRIVATE ${MD_ROOT}/bridge/jni)
 target_link_libraries(muffledduck_jni PRIVATE
-  muffledduck::core
-  muffledduck::plugin_gain
-  muffledduck::engine
-  muffledduck::io
+  muffledduck::bridge
   oboe::oboe
   log)
 md_set_warnings(muffledduck_jni)

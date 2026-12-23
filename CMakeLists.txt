@@ -30,6 +30,7 @@ add_subdirectory(plugins)
 add_subdirectory(io)
 add_subdirectory(audio)
 add_subdirectory(engine)
+add_subdirectory(bridge)
 
 if(MD_BUILD_APPS)
   set(CMAKE_FOLDER apps)

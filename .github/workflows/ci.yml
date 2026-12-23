@@ -282,6 +282,24 @@ jobs:
             android/app/build/reports/tests/
           if-no-files-found: ignore
 
+      # ADR 0006: the screens of the phone do not change. The hashes printed here are the content of
+      # screenshots.sha256. A missing screenshot and one without a hash both fail.
+      - name: Screenshots are unchanged
+        working-directory: android/app/build/outputs/roborazzi
+        run: |
+          sha256sum -- *.png
+          hashes=../../../src/test/screenshots.sha256
+          sha256sum --check --strict --quiet "$hashes"
+          diff <(sed 's/^[0-9a-f]*  //' "$hashes" | LC_ALL=C sort) <(ls -- *.png | LC_ALL=C sort)
+
+      # TEMPORARY (task 002-02): the settings file written by the current code.
+      - name: Print the settings file (base64)
+        if: always()
+        run: |
+          echo "=== BEGIN settings.preferences_pb"
+          base64 -w 0 android/app/build/outputs/v1/settings.preferences_pb; echo
+          echo "=== END settings.preferences_pb"
+
       - name: Rename APK
         run: |
           mkdir -p dist

@@ -5,13 +5,17 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.text.TextLayoutResult
@@ -19,6 +23,8 @@ import androidx.compose.ui.unit.Density
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.github.takahirom.roborazzi.captureScreenRoboImage
+import com.muffledduck.app.audio.InputSource
+import com.muffledduck.app.fakes.FakeRecorderEngine
 import com.muffledduck.app.model.Instrument
 import com.muffledduck.app.settings.Settings
 import com.muffledduck.app.settings.ThemeMode
@@ -72,6 +78,116 @@ class ScreenshotTest {
     fun settingsPortrait() = capture("settings", false, sax, TestApp.SaxReading)
     @Test @Config(qualifiers = AppShellTest.LANDSCAPE)
     fun settingsLandscape() = capture("settings", true, guitar, TestApp.GuitarReading)
+
+    // The settings sheet, the lower part of Settings, the notices above the tool and a decimal comma.
+
+    private fun show(app: TestApp, tool: String) {
+        compose.setContent { MuffledDuckApp(app.context, onRequestMicPermission = {}, initialToolId = tool) }
+        compose.waitForIdle()
+    }
+
+    private fun captureRoot(file: String) {
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/$file.png")
+    }
+
+    @OptIn(ExperimentalRoborazziApi::class)
+    @Test @Config(qualifiers = AppShellTest.LANDSCAPE)
+    fun tunerSettingsSheetLandscape() {
+        val app = TestApp(sax.copy(theme = ThemeMode.Dark))
+        show(app, "tuner")
+        app.feed(TestApp.SaxReading)
+        compose.onNodeWithTag("open_settings_sheet").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("settings_sheet").assertIsDisplayed()
+        // A window of its own.
+        captureScreenRoboImage("build/outputs/roborazzi/tuner_settings_sheet_landscape.png")
+    }
+
+    // The version differs from one build to the next, so it stays out of the pictures. The help texts of the
+    // tuner response are in settings_portrait.
+
+    private fun showSettingsWithTestTone(): TestApp {
+        val app = TestApp(sax.copy(theme = ThemeMode.Dark))
+        app.audio.setInput(InputSource.TestTone(440f))
+        show(app, "settings")
+        return app
+    }
+
+    @Test @Config(qualifiers = AppShellTest.PORTRAIT)
+    fun settingsTestTonePortrait() {
+        showSettingsWithTestTone()
+        compose.onNodeWithText("A built-in sax-like tone", substring = true).performScrollTo()
+        compose.waitForIdle()
+        compose.onNodeWithText("Version", substring = true).assertIsNotDisplayed()
+        captureRoot("settings_test_tone_portrait")
+    }
+
+    /** Below the version line, so the two texts are captured alone. */
+    @Test @Config(qualifiers = AppShellTest.PORTRAIT)
+    fun settingsAboutTexts() {
+        showSettingsWithTestTone()
+        for ((file, text) in listOf("status" to "Input: stopped", "help" to "Settings are saved")) {
+            val node = compose.onNodeWithText(text, substring = true)
+            node.performScrollTo()
+            compose.waitForIdle()
+            node.captureRoboImage("build/outputs/roborazzi/settings_about_$file.png")
+        }
+    }
+
+    @Test @Config(qualifiers = AppShellTest.PORTRAIT)
+    fun recordStripPortrait() {
+        val app = TestApp(sax.copy(theme = ThemeMode.Dark))
+        show(app, "tuner")
+        app.feed(TestApp.SaxReading)
+        app.record.record()
+        app.recorder.hear(42_000)
+        app.record.pollOnce(0)
+        compose.waitForIdle()
+        compose.onNodeWithTag("record_strip").assertIsDisplayed()
+        captureRoot("record_strip_portrait")
+    }
+
+    @Test @Config(qualifiers = AppShellTest.PORTRAIT)
+    fun noticeStoppedEarlyPortrait() {
+        val app = TestApp(sax.copy(theme = ThemeMode.Dark))
+        // A recovered take keeps its name. A take made now would be named after the time of the run.
+        FakeRecorderEngine.writeWav(File(app.folder, "sax solo.wav.part"), 3000)
+        app.record.start()
+        show(app, "tuner")
+        compose.onNodeWithText("Recording stopped early. Saved as sax solo.").assertIsDisplayed()
+        captureRoot("notice_stopped_early_portrait")
+    }
+
+    @Test @Config(qualifiers = AppShellTest.PORTRAIT)
+    fun noticeCouldNotStartPortrait() {
+        val app = TestApp(sax.copy(theme = ThemeMode.Dark))
+        show(app, "tuner")
+        app.calls.active = true
+        app.record.record()
+        compose.waitForIdle()
+        compose.onNodeWithText("Recording could not start.", substring = true).assertIsDisplayed()
+        captureRoot("notice_could_not_start_portrait")
+    }
+
+    @Test @Config(qualifiers = AppShellTest.PORTRAIT)
+    fun micBannerPortrait() {
+        val app = TestApp(sax.copy(theme = ThemeMode.Dark))
+        app.audio.setMicPermission(false)
+        show(app, "tuner")
+        compose.onNodeWithTag("mic_banner").assertIsDisplayed()
+        captureRoot("mic_banner_portrait")
+    }
+
+    @Test @Config(qualifiers = "fr-rFR-" + AppShellTest.PORTRAIT)
+    fun tunerFrenchPortrait() {
+        val app = TestApp(sax.copy(theme = ThemeMode.Dark))
+        show(app, "tuner")
+        app.feed(TestApp.SaxReading)
+        compose.waitForIdle()
+        compose.onNodeWithText("234,10 Hz", substring = true).assertIsDisplayed()
+        captureRoot("tuner_french_portrait")
+    }
 
     // The Record tab in its states.
 

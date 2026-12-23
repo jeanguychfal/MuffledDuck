@@ -85,6 +85,12 @@ private class Actions(
 /** Whether touches do anything: not while the sound is opened or changed, as its length is about to change. */
 internal val EditState.touchable: Boolean get() = phase == EditPhase.Ready && !busy && numFrames > 0
 
+/**
+ * The system took the touch, for its back gesture for instance: Compose then ends it with a change that is consumed
+ * already. This is not a release.
+ */
+internal val PointerInputChange.takenAway: Boolean get() = !pressed && isConsumed
+
 /** A finger must move further than a mouse to start a drag. */
 internal fun AwaitPointerEventScope.slop(type: PointerType): Float =
     if (type == PointerType.Mouse) MOUSE_SLOP.toPx() else viewConfiguration.touchSlop
@@ -275,7 +281,9 @@ private fun Modifier.gestures(state: State<EditState>, actions: State<Actions>):
             } else {
                 val change = event.changes.firstOrNull { it.id == down.id }
                 val released = change == null || !change.pressed || (mouse && !event.buttons.isPrimaryPressed)
-                if (change != null && now.touchable && now.numFrames == start.numFrames) {
+                if (change != null && change.takenAway) {
+                    drag.putBack(now, actions.value)
+                } else if (change != null && now.touchable && now.numFrames == start.numFrames) {
                     drag.move(this, change.position, now, actions.value)
                     if (released) {
                         drag.release(this, change.position, now, actions.value)
@@ -354,7 +362,7 @@ private class Drag(
         )
     }
 
-    /** A second finger: the selection and the cursor of before the drag come back. */
+    /** A second finger, or a touch taken away: the selection and the cursor of before the drag come back. */
     fun putBack(state: EditState, actions: Actions) {
         if (!changed || state.numFrames != start.numFrames) {
             return

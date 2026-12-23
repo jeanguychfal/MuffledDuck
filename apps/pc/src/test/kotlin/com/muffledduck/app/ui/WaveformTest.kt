@@ -33,6 +33,7 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.runDesktopComposeUiTest
 import androidx.compose.ui.unit.dp
+import com.muffledduck.app.edit.EditKind
 import com.muffledduck.app.edit.EditPhase
 import com.muffledduck.app.edit.EditState
 import com.muffledduck.app.edit.FrameRange
@@ -250,7 +251,7 @@ class WaveformTest {
     }
 
     @Test
-    fun aTapOnTheWaveformAboveAGripIsNotTheGrip() = onTheEditor {
+    fun aDragOnTheWaveformAboveAGripIsNotTheGrip() = onTheEditor {
         select(96_000, 240_000)
         // 40 px above the middle of the grip: a new selection, not a move of the start.
         val above = grip(96_000, start = true) - Offset(0f, 40f)
@@ -419,6 +420,28 @@ class WaveformTest {
         waitForIdle()
         assertEquals(FrameRange(96_000, 240_000), state.selection)
         assertEquals(144_000L, state.cursor)
+    }
+
+    // An edit while a finger is down
+
+    @Test
+    fun anEditInTheMiddleOfADragEndsWhatTheDragDoes() = onTheEditor {
+        val y = waveHeight() / 2
+        onNodeWithTag("waveform").performTouchInput {
+            down(Offset(x(48_000), y))
+            moveTo(Offset(x(432_000), y))
+        }
+        waitForIdle()
+        // As with a second finger on the button.
+        editor.apply(EditKind.Trim)
+        waitForIdle()
+        onNodeWithTag("waveform").performTouchInput {
+            moveTo(Offset(600f, y))
+            up()
+        }
+        waitForIdle()
+        assertNull(state.selection)
+        assertEquals(0L, state.cursor)
     }
 
     // AC13, the small waveform

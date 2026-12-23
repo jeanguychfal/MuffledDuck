@@ -95,6 +95,10 @@ internal fun Overview(
                     while (true) {
                         val event = awaitPointerEvent()
                         val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                        // Neither a tap nor the end of a drag: the frame stays where it is.
+                        if (change.takenAway) {
+                            break
+                        }
                         val released = !change.pressed || (mouse && !event.buttons.isPrimaryPressed)
                         val now = current.value
                         if (abs(change.position.x - down.position.x) > slop(down.type)) {

@@ -70,14 +70,17 @@ fun AppShell(
         val tool = tools.first { it.id == selectedId }
 
         val onRecordTab = AudioNeed.InputLevel in tool.needs
+        // The editor uses no microphone: while the Record tab shows it, nothing does, and there is no banner.
+        val editorOpen by context.record.editor.isOpen.collectAsState()
+        val needs = if (onRecordTab && editorOpen) emptySet() else tool.needs
 
-        LaunchedEffect(tool) {
+        LaunchedEffect(tool, needs) {
             // In this order, the microphone is not opened only to be changed or closed again at once.
             if (onRecordTab) {
                 context.record.setTabVisible(true)
-                context.audio.setNeeds(tool.needs)
+                context.audio.setNeeds(needs)
             } else {
-                context.audio.setNeeds(tool.needs)
+                context.audio.setNeeds(needs)
                 context.record.setTabVisible(false)
             }
         }

@@ -64,6 +64,7 @@ class RecordController(
         LeftApp("left the app"),
         Call("call"),
         Engine("engine"),
+        Slept("computer slept"),
         RefusedCall("refused: call"),
         RefusedFreeSpace("refused: free space"),
         RefusedEngine("refused: engine"),
@@ -147,6 +148,11 @@ class RecordController(
         if (_state.value.phase == TakePhase.Recording) {
             end(current, End.Stop)
         }
+    }
+
+    /** The computer slept: ends a take, saved with the notice. Nothing if there is none. The phone never calls it. */
+    fun interrupt() {
+        take?.let { end(it, End.Slept) }
     }
 
     fun dismissNotice() {

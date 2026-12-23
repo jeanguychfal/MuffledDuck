@@ -30,7 +30,7 @@ internal fun openingSize(screenWidth: Int, screenHeight: Int): DpSize =
 internal fun minimumWindowSize(insets: Insets): Dimension =
     Dimension(MIN_WIDTH + insets.left + insets.right, MIN_HEIGHT + insets.top + insets.bottom)
 
-/** The window of the app. Closing it ends the process. */
+/** The window of the app. Closing it saves the take, then ends the process. */
 @Composable
 internal fun ApplicationScope.PcWindow(app: PcApp, options: PcOptions) {
     val screen = GraphicsEnvironment.getLocalGraphicsEnvironment().maximumWindowBounds
@@ -38,10 +38,8 @@ internal fun ApplicationScope.PcWindow(app: PcApp, options: PcOptions) {
         position = WindowPosition(Alignment.Center),
         size = openingSize(screen.width, screen.height),
     )
-    val close = {
-        app.close()
-        exitApplication()
-    }
+    // The window stays until the take is saved; then the process ends (Closing).
+    val close = { app.close() }
     Window(onCloseRequest = close, state = state, title = "MuffledDuck") {
         LaunchedEffect(Unit) { window.minimumSize = minimumWindowSize(window.insets) }
         PcContent(app.context, options.tool, onRetryMicrophone = app.context.audio::retryInput)

@@ -3,35 +3,55 @@ package com.muffledduck.app.pc
 import androidx.compose.runtime.MonotonicFrameClock
 import com.muffledduck.app.audio.AudioController
 import com.muffledduck.app.record.RecordController
+import com.muffledduck.app.record.TakePhase
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 private const val SECOND_NANOS = 1_000_000_000L
 
+/** More than this added to the time slept from one turn to the next: the computer slept. */
+private const val SLEEP_MS = 500L
+
 /**
  * The phone's AppForeground for the PC: runs from start to closing, whatever the window does. Each turn of [frames]
  * polls the recording, off the main thread; each second the microphone is checked, on the main thread ([scope]), and
- * the native log collected.
+ * the native log collected. A sleep of the computer, seen in [sleptMs], ends the take. [keepAwake] is told whether a
+ * take or a playback runs.
  */
 class PcLoop(
     private val audio: AudioController,
     private val record: RecordController,
     private val scope: CoroutineScope,
     private val frames: MonotonicFrameClock,
+    private val sleptMs: () -> Long,
     private val drainLog: () -> Unit,
     private val pollDispatcher: CoroutineDispatcher = Dispatchers.Default,
+    private val keepAwake: (Boolean) -> Unit = {},
 ) {
     /** Main thread, once: recovers the interrupted takes, opens the microphone and starts the loop. */
     fun start() {
         record.start()
         audio.setForeground(true)
+        scope.launch {
+            combine(record.state, record.playback.state) { take, playback ->
+                take.phase != TakePhase.Idle || playback.playing
+            }.distinctUntilChanged().collect { keepAwake(it) }
+        }
+        var slept = sleptMs()
         scope.launch(pollDispatcher) {
             var checkedAtNanos: Long? = null
             while (isActive) {
                 frames.withFrameNanos { now ->
+                    val sleptNow = sleptMs()
+                    if (sleptNow - slept > SLEEP_MS) {
+                        scope.launch { record.interrupt() }
+                    }
+                    slept = sleptNow
                     record.pollOnce(now)
                     val last = checkedAtNanos
                     if (last == null) {

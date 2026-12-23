@@ -23,7 +23,7 @@ top of [ADR 0006, Tasks](../../adr/0006-pc-app-build-and-shared-ui.md#tasks).
 1. Write `smoke-test.ps1` with the checks of the ADR, run on the packaged app in `pc-windows`.
 2. Attach the zip and the design's text to the release; `release` needs `pc-windows`. The APK's name and address do not change.
 3. Icon: drawn from the phone's launcher icon.
-4. Update `ARCHITECTURE.md`, `PIPELINE.md`, `TESTING_ON_PC.md` and `README.md`. `TESTING_ON_PC.md` gets the list of checks by hand marked PC in the design.
+4. Update `ARCHITECTURE.md`, `PIPELINE.md`, `TESTING_ON_PC.md` and `README.md`. `TESTING_ON_PC.md` gets the list of checks by hand marked PC in the design. `PIPELINE.md` says how to update `screenshots.sha256` when a later feature changes a screen on purpose.
 
 ## Done when
 

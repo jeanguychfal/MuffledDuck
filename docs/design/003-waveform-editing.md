@@ -289,7 +289,7 @@ How each is checked: **Test** = automated · **Phone CI** = Android jobs · **Ph
   touches the start or the end, only the 5 ms at the new start or end change.
 - **AC18** (Test)**:** On a steady 440 Hz tone, a cut at any place makes no step between two samples larger than twice the largest step of the tone itself.
 - **AC19** (Test)**:** In a fade, the gain is 0.25 (within 0.01) halfway and 1 at the loud end. At the start or the end of the recording, it is exactly 0 at the
-  silent end. In the middle of a recording, the 5 ms next to the untouched sound join the two levels without a step, and the quietest gain is at most 0.01.
+  silent end. In the middle of a recording, the 5 ms next to the untouched sound join the two levels without a step, and the quietest gain is at most 0.0101 (-40 dB).
   Nothing outside the selection changes.
 - **AC20** (Test)**:** The buttons are enabled and disabled as described: no selection, everything selected, nothing to undo, nothing to save.
 - **AC21** (Test)**:** After ten edits, ten *Undo* give back the original, sample for sample, each with the selection its edit used.

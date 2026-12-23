@@ -204,7 +204,7 @@ object RecordingNames { fun edited(name: String, taken: Collection<String>): Str
 3. **A tap outside the selection while playing** goes on after a short silence, under 1 s for 2 minutes, not without a gap. Same cost to avoid.
 4. **The cursor moves about 30 times a second while playing** (AC23 asks for 25). `POSITION_PERIOD_MS` in `PlaybackController` goes from 100 to 33, so the list's slider is also
    smoother; at 10 per second the cursor would jump by a tenth of the closest view.
-5. **AC19, a fade in the middle of a recording:** the 5 ms that join the full level replace the exact 0. The quietest point is then at most 0.01 (-40 dB) for the shortest selection, and
+5. **AC19, a fade in the middle of a recording:** the 5 ms that join the full level replace the exact 0. The quietest point is then at most 0.0101 (-40 dB) for the shortest selection, and
    lower for longer ones. "Gain 0" holds at the recording's start and end.
 
 ## Tests

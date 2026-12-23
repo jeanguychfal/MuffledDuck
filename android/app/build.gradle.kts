@@ -19,8 +19,8 @@ val abisFromProperty: List<String>? =
     (findProperty("md.abis") as String?)?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }
 
 // The two Android systems that Robolectric 4.14.1 opens for the JVM tests: theirs (sdk = 34) and the newest that it
-// knows (35). Gradle downloads them, with its retries and its cache. Robolectric's own download has neither, and Maven
-// Central often refused it in CI. One configuration for each, as one configuration keeps a single version of a library.
+// knows (35). Gradle gets them (settings.gradle.kts says where), as Maven Central often refused Robolectric's own
+// download in CI. One configuration for each, as one configuration keeps a single version of a library.
 val robolectricAndroidJars = listOf("14-robolectric-10818077-i7", "15-robolectric-12650502-i7").map { version ->
     configurations.detachedConfiguration(
         dependencies.create("org.robolectric:android-all-instrumented:$version"),

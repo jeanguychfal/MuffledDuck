@@ -144,7 +144,7 @@ internal object PcNative {
     external fun keepAwake(on: Boolean)                       // PowerSetRequest, display and system: not tied to a thread
     /** Time this computer has slept since it started. Any thread. Linux: CLOCK_BOOTTIME minus CLOCK_MONOTONIC. */
     external fun sleptMs(): Long
-    external fun clipOpen(path: ByteArray): Long              // audio-control thread
+    external fun clipOpen(path: ByteArray): Long              // audio-control thread; main thread to replay a closed clip (amended)
     external fun clipPlay(clip: Long): Boolean                // reopens a lost device
     external fun clipPause(clip: Long)
     external fun clipSeekMs(clip: Long, ms: Long)
@@ -219,6 +219,8 @@ A change of device cannot be tested without devices: that code is one call, chec
 - The ImGui app also gets the notification of a changed microphone, which it can ignore: its engine is prepared again.
 - A clip uses 0.4 MB of memory per second of stereo, half in mono: about 25 MB for a take of 2 minutes, 350 MB for one of 30. Files over 1 hour are
   refused: "Cannot be played now."
+- **Amended during 002-08 (Production Manager, 2026-12-23):** a clip is closed at its end and after 30 s of pause, so that the PC can sleep. Playing it again opens the
+  file on the main thread: 38 to 62 ms measured for a take of 2 minutes, up to 0.9 s for one of 30. Accepted, since takes last a couple of minutes.
 - **Assumptions:** opening an output takes under 0.2 s; the Java runtime brings its own copy of the Visual C++ files (checked by the smoke test);
   `SHOpenFolderAndSelectItems`, `PowerSetRequest`, `GetTickCount64` and `QueryUnbiasedInterruptTime` behave as remembered, since Microsoft's documentation cannot be opened from the container.
 

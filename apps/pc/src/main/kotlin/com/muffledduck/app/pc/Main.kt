@@ -26,14 +26,15 @@ fun main(args: Array<String>) {
     }
     val app = try {
         loadNativeLibrary()
-        PcApp(options, pcDirectories(options.data), logFile)
+        val created = PcApp(options, pcDirectories(options.data), logFile)
+        // The controllers live on Swing's thread.
+        SwingUtilities.invokeAndWait { created.start() }
+        created
     } catch (failure: Throwable) {
         // An Error too: a library that cannot be loaded is one.
         logFile.write(describeFailure("cannot start", failure))
         exitProcess(1)
     }
-    // The controllers live on Swing's thread.
-    SwingUtilities.invokeAndWait { app.start() }
     application {
         PcWindow(app, options)
     }

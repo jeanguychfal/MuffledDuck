@@ -11,7 +11,8 @@ Unmix has the most unknowns: its design may start earlier, alongside another fea
 | Feature | Status | What exists |
 |---|---|---|
 | Pitch detection for several instruments | Available | Guitar and tenor sax, phone and PC |
-| [001-record-audio](#001-record-audio) | Developed: to check on the phone, then merge into `main` | Record tab: takes saved as 24-bit WAV while recording, level meter, list to play, rename, share and delete |
+| [001-record-audio](#001-record-audio) | Merged into `main` on 2026-12-23 | Record tab: takes saved as 24-bit WAV while recording, level meter, list to play, rename, share and delete |
+| [002-pc-shared-screens](#002-pc-shared-screens) | Built, waiting for the PO's review and the merge into `main` | The phone's five tabs on Windows, in a zip that brings its own Java |
 | Autotune | Not started | Pitch detection. Pitch shifting is missing |
 | Unmix a file into tracks | Not started | [Brainstorm](brainstorm/plan-v2-separation.md) |
 | Mix several files together | Not started | WAV read and write, gain |
@@ -38,12 +39,38 @@ Record the microphone to WAV files on the phone, and manage the recordings.
 - Rename with the keyboard open: upright, **Cancel** and **Save** are visible; sideways, the keyboard's ✓ key brings them back.
 - If an Android 8 phone or emulator is at hand: play a recording.
 
+### 002-pc-shared-screens
+
+The PC app with the same screens as the phone, from one shared Compose UI (ADR 0002).
+
+1. Tuner, Spectrum, Record, Piano and Settings on the PC, with the phone's look and behavior. The UI code is shared, not
+   copied. Signal processing stays in C++.
+2. The app uses the computer's microphone and speakers.
+3. The Record tab works fully: record to WAV, play, rename, delete. "Share" becomes "Show in folder".
+4. The window can be resized. Closing it during a take saves the take.
+5. A Windows version to download from GitHub, that starts without installing anything else, such as Java.
+
+Constraints:
+
+- The phone app looks and behaves exactly as before, and its recordings survive the update.
+- The two unknowns of ADR 0002, package size and smoothness of the live spectrum, are checked before the rest is built.
+- The Dear ImGui app stays; removing it is a separate decision.
+- Small design. Takes last a couple of minutes at most.
+
+Not included: new tabs or tools, waveform display and editing, keyboard shortcuts, a choice between several microphones,
+syncing recordings, automatic updates, macOS, a packaged Linux version (Linux builds and passes its tests in CI).
+
+**Checks by hand, before the merge into `main`:** [the PC and the phone](TESTING_ON_PC.md#checks-by-hand-on-the-pc). The PO may also
+overrule any of the [14 choices](design/002-pc-shared-screens.md#choices-made-for-the-po) made for them.
+
 ## Product Owner decisions
 
 Newest first. The PM adds a line for each decision.
 
 | Date | Decision | Details |
 |---|---|---|
+| 2026-12-23 | 002: the PO is away for the night and reviews everything at the end. Development starts without their approval of the design; the PM settles open points with the simplest choice and lists them at delivery | [002](#002-pc-shared-screens) |
+| 2026-12-23 | 002: at most 1 developer at a time. The PM may push the feature branch and its task branches, never `main` | [002](#002-pc-shared-screens) |
 | 2026-12-22 | Every handled error writes a line to the log, so that it can be investigated | [task 001-12](tasks/001-record-audio/12-silent-leave-and-error-log.md) |
 | 2026-12-22 | 001: leaving the app never shows a notice on return, even when the end of the take could not be saved | [task 001-12](tasks/001-record-audio/12-silent-leave-and-error-log.md) |
 | 2026-12-22 | 001: design and ADRs 0004 and 0005 approved; development of the 9 tasks starts | [ADR 0004](adr/0004-take-recorder.md), [ADR 0005](adr/0005-recording-in-the-app.md) |

@@ -8,7 +8,9 @@
 Prints GitHub Actions outputs (key=value):
     modules  libraries whose tests must run: the changed ones and those that depend on them
     apps     true when the CLI, the desktop app or the shared build files changed
-    android  true when the Android app changed
+    android  true when the Android app, the shared Kotlin (shared/) or bridge/ changed
+    pc       true when the Compose PC app (apps/pc), the shared Kotlin, or a library that its native code links
+             (bridge/, audio/ and what they depend on) changed
 
 The dependencies are read from the CMake files, so a new library needs no change here.
 Pull requests into main do not use this: they always test everything.
@@ -26,6 +28,10 @@ TEST_CALL = re.compile(r"^md_add_module_tests\(\s*(\w+)([^)]*)\)", re.MULTILINE)
 
 NO_BUILD = ("docs/", ".claude/")
 ANDROID = ("android/", "scripts/android/")
+SHARED = ("shared/",)  # Kotlin compiled by the phone's build and by the PC's
+BRIDGE = "bridge"  # a library that both apps' native code is made of
+PC = ("apps/pc/",)  # a Gradle build of its own; tested before APPS
+PC_NATIVE = "apps/pc/native"  # its CMake files name the libraries that the PC app links
 APPS = ("apps/",)
 
 
@@ -54,22 +60,41 @@ def dependencies(libs: dict[str, str]) -> tuple[dict[str, set[str]], dict[str, s
     )
 
 
+def linked_by(directory: Path, libs: dict[str, str], library_deps: dict[str, set[str]]) -> set[str]:
+    """Folders of the libraries that a program's CMake files link to, directly or not."""
+    owner = {alias: name for name, text in libs.items() for alias in ALIAS.findall(text)}
+    linked = {owner[alias] for alias in REFERENCE.findall(cmake_text(directory)) if alias in owner}
+    while True:
+        more = set().union(*(library_deps[name] for name in linked)) - linked
+        if not more:
+            return linked
+        linked |= more
+
+
 def affected(files: list[str]) -> dict[str, str]:
     libs = libraries()
     library_deps, test_deps = dependencies(libs)
+    pc_links = linked_by(ROOT / PC_NATIVE, libs, library_deps)
     changed: set[str] = set()
-    everything = apps = android = False
+    everything = apps = android = pc = False
 
     for file in files:
         parts = file.split("/")
         if file.startswith(NO_BUILD) or file.endswith(".md"):
             continue
-        if file.startswith(ANDROID):
+        if parts[0] == BRIDGE:
+            android = True  # and its tests, and pc, as for any library the PC app links
+        if file.startswith(SHARED):
+            android = pc = True
+        elif file.startswith(ANDROID):
             android = True
+        elif file.startswith(PC):
+            pc = True
         elif file.startswith(APPS):
             apps = True
         elif parts[0] in libs:
             changed.add(parts[0])
+            pc = pc or parts[0] in pc_links
         elif parts[0] == "tests" and len(parts) > 2 and parts[1] in test_deps:
             changed.add(parts[1])
         elif file.startswith("tests/golden/"):
@@ -91,6 +116,7 @@ def affected(files: list[str]) -> dict[str, str]:
         "modules": " ".join(modules),
         "apps": str(apps or everything).lower(),
         "android": str(android).lower(),
+        "pc": str(pc).lower(),
     }
 
 

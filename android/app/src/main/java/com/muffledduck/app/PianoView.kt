@@ -2,10 +2,11 @@ package com.muffledduck.app
 
 import android.content.Context
 import android.graphics.Canvas
-import android.graphics.Color
 import android.graphics.Paint
 import android.view.MotionEvent
 import android.view.View
+import com.muffledduck.app.ui.Phrases
+import com.muffledduck.app.ui.phrase
 
 /**
  * One-octave piano keyboard (C4 to B4, white and black keys). Several fingers and sliding
@@ -23,13 +24,13 @@ class PianoView(context: Context) : View(context) {
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val border = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
-        strokeWidth = 1.5f * density
-        color = Color.BLACK
+        strokeWidth = PianoStyle.BORDER_WIDTH * density
+        color = PianoStyle.BORDER
     }
     private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
 
     init {
-        contentDescription = context.getString(R.string.piano_description)
+        contentDescription = phrase(Phrases.pianoDescription)
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
@@ -40,22 +41,23 @@ class PianoView(context: Context) : View(context) {
         val held = heldNotes.held
         for (note in Note.whiteKeys) {
             val key = layout.bounds(note)
-            fill.color = if (note in held) PRESSED_WHITE else Color.WHITE
+            fill.color = if (note in held) PianoStyle.WHITE_PRESSED else PianoStyle.WHITE
             canvas.drawRect(key.left, key.top, key.right, key.bottom, fill)
             canvas.drawRect(key.left, key.top, key.right, key.bottom, border)
-            text.color = Color.BLACK
-            text.textSize = 18f * density
-            canvas.drawText(note.sharpName, (key.left + key.right) / 2, key.bottom - 12f * density, text)
+            text.color = PianoStyle.WHITE_TEXT
+            text.textSize = PianoStyle.WHITE_TEXT_SIZE * density
+            val baseline = key.bottom - PianoStyle.WHITE_TEXT_BOTTOM * density
+            canvas.drawText(note.sharpName, (key.left + key.right) / 2, baseline, text)
         }
         for (note in Note.blackKeys) {
             val key = layout.bounds(note)
-            fill.color = if (note in held) PRESSED_BLACK else Color.rgb(20, 20, 20)
+            fill.color = if (note in held) PianoStyle.BLACK_PRESSED else PianoStyle.BLACK
             canvas.drawRect(key.left, key.top, key.right, key.bottom, fill)
-            text.color = Color.WHITE
-            text.textSize = 12f * density
+            text.color = PianoStyle.BLACK_TEXT
+            text.textSize = PianoStyle.BLACK_TEXT_SIZE * density
             val centerX = (key.left + key.right) / 2
-            canvas.drawText(note.sharpName, centerX, key.bottom - 22f * density, text)
-            canvas.drawText(note.flatName ?: "", centerX, key.bottom - 8f * density, text)
+            canvas.drawText(note.sharpName, centerX, key.bottom - PianoStyle.SHARP_BOTTOM * density, text)
+            canvas.drawText(note.flatName ?: "", centerX, key.bottom - PianoStyle.FLAT_BOTTOM * density, text)
         }
     }
 
@@ -99,10 +101,5 @@ class PianoView(context: Context) : View(context) {
             sounding = note
             onNoteChanged(note)
         }
-    }
-
-    private companion object {
-        val PRESSED_WHITE = Color.rgb(170, 205, 255)
-        val PRESSED_BLACK = Color.rgb(40, 90, 170)
     }
 }

@@ -1,0 +1,70 @@
+package com.muffledduck.app.pc
+
+import com.muffledduck.app.audio.AudioController
+import com.muffledduck.app.record.RecordController
+import com.muffledduck.app.record.TakePhase
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.concurrent.thread
+
+private const val LOG_WAIT_MS = 500L
+
+/**
+ * Ends the take, closes the microphone, writes settings and log ([finish]), then calls [exit]. After [limitMs] it logs
+ * that the save was given up, then calls [exit] all the same. [engine] is the audio-control thread.
+ */
+internal class Closing(
+    private val audio: AudioController,
+    private val record: RecordController,
+    private val engine: ExecutorService,
+    private val finish: () -> Unit,
+    private val limitMs: Long = 4500,
+    private val log: (String) -> Unit,
+    private val exit: () -> Unit,
+) {
+    private var closing = false
+    private val exited = AtomicBoolean()
+
+    /** Main thread, which it does not block. A second call is ignored. */
+    fun close() {
+        if (closing) {
+            return
+        }
+        closing = true
+        val done = CountDownLatch(1)
+        // First: whatever hangs after this, the app ends.
+        enforceLimit(done)
+        record.setForeground(false)
+        audio.setForeground(false)
+        // Queued after the take's end and the microphone's closing: it runs once they are done.
+        engine.execute {
+            try {
+                finish()
+            } finally {
+                done.countDown()
+                exitOnce()
+            }
+        }
+    }
+
+    private fun enforceLimit(done: CountDownLatch) {
+        thread(isDaemon = true, name = "closing-limit") {
+            if (!done.await(limitMs, TimeUnit.MILLISECONDS)) {
+                val inProgress = record.state.value.phase != TakePhase.Idle
+                // On a thread of its own: the disk may be what hangs.
+                thread(isDaemon = true, name = "closing-log") {
+                    log("closing: gave up after $limitMs ms, take in progress: $inProgress")
+                }.join(LOG_WAIT_MS)
+                exitOnce()
+            }
+        }
+    }
+
+    private fun exitOnce() {
+        if (exited.compareAndSet(false, true)) {
+            exit()
+        }
+    }
+}

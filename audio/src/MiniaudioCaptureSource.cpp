@@ -28,6 +28,15 @@ struct MiniaudioCaptureSource::Impl {
         }
     }
 
+    /// miniaudio has moved to the new default microphone: the sink is prepared again, as with Oboe's class. In its
+    /// Windows code the stream is stopped meanwhile, so no onAudio() runs.
+    static void onNotification(const ma_device_notification* notification) {
+        Impl* self = static_cast<Impl*>(notification->pDevice->pUserData);
+        if (notification->type == ma_device_notification_type_rerouted && self->sink != nullptr) {
+            self->sink->prepare(self->sampleRate);
+        }
+    }
+
     void close() {
         if (deviceReady) {
             ma_device_uninit(&device);
@@ -45,6 +54,10 @@ std::vector<MiniaudioCaptureSource::DeviceInfo> MiniaudioCaptureSource::listCapt
     std::vector<DeviceInfo> result;
     ma_context context;
     if (ma_context_init(nullptr, 0, nullptr, &context) != MA_SUCCESS) {
+        return result;
+    }
+    if (context.backend == ma_backend_null) {
+        ma_context_uninit(&context);
         return result;
     }
     ma_device_info* captureInfos = nullptr;
@@ -76,6 +89,12 @@ bool MiniaudioCaptureSource::start(IAudioSink& sink) {
         return false;
     }
     impl.contextReady = true;
+    // Without a sound system miniaudio falls back to a "null" device, which looks like a silent microphone that works.
+    if (impl.context.backend == ma_backend_null) {
+        impl.lastError = "no audio system";
+        impl.close();
+        return false;
+    }
 
     ma_device_config config = ma_device_config_init(ma_device_type_capture);
     config.capture.format = ma_format_f32;
@@ -83,6 +102,7 @@ bool MiniaudioCaptureSource::start(IAudioSink& sink) {
     config.sampleRate = static_cast<ma_uint32>(impl.preferredSampleRate);
     config.periodSizeInMilliseconds = 10;
     config.dataCallback = &Impl::onData;
+    config.notificationCallback = &Impl::onNotification;
     config.pUserData = &impl;
 
     ma_device_info* captureInfos = nullptr;

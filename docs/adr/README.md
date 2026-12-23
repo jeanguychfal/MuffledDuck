@@ -10,6 +10,8 @@ becomes `Superseded by NNNN`. Start from [TEMPLATE.md](TEMPLATE.md).
 | [0003](0003-python-scope.md) | C++ for the product, Python for PC tools and experiments | all | Accepted |
 | [0004](0004-take-recorder.md) | A C++ thread writes the take to a 24-bit WAV while recording, fed by the one microphone stream; the file is complete after every write | io, audio, engine | Accepted |
 | [0005](0005-recording-in-the-app.md) | The app owns the take; playback uses Android's player; Android code sits behind interfaces | android | Accepted |
+| [0006](0006-pc-app-build-and-shared-ui.md) | Screens in one source folder compiled by two builds, so the phone's libraries do not change; the PC app is a zip with its own Java. Task list of 002 | shared, android, apps/pc, CI | Accepted by the PM, PO review at delivery |
+| [0007](0007-pc-audio-and-adapters.md) | The phone's native bridge becomes portable; the PC uses miniaudio for input and output, and small Windows adapters | bridge, audio, apps/pc | Accepted by the PM, PO review at delivery |
 
 Decisions made before this index (YIN, our own FFT, Oboe, miniaudio, lock-free buffers) are explained in
 [plan v1](../brainstorm/plan-v1-realtime.md) and [ARCHITECTURE.md](../ARCHITECTURE.md).

@@ -13,7 +13,6 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.lifecycle.Lifecycle
 import com.muffledduck.app.AppForeground
-import com.muffledduck.app.R
 import com.muffledduck.app.audio.AudioNeed
 import com.muffledduck.app.audio.InputSource
 import com.muffledduck.app.createRecordController
@@ -77,8 +76,8 @@ class RecordBannerTest {
 
     private val levelTool = Tool(
         id = "level",
-        title = R.string.tool_tuner,
-        icon = R.drawable.ic_tool_tuner,
+        title = Phrases.toolTuner,
+        icon = ToolIcons.tuner,
         needs = setOf(AudioNeed.InputLevel),
         hasSettingsSheet = false,
         portrait = { Text("the level") },

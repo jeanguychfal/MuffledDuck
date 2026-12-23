@@ -5,10 +5,13 @@
 #   core              C++ libraries + unit tests on Linux (GCC, Clang) and Windows (MSVC), CLI and GUI checks
 #   android           JVM tests (logic, Compose UI, screenshots) + APK build
 #   android-emulator  on-device tests on an Android emulator: JNI engine, microphone, app lifecycle
-#   release           on pushes to main only: publish the APK as a GitHub Release
+#   pc-linux          Compose PC app: native library, build + tests
+#   pc-windows        Compose PC app on Windows: native library, build + tests, package, smoke test, zip
+#   release           on pushes to main only: publish the APK and the Windows zip as a GitHub Release
 #
 # Pull requests into main, pushes to main and manual runs run everything. A push to any other branch
-# runs branch-checks, plus android when the app changed.
+# runs branch-checks, plus android or pc-linux when that app changed. A manual run with scope
+# pc-windows runs that job alone: the Windows check of a task branch.
 #
 # Speed (target: about 5 minutes end to end): the Android jobs do not wait for the C++ jobs,
 # Linux builds go through ccache, Windows builds once (through build.bat), Android uses the NDK
@@ -21,6 +24,12 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      scope:
+        description: What to run
+        type: choice
+        options: [all, pc-windows]
+        default: all
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -42,6 +51,7 @@ jobs:
       modules: ${{ steps.scope.outputs.modules }}
       apps: ${{ steps.scope.outputs.apps }}
       android: ${{ steps.scope.outputs.android }}
+      pc: ${{ steps.scope.outputs.pc }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -53,6 +63,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           BRANCH: ${{ github.ref_name }}
         run: |
+          if [[ "${{ inputs.scope }}" == "pc-windows" ]]; then
+            echo "full=false" | tee -a "$GITHUB_OUTPUT"
+            exit 0
+          fi
           if [[ "$GITHUB_EVENT_NAME" != "push" || "$GITHUB_REF" == "refs/heads/main" ]]; then
             echo "full=true" | tee -a "$GITHUB_OUTPUT"
             exit 0
@@ -268,6 +282,16 @@ jobs:
             android/app/build/reports/tests/
           if-no-files-found: ignore
 
+      # ADR 0006: the screens of the phone do not change. The hashes printed here are the content of
+      # screenshots.sha256. A missing screenshot and one without a hash both fail.
+      - name: Screenshots are unchanged
+        working-directory: android/app/build/outputs/roborazzi
+        run: |
+          sha256sum -- *.png
+          hashes=../../../src/test/screenshots.sha256
+          sha256sum --check --strict --quiet "$hashes"
+          diff <(sed 's/^[0-9a-f]*  //' "$hashes" | LC_ALL=C sort) <(ls -- *.png | LC_ALL=C sort)
+
       - name: Rename APK
         run: |
           mkdir -p dist
@@ -354,10 +378,120 @@ jobs:
             android/app/build/outputs/androidTest-results/
           if-no-files-found: ignore
 
+  pc-linux:
+    name: PC app (Linux)
+    needs: changes
+    if: needs.changes.outputs.full == 'true' || needs.changes.outputs.pc == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: gradle/actions/setup-gradle@v5
+
+      - name: Install a virtual screen and Ninja
+        run: |
+          sudo apt-get update -q >/dev/null
+          sudo apt-get install -y -q ninja-build xvfb >/dev/null
+
+      # docs/adr/0007, "Native library": the tests load it, so it comes first.
+      - name: Build the native library
+        run: |
+          cmake -S . -B build/pc -G Ninja -DMD_BUILD_PC_JNI=ON -DMD_BUILD_TESTS=OFF -DMD_BUILD_APPS=OFF \
+            -DMD_WARNINGS_AS_ERRORS=ON -DCMAKE_BUILD_TYPE=Release
+          cmake --build build/pc --target muffledduck_jni
+
+      # The PC app has its own Gradle build and uses the phone's wrapper.
+      - name: Build and tests
+        run: xvfb-run -a android/gradlew --no-daemon -p apps/pc build
+
+  pc-windows:
+    name: PC app (Windows)
+    needs: changes
+    if: needs.changes.outputs.full == 'true' || inputs.scope == 'pc-windows'
+    runs-on: windows-2022
+    timeout-minutes: 30
+    env:
+      MD_VERSION_NAME: 0.1.${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: gradle/actions/setup-gradle@v5
+
+      # docs/adr/0007, "Native library". The C++ runtime goes inside the DLL.
+      - name: Build the native library
+        shell: bash
+        run: |
+          cmake -S . -B build/pc -A x64 -DMD_BUILD_PC_JNI=ON -DMD_BUILD_TESTS=OFF -DMD_BUILD_APPS=OFF \
+            -DMD_WARNINGS_AS_ERRORS=ON -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded
+          cmake --build build/pc --config Release --parallel --target muffledduck_jni
+
+      # The PC has no Visual C++ package to install: every DLL ours needs is part of Windows.
+      - name: The native library needs only Windows' own DLLs
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $dumpbin = & $vswhere -latest -find "VC\Tools\MSVC\**\bin\Hostx64\x64\dumpbin.exe" | Select-Object -First 1
+          $output = & $dumpbin /nologo /dependents apps/pc/build/native/windows-x64/muffledduck_jni.dll
+          if ($LASTEXITCODE -ne 0) { throw "dumpbin failed" }
+          Write-Output $output
+          $needed = @($output | ForEach-Object { $_.Trim() } | Where-Object { $_ -match "^\S+\.dll$" })
+          if (-not $needed) { throw "No dependency found in the output of dumpbin" }
+          $windows = "^(kernel32|user32|advapi32|shell32|ole32|api-ms-win-core-[a-z0-9-]+)\.dll$"
+          $others = @($needed | Where-Object { $_ -notmatch $windows })
+          if ($others) { throw "Not only Windows' own DLLs: $($others -join ', ')" }
+
+      - name: Build, tests and package
+        shell: bash
+        run: ./android/gradlew --no-daemon -p apps/pc build createDistributable
+
+      # docs/adr/0007, "Tests": size, test tone, a take, a second copy, closing, restart, on the packaged app.
+      # The time between frames is printed only (ADR 0006, "Result").
+      - name: Smoke test of the packaged app
+        shell: pwsh
+        timeout-minutes: 10
+        run: >
+          ./scripts/pc/smoke-test.ps1 -AppFolder apps/pc/build/compose/binaries/main/app/MuffledDuck
+          -Zip "MuffledDuck-$env:MD_VERSION_NAME-windows.zip" -Report report
+
+      - name: Print the windows (base64, for review from a Claude session)
+        if: always()
+        shell: bash
+        run: |
+          for f in report/{tuner,auto1,software,after-restart}/window.png report/second-copy.png; do
+            [ -f "$f" ] || continue
+            echo "=== BEGIN $f"; base64 -w 0 "$f"; echo; echo "=== END $f"
+          done
+
+      - name: Upload the Windows app
+        uses: actions/upload-artifact@v6
+        with:
+          name: muffledduck-pc-windows
+          path: apps/pc/build/compose/binaries/main/app/
+
+      # The zip that the smoke test ran, for the release.
+      - name: Upload the Windows zip
+        uses: actions/upload-artifact@v6
+        with:
+          name: muffledduck-pc-zip
+          path: MuffledDuck-${{ env.MD_VERSION_NAME }}-windows.zip
+          if-no-files-found: error
+
   release:
     name: Publish release
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [core, android, android-emulator]
+    needs: [core, android, android-emulator, pc-windows]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -378,6 +512,14 @@ jobs:
             echo
             echo "**Install on Android:** open this page on the phone and tap the \`.apk\` file below."
             echo
+            echo "**Windows:** download \`MuffledDuck-${version}-windows.zip\`."
+            echo
+            echo '1. Right-click the zip, **Properties**, tick **Unblock** if it is there, **OK**.'
+            echo '2. Right-click the zip, **Extract All**. Do not start the app from inside the zip.'
+            echo '3. In the `MuffledDuck` folder, double-click `MuffledDuck.exe`.'
+            echo
+            echo 'If Windows says "Windows protected your PC", click **More info**, then **Run anyway**. It says so because the app is not signed.'
+            echo
             echo "### Last change"
             echo "$COMMIT_MESSAGE" | head -n 20
           } > notes.md
@@ -387,3 +529,14 @@ jobs:
             --title "MuffledDuck ${version}" \
             --notes-file notes.md \
             --latest
+
+      # After the release is out, so that nothing about the zip can keep the APK from the phone.
+      - uses: actions/download-artifact@v7
+        with:
+          name: muffledduck-pc-zip
+          path: windows
+
+      - name: Add the Windows zip to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "v0.1.${{ github.run_number }}" windows/*.zip --repo "$GITHUB_REPOSITORY"

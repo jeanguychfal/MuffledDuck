@@ -10,6 +10,10 @@ plugins {
 // -Pmd.noGoogle compiles and runs the tests that draw nothing without Google's Maven. It cannot package.
 val noGoogle: Boolean = providers.gradleProperty("md.noGoogle").isPresent
 
+// CMake puts muffledduck_jni in build/native/<system>/, as the packaging wants it (apps/pc/native/CMakeLists.txt).
+val nativeLibraries = layout.buildDirectory.dir("native")
+val nativePlatform = if (System.getProperty("os.name").startsWith("Windows")) "windows-x64" else "linux-x64"
+
 // The bytecode of the phone; CI builds and ships with Java 21.
 java {
     sourceCompatibility = JavaVersion.VERSION_17
@@ -41,11 +45,21 @@ dependencies {
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")
 }
 
+// The tests load the real library: build it first. It becomes compose.application.resources.dir in the packaged app.
+tasks.withType<Test>().configureEach {
+    val folder = nativeLibraries.get().dir(nativePlatform).asFile
+    inputs.files(fileTree(folder)).withPropertyName("nativeLibrary").withPathSensitivity(PathSensitivity.NAME_ONLY)
+    systemProperty("md.native.dir", folder.absolutePath)
+    // Without a locale, as in a bare container, Java on Linux cannot name a file with an accent.
+    environment("LC_ALL", "C.UTF-8")
+}
+
 compose.desktop {
     application {
         mainClass = "spike.MainKt"
         nativeDistributions {
             packageName = "MuffledDuck"
+            appResourcesRootDir.set(nativeLibraries)
             // CI passes the version of the release; jpackage wants three numbers.
             packageVersion = System.getenv("MD_VERSION_NAME") ?: "0.1.0"
         }

@@ -56,9 +56,9 @@ md_add_module_tests(profiles
   LINK muffledduck::profiles)
 
 md_add_module_tests(engine
-  SOURCES AnalysisEngineTest.cpp OfflineAnalysisTest.cpp SpscRingBufferTest.cpp TakeRecorderTest.cpp
-    TripleBufferTest.cpp
-  LINK muffledduck::engine muffledduck::audio_wav muffledduck::io)
+  SOURCES AnalysisEngineTest.cpp MiniaudioOutputTest.cpp OfflineAnalysisTest.cpp SpscRingBufferTest.cpp
+    TakeRecorderTest.cpp TripleBufferTest.cpp
+  LINK muffledduck::engine muffledduck::audio_miniaudio muffledduck::audio_wav muffledduck::io)
 target_compile_definitions(md_tests_engine PRIVATE MD_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/golden")
 
 md_add_module_tests(bridge

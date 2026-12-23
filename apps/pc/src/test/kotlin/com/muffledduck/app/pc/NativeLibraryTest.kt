@@ -26,13 +26,16 @@ private const val TONE_HZ = 440.0
 /** A name that only survives if paths cross JNI as UTF-8 and reach the system as such. */
 private const val ODD_NAME = "Répétition 🎷 #2"
 
-/** The child of the killed-process test: records the test tone until it is killed. */
+/**
+ * The child of the killed-process test: records the test tone until it is killed, into the folder it is given. The name
+ * is not an argument: the Windows launcher reads the command line in the ANSI code page, which has no emoji.
+ */
 internal object KilledRecorder {
     @JvmStatic
     fun main(args: Array<String>) {
         val engine = NativeTunerEngine()
         check(engine.startTestTone(TONE_HZ.toFloat()))
-        check(engine.startTake(File(args[0]), 60.0))
+        check(engine.startTake(File(args[0], "$ODD_NAME.wav.part"), 60.0))
         println("recording")
         System.out.flush()
         Thread.sleep(60_000) // the parent kills it long before
@@ -139,7 +142,6 @@ class NativeLibraryTest {
     @Test
     fun aTakeOfAKilledProcessIsRecovered() {
         val folder = temporary.newFolder("recordings")
-        val part = File(folder, "$ODD_NAME.wav.part")
         val java = File(System.getProperty("java.home"), "bin/java").path
         val child = ProcessBuilder(
             java,
@@ -147,7 +149,7 @@ class NativeLibraryTest {
             "-cp",
             System.getProperty("java.class.path"),
             KilledRecorder::class.java.name,
-            part.path,
+            folder.path,
         ).redirectErrorStream(true).start()
         try {
             val output = child.inputStream.bufferedReader()
@@ -164,6 +166,7 @@ class NativeLibraryTest {
         NativeTunerEngine().use { engine ->
             val recovered = RecordingStore(folder, engine::wavDurationMs).recover()
             assertEquals(1, recovered.size)
+            assertEquals(ODD_NAME, recovered.single().name)
             val length = recovered.single().durationMs!!
             // At most the last writes are missing: the file is appended to every 500 ms.
             assertTrue("$length ms", length in 2000L..4000L)

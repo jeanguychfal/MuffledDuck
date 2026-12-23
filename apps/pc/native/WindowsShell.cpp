@@ -36,6 +36,18 @@ bool selectInExplorer(const wchar_t* file) {
     return SUCCEEDED(result);
 }
 
+/// Both requests or none: a request is counted, and one that stayed set would never be cleared.
+bool setAwake(HANDLE request) {
+    if (PowerSetRequest(request, PowerRequestSystemRequired) == 0) {
+        return false;
+    }
+    if (PowerSetRequest(request, PowerRequestDisplayRequired) == 0) {
+        PowerClearRequest(request, PowerRequestSystemRequired);
+        return false;
+    }
+    return true;
+}
+
 /// A request that lasts until it is cleared, whatever thread does either. INVALID_HANDLE_VALUE if it failed.
 HANDLE createPowerRequest() {
     wchar_t reason[] = L"MuffledDuck records or plays";
@@ -95,8 +107,7 @@ void keepAwake(bool on) {
         warn("computer not kept awake: no power request");
         return;
     }
-    const bool done = on ? PowerSetRequest(request, PowerRequestSystemRequired) != 0 &&
-                               PowerSetRequest(request, PowerRequestDisplayRequired) != 0
+    const bool done = on ? setAwake(request)
                          : PowerClearRequest(request, PowerRequestSystemRequired) != 0 &&
                                PowerClearRequest(request, PowerRequestDisplayRequired) != 0;
     if (!done) {

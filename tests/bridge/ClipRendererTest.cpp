@@ -162,6 +162,7 @@ TEST(ClipRenderer, PlaysAgainWhenAskedTheInstantItEnds) {
         std::vector<float> stereo(64, 0.0f);
         while (!stop.load()) {
             renderer.render(stereo);
+            std::this_thread::yield();  // on one core, the other thread must get its turn
         }
     });
     bool lost = false;
@@ -171,6 +172,7 @@ TEST(ClipRenderer, PlaysAgainWhenAskedTheInstantItEnds) {
         const std::chrono::steady_clock::time_point limit = std::chrono::steady_clock::now() + std::chrono::seconds(2);
         while (!renderer.ended() && !lost) {
             lost = std::chrono::steady_clock::now() > limit;
+            std::this_thread::yield();
         }
     }
     stop.store(true);

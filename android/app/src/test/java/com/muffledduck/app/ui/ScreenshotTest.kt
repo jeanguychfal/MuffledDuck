@@ -107,13 +107,13 @@ class ScreenshotTest {
         compose.onNodeWithTag("piano_keyboard").performTouchInput {
             val keys = PianoLayout(width.toFloat(), height.toFloat())
             // Near the lower end, where no other key is on top.
-            for ((finger, note) in listOf(Note.G4, Note.CSharp4).withIndex()) {
+            for ((finger, note) in listOf(Note.G, Note.C_SHARP).withIndex()) {
                 val key = keys.bounds(note)
                 down(finger, Offset((key.left + key.right) / 2, key.bottom * 0.9f))
             }
         }
         compose.waitForIdle()
-        assertEquals(Note.CSharp4.frequencyHz, app.tone.sounding)
+        assertEquals(Note.C_SHARP.frequencyHz, app.tone.sounding)
         captureRoot("piano_pressed_portrait")
     }
 

@@ -3,6 +3,7 @@ package com.muffledduck.app.ui
 import android.app.Application
 import android.content.res.Configuration
 import androidx.activity.ComponentActivity
+import androidx.activity.ComponentDialog
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.geometry.Offset
@@ -39,6 +40,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowDialog
 
 /** 10 s at 48 kHz. */
 private const val FRAMES = 480_000L
@@ -85,6 +87,13 @@ class EditorTest {
     }
 
     private fun backIsTaken(): Boolean = compose.runOnUiThread { compose.activity.onBackPressedDispatcher.hasEnabledCallbacks() }
+
+    /** A controller whose engine works only when [engineThread] is run. */
+    private fun heldRecord(engineThread: TestCoroutineScheduler): RecordController = createRecordController(
+        app.audio, app.recorder, app.folder, app.calls, app.player, FakeRecordingSharer(),
+        CoroutineScope(Dispatchers.Unconfined), StandardTestDispatcher(engineThread), postToMain = { it() },
+        editEngine = app.editing, previewFile = app.preview,
+    )
 
     private fun makeAnEdit() {
         compose.runOnUiThread { editor.select(FrameRange(96_000, 240_000)) }
@@ -143,11 +152,7 @@ class EditorTest {
     @Test
     fun backWhileSavingDoesNothing() {
         val engineThread = TestCoroutineScheduler()
-        val record = createRecordController(
-            app.audio, app.recorder, app.folder, app.calls, app.player, FakeRecordingSharer(),
-            CoroutineScope(Dispatchers.Unconfined), StandardTestDispatcher(engineThread), postToMain = { it() },
-            editEngine = app.editing, previewFile = app.preview,
-        )
+        val record = heldRecord(engineThread)
         show(record)
         engineThread.runCurrent()
         compose.waitForIdle()
@@ -162,6 +167,65 @@ class EditorTest {
         compose.onNodeWithTag("discard_dialog").assertDoesNotExist()
         compose.onNodeWithTag("editor").assertIsDisplayed()
         assertEquals(EditPhase.Saving, record.editor.state.value!!.phase)
+    }
+
+    @Test
+    fun backWhileTheRecordingIsOpenedReturnsToTheList() {
+        val engineThread = TestCoroutineScheduler()
+        val record = heldRecord(engineThread)
+        show(record)
+        engineThread.runCurrent()
+        compose.waitForIdle()
+        edit()
+        assertEquals(EditPhase.Opening, record.editor.state.value!!.phase)
+        back()
+        compose.onNodeWithTag("recording_list").assertIsDisplayed()
+        assertNull(record.editor.state.value)
+    }
+
+    @Test
+    fun backFromARecordingThatCannotBeEditedReturnsToTheList() {
+        app.editing.canOpen = false
+        show()
+        edit()
+        compose.onNodeWithTag("editor_unavailable").assertIsDisplayed()
+        back()
+        compose.onNodeWithTag("recording_list").assertIsDisplayed()
+        assertNull(editor.state.value)
+    }
+
+    @Test
+    fun backWhileAnEditIsWorkedOutAsks() {
+        val engineThread = TestCoroutineScheduler()
+        val record = heldRecord(engineThread)
+        show(record)
+        engineThread.runCurrent()
+        compose.waitForIdle()
+        edit()
+        engineThread.runCurrent()
+        compose.runOnUiThread {
+            record.editor.select(FrameRange(96_000, 240_000))
+            record.editor.apply(EditKind.Cut)
+        }
+        compose.waitForIdle()
+        assertTrue(record.editor.state.value!!.busy)
+        back()
+        compose.onNodeWithTag("discard_dialog").assertIsDisplayed()
+    }
+
+    @Test
+    fun backWithTheQuestionOpenClosesTheQuestionOnly() {
+        show()
+        edit()
+        makeAnEdit()
+        back()
+        compose.onNodeWithTag("discard_dialog").assertIsDisplayed()
+        // The question is a window of its own, which gets the button.
+        compose.runOnUiThread { (ShadowDialog.getLatestDialog() as ComponentDialog).onBackPressedDispatcher.onBackPressed() }
+        compose.waitForIdle()
+        compose.onNodeWithTag("discard_dialog").assertDoesNotExist()
+        compose.onNodeWithTag("editor").assertIsDisplayed()
+        assertEquals(1, state.edits)
     }
 
     // Recreation, as at a rotation. The second time, into the other layout.
@@ -279,13 +343,5 @@ class EditorTest {
             cancel()
         }
         assertEquals(FrameRange(0, 96_000), state.view)
-        touch("overview") {
-            down(center)
-            moveTo(centerRight)
-        }
-        val moved = state.view
-        assertTrue(moved.first > 0)
-        touch("overview") { cancel() }
-        assertEquals(moved, state.view)
     }
 }

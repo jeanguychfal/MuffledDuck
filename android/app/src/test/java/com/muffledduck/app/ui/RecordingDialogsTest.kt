@@ -45,7 +45,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * The menu of a row of the list (Edit is tried in EditorTest), its rename and delete dialogs, and the scroll that follows a tap on play.
+ * The menu of a row of the list (Edit is tried in EditorTest), its rename and delete dialogs, and the scroll that
+ * follows a tap on play.
  *
  * The screen is 320 dp wide: under Robolectric, a dialog with a text field never becomes idle on a wider one
  * (Android then measures the window of a dialog more than once).

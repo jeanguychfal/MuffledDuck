@@ -77,8 +77,12 @@ class EditorScreenTest {
         }
     }
 
+    /** The microphone when the sound was last loaded: whether it ran, and how often it had been started. */
+    private var micAtLoad: Pair<Boolean, Int>? = null
+
     /** Like the fake, but with a shape that looks like a take. */
     private val engine = EditEngine { file ->
+        micAtLoad = app.tuner.isRunning to app.tuner.startCount
         app.editing.open(file)?.let { session ->
             object : EditSession by session {
                 private fun shaped(peaks: FloatArray?): FloatArray? = peaks?.let { take(it.size) }
@@ -334,6 +338,38 @@ class EditorScreenTest {
     }
 
     @Test
+    fun theMicrophoneIsOffWhileTheSoundIsLoaded() = onTheApp {
+        val starts = app.tuner.startCount
+        edit()
+        assertEquals(false to starts, micAtLoad)
+    }
+
+    @Test
+    fun editDuringAPlaybackOfTheListDoesNotStartTheMicrophone() = onTheApp {
+        click("play_take")
+        assertTrue(app.player.playing)
+        val starts = app.tuner.startCount
+        edit()
+        assertEquals(false to starts, micAtLoad)
+        assertFalse(app.tuner.isRunning)
+        assertEquals(starts, app.tuner.startCount)
+    }
+
+    @Test
+    fun anEditRefusedDuringATakeLeavesTheMicrophoneToTheList() = onTheApp {
+        click("menu_take")
+        // The take starts with the menu already open.
+        record.record()
+        waitForIdle()
+        click("menu_edit")
+        assertNull(editor.state.value)
+        // Ended before any sound, so that the list does not change. The take no longer holds the microphone.
+        record.interrupt()
+        waitForIdle()
+        assertTrue(app.tuner.isRunning)
+    }
+
+    @Test
     fun theEditorShowsNoMicrophoneBanner() = onTheApp {
         app.audio.setMicPermission(false)
         waitForIdle()
@@ -435,6 +471,15 @@ class EditorScreenTest {
 
     // AC35, AC36
 
+    /** The least width and height of a control that is not squeezed. */
+    private fun smallest(tag: String): Pair<Int, Int> = when (tag) {
+        "waveform" -> 300 to SMALLEST_WAVEFORM
+        "overview" -> 200 to 48
+        "editor_name", "editor_info" -> 100 to 14
+        "editor_time", "view_start", "view_end" -> 30 to 14
+        else -> 40 to 40
+    }
+
     private fun allControlsAt(windowWidth: Int, windowHeight: Int) = onTheApp(windowWidth, windowHeight) {
         edit()
         select(96_000, 240_000)
@@ -443,6 +488,8 @@ class EditorScreenTest {
             val node = onNodeWithTag(tag).fetchSemanticsNode()
             assertEquals("$tag is cut off", node.size.width.toFloat(), node.boundsInRoot.width, 1f)
             assertEquals("$tag is cut off", node.size.height.toFloat(), node.boundsInRoot.height, 1f)
+            val (width, height) = smallest(tag)
+            assertTrue("$tag is squeezed: ${node.size}", node.size.width >= width && node.size.height >= height)
         }
         val waveform = onNodeWithTag("waveform").fetchSemanticsNode().size.height
         assertTrue("waveform only $waveform high", waveform >= SMALLEST_WAVEFORM)

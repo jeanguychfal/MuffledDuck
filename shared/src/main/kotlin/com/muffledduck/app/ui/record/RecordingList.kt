@@ -61,7 +61,13 @@ private enum class Asking { Rename, Delete }
  * During a take the rows are dimmed and cannot be played. [oneLine]: the short rows of landscape.
  */
 @Composable
-fun RecordingList(record: RecordController, texts: PlatformTexts, oneLine: Boolean, modifier: Modifier = Modifier) {
+fun RecordingList(
+    record: RecordController,
+    texts: PlatformTexts,
+    oneLine: Boolean,
+    onEdit: (Recording) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val state by record.state.collectAsState()
     val recordings by record.recordings.collectAsState()
     val playback by record.playback.state.collectAsState()
@@ -94,7 +100,7 @@ fun RecordingList(record: RecordController, texts: PlatformTexts, oneLine: Boole
                     onPlay = { record.playback.play(recording) },
                     onPause = { record.playback.pause() },
                     onSeek = { record.playback.seekTo(it) },
-                    onEdit = { record.editor.open(recording) },
+                    onEdit = { onEdit(recording) },
                     onRename = {
                         askingAbout = recording.name
                         asking = Asking.Rename

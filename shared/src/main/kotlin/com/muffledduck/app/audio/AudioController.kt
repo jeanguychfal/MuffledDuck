@@ -166,6 +166,22 @@ class AudioController(
         }
     }
 
+    /**
+     * Once a second: compares the engine with the status, so that a lost or returned microphone shows. The phone never
+     * calls it.
+     */
+    fun checkInput() {
+        if (target is Target.Running) {
+            onEngineThread { noticeInputChange() }
+        }
+    }
+
+    /** "Try again": reopens an input that is not running. The phone never calls it. */
+    fun retryInput() {
+        val wanted = target as? Target.Running ?: return
+        onEngineThread { reopenIfDead(wanted) }
+    }
+
     fun applySettings(settings: Settings) {
         tuner.setInstrument(settings.instrument)
         tuner.setA4(settings.a4Hz)
@@ -251,6 +267,22 @@ class AudioController(
         applyTarget(wanted, wanted)
     }
 
+    /** Engine thread. An input that died, or came back by itself, since it was opened. */
+    private fun noticeInputChange() {
+        // It may have been closed meanwhile: then it is meant not to run.
+        if (target !is Target.Running) {
+            return
+        }
+        val running = tuner.isRunning
+        if (running == engineRunning) {
+            return
+        }
+        engineRunning = running
+        engineError = if (running) "" else tuner.lastError.ifEmpty { INPUT_LOST }
+        log(if (running) "input is back" else "input lost ($engineError)")
+        postToMain { afterEngineChange(restarted = running) }
+    }
+
     /** Engine thread: opens, retunes or closes the input. */
     private fun applyTarget(previous: Target, desired: Target) {
         val begin = System.nanoTime()
@@ -305,6 +337,9 @@ class AudioController(
     private companion object {
         /** Time span of the pitch-over-time strip. */
         const val HISTORY_SECONDS = 6
+
+        /** The error of an input that stopped without giving one. */
+        const val INPUT_LOST = "the input stopped"
     }
 
     private fun updateStatus() {

@@ -63,7 +63,10 @@ fun AppShell(
     val settings by context.settings.settings.collectAsState()
     MuffledDuckTheme(settings.theme) {
         val layout = toolLayoutFor(widthDp, heightDp)
-        var selectedId by rememberSaveable { mutableStateOf(initialToolId?.takeIf { id -> tools.any { it.id == id } } ?: tools.first().id) }
+        // A name of its own: the PC saves and restores it from under another key when the layout changes (ADR 0006).
+        var selectedId by rememberSaveable(key = "selected_tool") {
+            mutableStateOf(initialToolId?.takeIf { id -> tools.any { it.id == id } } ?: tools.first().id)
+        }
         val tool = tools.first { it.id == selectedId }
 
         val onRecordTab = AudioNeed.InputLevel in tool.needs

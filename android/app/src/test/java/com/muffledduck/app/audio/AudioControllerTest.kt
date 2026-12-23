@@ -320,4 +320,85 @@ class AudioControllerTest {
         controller.setNeeds(tunerNeeds)
         assertFalse(tone.started)
     }
+
+    @Test
+    fun checkInputShowsAMicThatWasLost() {
+        readyForMic()
+        controller.setNeeds(tunerNeeds)
+        tuner.nextReading = TunerReading(hasPitch = true, midi = 69)
+        controller.pollOnce()
+        tuner.die()
+        assertTrue("nothing has looked yet", controller.status.value.inputRunning)
+        controller.checkInput()
+        scope.runCurrent()
+        assertFalse(controller.status.value.inputRunning)
+        assertEquals("the input stopped", controller.status.value.error)
+        assertFalse(controller.reading.value.hasPitch)
+        assertEquals("it does not reopen by itself", 1, tuner.startCount)
+    }
+
+    @Test
+    fun checkInputShowsAMicThatCameBackByItself() {
+        readyForMic()
+        controller.setNeeds(tunerNeeds)
+        tuner.die()
+        controller.checkInput()
+        scope.runCurrent()
+        tuner.running = true
+        controller.checkInput()
+        scope.runCurrent()
+        assertTrue(controller.status.value.inputRunning)
+        assertEquals("", controller.status.value.error)
+    }
+
+    @Test
+    fun checkInputChangesNothingWhileTheEngineAgreesOrNothingNeedsIt() {
+        val lines = mutableListOf<String>()
+        val logged = AudioController(tuner, tone, scope, autoPoll = false, log = { lines.add(it) })
+        logged.setForeground(true)
+        logged.setMicPermission(true)
+        logged.setNeeds(tunerNeeds)
+        scope.runCurrent()
+        val before = lines.size
+        logged.checkInput()
+        scope.runCurrent()
+        assertEquals(before, lines.size)
+        logged.setNeeds(emptySet())
+        scope.runCurrent()
+        val stopped = lines.size
+        logged.checkInput()
+        scope.runCurrent()
+        assertEquals(stopped, lines.size)
+        assertEquals("", logged.status.value.error)
+    }
+
+    @Test
+    fun retryInputReopensAMicThatCouldNotBeOpened() {
+        tuner.micAvailable = false
+        readyForMic()
+        controller.setNeeds(tunerNeeds)
+        controller.retryInput()
+        scope.runCurrent()
+        assertFalse(tuner.running)
+        assertEquals("could not open the microphone", controller.status.value.error)
+        tuner.micAvailable = true
+        controller.retryInput()
+        scope.runCurrent()
+        assertTrue(tuner.running)
+        assertTrue(controller.status.value.inputRunning)
+        assertEquals("", controller.status.value.error)
+    }
+
+    @Test
+    fun retryInputLeavesARunningOrUnwantedInputAlone() {
+        readyForMic()
+        controller.retryInput()
+        scope.runCurrent()
+        assertFalse("no tool needs it", tuner.running)
+        controller.setNeeds(tunerNeeds)
+        controller.retryInput()
+        scope.runCurrent()
+        assertEquals(1, tuner.startCount)
+        assertEquals(0, tuner.stops)
+    }
 }

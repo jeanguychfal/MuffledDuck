@@ -18,6 +18,14 @@ val hasReleaseKey = keystorePath != null && file(keystorePath).exists()
 val abisFromProperty: List<String>? =
     (findProperty("md.abis") as String?)?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }
 
+// The Android system of the JVM tests (sdk = 34 of Robolectric 4.14.1). Gradle downloads it, with its retries and its
+// cache. Robolectric's own download has neither, and Maven Central often refused it in CI.
+val robolectricAndroidJar: Configuration by configurations.creating { isTransitive = false }
+val robolectricAndroid = tasks.register<Sync>("robolectricAndroid") {
+    from(robolectricAndroidJar)
+    into(layout.buildDirectory.dir("robolectric-android"))
+}
+
 android {
     namespace = "com.muffledduck.app"
     compileSdk = 35
@@ -85,6 +93,9 @@ android {
             isIncludeAndroidResources = true
             all {
                 it.systemProperty("robolectric.pixelCopyRenderMode", "hardware")
+                it.dependsOn(robolectricAndroid)
+                it.systemProperty("robolectric.offline", "true")
+                it.systemProperty("robolectric.dependency.dir", robolectricAndroid.get().destinationDir.path)
                 // Always write the Roborazzi screenshots (reviewed as a CI artifact, not compared).
                 it.systemProperty("roborazzi.test.record", "true")
             }
@@ -128,6 +139,7 @@ dependencies {
     testImplementation(composeBom)
     testImplementation("androidx.compose.ui:ui-test-junit4")
     testImplementation("org.robolectric:robolectric:4.14.1")
+    robolectricAndroidJar("org.robolectric:android-all-instrumented:14-robolectric-10818077-i7")
     testImplementation("androidx.test:core:1.6.1")
     testImplementation("io.github.takahirom.roborazzi:roborazzi:1.32.2")
     testImplementation("io.github.takahirom.roborazzi:roborazzi-compose:1.32.2")

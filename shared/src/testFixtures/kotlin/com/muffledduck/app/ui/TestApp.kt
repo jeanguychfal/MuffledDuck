@@ -3,6 +3,7 @@ package com.muffledduck.app.ui
 import com.muffledduck.app.audio.AudioController
 import com.muffledduck.app.createRecordController
 import com.muffledduck.app.fakes.FakeCallMonitor
+import com.muffledduck.app.fakes.FakeEditEngine
 import com.muffledduck.app.fakes.FakeFilePlayer
 import com.muffledduck.app.fakes.FakeRecorderEngine
 import com.muffledduck.app.fakes.FakeRecordingSharer
@@ -27,9 +28,12 @@ class TestApp(settings: Settings = Settings()) {
     val calls = FakeCallMonitor()
     val player = FakeFilePlayer()
     val folder: File = Files.createTempDirectory("recordings").toFile()
+    val editing = FakeEditEngine()
+    val preview = File(Files.createTempDirectory("preview").toFile(), "preview.wav")
     val record = createRecordController(
         audio, recorder, folder, calls, player, FakeRecordingSharer(), CoroutineScope(Dispatchers.Unconfined),
         engineDispatcher = Dispatchers.Unconfined, postToMain = { it() },
+        editEngine = editing, previewFile = preview,
     )
     val context = ToolContext(audio, store, record)
 

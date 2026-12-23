@@ -79,15 +79,15 @@ class PlaybackControllerTest {
     }
 
     @Test
-    fun thePositionFollowsThePlayerTenTimesASecond() {
+    fun thePositionFollowsThePlayerThirtyTimesASecond() {
         playback.play(first)
         fake.positionMs = 700
-        scope.advanceTimeBy(99)
+        scope.advanceTimeBy(32)
         assertEquals(0, playback.state.value.positionMs)
         scope.advanceTimeBy(2)
         assertEquals(700, playback.state.value.positionMs)
         fake.positionMs = 800
-        scope.advanceTimeBy(100)
+        scope.advanceTimeBy(33)
         assertEquals(800, playback.state.value.positionMs)
     }
 

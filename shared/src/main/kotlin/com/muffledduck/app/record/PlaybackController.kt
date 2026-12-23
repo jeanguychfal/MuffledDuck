@@ -37,7 +37,7 @@ class PlaybackController(
 ) {
     private val _state = MutableStateFlow(PlaybackState())
 
-    /** The position is updated 10 times a second while playing. */
+    /** The position is updated about 30 times a second while playing. */
     val state: StateFlow<PlaybackState> = _state.asStateFlow()
 
     /** Counts the files asked for and the closes, so that what arrives for an earlier one is recognized. */
@@ -204,6 +204,6 @@ class PlaybackController(
     }
 
     private companion object {
-        const val POSITION_PERIOD_MS = 100L
+        const val POSITION_PERIOD_MS = 33L
     }
 }

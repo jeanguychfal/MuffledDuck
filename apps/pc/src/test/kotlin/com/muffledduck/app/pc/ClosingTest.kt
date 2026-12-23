@@ -2,7 +2,11 @@ package com.muffledduck.app.pc
 
 import com.muffledduck.app.audio.AudioController
 import com.muffledduck.app.createRecordController
+import com.muffledduck.app.edit.EditKind
+import com.muffledduck.app.edit.EditPhase
+import com.muffledduck.app.edit.FrameRange
 import com.muffledduck.app.fakes.FakeCallMonitor
+import com.muffledduck.app.fakes.FakeEditEngine
 import com.muffledduck.app.fakes.FakeFilePlayer
 import com.muffledduck.app.fakes.FakeRecorderEngine
 import com.muffledduck.app.fakes.FakeRecordingSharer
@@ -36,6 +40,7 @@ class ClosingTest {
     private val mainScope = CoroutineScope(Dispatchers.Unconfined)
     private val tuner = FakeTunerEngine()
     private val recorder = FakeRecorderEngine()
+    private val editing = FakeEditEngine()
     private val lines = mutableListOf<String>()
     private val audio = AudioController(
         tuner, FakeToneEngine(), mainScope, autoPoll = false, engineDispatcher = dispatcher,
@@ -44,7 +49,7 @@ class ClosingTest {
     private val record by lazy {
         createRecordController(
             audio, recorder, folder, FakeCallMonitor(), FakeFilePlayer(), FakeRecordingSharer(), mainScope,
-            engineDispatcher = dispatcher, postToMain = { it() }, log = ::log,
+            engineDispatcher = dispatcher, postToMain = { it() }, log = ::log, editEngine = editing,
         )
     }
     private val exits = AtomicInteger()
@@ -172,6 +177,54 @@ class ClosingTest {
         engineThread.execute { release.await(30, TimeUnit.SECONDS) }
         val ms = closeAndWait(closing(limitMs = 200, log = { release.await(30, TimeUnit.SECONDS) }))
         assertTrue("$ms ms", ms in 700..2000)
+    }
+
+    /** Opens a recording, cuts it and asks to save it: 9 s. */
+    private fun startSave() {
+        folder.mkdirs()
+        FakeRecorderEngine.writeWav(File(folder, "old.wav"), 10_000)
+        start()
+        record.editor.open(record.recordings.value!!.single())
+        settle()
+        assertEquals(EditPhase.Ready, record.editor.state.value?.phase)
+        record.editor.select(FrameRange(0, 48_000))
+        record.editor.apply(EditKind.Cut)
+        settle()
+    }
+
+    @Test
+    fun closedDuringASaveTheRecordingIsComplete() {
+        startSave()
+        val writing = CountDownLatch(1)
+        editing.onWrite = {
+            writing.countDown()
+            Thread.sleep(500)
+        }
+        record.editor.save()
+        assertTrue(writing.await(5, TimeUnit.SECONDS))
+        closeAndWait()
+        assertTrue(finished)
+        assertEquals(listOf("old edited.wav", "old.wav"), takes())
+        assertEquals(9000L, recorder.wavDurationMs(File(folder, "old edited.wav")))
+        assertFalse(lines.any { "gave up" in it })
+    }
+
+    @Test
+    fun aSaveThatHangsIsGivenUpAndItsFileDeletedAtTheNextStart() {
+        startSave()
+        val writing = CountDownLatch(1)
+        editing.onWrite = {
+            writing.countDown()
+            release.await(30, TimeUnit.SECONDS)
+        }
+        record.editor.save()
+        assertTrue(writing.await(5, TimeUnit.SECONDS))
+        val ms = closeAndWait()
+        assertTrue("$ms ms", ms in 4500..5500)
+        assertEquals(listOf("old edited.wav.saving", "old.wav"), takes())
+        assertEquals(emptyList<Any>(), RecordingStore(folder, recorder::wavDurationMs, ::log).recover())
+        assertEquals(listOf("old.wav"), takes())
+        assertTrue(lines.none { "old" in it })
     }
 
     @Test

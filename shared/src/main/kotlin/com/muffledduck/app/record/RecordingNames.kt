@@ -11,7 +11,14 @@ enum class NameProblem { Empty, Forbidden, AlreadyUsed }
 object RecordingNames {
     const val MAX_LENGTH = 60
 
+    private const val JOINER = 0x200D
+    private val VARIATIONS = 0xFE00..0xFE0F
+    private val SKIN_TONES = 0x1F3FB..0x1F3FF
+    private val TAGS = 0xE0020..0xE007F
+    private val FLAG_LETTERS = 0x1F1E6..0x1F1FF
+
     private const val FORBIDDEN_CHARACTERS = "/\\:*?\"<>|"
+    private val editedEnding = Regex(""" edited( \(\d+\))?$""")
     private val defaultFormat: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH.mm.ss", Locale.ROOT)
 
     /** The date and time of [start], with " (2)", " (3)"... if a name of [taken] already has it. */
@@ -27,6 +34,61 @@ object RecordingNames {
             candidate = "$name ($number)"
         }
         return candidate
+    }
+
+    /**
+     * The name of an edited copy of [name]: "name edited", or "name edited (2)", (3)... so that no name of [taken]
+     * has it. A copy of a copy does not say "edited" twice, and the first part is shortened to fit [MAX_LENGTH].
+     */
+    fun edited(name: String, taken: Collection<String>): String {
+        val base = name.replace(editedEnding, "")
+        var number = 1
+        while (true) {
+            val ending = if (number == 1) " edited" else " edited ($number)"
+            val candidate = (shortened(base, MAX_LENGTH - ending.length).trimEnd() + ending).trimStart()
+            if (!isUsed(candidate, taken)) {
+                return candidate
+            }
+            number++
+        }
+    }
+
+    /** At most [length] characters of [name], without cutting a character in two, an emoji of several included. */
+    private fun shortened(name: String, length: Int): String {
+        if (name.length <= length) {
+            return name
+        }
+        var end = length
+        while (end > 0 && joins(name, end)) {
+            end--
+        }
+        return name.substring(0, end)
+    }
+
+    /** True if [name] cannot be cut before [index]. Android's and Java's BreakIterator do not agree on emoji. */
+    private fun joins(name: String, index: Int): Boolean {
+        if (name[index].isLowSurrogate() && name[index - 1].isHighSurrogate()) {
+            return true
+        }
+        val next = name.codePointAt(index)
+        val previous = name.codePointBefore(index)
+        val type = Character.getType(next)
+        return next == JOINER || previous == JOINER ||
+            next in VARIATIONS || next in SKIN_TONES || next in TAGS ||
+            type == Character.NON_SPACING_MARK.toInt() || type == Character.ENCLOSING_MARK.toInt() ||
+            type == Character.COMBINING_SPACING_MARK.toInt() ||
+            (next in FLAG_LETTERS && previous in FLAG_LETTERS && flagLettersBefore(name, index) % 2 == 1)
+    }
+
+    /** A flag is a pair of these letters: how many stand just before [index]. */
+    private fun flagLettersBefore(name: String, index: Int): Int {
+        var at = index
+        var count = 0
+        while (at > 0 && name.codePointBefore(at) in FLAG_LETTERS) {
+            at -= Character.charCount(name.codePointBefore(at))
+            count++
+        }
+        return count
     }
 
     /** Removes the spaces at both ends and a typed ".wav". */

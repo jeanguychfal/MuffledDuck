@@ -3,6 +3,9 @@ package com.muffledduck.app.record
 import com.muffledduck.app.audio.AudioController
 import com.muffledduck.app.audio.InputHold
 import com.muffledduck.app.audio.InputSource
+import com.muffledduck.app.edit.EditController
+import com.muffledduck.app.edit.EditEngine
+import java.io.File
 import java.time.Clock
 import java.time.LocalDateTime
 import kotlin.math.log10
@@ -34,8 +37,8 @@ data class RecordState(
 data class LevelState(val levelDb: Float? = null, val tooLoud: Boolean = false)
 
 /**
- * The take, the level meter, the list of recordings and the notice. Created once for the whole app, and given to
- * the screens as `context.record`.
+ * The take, the level meter, the list of recordings, the notice and the [editor]. Created once for the whole app, and
+ * given to the screens as `context.record`.
  *
  * Called on the main thread, except [pollOnce]. Every blocking call runs on [engineDispatcher] (the audio-control
  * thread, the same instance as [AudioController], so that its order replaces locks) and the outcome is posted back
@@ -57,6 +60,9 @@ class RecordController(
     private val log: (String) -> Unit = {},
     val playback: PlaybackController,
     val sharer: RecordingSharer,
+    editEngine: EditEngine = EditEngine { null },
+    /** What the editor plays when it is not the recording itself. Deleted at the start. */
+    private val previewFile: File? = null,
 ) {
     /** Why a take ends, or was never started. [words] is what its log line says. */
     private enum class End(val words: String) {
@@ -95,6 +101,16 @@ class RecordController(
     /** Newest first; null until read once. */
     val recordings: StateFlow<List<Recording>?> = _recordings.asStateFlow()
 
+    /** No take starts while it is open. */
+    val editor: EditController = EditController(
+        editEngine, store, previewFile, playback, scope, engineDispatcher, postToMain, log,
+        onSaved = { _recordings.value = it },
+    )
+
+    init {
+        editor.blocked = { _state.value.phase != TakePhase.Idle }
+    }
+
     /** The take in progress, if any. Written on the main thread. */
     @Volatile private var take: Take? = null
     private var tabVisible = false
@@ -107,9 +123,14 @@ class RecordController(
     private var loudInTake = false
     private var loudUntilNanos: Long? = null
 
-    /** At app start: recovers the interrupted takes, then reads the list. */
+    /** At app start: deletes the editor's preview, recovers the interrupted takes, then reads the list. */
     fun start() {
         scope.launch(engineDispatcher) {
+            previewFile?.let {
+                if (!it.delete() && it.exists()) {
+                    log("editor: the preview cannot be deleted")
+                }
+            }
             val recovered = store.recover()
             val list = store.list()
             postToMain {
@@ -128,7 +149,7 @@ class RecordController(
     }
 
     fun record() {
-        if (_state.value.phase != TakePhase.Idle) {
+        if (_state.value.phase != TakePhase.Idle || editor.state.value != null) {
             return
         }
         val mine = Take()
@@ -177,17 +198,19 @@ class RecordController(
         if (visible) {
             audio.setInput(InputSource.Microphone)
         } else {
+            editor.pause()
             playback.pause()
         }
     }
 
-    /** False: ends the take and pauses playback. Call it before [AudioController.setForeground]. */
+    /** False: ends the take and pauses playback, the editor's too. Call it before [AudioController.setForeground]. */
     fun setForeground(value: Boolean) {
         if (value) {
             return
         }
         // A take that is already ending keeps its notice: the user did not leave first.
         take?.takeUnless { it.ending }?.let { end(it, End.LeftApp) }
+        editor.pause()
         playback.pause()
     }
 

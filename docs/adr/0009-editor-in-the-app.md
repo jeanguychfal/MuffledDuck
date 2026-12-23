@@ -4,6 +4,7 @@
 - **Date:** 2026-12-23
 - **Feature:** 003-waveform-editing
 - **Design doc:** [003-waveform-editing](../design/003-waveform-editing.md)
+- **Partly replaced by [0010](0010-edit-tab-import.md#what-changes-in-adr-0009):** the editor has its own tab, and a take can run while it is open. Lines marked *(0010)* are no longer right
 
 Playback, saving, state and screens, for the phone and the PC. [ADR 0008](0008-edit-library.md) covers the edits themselves.
 The [task list](#tasks) at the end is for both.
@@ -34,7 +35,7 @@ The [task list](#tasks) at the end is for both.
 RecordController ── editor: EditController ── EditEngine / EditSession (NativeEditEngine: JNI, EditHost)
         │                    ├── RecordingStore      name, partial file, rename, delete
         │                    └── PlaybackController  the same one as the list's
-RecordTool: the editor if one is open, else the list      ui/edit/: EditorScreen, Waveform, Overview
+RecordTool (0010: EditTool): the editor if one is open, else the list      ui/edit/: EditorScreen, Waveform, Overview
 ```
 
 ### Playback
@@ -56,7 +57,7 @@ RecordTool: the editor if one is open, else the list      ui/edit/: EditorScreen
 
 ### Microphone, banner and screen
 
-`AppShell` gives `setNeeds(emptySet())` while the Record tab shows an open editor, and the tool's needs otherwise. The microphone closes, and the banner
+*(0010: the Edit tool has no needs; none of this special case is left.)* `AppShell` gives `setNeeds(emptySet())` while the Record tab shows an open editor, and the tool's needs otherwise. The microphone closes, and the banner
 goes with it, since nothing needs a permission. No other change in `AudioController`. `KeepScreenOn` already follows the playback. The **Edit** click empties them too, before
 `open`: otherwise closing a playback of the list would start the microphone during the load (found by the review of task 6).
 
@@ -122,8 +123,8 @@ class EditController(engine: EditEngine, store: RecordingStore, previewFile: Fil
                      engineDispatcher: CoroutineDispatcher, postToMain: (() -> Unit) -> Unit, log: (String) -> Unit,
                      onSaved: (List<Recording>) -> Unit) {
     val state: StateFlow<EditState?>                           // null: the list is shown
-    val isOpen: StateFlow<Boolean>                             // apart, so that the shell is not redrawn with the cursor
-    fun open(recording: Recording)                             // closes the playback of the list first
+    val isOpen: StateFlow<Boolean>                             // (0010: `recording`) apart, so that the shell is not redrawn with the cursor
+    fun open(recording: Recording)                             // closes the playback of the list first (0010: no longer)
     fun leave(); fun cancelLeaving(); fun discard()            // leave() asks if there are edits, and does nothing while saving
     fun tap(frame: Long)
     fun select(range: FrameRange)                              // already within the rules of Selections
@@ -162,7 +163,7 @@ internal fun editTime(frames: Long, sampleRate: Int): String
 // Changes in existing classes
 class RecordController(/* ... */ editEngine: EditEngine = EditEngine { null }, previewFile: File? = null) {
     val editor: EditController
-    // start(): also deletes the preview. record(): nothing while the editor is open. setTabVisible(false), setForeground(false): also editor.pause()
+    // start(): also deletes the preview. record(): nothing while the editor is open (0010: allowed). setTabVisible(false), setForeground(false): also editor.pause()
 }
 internal fun createRecordController(/* the same two, last, same defaults */): RecordController
 class RecordingStore {
@@ -177,7 +178,7 @@ object RecordingNames { fun edited(name: String, taken: Collection<String>): Str
 - The defaults keep the existing tests unchanged: nothing can be edited, and there is no preview to write or delete. Both apps pass the real ones.
 - `RecordingNames.edited`: removes a final " edited" or " edited (n)", adds " edited", then " (2)", " (3)"... and shortens the first part so that the whole
   has at most 60 characters. It never cuts an emoji in two and leaves no space before " edited".
-- `open` does nothing during a take. `SystemBack` is called only by the editor's screen, so back on another tab works as today.
+- `open` does nothing during a take. `SystemBack` is called only by the editor's screen, so back on another tab works as today. *(0010: `SystemBack` also holds the first screen of the Edit tab during a take.)*
 - **After an edit or undo:** *Trim* shows the whole recording. Otherwise a view of the whole stays whole; any other keeps its start and length within the new
   length, then moves by `showing` to the cursor. Each step remembers its selection, which undo gives back.
 - **Gestures** (`Waveform.kt`): one pointer selects after the touch slop, or moves a grip within 24 dp. A second finger ends the selection begun by the first, puts the old

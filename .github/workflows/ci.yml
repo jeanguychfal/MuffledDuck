@@ -282,6 +282,16 @@ jobs:
             android/app/build/reports/tests/
           if-no-files-found: ignore
 
+      # ADR 0006: the screens of the phone do not change. The hashes printed here are the content of
+      # screenshots.sha256. A missing screenshot and one without a hash both fail.
+      - name: Screenshots are unchanged
+        working-directory: android/app/build/outputs/roborazzi
+        run: |
+          sha256sum -- *.png
+          hashes=../../../src/test/screenshots.sha256
+          sha256sum --check --strict --quiet "$hashes"
+          diff <(sed 's/^[0-9a-f]*  //' "$hashes" | LC_ALL=C sort) <(ls -- *.png | LC_ALL=C sort)
+
       - name: Rename APK
         run: |
           mkdir -p dist

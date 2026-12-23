@@ -25,6 +25,9 @@ top of [ADR 0006, Tasks](../../adr/0006-pc-app-build-and-shared-ui.md#tasks).
 3. Test closing with a take, without one, while starting, with a blocked engine, and twice.
 4. Clips, from the review of 002-06: close the clip when playback ends or pauses for long, because an open output keeps the PC awake; at the end, seek to 0 before
    playing again, not after; calls on one clip never overlap.
+5. From the review of 002-07: tests for a resize during a take (`PcWindowTest.kt`), for a lost and returned input while a take holds the microphone, and for a check
+   queued when the input is closed (`AudioControllerTest.kt`). If the native library cannot be loaded, or an exception is caught nowhere, a line goes to the log
+   (`Main.kt`, `PcOptions.kt`). These files are added to the task.
 
 ## Done when
 

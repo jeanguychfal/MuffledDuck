@@ -18,6 +18,19 @@ val hasReleaseKey = keystorePath != null && file(keystorePath).exists()
 val abisFromProperty: List<String>? =
     (findProperty("md.abis") as String?)?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }
 
+// The two Android systems that Robolectric 4.14.1 opens for the JVM tests: theirs (sdk = 34) and the newest that it
+// knows (35). Gradle gets them (settings.gradle.kts says where), as Maven Central often refused Robolectric's own
+// download in CI. One configuration for each, as one configuration keeps a single version of a library.
+val robolectricAndroidJars = listOf("14-robolectric-10818077-i7", "15-robolectric-12650502-i7").map { version ->
+    configurations.detachedConfiguration(
+        dependencies.create("org.robolectric:android-all-instrumented:$version"),
+    ).apply { isTransitive = false }
+}
+val robolectricAndroid = tasks.register<Sync>("robolectricAndroid") {
+    from(robolectricAndroidJars)
+    into(layout.buildDirectory.dir("robolectric-android"))
+}
+
 android {
     namespace = "com.muffledduck.app"
     compileSdk = 35
@@ -85,6 +98,9 @@ android {
             isIncludeAndroidResources = true
             all {
                 it.systemProperty("robolectric.pixelCopyRenderMode", "hardware")
+                it.dependsOn(robolectricAndroid)
+                it.systemProperty("robolectric.offline", "true")
+                it.systemProperty("robolectric.dependency.dir", robolectricAndroid.get().destinationDir.path)
                 // Always write the Roborazzi screenshots (reviewed as a CI artifact, not compared).
                 it.systemProperty("roborazzi.test.record", "true")
             }

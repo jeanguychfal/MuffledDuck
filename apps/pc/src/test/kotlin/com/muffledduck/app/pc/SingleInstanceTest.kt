@@ -54,7 +54,15 @@ class SingleInstanceTest {
             child.destroyForcibly()
             assertTrue(child.waitFor(10, TimeUnit.SECONDS))
         }
-        SingleInstance.acquire(data)!!.use { assertNotNull(it) }
+        // Windows may free the lock of a killed process a moment after the process has ended.
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
+        var next = SingleInstance.acquire(data)
+        while (next == null && System.nanoTime() < deadline) {
+            Thread.sleep(50)
+            next = SingleInstance.acquire(data)
+        }
+        assertNotNull(next)
+        next!!.close()
     }
 
     @Test

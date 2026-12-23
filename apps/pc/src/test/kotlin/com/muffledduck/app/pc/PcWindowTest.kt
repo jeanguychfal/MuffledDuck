@@ -45,6 +45,11 @@ class PcWindowTest {
     }
 
     @Test
+    fun theWindowHasItsIconInTheSizesOfWindows() {
+        assertEquals(listOf(16, 24, 32, 48, 256), windowIcons().map { it.getWidth(null) })
+    }
+
+    @Test
     fun theWindowOpensAt1000By640OrSmallerToFitTheScreen() {
         assertEquals(DpSize(1000.dp, 640.dp), openingSize(1920, 1040))
         assertEquals(DpSize(800.dp, 560.dp), openingSize(800, 560))

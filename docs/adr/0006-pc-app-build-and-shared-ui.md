@@ -193,7 +193,19 @@ The PM copies the figures here. The runner has no GPU: a pass proves that a proc
 **not** prove that the Direct3D driver, the screen's refresh rate or a 4K window of the PO's PC behave: that is AC12, by hand. The renderer in use is
 written in the log, and `SKIKO_RENDER_API=SOFTWARE` is the way out if a driver misbehaves. A failure on the runner is first repeated once: its cores are shared.
 
-**Result:** to be filled in by task 1.
+**Result** (2026-12-23, `windows-2022`, no GPU, 2 cores, Direct3D renderer):
+
+| | First run, [51254712928](https://github.com/jeanguychfal/MuffledDuck/actions/runs/51254712928) | Repeat, [51255502279](https://github.com/jeanguychfal/MuffledDuck/actions/runs/51255502279) |
+|---|---|---|
+| Zip / extracted | 61.3 MB / 132.0 MB: passes | the same |
+| 95th percentile, three automatic runs | 32.83, 33.15, 33.31 ms: median run **misses** the limit | 27.78, 27.80, 28.88 ms: passes |
+| 95th percentile, software renderer | 35.44 ms | 28.25 ms |
+| Median gap, automatic | 16.9 to 18.1 ms | 16.3 to 16.4 ms |
+| Starts alone | exit code 0, 4 of 4 | exit code 0, 4 of 4 |
+
+Size passes with a wide margin. Drawing passes on the one repeat allowed above, with a thin margin, and without the load of the C++ analysis. The work
+goes on. The check stays a measurement: after task 7 the frame times are printed by `pc-windows` but do not fail it, so that a busy runner cannot
+block a release. AC12, on the PO's PC, decides.
 
 ## Phone baseline (AC1, AC3)
 

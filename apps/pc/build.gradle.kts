@@ -46,6 +46,7 @@ compose.desktop {
 if (noGoogle) {
     configurations.configureEach {
         exclude(group = "androidx.annotation")
+        exclude(group = "androidx.arch.core")
         exclude(group = "androidx.collection")
         exclude(group = "androidx.lifecycle")
     }

@@ -4,7 +4,6 @@ import android.os.Handler
 import android.os.HandlerThread
 import android.view.Choreographer
 import androidx.compose.runtime.MonotonicFrameClock
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
 
 /**
@@ -27,12 +26,4 @@ class VsyncFrameClock : MonotonicFrameClock {
             handler.post { choreographer.postFrameCallback(callback) }
             continuation.invokeOnCancellation { handler.post { choreographer.removeFrameCallback(callback) } }
         }
-}
-
-/** A frame clock on a fixed timer: for JVM tests (no display) and as a fallback. */
-class IntervalFrameClock(private val intervalMs: Long) : MonotonicFrameClock {
-    override suspend fun <R> withFrameNanos(onFrame: (frameTimeNanos: Long) -> R): R {
-        delay(intervalMs)
-        return onFrame(System.nanoTime())
-    }
 }

@@ -1,5 +1,6 @@
 package com.muffledduck.app.audio
 
+import com.muffledduck.app.loadNativeLibrary
 import com.muffledduck.app.model.Instrument
 import com.muffledduck.app.model.SpectrumFrame
 import com.muffledduck.app.model.TunerReading
@@ -97,7 +98,7 @@ class NativeTunerEngine : TunerEngine, RecorderEngine {
 
     private companion object {
         init {
-            System.loadLibrary("muffledduck_jni")
+            loadNativeLibrary()
         }
 
         @JvmStatic external fun nativeCreate(): Long

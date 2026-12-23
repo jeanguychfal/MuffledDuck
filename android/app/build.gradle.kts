@@ -42,6 +42,12 @@ android {
         }
     }
 
+    // Shared with the PC app, which has a build of its own (docs/adr/0006).
+    sourceSets {
+        getByName("main").kotlin.srcDir("../../shared/src/main/kotlin")
+        getByName("test").kotlin.srcDir("../../shared/src/testFixtures/kotlin")
+    }
+
     signingConfigs {
         if (hasReleaseKey) {
             create("release") {

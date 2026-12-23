@@ -8,8 +8,8 @@
 Prints GitHub Actions outputs (key=value):
     modules  libraries whose tests must run: the changed ones and those that depend on them
     apps     true when the CLI, the desktop app or the shared build files changed
-    android  true when the Android app changed
-    pc       true when the Compose PC app (apps/pc) changed
+    android  true when the Android app or the shared Kotlin (shared/) changed
+    pc       true when the Compose PC app (apps/pc) or the shared Kotlin changed
 
 The dependencies are read from the CMake files, so a new library needs no change here.
 Pull requests into main do not use this: they always test everything.
@@ -27,6 +27,7 @@ TEST_CALL = re.compile(r"^md_add_module_tests\(\s*(\w+)([^)]*)\)", re.MULTILINE)
 
 NO_BUILD = ("docs/", ".claude/")
 ANDROID = ("android/", "scripts/android/")
+SHARED = ("shared/",)  # Kotlin compiled by the phone's build and by the PC's
 PC = ("apps/pc/",)  # a Gradle build of its own; tested before APPS
 APPS = ("apps/",)
 
@@ -66,7 +67,9 @@ def affected(files: list[str]) -> dict[str, str]:
         parts = file.split("/")
         if file.startswith(NO_BUILD) or file.endswith(".md"):
             continue
-        if file.startswith(ANDROID):
+        if file.startswith(SHARED):
+            android = pc = True
+        elif file.startswith(ANDROID):
             android = True
         elif file.startswith(PC):
             pc = True

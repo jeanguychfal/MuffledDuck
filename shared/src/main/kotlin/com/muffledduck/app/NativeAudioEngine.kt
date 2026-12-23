@@ -35,7 +35,7 @@ class NativeAudioEngine : AudioEngine {
 
     private companion object {
         init {
-            System.loadLibrary("muffledduck_jni")
+            loadNativeLibrary()
         }
 
         @JvmStatic external fun nativeCreate(): Long

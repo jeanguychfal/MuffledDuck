@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import com.muffledduck.app.BuildConfig
 import com.muffledduck.app.R
 import com.muffledduck.app.audio.InputSource
+import com.muffledduck.app.record.TakePhase
 import com.muffledduck.app.settings.Settings
 import com.muffledduck.app.settings.ThemeMode
 import com.muffledduck.app.ui.Tool
@@ -102,6 +103,9 @@ private fun SettingsScreen(context: ToolContext) {
     val settings by context.settings.settings.collectAsState()
     val input by context.audio.inputSource.collectAsState()
     val status by context.audio.status.collectAsState()
+    val record by context.record.state.collectAsState()
+    // A take stays on the input it started with.
+    val inputEnabled = record.phase == TakePhase.Idle
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp).testTag("settings_screen"),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -130,12 +134,14 @@ private fun SettingsScreen(context: ToolContext) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(
                 selected = input == InputSource.Microphone,
+                enabled = inputEnabled,
                 onClick = { context.audio.setInput(InputSource.Microphone) },
                 label = { Text(stringResource(R.string.input_microphone)) },
                 modifier = Modifier.testTag("input_microphone"),
             )
             FilterChip(
                 selected = input is InputSource.TestTone,
+                enabled = inputEnabled,
                 onClick = { context.audio.setInput(InputSource.TestTone((input as? InputSource.TestTone)?.frequencyHz ?: 440f)) },
                 label = { Text(stringResource(R.string.input_test_tone)) },
                 modifier = Modifier.testTag("input_test_tone"),
@@ -145,6 +151,8 @@ private fun SettingsScreen(context: ToolContext) {
             Text(stringResource(R.string.test_tone_value, tone.frequencyHz))
             // Logarithmic slider: equal distances = equal musical intervals.
             Slider(
+                enabled = inputEnabled,
+                modifier = Modifier.testTag("test_tone_slider"),
                 value = ln(tone.frequencyHz / TONE_MIN_HZ) / ln(TONE_MAX_HZ / TONE_MIN_HZ),
                 onValueChange = { position ->
                     val hz = TONE_MIN_HZ * exp(position * ln(TONE_MAX_HZ / TONE_MIN_HZ))

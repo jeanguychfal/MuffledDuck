@@ -22,6 +22,11 @@ class FakeTunerEngine(var micAvailable: Boolean = true) : TunerEngine {
     var stops = 0
     private var starts = 0
 
+    /** The stream dies, as when Android disconnects it and it cannot be reopened. */
+    fun die() {
+        running = false
+    }
+
     override fun startMicrophone(): Boolean {
         if (!micAvailable) return false
         running = true

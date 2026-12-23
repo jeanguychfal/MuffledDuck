@@ -56,7 +56,8 @@ md_add_module_tests(profiles
   LINK muffledduck::profiles)
 
 md_add_module_tests(engine
-  SOURCES AnalysisEngineTest.cpp OfflineAnalysisTest.cpp SpscRingBufferTest.cpp TripleBufferTest.cpp
+  SOURCES AnalysisEngineTest.cpp OfflineAnalysisTest.cpp SpscRingBufferTest.cpp TakeRecorderTest.cpp
+    TripleBufferTest.cpp
   LINK muffledduck::engine muffledduck::audio_wav muffledduck::io)
 target_compile_definitions(md_tests_engine PRIVATE MD_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/golden")
 
@@ -65,5 +66,5 @@ md_add_module_tests(plugins
   LINK muffledduck::plugin_gain)
 
 md_add_module_tests(io
-  SOURCES WavFileTest.cpp
+  SOURCES WavAppenderTest.cpp WavFileTest.cpp
   LINK muffledduck::io)

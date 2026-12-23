@@ -3,14 +3,36 @@
 #include "OboeInputSource.hpp"
 
 #include "muffledduck/audio/SyntheticSource.hpp"
+#include "muffledduck/io/WavFile.hpp"
 
 #include <android/log.h>
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <memory>
+#include <string>
 
 namespace muffledduck::android {
+namespace {
+
+constexpr const char* kTag = "MuffledDuck";
+
+long long toMsRoundedUp(double seconds) { return static_cast<long long>(std::ceil(seconds * 1000.0)); }
+
+const char* describe(engine::TakeEnd end) {
+    switch (end) {
+        case engine::TakeEnd::None: return "no take";
+        case engine::TakeEnd::Stopped: return "stopped";
+        case engine::TakeEnd::InputChanged: return "input changed";
+        case engine::TakeEnd::NoInput: return "no input";
+        case engine::TakeEnd::TimeLimit: return "time limit";
+        case engine::TakeEnd::WriteFailed: return "write failed";
+    }
+    return "unknown";
+}
+
+}  // namespace
 
 bool TunerHost::startMicrophone() {
     std::lock_guard lock(m_mutex);
@@ -43,7 +65,7 @@ void TunerHost::stop() {
     const auto begin = std::chrono::steady_clock::now();
     m_service.stop();
     const std::chrono::duration<double, std::milli> elapsed = std::chrono::steady_clock::now() - begin;
-    __android_log_print(ANDROID_LOG_INFO, "MuffledDuck", "input stopped in %.0f ms", elapsed.count());
+    __android_log_print(ANDROID_LOG_INFO, kTag, "input stopped in %.0f ms", elapsed.count());
 }
 
 bool TunerHost::isRunning() {
@@ -93,6 +115,45 @@ bool TunerHost::readSpectrum(std::span<float> out) {
     std::copy(s.harmonicLevelsDb.begin(), s.harmonicLevelsDb.end(),
               out.begin() + static_cast<std::ptrdiff_t>(kSpectrumHeader + engine::SpectrumSnapshot::kBands));
     return true;
+}
+
+bool TunerHost::startTake(const std::filesystem::path& path, double maxSeconds) {
+    engine::TakeLimits limits;
+    limits.maxSeconds = maxSeconds;
+    const bool started = m_recorder.start(path, limits);
+    __android_log_print(started ? ANDROID_LOG_INFO : ANDROID_LOG_ERROR, kTag, "take %s",
+                        started ? "started" : "could not start");
+    return started;
+}
+
+TunerHost::TakeOutcome TunerHost::finishTake() {
+    const engine::TakeResult result = m_recorder.finish();
+    __android_log_print(ANDROID_LOG_INFO, kTag, "take ended: %s, %llu frames", describe(result.end),
+                        static_cast<unsigned long long>(result.numFrames));
+    if (result.numFrames == 0) {
+        return TakeOutcome::NoSound;
+    }
+    return result.end == engine::TakeEnd::Stopped ? TakeOutcome::Saved : TakeOutcome::EndedEarly;
+}
+
+long long TunerHost::takeElapsedMs() const noexcept {
+    return m_recorder.isActive() ? toMsRoundedUp(m_recorder.seconds()) : -1;
+}
+
+long long TunerHost::wavDurationMs(const std::filesystem::path& path) {
+    try {
+        return toMsRoundedUp(io::readWavDuration(path));
+    } catch (const io::WavError& error) {
+        // The message can hold the path, and so a name that the user typed: never in the log.
+        std::string message = error.what();
+        const std::string file = path.string();
+        const std::size_t at = message.find(file);
+        if (!file.empty() && at != std::string::npos) {
+            message.replace(at, file.size(), "<file>");
+        }
+        __android_log_print(ANDROID_LOG_ERROR, kTag, "length not read: %s", message.c_str());
+        return -1;
+    }
 }
 
 }  // namespace muffledduck::android

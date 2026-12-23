@@ -5,3 +5,15 @@ line here when the task is merged, so parallel tasks do not conflict.
 
 | Task | Libraries | What was done | Lesson for the next developer |
 |---|---|---|---|
+| [001-01](001-01.md) | io | `WavAppender`, a 24-bit WAV that is whole after every append; `readWavDuration` | If its constructor throws, an empty file can stay on disk: remove it or list it as unreadable |
+| [001-03](001-03.md) | android | Recording interfaces, `RecordingNames`, `RecordingStore` with recovery, fakes | `File.usableSpace` is 0 for a folder that does not exist yet. Kotlin without `android.*` can be tested in the cloud container with Maven |
+| [001-02](001-02.md) | audio, engine | `SplitSink`, `TunerService` tap, `TakeRecorder` with its writer thread | Tests write files with fixed names in the temporary folder: set `TMPDIR` when two runs overlap. Run threaded code under ThreadSanitizer |
+| [001-10](001-10.md) | engine | `AnalysisEngine::stopThread()` could wait for ever | With `std::atomic::wait`, read the value to wait on first, then every condition the notifier sets, the stop flag included |
+| [001-04](001-04.md) | android | JNI for takes; `AndroidCallMonitor`, `AndroidFilePlayer`, `AndroidRecordingSharer` | Android classes can be compiled in the cloud container against `org.robolectric:android-all` from Maven Central. `close()` does not cancel an `open()` in progress |
+| [001-11](001-11.md) | io | A growing WAV file can be read on Windows | On Windows, close a file before deleting it in a test. Only a CI run started by hand, or a pull request into `main`, builds Windows |
+| [001-05](001-05.md) | android | `InputHold` in `AudioController`; `PlaybackController` | `PlaybackController` compiles and is tested without Android. Close playback before a take sets `KeepOpen`, or the take loses its microphone |
+| [001-06](001-06.md) | android | `RecordController`: the take, the meter, the list, the notices | The app must call `pollOnce` once per frame off the UI thread. Every end of a take goes through one path: `finishTake`, then commit or discard |
+| [001-07](001-07.md) | android | The app creates the recording classes; strip, notices, screen on | Wiring that takes interfaces (`createRecordController`, `AppForeground`) can be tested on the JVM |
+| [001-08](001-08.md) | android | The Record tab | A `LazyColumn` with keys keeps its first visible row in place, so a row added above it is hidden: scroll to it. The theme's `error` color is pink in dark: use `TunerColors.Off` for red |
+| [001-09](001-09.md) | android | Row menu, rename and delete dialogs, share, whole-app device tests | Never run the device tests on a phone that holds takes: Gradle probably uninstalls the app afterwards. A test of an interruption must last longer than its own wait, or the normal end passes for it |
+| [001-12](001-12.md) | android | Silent return after leaving the app; a log line for every handled error | A file's path in an exception message holds a name the user typed: replace it by `<file>`. Filter logcat by the tag `MuffledDuck`, not by level: Kotlin errors are written as INFO |

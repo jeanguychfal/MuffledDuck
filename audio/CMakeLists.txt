@@ -6,6 +6,7 @@
 add_library(md_audio
   include/muffledduck/audio/IAudioSink.hpp
   include/muffledduck/audio/IAudioSource.hpp
+  include/muffledduck/audio/SplitSink.hpp
   include/muffledduck/audio/SyntheticSource.hpp
   include/muffledduck/audio/ThreadedSource.hpp
   src/SyntheticSource.cpp

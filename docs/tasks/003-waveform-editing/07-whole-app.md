@@ -15,7 +15,7 @@ The finished feature is tested in both apps with the real library, and documente
 Only these may change, plus the dev log `docs/devlog/003-07.md`.
 
 - Create `AD/EditingTest.kt`, `PT/pc/PcEditingTest.kt` (real library: record the test tone, edit, play without speakers, save, close)
-- Change `AD/AndroidFilePlayerTest.kt`, `PT/pc/PcWindowTest.kt` (resize), `docs/ARCHITECTURE.md`, `docs/TESTING_ON_PC.md`
+- Change `AD/AndroidFilePlayerTest.kt`, `PT/pc/PcWindowTest.kt` (resize), `docs/ARCHITECTURE.md`, `docs/ENGINEERING.md` (list of namespaces), `docs/TESTING_ON_PC.md`
 
 Short names: `S/` = `shared/src/main/kotlin/com/muffledduck/app/`, `F/` = `shared/src/testFixtures/kotlin/com/muffledduck/app/`,
 `A/` = `android/app/src/main/java/com/muffledduck/app/`, `AT/` = `android/app/src/test/java/com/muffledduck/app/`,

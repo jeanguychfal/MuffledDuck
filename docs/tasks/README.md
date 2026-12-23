@@ -28,8 +28,8 @@ Kept by the Production Manager. Status: `Waiting` · `Ready` · `In progress` ·
 | [002-09](002-pc-shared-screens/09-delivery.md) | 002-pc-shared-screens | Smoke tests, release and documentation | 002-08 | Merged | [PR 29](https://github.com/jeanguychfal/MuffledDuck/pull/29) |
 | [002-10](../devlog/002-10.md) | 002-pc-shared-screens | Fixes from the first CI runs, by the Production Manager (no task file) | 002-09 | Merged | [PR 30](https://github.com/jeanguychfal/MuffledDuck/pull/30) |
 | [003-01](003-waveform-editing/01-blocks.md) | 003-waveform-editing | Read and write WAV files in blocks | none | Merged | [PR 32](https://github.com/jeanguychfal/MuffledDuck/pull/32) |
-| [003-02](003-waveform-editing/02-edit-library.md) | 003-waveform-editing | The edit library | 003-01 | In progress | `task/003-waveform-editing-02` |
-| [003-03](003-waveform-editing/03-editor-logic.md) | 003-waveform-editing | Editor logic in Kotlin, nothing drawn | none | In progress | `task/003-waveform-editing-03` |
+| [003-02](003-waveform-editing/02-edit-library.md) | 003-waveform-editing | The edit library | 003-01 | Merged | [PR 34](https://github.com/jeanguychfal/MuffledDuck/pull/34) |
+| [003-03](003-waveform-editing/03-editor-logic.md) | 003-waveform-editing | Editor logic in Kotlin, nothing drawn | none | In review | [PR 33](https://github.com/jeanguychfal/MuffledDuck/pull/33) |
 | [003-04](003-waveform-editing/04-bridge.md) | 003-waveform-editing | Bridge and JNI: both apps get the real engine | 003-02, 003-03 | Waiting | |
 | [003-05](003-waveform-editing/05-waveform.md) | 003-waveform-editing | The two waveforms | 003-03 | Waiting | |
 | [003-06](003-waveform-editing/06-editor-screen.md) | 003-waveform-editing | Editor screen and the Edit entry | 003-05 | Waiting | |

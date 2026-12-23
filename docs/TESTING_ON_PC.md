@@ -1,4 +1,78 @@
-# Testing the tuner and spectrum on a PC
+# Testing on a PC
+
+Two parts: [the MuffledDuck app on Windows](#the-muffledduck-app-on-windows), with the checks by hand on the
+PC and on the phone, then [the developer programs](#developer-programs) (tuner and spectrum).
+
+## The MuffledDuck app on Windows
+
+The same screens as the phone, with the computer's microphone and speakers. It needs Windows 10 or 11,
+64-bit, Intel or AMD. No installer, no administrator rights and no Java.
+
+### Get it and start it
+
+Download `MuffledDuck-<version>-windows.zip` from the GitHub release page, next to the phone's APK. Before a
+change is merged, take the artifact **muffledduck-pc-zip** of its CI run instead (GitHub wraps it in a zip of
+its own: extract that one first).
+
+1. Right-click the zip, **Properties**, tick **Unblock** if it is there, **OK**.
+2. Right-click the zip, **Extract All**. Do not start the app from inside the zip.
+3. In the `MuffledDuck` folder, double-click `MuffledDuck.exe`.
+
+If Windows says "Windows protected your PC", click **More info**, then **Run anyway**. It says so because the
+app is not signed. A PC with *Smart App Control*, or managed by a company, may refuse it altogether.
+
+To update, extract the new zip and delete the old folder: recordings and settings stay. Recordings are in the
+`MuffledDuck` folder of your Music folder; the path is written under the list. The log, for a bug report, is
+`%LOCALAPPDATA%\MuffledDuck\muffledduck.log` (`muffledduck.previous.log` for the run before).
+
+### Checks by hand on the PC
+
+CI has no microphone, no speakers, no graphics card and cannot sleep. In this order:
+
+- [ ] Following the three steps above and nothing else, the window shows within about 5 seconds.
+- [ ] **Tuner:** play an instrument. The note and the needle follow as on the phone.
+- [ ] **Spectrum:** it follows the instrument and moves without visible jerks for 10 seconds. Maximize the
+      window and look again.
+- [ ] **Piano:** holding the mouse button sounds a key, sliding changes it, releasing stops it, also when the
+      button is released outside the window.
+- [ ] **Record:** record, then **Stop**. The take is first in the list. It sounds right with **▶** and in
+      another program.
+- [ ] Pause, drag the slider, rename, delete. While a take plays, work in another window: it goes on. Press
+      **Record** while it plays: playback stops and is not in the new take.
+- [ ] **⋮**, **Show in folder:** File Explorer opens with that file selected. Again after renaming the take to
+      a name with spaces, accents and `#`.
+- [ ] During a take, resize the window, minimize it and work elsewhere for a while. The time goes on and the
+      take has no gap.
+- [ ] Make the window narrow: the bar moves to the bottom. It cannot be made very small. A dialog stays open,
+      with what you typed, while you resize.
+- [ ] Close the window with **X** during a take, then start the app again: the take is in the list, plays to the
+      end, and there is no message about it.
+- [ ] Start the app while it is open: "MuffledDuck is already open." The first window is unchanged.
+- [ ] During a take, unplug the microphone (or choose another one in the Windows sound settings): the take
+      stops, is saved, and a notice says so.
+- [ ] With no microphone, or with it refused in Windows, a banner shows. Plug it in or allow it, click
+      **Try again**: it works without a restart.
+- [ ] Unplug the headphones while a take plays: the row is never stuck and **▶** works.
+- [ ] Start a take and leave the PC alone longer than its screen and sleep delays: the screen stays on.
+- [ ] Put the PC to sleep during a take. After waking, the take is saved with the notice, with at most
+      1 second recorded after waking.
+- [ ] Change the computer's clock during a take: the take goes on.
+
+### Checks by hand on the phone
+
+The phone app should be the same as before. In this order:
+
+- [ ] Before updating, note your recordings and change a setting from its usual value.
+- [ ] Install the new APK over the installed app, without uninstalling.
+- [ ] The setting is still changed.
+- [ ] All recordings are listed and play.
+- [ ] **Piano:** several fingers and sliding work, the sound stops when the last finger lifts, the keyboard
+      looks the same, and a screen reader describes it as before.
+- [ ] The other tabs look and behave as before, upright and sideways.
+
+---
+
+## Developer programs
 
 Everything in plan v1 that is not Android-specific runs on the PC: the C++ unit tests, the
 `muffledduck-cli` tools (`pitch` on WAV files, live `tuner` in the terminal) and the desktop app

@@ -6,8 +6,8 @@
 #   android           JVM tests (logic, Compose UI, screenshots) + APK build
 #   android-emulator  on-device tests on an Android emulator: JNI engine, microphone, app lifecycle
 #   pc-linux          Compose PC app: native library, build + tests
-#   pc-windows        Compose PC app on Windows: native library, build + tests, package, size and drawing check
-#   release           on pushes to main only: publish the APK as a GitHub Release
+#   pc-windows        Compose PC app on Windows: native library, build + tests, package, smoke test, zip
+#   release           on pushes to main only: publish the APK and the Windows zip as a GitHub Release
 #
 # Pull requests into main, pushes to main and manual runs run everything. A push to any other branch
 # runs branch-checks, plus android or pc-linux when that app changed. A manual run with scope
@@ -456,64 +456,20 @@ jobs:
         shell: bash
         run: ./android/gradlew --no-daemon -p apps/pc build createDistributable
 
-      # docs/adr/0006, "The two unknowns". Limits: zip 120 MB and folder 300 MB. The time between frames is printed
-      # only ("Result"). The app gets the 440 Hz test tone, which its tuner must read as A4 within 1 cent.
-      - name: Size, test tone and drawing check
+      # docs/adr/0007, "Tests": size, test tone, a take, a second copy, closing, restart, on the packaged app.
+      # The time between frames is printed only (ADR 0006, "Result").
+      - name: Smoke test of the packaged app
         shell: pwsh
-        run: |
-          $ErrorActionPreference = "Stop"
-          $zip = "MuffledDuck-$env:MD_VERSION_NAME-windows.zip"
-          Compress-Archive -Path apps/pc/build/compose/binaries/main/app/MuffledDuck -DestinationPath $zip
-          Expand-Archive -Path $zip -DestinationPath "$env:RUNNER_TEMP/extracted"
-          $folder = "$env:RUNNER_TEMP/extracted/MuffledDuck"
-          $zipBytes = (Get-Item $zip).Length
-          $folderBytes = (Get-ChildItem $folder -Recurse -File | Measure-Object -Property Length -Sum).Sum
-          Write-Output "SIZE zip_bytes=$zipBytes folder_bytes=$folderBytes"
-          if (-not (Test-Path "$folder/app/resources/muffledduck_jni.dll")) { throw "The package has no native library" }
+        timeout-minutes: 10
+        run: >
+          ./scripts/pc/smoke-test.ps1 -AppFolder apps/pc/build/compose/binaries/main/app/MuffledDuck
+          -Zip "MuffledDuck-$env:MD_VERSION_NAME-windows.zip" -Report report
 
-          # The packaged app must start alone: no Java and nothing but Windows on the PATH.
-          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
-          Remove-Item Env:JAVA_HOME -ErrorAction SilentlyContinue
-          $p95 = @()
-          foreach ($run in "tuner", "auto1", "auto2", "auto3", "software") {
-            if ($run -eq "software") { $env:SKIKO_RENDER_API = "SOFTWARE" }
-            $tool = if ($run -eq "tuner") { "tuner" } else { "spectrum" }
-            $out = "$env:GITHUB_WORKSPACE\report\$run"
-            $arguments = "--tool $tool --test-tone 440 --seconds 12 --report `"$out`" --data `"$out\data`""
-            $app = Start-Process -FilePath "$folder/MuffledDuck.exe" -ArgumentList $arguments -PassThru
-            $null = $app.Handle  # without it, ExitCode stays empty
-            if (-not $app.WaitForExit(120000)) {
-              $app.Kill($true)
-              throw "Run ${run}: the app did not close by itself"
-            }
-            if (Test-Path "$out\data\muffledduck.log") { Get-Content "$out\data\muffledduck.log" }
-            if ($app.ExitCode -ne 0) { throw "Run ${run}: exit code $($app.ExitCode)" }
-            $report = Get-Content "$out\report.txt"
-            $reading = $report | Where-Object { $_ -match "^reading " }
-            $frames = $report | Where-Object { $_ -match "^frames=" }
-            Write-Output "REPORT run=$run exit_code=$($app.ExitCode) $reading"
-            Write-Output "DRAWING run=$run $frames"
-            if ($reading -notmatch "note=A4 midi=69 cents=(-?[0-9.]+)") { throw "Run ${run}: the tone is not read as A4" }
-            if ([math]::Abs([double]::Parse($Matches[1], [cultureinfo]::InvariantCulture)) -gt 1) {
-              throw "Run ${run}: more than 1 cent from A4"
-            }
-            if ($tool -eq "spectrum" -and $reading -notmatch "spectrum=true") { throw "Run ${run}: no spectrum" }
-            if ($run -like "auto*") {
-              $p95 += [double]::Parse(([regex]"p95_ms=([0-9.]+)").Match($frames).Groups[1].Value, [cultureinfo]::InvariantCulture)
-            }
-          }
-
-          Write-Output "RESULT median_run_p95_ms=$(($p95 | Sort-Object)[1])"
-          $missed = @()
-          if ($zipBytes -gt 120e6) { $missed += "zip over 120 MB" }
-          if ($folderBytes -gt 300e6) { $missed += "folder over 300 MB" }
-          if ($missed) { throw "Limits missed: $($missed -join ', ')" }
-
-      - name: Print the window (base64, for review from a Claude session)
+      - name: Print the windows (base64, for review from a Claude session)
         if: always()
         shell: bash
         run: |
-          for f in report/tuner/window.png report/auto1/window.png report/software/window.png; do
+          for f in report/{tuner,auto1,software,after-restart}/window.png report/second-copy.png; do
             [ -f "$f" ] || continue
             echo "=== BEGIN $f"; base64 -w 0 "$f"; echo; echo "=== END $f"
           done
@@ -524,10 +480,18 @@ jobs:
           name: muffledduck-pc-windows
           path: apps/pc/build/compose/binaries/main/app/
 
+      # The zip that the smoke test ran, for the release.
+      - name: Upload the Windows zip
+        uses: actions/upload-artifact@v6
+        with:
+          name: muffledduck-pc-zip
+          path: MuffledDuck-${{ env.MD_VERSION_NAME }}-windows.zip
+          if-no-files-found: error
+
   release:
     name: Publish release
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [core, android, android-emulator]
+    needs: [core, android, android-emulator, pc-windows]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -548,6 +512,14 @@ jobs:
             echo
             echo "**Install on Android:** open this page on the phone and tap the \`.apk\` file below."
             echo
+            echo "**Windows:** download \`MuffledDuck-${version}-windows.zip\`."
+            echo
+            echo '1. Right-click the zip, **Properties**, tick **Unblock** if it is there, **OK**.'
+            echo '2. Right-click the zip, **Extract All**. Do not start the app from inside the zip.'
+            echo '3. In the `MuffledDuck` folder, double-click `MuffledDuck.exe`.'
+            echo
+            echo 'If Windows says "Windows protected your PC", click **More info**, then **Run anyway**. It says so because the app is not signed.'
+            echo
             echo "### Last change"
             echo "$COMMIT_MESSAGE" | head -n 20
           } > notes.md
@@ -557,3 +529,14 @@ jobs:
             --title "MuffledDuck ${version}" \
             --notes-file notes.md \
             --latest
+
+      # After the release is out, so that nothing about the zip can keep the APK from the phone.
+      - uses: actions/download-artifact@v7
+        with:
+          name: muffledduck-pc-zip
+          path: windows
+
+      - name: Add the Windows zip to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "v0.1.${{ github.run_number }}" windows/*.zip --repo "$GITHUB_REPOSITORY"

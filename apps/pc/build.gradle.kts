@@ -69,6 +69,10 @@ compose.desktop {
             packageName = "MuffledDuck"
             appResourcesRootDir.set(nativeLibraries)
             packageVersion = appVersion
+            windows {
+                // The phone's launcher icon.
+                iconFile.set(project.file("icon.ico"))
+            }
         }
     }
 }

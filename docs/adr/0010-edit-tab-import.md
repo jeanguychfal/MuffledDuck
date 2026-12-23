@@ -29,7 +29,9 @@ The import, the sixth tab, and a take while the editor is open. The editor stays
 - Mono 16 and 24-bit WAV: all samples identical. Stereo: at most 0.5 step of 24-bit from the exact average.
 - The length is known before decoding, also for an MP3 that does not state it (3 ms for 4 minutes: the frames are counted).
 - Files that are not sound (pictures, text, an archive, random bytes, an M4A, an OGG) are refused. 2 programs of 4 were taken for MP3, but gave under 9% of the length
-  they seemed to have: the 90% rule [below](#sound) refuses both.
+  they seemed to have: the [90% rule](#a-part-is-missing) refuses both.
+- Files with a missing part: an MP3 and a FLAC cut to 93% still state their whole length, so what is missing is known. For a WAV cut to 95%, miniaudio gives the corrected length
+  (9.5 s) and our own `readLayout` finds the one in the header (10 s).
 - Size in a library with only the decoders: 0.23 MB per processor type.
 
 ## Options
@@ -51,7 +53,7 @@ PickedSound ─► ImportController ──► ImportEngine (NativeImportEngine: 
 (phone: Uri      │   state, cancel        io::openSoundFile (miniaudio): WAV, MP3, FLAC ┘  mono, limits
  PC: file)       │                        else openPlatformSound: phone MediaCodecSound, PC nothing
                  ├── RecordingStore       "name.wav.saving", rename
-                 └── onImported ─► RecordController: the list, then editor.open(copy)
+                 └── onImported ─► RecordController: the list, then editor.open(copy) if nothing is missing
 ```
 
 ### One import
@@ -62,9 +64,9 @@ PickedSound ─► ImportController ──► ImportEngine (NativeImportEngine: 
 | 2 | `Dispatchers.IO` | Asks the file's name, which can take time with a cloud app, and shows it |
 | 3 | `audio-control` | `store.newImport(name)`: the partial file. Always after the clean-up of the app's start, which was queued first |
 | 4 | `Dispatchers.IO` | Copies the file if it is not a local one (**the bar moves without a value**), then `step()` until `Done` (0 to 100%) |
-| 5 | Main | If still wanted: *Adding*. From here it cannot be stopped; it takes milliseconds |
+| 5 | Main | If still wanted: *Adding*. From here it cannot be stopped, and **Cancel** is disabled; it takes milliseconds |
 | 6 | `audio-control` | `commit` (rename), `list()`, or `discard` after a failure or a cancel |
-| 7 | Main | The new list, *Idle*, `editor.open(copy)`, which does nothing if a take has started |
+| 7 | Main | The new list and *Idle*. **Complete:** `editor.open(copy)`, which does nothing if a take has started. **A part is missing:** `partlyRead` is set, and the editor stays closed |
 
 - **Cancel**: the main thread gives the import up **at once** (its number is no longer the current one) and calls `picked.cancel()`. The worker sees
   it at the next step or block of 64 KB, closes its files, and `discard` runs on `audio-control`. If a cloud app does not answer, the user does not wait: only a
@@ -74,16 +76,35 @@ PickedSound ─► ImportController ──► ImportEngine (NativeImportEngine: 
 - **Progress**: published when the whole percent changes, so at most 101 times.
 - **Closing the PC window**: nothing changes in `Closing`. The process ends during a step; `.saving` is deleted at the next start.
 - **Phone in the background**: it goes on. Recent Android versions may freeze the app: the import then waits, and goes on when the user returns.
-- **Screen**: it stays on during an import (one more condition in `KeepScreenOn`), as a phone that locks itself could stop a long one.
+- **Screen**: it stays on during an import (one more condition in `KeepScreenOn`, and in `PcLoop` for the PC), as a phone that locks itself could stop a long one.
 
 ### Sound
 
 - `openSoundFile` does not trust the name. A file that starts with `OggS`, or has `ftyp` at byte 4, is not given to miniaudio, whose MP3 search could find something in it.
-- A file that ends before 90% of the length it states is damaged and refused. miniaudio does not report the damage: a FLAC with 400 bad bytes just stopped at
-  86 s of 240. An MP3 with 100 KB of bad bytes lost 2.5 s of 240 and is kept.
 - Mono: the average of all channels, in `double`. `WavAppender` already cuts at the maximum and turns NaN into silence.
 - `MediaCodecSound`: first audio track. Rate and channels come from the **decoder's** output format, not from the track (they differ for HE-AAC). Samples are 16-bit, or
   float if `"pcm-encoding"` is 4. A format that changes on the way, or 2 s without any answer of the decoder, is an error.
+
+### A part is missing
+
+miniaudio does not report damage, the sound just ends early: a FLAC with 400 bad bytes gave 86 s of 240. So `SoundImport` compares, at the end, what was read with
+`expectedFrames()`. The rule is there once, for every format. The first line that fits counts:
+
+| Read | Result |
+|---|---|
+| Missing at most 0.5 s | `Done`, `partlyRead()` is empty |
+| Missing more than 0.5 s, at least 90% read | `Done`, `partlyRead()` gives both lengths. An MP3 with 100 KB of bad bytes: 237.5 s of 240 |
+| Less than 90% read | `NotASound` |
+| No stated length | `Done`: it cannot be known |
+
+- **Sounds under 5 s:** 0.5 s can be more than 10% of them. The first line wins, so they are kept without a message. Checking the 90% first would refuse very short M4A files, whose
+  ordinary difference (about 0.05 s) can be over 10%.
+- A `SoundError` in the middle counts as the end of the sound if a length is stated; otherwise the file is refused, since it is known to be damaged but not by how much.
+- **WAV:** `openSoundFile` takes the length from the header, with `readLayout`, which gets one more field: the size as written, beside the size present. This covers the
+  16-bit, 24-bit and float files that the design promises. For other WAV files `readLayout` refuses the format, and miniaudio's corrected length is used: a missing part is not seen.
+- **Not stated**, for a WAV: 0, or 0x7FFFF000 and more when the file holds less. This includes 0xFFFFFFFF, and the "2 GB" that some programs write when they do not know the end.
+- **MP3 without a stated length:** miniaudio counts the frames that are there, so a cut is not seen, as the design says.
+- **Phone, M4A and OGG:** the track's duration. For anything else that Android opens (AMR, raw AAC) the duration may be a guess: `expectedFrames()` is 0.
 
 ### The phone's picker
 
@@ -94,11 +115,14 @@ PickedSound ─► ImportController ──► ImportEngine (NativeImportEngine: 
   50 MB would be free: a wrong choice must not fill the phone.
 - **Free space** needed for a moment: the source plus the result. 45 MB for a 4-minute song, 0.8 GB for 31 minutes of 24-bit stereo WAV.
 - No app to choose files: a log line, nothing else.
+- **A second tap while it is open** does nothing: a `remember`ed flag, set by the tap and cleared by the answer, also an empty one, or by a failed start. It is not saved: a screen that
+  is created again behind the picker cannot be tapped, and a saved flag could stay set for ever.
 
 ### The PC's picker
 
 `java.awt.FileDialog`, the Windows window, with `*.wav;*.mp3;*.flac`. It is modal, but Swing goes on running the app's tasks. The file is read in place, without a copy.
-In tests, `PcContent` gets a function that returns a file.
+The same flag as on
+the phone ignores a second click that was already on its way. In tests, `PcContent` gets a function that returns a file.
 
 ### A take while the editor is open
 
@@ -137,7 +161,7 @@ public:
     virtual ~ISoundStream() = default;
     [[nodiscard]] virtual std::uint32_t sampleRate() const noexcept = 0;
     [[nodiscard]] virtual std::uint32_t numChannels() const noexcept = 0;
-    /// What the file states. 0: it does not.
+    /// What the file states, even if less is there (WAV: its header). 0: it does not.
     [[nodiscard]] virtual std::uint64_t expectedFrames() const noexcept = 0;
     /// Interleaved, as many whole frames as fit. Returns their number; 0: the end. Throws SoundError: damaged.
     [[nodiscard]] virtual std::size_t read(std::span<float> interleaved) = 0;
@@ -156,6 +180,9 @@ public:
     /// Decodes and writes 1 s of sound. Done: complete and synced. After anything but More, the target is closed, and the caller
     /// deletes it unless Done. Throws SoundError (NotASound) or WavError (NotSaved): JNI logs it and returns that step.
     [[nodiscard]] Step step();
+    struct PartlyRead { std::uint64_t framesRead; std::uint64_t framesStated; std::uint32_t sampleRate; };
+    /// After Done: nothing if the sound is complete, or if its length is not stated.
+    [[nodiscard]] std::optional<PartlyRead> partlyRead() const noexcept;
     /// 0 to 1. Nothing if the length is not known.
     [[nodiscard]] std::optional<double> progress() const noexcept;
 };
@@ -179,21 +206,23 @@ interface PickedSound {
 enum class ImportStep { More, Done, NotASound, TooLong, NotSaved }           // same order as SoundImport::Step
 /** IO thread. Null: not a sound; the reason is logged. */
 fun interface ImportEngine { fun open(source: File, target: File): ImportSession? }
-interface ImportSession { fun step(): ImportStep; val progress: Float?; fun close() }
+interface ImportSession { fun step(): ImportStep; val progress: Float?; val partlyRead: PartlyRead?; fun close() }
+data class PartlyRead(val framesRead: Long, val framesStated: Long, val sampleRate: Int)     // shown with editTime()
 
 enum class ImportPhase { Idle, Importing, Adding }
 enum class ImportProblem { NotASound, TooLong, NotSaved, RecordingStarted }
-data class ImportState(val phase: ImportPhase = Idle, val name: String? = null, val progress: Float? = null, val problem: ImportProblem? = null)
+data class ImportState(val phase: ImportPhase = Idle, val name: String? = null, val progress: Float? = null,
+                       val problem: ImportProblem? = null, val partlyRead: PartlyRead? = null)
 
 /** Created by RecordController, once for the app. Main thread. */
 class ImportController(engine, store, copies: File?, scope, engineDispatcher, importDispatcher, postToMain, log,
                        blocked: () -> Boolean,                               // a take runs, or a sound is open
-                       onImported: (List<Recording>, Recording) -> Unit) {
+                       onImported: (List<Recording>, toOpen: Recording?) -> Unit) {   // null: a part is missing
     val state: StateFlow<ImportState>
     fun start(sound: PickedSound)      // nothing if one is running, or blocked
-    fun cancel()
+    fun cancel()                       // nothing while Adding
     fun stopForTake()                  // cancel(), with the problem RecordingStarted if one was running
-    fun clearProblem()
+    fun clearMessage()                 // problem and partlyRead. By start(), and by the opening of a recording
 }
 
 // Changes in existing classes
@@ -224,34 +253,39 @@ internal val LocalPickSound: ProvidableCompositionLocal<() -> Unit>          // 
 | 6 | [The table above](#a-take-while-the-editor-is-open). `PlaybackController` does not change |
 | 7 | Yes for MP3: 0.4 s here. If the phone is 10 times slower, 4 s. M4A and OGG were not measured |
 
-## Differences from the design
+## Settled with the designer
 
-1. **"Until the next tap in the tab"** for errors: every tap of the tab would have to be watched, a screen reader's too. Instead: until the next import or the
-   opening of a recording. Same use, almost no code.
-2. **Damaged files:** what can be decoded is kept if it is at least 90% of the stated length. A WAV that was cut short is kept too: its header is then corrected without telling us.
-3. **In a tight rail the names do not grow with the text size.** At 150% they would need 64 dp each, 412 in all.
-4. **"Cancel within a second"** holds for the user. A cloud app that does not answer can keep its own file open longer.
-5. **AC14, M4A and OGG:** only the emulator can decode them, so they are tested in full CI runs, not on each push.
-6. **The screen stays on** during an import: added.
-7. **More formats pass than promised** (8-bit and 32-bit WAV, AIFF, AMR on the phone). Refusing them would need code. The texts do not change.
-8. **AC12, one exception:** **Record** in the few milliseconds of the final rename does not undo the import. The copy is in the list, complete, and the take starts.
+The design now says all of this.
+
+1. An error stays until the next import or the opening of a recording: watching every tap of the tab would cost more.
+2. A missing part is told, never silent, and the editor stays closed: [the rule](#a-part-is-missing).
+3. In a tight rail the names do not grow with the text size. At 150% they would need 64 dp each, 412 in all.
+4. After **Cancel**, a cloud app that does not answer can keep its temporary copy open longer. The user does not wait.
+5. M4A and OGG are tested on the emulator only, so in full CI runs, not on each push.
+6. The screen stays on during an import.
+7. More formats pass than promised (8-bit and 32-bit WAV, AIFF, AMR on the phone). Refusing them would need code.
+8. **Record** during the final rename keeps the complete import.
+
+**One detail left:** a WAV that states a length of 0, as after a crash of some recorders, is **refused**, not imported: miniaudio reads nothing from it (tested). The user is told, so nothing is
+lost silently. To import it, we would have to guess where the sound ends, in a WAV reader of our own. Not worth it.
 
 OGG Vorbis on the PC would cost one more public domain file, `stb_vorbis`, that miniaudio knows how to use; Opus would need a real library. M4A on Windows: Media Foundation, about one
 task. Neither is worth it now.
 
 ## Tests
 
-**Test sounds** in `tests/sounds/`: `tone.mp3`, `tone.flac`, `tone.m4a`, `tone-vorbis.ogg`, `tone-opus.ogg`. 1 s, 440 Hz, stereo, **50 KB in all**, made once with FFmpeg and committed, with
-the commands in a `README.md`. No network, no licence question. WAV files are written by the tests. Everything else (30 minutes, damaged, cut) is derived in the test.
+**Test sounds** in `tests/sounds/`: `tone.mp3`, `tone.flac`, `tone.m4a`, `tone-vorbis.ogg`, `tone-opus.ogg`, 1 s, 440 Hz, stereo; and `long.mp3`, `long.flac`,
+8 s, 8 kHz, mono, long enough to miss more than 0.5 s and still have 90%. **106 KB in all**, made once with FFmpeg and committed, with the commands in a `README.md`. No network, no licence
+question. WAV files are written by the tests. The cut files are the first 93% and 70% of the bytes of the long ones.
 
 | Where | What |
 |---|---|
-| **Container and CI, GoogleTest `io`** | `openSoundFile`: MP3 and FLAC give 440 Hz within 1 cent and 1 s within 0.1 s. WAV 16, 24, float, 1, 2 and 6 channels. Refused: text, picture bytes, empty, `ftyp`, `OggS`. A FLAC damaged in the middle throws |
-| **The same, `bridge`** | `SoundImport` with a fake stream: mono 16 and 24-bit identical, stereo within 1 step; clipping, NaN; 1860 s passes and one frame more is `TooLong`, with and without a stated length; 0.04 s; rates. **30 minutes: no read asks for more than 1 s** (AC22). Target in a missing folder |
-| **Container, `pc-linux`, `pc-windows`: `PT/edit/`, no drawing** | `ImportController` with fakes: every row of the tables; cancel in each phase, also with an `open()` that never returns; late ends; a second import; names; nothing with a name in the log. `EditController` and `RecordController`: AC6, AC8 to AC13 |
-| **The same, real library: `NativeImportTest`** | WAV, MP3, FLAC from start to editor; source unchanged; `/dev/full` or a read-only folder gives `NotSaved`; process ended during an import, then `recover()` |
-| **`pc-linux` only: `PT/ui/`** | The first screen in its states, spoken labels, 1000 × 640 and 360 × 480, no microphone; rail at 640 × 336 at 100, 150 and 200% |
-| **`Android APK` job, Robolectric** | Six tabs, back, menu, screenshots. The picker with a false `ActivityResultRegistry`, also with `StateRestorationTester` and a rotation in between. `UriSound` on Robolectric's `ContentResolver`: name, copy, cancel of a blocked read |
+| **Container and CI, GoogleTest `io`** | `openSoundFile`: MP3 and FLAC give 440 Hz within 1 cent and 1 s within 0.1 s. WAV 16, 24, float, 1, 2 and 6 channels. Refused: text, picture bytes, empty, `ftyp`, `OggS`. **AC28:** `expectedFrames()` of a WAV cut short is the header's; 0, 0x7FFFF000 and 0xFFFFFFFF give 0; an MP3 and a FLAC cut to 93% state their whole length |
+| **The same, `bridge`** | `SoundImport` with a fake stream: mono 16 and 24-bit identical, stereo within 1 step; clipping, NaN; 1860 s passes and one frame more is `TooLong`, with and without a stated length; 0.04 s; rates. **30 minutes: no read asks for more than 1 s** (AC22). Target in a missing folder. **AC28:** missing 0.5 s and one frame more, also in a sound of 1 s; 90% and one frame less; no stated length; an error in the middle with and without one |
+| **Container, `pc-linux`, `pc-windows`: `PT/edit/`, no drawing** | `ImportController` with fakes: every row of the tables; cancel in each phase, also with an `open()` that never returns; late ends; a second import; names; nothing with a name in the log. **AC28:** with `partlyRead`, the copy is first in the list and the editor is closed; the message goes with the next import or opening. **AC29:** `PcLoop` keeps the computer awake. `EditController` and `RecordController`: AC6, AC8 to AC13 |
+| **The same, real library: `NativeImportTest`** | WAV, MP3, FLAC from start to editor; the same three cut to 93% and 70% (AC28); source unchanged; `/dev/full` or a read-only folder gives `NotSaved`; process ended during an import, then `recover()` |
+| **`pc-linux` only: `PT/ui/`** | The first screen in its states, both lengths in the message, **Cancel** disabled while *Adding*, `onKeepScreenOn` during an import (AC29), spoken labels, 1000 × 640 and 360 × 480, no microphone; rail at 640 × 336 at 100, 150 and 200% |
+| **`Android APK` job, Robolectric** | Six tabs, back, menu, screenshots, "partly read" included. The picker with a false `ActivityResultRegistry`: two taps start it once, a third after the answer starts it again; with `StateRestorationTester` and a rotation in between. `UriSound` on Robolectric's `ContentResolver`: name, copy, cancel of a blocked read |
 | **`android-emulator`, full runs** | The five files through the real `MediaCodecSound` and miniaudio: 440 Hz within 1 cent, length within 0.1 s; the whole app with a `PickedSound` on a test file |
 | **By hand** | AC23, AC24. The time of an M4A of 4 minutes. The picker with "Don't keep activities" on, and with the app killed behind it |
 
@@ -294,8 +328,8 @@ Two developers: 1 and 2 beside 3 and 4, then 5 beside 6 and 7. Parallel tasks sh
 **1 Native import** (`io`, `bridge`). Needs nothing.
 - Create `cmake/miniaudio/{CMakeLists.txt,MiniaudioImplementation.cpp}`, `io/include/muffledduck/io/SoundStream.hpp`, `io/src/SoundFile.cpp`,
   `bridge/include/muffledduck/bridge/SoundImport.hpp`, `bridge/src/SoundImport.cpp`, `tests/io/SoundFileTest.cpp`, `tests/bridge/SoundImportTest.cpp`,
-  `tests/sounds/{README.md,tone.mp3,tone.flac,tone.m4a,tone-vorbis.ogg,tone-opus.ogg}`
-- Change `CMakeLists.txt`, `io/CMakeLists.txt`, `audio/CMakeLists.txt`, `audio/src/{MiniaudioCaptureSource,MiniaudioOutput}.cpp`, `bridge/CMakeLists.txt`,
+  `tests/sounds/{README.md,tone.mp3,tone.flac,tone.m4a,tone-vorbis.ogg,tone-opus.ogg,long.mp3,long.flac}`
+- Change `CMakeLists.txt`, `io/CMakeLists.txt`, `io/src/WavFormat.hpp`, `audio/CMakeLists.txt`, `audio/src/{MiniaudioCaptureSource,MiniaudioOutput}.cpp`, `bridge/CMakeLists.txt`,
   `bridge/include/muffledduck/bridge/EditHost.hpp`, `bridge/src/EditHost.cpp`, `tests/CMakeLists.txt`, `.gitattributes` (the new endings are binary)
 - Delete `audio/src/{MiniaudioConfig.hpp,MiniaudioImplementation.cpp}`
 
@@ -310,7 +344,8 @@ Two developers: 1 and 2 beside 3 and 4, then 5 beside 6 and 7. Parallel tasks sh
 **4 Import logic** (Kotlin, nothing drawn; the native side is a fake). Needs 3.
 - Create `S/edit/{ImportEngine,ImportController,PickedSound}.kt`, `F/fakes/FakeImport.kt` (engine, chosen file, a dispatcher advanced by hand),
   `PT/edit/{ImportController,ImportedName}Test.kt`
-- Change `S/record/{RecordController,RecordingStore,RecordingNames}.kt`, `S/RecordWiring.kt`, `F/ui/TestApp.kt`, `AT/record/RecordingStoreTest.kt`
+- Change `S/record/{RecordController,RecordingStore,RecordingNames}.kt`, `S/RecordWiring.kt`, `F/ui/TestApp.kt`, `AT/record/RecordingStoreTest.kt`,
+  `P/pc/PcLoop.kt`, `PT/pc/PcLoopTest.kt`
 
 **5 JNI and the Android decoder.** Both apps get the real engine. Needs 1, 4. Ends with a full manual run.
 - Create `bridge/jni/ImportJni.cpp`, `S/edit/NativeImportEngine.kt`, `android/app/src/main/cpp/MediaCodecSound.{hpp,cpp}`, `PT/edit/NativeImportTest.kt`, `AD/ImportFormatsTest.kt`
@@ -342,3 +377,4 @@ Two developers: 1 and 2 beside 3 and 4, then 5 beside 6 and 7. Parallel tasks sh
 | AC7 | 6 | AC16 | 4, 5 | AC25 | 4, 5, 7 |
 | AC8 | 3, 6 | AC17 | 4 | AC26 | 6 |
 | AC9 | 3 | AC18 | 4, 5, 6 | AC27 | 6 |
+| AC28 | 1, 4, 5, 6 | AC29 | 4, 6 | | |

@@ -1,7 +1,7 @@
 # 004-edit-tab-import: An Edit tab, with import
 
-- **Status:** Draft, to be checked against the ADR. PO review with 003, in the same pull request
-- **ADRs:** to be written
+- **Status:** Waiting for the PO's approval. Same pull request as 003
+- **ADRs:** [0010: the tab and the import](../adr/0010-edit-tab-import.md)
 
 ## Goal
 
@@ -69,10 +69,10 @@ A narrow window on the PC uses the portrait layout. On the PC the text says "WAV
 |---|---|
 | Portrait, 411 dp wide | Yes, with the names at their full size |
 | Portrait, 360 dp wide | Yes. All the names become about 5% smaller, by the existing rule: one size for all, never cut |
-| Portrait, text at 200% | Only if the names may shrink a little below half of their size, today's limit. They are then still about as large as with normal text |
-| Landscape, 360 dp high | **Not as the rail is today:** it needs 364 dp, and the phone's status bar takes about 24 more. The six tabs must stand closer together, all visible, without scrolling |
+| Portrait, text at 200% | Yes, if the names may shrink a little below half of their size, today's limit. The new limit is 10 dp, close to their size with normal text |
+| Landscape, 360 dp high | **Not as the rail is today:** it needs 364 dp, and the phone's status bar takes about 24 more. The six tabs stand closer together, 48 to 56 dp each, all visible, without scrolling. There, and only there, their names stay at 12 dp and do not grow with the text size |
 
-These are calculations, to be confirmed by the new screenshots. A "More" entry was rejected: it hides a tool behind a second tap. **A seventh
+The rail was tried with a stand-in version of the UI library; the new screenshots must confirm both. A "More" entry was rejected: it hides a tool behind a second tap. **A seventh
 tab will not fit.** The next tool (mix, unmix or autotune) must bring another navigation.
 
 ### Existing screens that change
@@ -107,8 +107,8 @@ The editor can now stay open while the user is in the Record tab. These rules ke
 |---|---|
 | A take starts while a sound is open | Allowed. The edits stay. Until the take is saved, the editor can be looked at but its controls are disabled, and its second line says "Stop recording to edit." |
 | A take is running, nothing open | The first screen is dimmed: "Stop recording to edit." |
-| **Record** is tapped during an import | The import stops, the take starts. The first screen then says "The import stopped because a recording started." The file can be imported again |
-| **Record** is tapped during a save | The save ends first, under a second for 2 minutes. The button reads **Starting…** meanwhile |
+| **Record** is tapped during an import | The import stops, the take starts. The first screen then says "The import stopped because a recording started." The file can be imported again. If the import was just ending, in its last milliseconds, it is kept, complete, and no message shows |
+| **Record** is tapped during a save, an edit or an undo | That ends first, under a second for 2 minutes. The button reads **Starting…** meanwhile |
 | A recording that is open in the editor | It plays and can be shared (PC: shown in its folder) from the Record tab, but not renamed or deleted |
 
 During a take, the strip with **Stop** shows above the Edit tab, as above every other. The phone's back does nothing while the editor waits for
@@ -120,7 +120,7 @@ the take: leaving the app would end it.
   as Google Drive. No permission is asked. Closing the picker without a choice changes nothing.
 - **What is kept: a copy, among the recordings**, as a 24-bit mono WAV. It is in the lists of both tabs, with its own length and size, and can be
   renamed, shared and deleted like a take. The file it comes from is not needed any more.
-- **The editor opens at once** with the copy. If the user went to another tab meanwhile, they stay there, and find it open in the Edit tab.
+- **The editor opens at once** with the copy. If the user went to another tab meanwhile, they stay there, and find it open in the Edit tab. One exception: [a part is missing](#a-part-is-missing).
 - **←** without edits keeps the copy. An unwanted one is deleted in the Record tab.
 - **Name:** the file's name without its ending. Characters that a name cannot have become "-", dots at both ends are removed, and it is cut to 60
   characters. If taken, " (2)", " (3)"... is added. Without a usable name: "Imported sound".
@@ -139,26 +139,45 @@ the take: leaving the app would end it.
 - The sample rate stays that of the file, from 8 to 192 kHz. A mono 16-bit or 24-bit WAV keeps its samples exactly.
 - MP3, M4A and OGG have lost some sound when they were made. The import cannot bring it back. Peaks that decode
   above the maximum are cut at the maximum.
-- **Size:** 8.6 MB per minute at 48 kHz, so a 5 MB song takes about 35 MB.
+- **Size:** 8.6 MB per minute at 48 kHz, so a 5 MB song takes about 35 MB. On the phone, the import also needs
+  room for a temporary copy of the file, and stops if less than 50 MB would stay free while it makes that copy.
 
 ### Progress, cancel, errors
 
-- "Importing *name*…" with a bar. If the length is not known in advance, the bar moves without showing how much is left.
-- **Time:** aim, under 10 seconds for a 4-minute song. Not measured yet. A file from the internet, such as Google Drive, is downloaded first.
-- **Cancel** stops it within a second. Nothing is added.
+- "Importing *name*…" with a bar, or "Importing…" until the name is known. While the phone copies the file, or if the length is not known, the bar
+  moves without showing how much is left.
+- The screen stays on during an import.
+- **Time:** aim, under 10 seconds for a 4-minute song. An MP3 took 0.4 seconds on a computer; nothing was measured on a phone. A file from the internet, such as Google Drive, is downloaded first.
+- **Cancel** gives the first screen back at once. Nothing is added.
 - Another tab, a call: the import goes on.
-- Home or the power button: it goes on, but Android may stop the app. PC window closed: it is given up, without a question.
+- Home or the power button: it goes on. Android may pause it until the user returns, or stop the app. PC window closed: it is given up, without a question.
   In both cases, nothing half-imported is ever in the list, and no notice shows at the next start.
 
-Errors show in red under **Import a sound**, until the next tap in the tab or the next import. Nothing is added to the list.
+Errors show in red under **Import a sound**, until the next import or the opening of a recording. Nothing is added to the list.
 
 | Problem | Text |
 |---|---|
-| Other format, damaged, protected, without sound, shorter than 0.05 seconds, or no longer readable | This file cannot be imported. Choose a WAV, MP3, M4A, FLAC or OGG sound. (PC: a WAV, MP3 or FLAC sound.) |
+| Unknown format, protected, damaged with less than 90% of its length readable, without sound, shorter than 0.05 seconds, or no longer readable | This file cannot be imported. Choose a WAV, MP3, M4A, FLAC or OGG sound. (PC: a WAV, MP3 or FLAC sound.) |
 | Longer than 31 minutes | This sound is too long. The limit is 31 minutes. |
 | Phone or disk full | Could not be saved. Check the free space. |
 
 A sound that is too long is refused, not cut: the user would not notice what is missing.
+
+### A part is missing
+
+A damaged file, or a download that was interrupted, may give less sound than it states. **The user is always told, when the app can know it.**
+
+| Sound that could be read | What happens |
+|---|---|
+| All of it, or at most 0.5 seconds less than stated | A normal import. Such small differences are ordinary in MP3 and M4A |
+| At least 90%, but more than 0.5 seconds are missing | The copy is kept, first in the list, but **the editor does not open**. In the place of the errors: "Only a part of this file could be read: 3:54.20 of 4:00.00. It is in your recordings." A tap on it opens it |
+| Less than 90% | Refused: "This file cannot be imported. ..." |
+
+This holds for every format of the table above, a WAV cut short included. The first row that fits counts: a sound under 5 seconds may miss 0.5 seconds
+without a message. A WAV that states a length of 0 is refused.
+
+**Honest limits:** some files do not state their length, such as some MP3s, or a WAV whose recorder crashed. If such a file is cut short, the app cannot
+know it and says nothing. Neither does it see a damaged place that keeps the length right: it is heard as a click, noise or silence.
 
 A stereo WAV that the user puts in the PC's folder themselves still says "This recording cannot be edited." Importing it makes a mono copy that can.
 
@@ -167,13 +186,13 @@ A stereo WAV that the user puts in the PC's folder themselves still says "This r
 | Element | Label |
 |---|---|
 | A row of the first screen | Edit *name*, then its length |
-| Progress bar | Importing *name*, 40 percent |
+| Progress bar | Importing *name*, 40 percent. Without the percentage when it is not known |
 | **←** in the editor | Back to the recordings (existing) |
 
 ## New texts
 
 Import a sound · WAV, MP3, M4A, FLAC or OGG, up to 31 minutes. A mono copy is added to your recordings. · Recordings: tap one to edit · Play, rename
-or delete them in the Record tab. · Importing *name*… · Stop recording to edit. · The import stopped because a recording started. · Open in the Edit
+or delete them in the Record tab. · Importing *name*… · Importing… · Only a part of this file could be read: *a* of *b*. It is in your recordings. · Stop recording to edit. · The import stopped because a recording started. · Open in the Edit
 tab · Imported sound (a name) · the first two errors above. *Edit*, *Cancel*, "No recordings yet." and "Could not be saved. Check the free
 space." exist.
 
@@ -185,10 +204,11 @@ space." exist.
 | Nothing open | **Import a sound**, the list | Import, open |
 | Importing | Name, bar, **Cancel**. List dimmed | Cancel, change tab, record (stops the import) |
 | Import failed | The reason, in red | Import again, open |
+| Part of the file missing | What could be read, in red. The copy in the list | Open it, import again |
 | A sound is open | The editor, with [its states](003-waveform-editing.md#states) | As in 003 |
 | A take is running | "Stop recording to edit." and the strip with **Stop** | Stop, change tab |
 | Permission refused | Nothing: no permission is needed | Everything |
-| Interrupted (call, app in background) | The import goes on, or is gone without a trace if Android stopped the app | Import again |
+| Interrupted (call, app in background) | The import goes on, at the latest on return, or is gone without a trace if Android stopped the app | Import again |
 
 ## Acceptance criteria
 
@@ -202,7 +222,7 @@ AC27, "the list" is now the first screen of the Edit tab.
   identical to the pixel, except in `record_menu_portrait` and `record_menu_landscape`, where it is again as before 003.
 - **AC2** (Phone CI)**:** At 360 × 640, the six names are on one line and not cut, at normal size, 150% and 200%. Their type size is at least 10 dp.
 - **AC3** (Phone CI)**:** At 640 × 360 with a status bar of 24 dp, at normal size and 150%, the six tabs are entirely visible without scrolling, with their
-  names, and each is at least 48 dp high.
+  names, and each is at least 48 dp high. A window of 640 × 336 without a bar gives the same room and may replace it in the test.
 - **AC4** (Test)**:** On the PC, the six tabs and the controls of the first screen are displayed at 1000 × 640 and 360 × 480.
 - **AC5** (Test)**:** On the Edit tab the microphone is off and its banner does not show, with and without a sound open.
 
@@ -221,18 +241,21 @@ AC27, "the list" is now the first screen of the Edit tab.
 - **AC10** (Test)**:** With unsaved edits, a take can be started, stopped and saved. The edits, undo steps, selection and zoom are then as before.
 - **AC11** (Test)**:** From the tap on **Record** until the take is saved, nothing can be opened, imported, edited, played or saved in the Edit tab, and it says "Stop
   recording to edit." The phone's back does not close the app or the editor there.
-- **AC12** (Test)**:** **Record** during an import starts the take, adds nothing of the import, leaves no partial file, and the message shows.
+- **AC12** (Test)**:** **Record** during an import starts the take, adds nothing of the import, leaves no partial file, and the message shows. Exception:
+  during the final rename, the complete copy is kept, without the message, and the take starts too.
 - **AC13** (Test)**:** **Record** during a save gives both: the saved recording and the take.
 
 **Import**
 
-- **AC14** (Test, Phone CI)**:** Each format marked "Yes" is imported from a small test file made for it. The result is a 24-bit mono WAV with the file's sample
+- **AC14** (Test; M4A and OGG: emulator, full CI runs only)**:** Each format marked "Yes" is imported from a small test file made for it. The result is a 24-bit mono WAV with the file's sample
   rate, and its length is right within 0.1 seconds. A 440 Hz tone is still at 440 Hz, within 1 cent.
 - **AC15** (Test)**:** A mono 16-bit or 24-bit WAV gives identical samples. A stereo one gives the average of the two channels, within one step of 24-bit.
-- **AC16** (Test)**:** After an import the editor is open on the copy, and the copy is first in both lists. The source file is identical, byte for byte.
+- **AC16** (Test)**:** After a complete import the editor is open on the copy, and the copy is first in both lists. The source file is identical, byte for byte.
 - **AC17** (Test)**:** Names follow the rules above: forbidden characters, dots, 60 characters, no name, name taken ignoring case.
-- **AC18** (Test)**:** Each problem of the table shows its text, adds nothing to the list and leaves no partial file. Another import then works.
-- **AC19** (Test)**:** **Cancel** ends the import within 1 second, adds nothing and leaves no partial file.
+- **AC18** (Test)**:** Each problem of the table shows its text, adds nothing to the list and leaves no partial file. The text stays until the next import or the opening of a recording. Another
+  import then works.
+- **AC19** (Test)**:** **Cancel** shows the first screen again within 1 second, even if the app that gives the file does not answer. Nothing is added, and no
+  partial file is left among the recordings. A temporary copy outside them is gone at the latest at the next start. Another import can start at once.
 - **AC20** (Test)**:** An import goes on when the tab changes, the phone rotates or the PC window is resized. The user stays in their tab.
 - **AC21** (Test)**:** If the app is killed or the PC window closed during an import, the next start shows neither the partial file nor a notice, and the partial
   file is gone.
@@ -240,10 +263,13 @@ AC27, "the list" is now the first screen of the Edit tab.
 - **AC23** (Phone, PC)**:** A 4-minute stereo MP3 stored on the device is imported within 10 seconds.
 - **AC24** (Phone, PC)**:** The picker opens, shows sound files, and closing it changes nothing. On the phone, a file from Google Drive is imported.
 - **AC25** (Test)**:** Every handled error writes a log line, never with the name or the path of a file.
+- **AC28** (Test)**:** For WAV, MP3 and FLAC, a file that gives less than 90% of its stated length is refused. With at least 90% but more than 0.5 seconds missing, the
+  copy is first in both lists, the editor stays closed, and the message shows both lengths. With at most 0.5 seconds missing, the editor opens without a message.
+- **AC29** (Test)**:** The screen does not time out during an import.
 
 **Display**
 
-- **AC26** (Phone CI)**:** New screenshots show the first screen at 360 × 640 and 640 × 360: with recordings, empty, importing, failed, during a take, and
+- **AC26** (Phone CI)**:** New screenshots show the first screen at 360 × 640 and 640 × 360: with recordings, empty, importing, failed, partly read, during a take, and
   with large text. One shows the menu of the recording that is open. Nothing is cut off, and the list keeps at least one full row.
 - **AC27** (Test)**:** Every control has its spoken label. The screens are written once, in the shared sources; only the file picker, and the decoding
   if needed, have a version per platform.
@@ -263,14 +289,19 @@ Each is the simplest one found. All can be changed.
 | 7 | More than 31 minutes is refused | Keeping the first 31 minutes |
 | 8 | A take stops an import, and the editor waits during a take | Both at the same time |
 | 9 | On the PC, WAV, MP3 and FLAC only | M4A through Windows, OGG through one more library |
-| 10 | One file at a time, chosen in the system's picker | "Share to MuffledDuck", drag and drop, several files |
+| 10 | A file with a small part missing is kept, with a message, and the editor stays closed | Refusing it, or opening it as if it were complete |
+| 11 | One file at a time, chosen in the system's picker | "Share to MuffledDuck", drag and drop, several files |
 
 ## Technical limits
 
-- On the phone, MP3, M4A, FLAC and OGG depend on what Android can decode. Rare variants may be refused, and not the same ones on every phone.
+- On the phone, M4A and OGG depend on what Android can decode. Rare variants may be refused, and not the same ones on every phone.
 - The picker trusts what other apps say about their files: some sounds may be missing from it, and some files that it shows may be refused.
 - An app that keeps its sounds to itself does not appear in the picker. There, first save or share the sound to the phone's files, then import it.
-- The time of an import was not measured, neither on the phone nor on the PC.
+- The time of an import on the phone was not measured, nor that of M4A and OGG anywhere.
+- M4A and OGG are only tested on an emulator, in the full test runs, not at each change.
+- After **Cancel**, if a cloud app does not answer, a temporary copy may stay on the phone until it does, or until the next start of the app.
+- Some other formats may work too, such as AIFF or AMR on the phone. They are not promised, so the texts do not name them.
+- In a window less than 316 dp high in landscape, such as a split screen, the last tab is cut. With five tabs, that was below 308.
 
 ## Not in this version
 

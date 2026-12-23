@@ -14,7 +14,7 @@ Unmix has the most unknowns: its design may start earlier, alongside another fea
 | [001-record-audio](#001-record-audio) | Merged into `main` on 2026-12-23 | Record tab: takes saved as 24-bit WAV while recording, level meter, list to play, rename, share and delete |
 | [002-pc-shared-screens](#002-pc-shared-screens) | Merged into `main` on 2026-12-23 | The phone's five tabs on Windows, in a zip that brings its own Java |
 | [003-waveform-editing](#003-waveform-editing) | Built, waiting for the PO's review | **⋮ > Edit** in the Record tab, phone and PC: waveform, zoom, trim, cut, fades, undo, saved as a new recording |
-| [004-edit-tab-import](#004-edit-tab-import) | In design | |
+| [004-edit-tab-import](#004-edit-tab-import) | Waiting for the PO's approval | [Design](design/004-edit-tab-import.md), [ADR 0010](adr/0010-edit-tab-import.md) |
 | Autotune | Not started | Pitch detection. Pitch shifting is missing |
 | Unmix a file into tracks | Not started | [Brainstorm](brainstorm/plan-v2-separation.md) |
 | Mix several files together | Not started | WAV read and write, gain |

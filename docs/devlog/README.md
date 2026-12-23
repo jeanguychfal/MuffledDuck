@@ -27,3 +27,4 @@ line here when the task is merged, so parallel tasks do not conflict.
 | [002-08](002-08.md) | apps/pc | Recording, playback, closing, sleep and second copy on the PC | A real window close can be driven here: `openbox` on Xvfb, then `wmctrl -c <title>` |
 | [002-09](002-09.md) | apps/pc, CI | Smoke test of the Windows app, zip in the release, checks by hand | Java's message boxes have an owner window: find them with `EnumWindows` |
 | [002-10](002-10.md) | android, apps/pc, CI | Reliable source for Robolectric's Android, lock test on Windows, window icon | Maven Central answers 429 to CI, to Gradle as well: large test files come from Google's copy |
+| [003-01](003-01.md) | core, io | `ISampleSource`; `WavReader` reads a WAV in blocks; `WavAppender` can sync on request | On Linux, `/dev/null` accepts writes and refuses `fsync`: it shows in a test whether code syncs |

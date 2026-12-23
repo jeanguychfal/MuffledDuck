@@ -151,7 +151,7 @@ public:
 
 | Library | What proves it |
 |---|---|
-| `io` | `WavReader` against `readWav` on 16-bit, 24-bit and float files: identical, for blocks of 1, 1000 and 65536 frames, at the start, middle and end, with an extra chunk before the data. Stereo, truncated and empty files: `WavError`. All 2^24 values of a 24-bit sample come back identical through `WavReader` and `WavAppender`. `OnRequest`: same bytes as `EveryAppend` |
+| `io` | `WavReader` against `readWav` on 16-bit, 24-bit and float files: identical, for blocks of 1, 1000 and 65536 frames, at the start, middle and end, with an extra chunk before the data. Stereo, empty, and cut before the samples: `WavError`. Cut inside the samples: what is there is read, like `readWav`. All 2^24 values of a 24-bit sample come back identical through `WavReader` and `WavAppender`. `OnRequest`: same bytes as `EveryAppend` |
 | `edit`, trim and cut | Exact lengths. All samples identical (`==`) outside the zones of the table. No fade at an end that was the recording's. Cut at the start, at the end, and 1 ms after the start (`k` shorter). 440 Hz at full level cut at 200 positions: no step above 2 times the tone's largest step (prototype, one position: 1.01 times) |
 | `edit`, fades | Constant 1.0: gain 0 at the silent end, 0.25 ± 0.01 halfway, 1 at the other end; nothing outside changes; in the middle of a recording, no step above 1/h + 0.01 within the 5 ms join |
 | `edit`, history | Ten mixed edits, ten undos: identical at each step. 1000 cuts at one place: the peaks of 2 minutes in under 2 s. Reading in blocks of 1, 77 and 65536 frames gives the same samples through 10 edits. Each refusal changes nothing |

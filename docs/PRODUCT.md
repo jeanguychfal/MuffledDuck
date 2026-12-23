@@ -12,7 +12,7 @@ Unmix has the most unknowns: its design may start earlier, alongside another fea
 |---|---|---|
 | Pitch detection for several instruments | Available | Guitar and tenor sax, phone and PC |
 | [001-record-audio](#001-record-audio) | Merged into `main` on 2026-12-23 | Record tab: takes saved as 24-bit WAV while recording, level meter, list to play, rename, share and delete |
-| [002-pc-shared-screens](#002-pc-shared-screens) | In design | The Compose screens exist on the phone only; the PC app is Dear ImGui |
+| [002-pc-shared-screens](#002-pc-shared-screens) | In development | The Compose screens exist on the phone only; the PC app is Dear ImGui |
 | Autotune | Not started | Pitch detection. Pitch shifting is missing |
 | Unmix a file into tracks | Not started | [Brainstorm](brainstorm/plan-v2-separation.md) |
 | Mix several files together | Not started | WAV read and write, gain |

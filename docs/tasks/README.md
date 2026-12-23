@@ -17,3 +17,12 @@ Kept by the Production Manager. Status: `Waiting` · `Ready` · `In progress` ·
 | [001-10](001-record-audio/10-analysis-stop-hang.md) | 001-record-audio | Fix the analysis thread that can hang on stop (existing bug, found by 001-02) | none | Merged | [PR 11](https://github.com/jeanguychfal/MuffledDuck/pull/11) |
 | [001-11](001-record-audio/11-windows-shared-file.md) | 001-record-audio | Let a growing WAV file be read on Windows (found by 001-04) | none | Merged | [PR 13](https://github.com/jeanguychfal/MuffledDuck/pull/13) |
 | [001-12](001-record-audio/12-silent-leave-and-error-log.md) | 001-record-audio | No notice after leaving the app, and a log line for every handled error | 001-09 | Merged | [PR 19](https://github.com/jeanguychfal/MuffledDuck/pull/19) |
+| [002-01](002-pc-shared-screens/01-spike.md) | 002-pc-shared-screens | Size and drawing check on Windows | none | Ready | |
+| [002-02](002-pc-shared-screens/02-phone-baseline.md) | 002-pc-shared-screens | Phone baseline before anything moves | none | Ready | |
+| [002-03](002-pc-shared-screens/03-shared-logic.md) | 002-pc-shared-screens | Shared Kotlin that draws nothing | 002-01, 002-02 | Waiting | |
+| [002-04](002-pc-shared-screens/04-shared-screens.md) | 002-pc-shared-screens | Shared screens | 002-03 | Waiting | |
+| [002-05](002-pc-shared-screens/05-bridge.md) | 002-pc-shared-screens | Portable native bridge, tone and clip | 002-03 | Waiting | |
+| [002-06](002-pc-shared-screens/06-pc-native-library.md) | 002-pc-shared-screens | PC native library | 002-05 | Waiting | |
+| [002-07](002-pc-shared-screens/07-pc-window.md) | 002-pc-shared-screens | PC window with Tuner, Spectrum, Piano and Settings | 002-04, 002-06 | Waiting | |
+| [002-08](002-pc-shared-screens/08-pc-recordings.md) | 002-pc-shared-screens | PC recordings | 002-07 | Waiting | |
+| [002-09](002-pc-shared-screens/09-delivery.md) | 002-pc-shared-screens | Smoke tests, release and documentation | 002-08 | Waiting | |

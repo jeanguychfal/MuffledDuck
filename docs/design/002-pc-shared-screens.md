@@ -1,7 +1,8 @@
 # 002-pc-shared-screens: Same screens on the PC
 
-- **Status:** Draft. The PO reviews it with the finished feature
-- **ADRs:** [0002: one Compose UI](../adr/0002-shared-ui-compose.md). The architect's ADR for this feature is to be written
+- **Status:** Checked against the ADRs, ready for development. Not yet approved: the PO reviews it with the finished feature
+- **ADRs:** [0002: one Compose UI](../adr/0002-shared-ui-compose.md), [0006: build and shared UI](../adr/0006-pc-app-build-and-shared-ui.md),
+  [0007: sound and Windows](../adr/0007-pc-audio-and-adapters.md)
 
 ## Goal
 
@@ -68,7 +69,7 @@ Unchanged, to the pixel.
 
 ## Texts that differ on the PC
 
-All other texts are the phone's.
+All other texts are the phone's. The letters are drawn with the computer's font, so their shape differs a little.
 
 | Phone | PC |
 |---|---|
@@ -94,7 +95,7 @@ The phone stops everything when the user leaves the app. On a PC, working in ano
 | Closed while **Starting…** shows, or while playing | It closes. There is no take to save |
 | Windows shuts down, the app is killed, power cut | Recovered at the next start without its last seconds (5 at most), with the notice |
 | No activity on the PC during a take or playback | The screen does not turn off and the PC does not go to sleep by itself |
-| The user puts the PC to sleep, or closes the lid | The take ends. What came before is saved, with the notice |
+| The user puts the PC to sleep, or closes the lid | The take ends. What came before is saved, with the notice. A fraction of a second recorded after waking may be at the end |
 
 The 30-minute limit and the need for 50 MB free are the phone's.
 
@@ -105,7 +106,7 @@ The 30-minute limit and the need for 50 MB free are the phone's.
 - When the microphone cannot be opened, or is unplugged and no other is there, the tab that needs it shows the banner with **Try again**.
   One message covers every cause: none plugged in, refused by Windows, used exclusively by another program.
 - If the microphone is unplugged during a take, or Windows switches to another one, the take stops and is saved, with the notice:
-  as on the phone, a take never mixes two microphones.
+  as on the phone, a take never mixes two microphones. With no other microphone, it stops after 2 seconds without sound.
 - A call on the PC (Teams, Discord) does not stop a take. The take has the user's voice, and the other person only if the speakers
   are audible to the microphone.
 - **Limits:** Windows or the microphone's driver may reduce noise or adjust the level before the app gets the sound. The
@@ -118,6 +119,8 @@ The 30-minute limit and the need for 50 MB free are the phone's.
   playback.
 - Unplugging headphones never blocks the row: playback goes on through the new default output of Windows, or pauses. **▶** works
   again in both cases. Unlike on the phone, the sound may come out of the speakers.
+- **Limit:** a file longer than 1 hour says "Cannot be played now." Takes stop at 30 minutes, so this only concerns files copied into the
+  folder.
 - With no output at all, the row says "Cannot be played now." The piano keys light up but stay silent, without a message, as on
   the phone. Once an output is plugged in, **▶** works again; the Piano does after changing tab and back.
 
@@ -125,7 +128,7 @@ The 30-minute limit and the need for 50 MB free are the phone's.
 
 | On the phone | On the PC |
 |---|---|
-| Tap | Left click. The right button does nothing |
+| Tap | Left click. The right button does nothing, except in the rename field, where it shows cut, copy and paste |
 | Swipe to scroll | Wheel or touchpad. There is no scroll bar, as on the phone |
 | ⚙ sheet | Opens the same way; a click outside closes it |
 | Piano: hold and slide, several fingers | Hold the button to sound a key, slide to change. One key at a time. Releasing the button stops the sound, even outside the window or the keyboard |
@@ -140,7 +143,8 @@ Names are typed on the keyboard. No shortcut is designed or promised.
 - **Show in folder** opens the file manager with the file selected. If the file is gone, it opens the folder. If nothing can be
   opened, nothing happens on screen and the log says why: the path under the list remains.
 - The user can change the folder from Windows. The app reads it again at start and after each take, rename or delete. Until then
-  a missing file stays listed, and says "Cannot be played now." A `.wav` copied there is listed too.
+  a missing file stays listed, and says "Cannot be played now." A `.wav` copied there is listed too,
+  and plays at its right pitch whatever its sample rate.
 - **Limit:** a rename or a delete that Windows refuses (file open in an audio editor, name reserved by Windows such as `CON`)
   leaves the row as it was, without a message.
 - **Limit:** if the Windows *Controlled folder access* protection is on, it may block the Music folder. **Record** then says that
@@ -202,26 +206,29 @@ How each is checked: **Test** = automated, on Linux or the JVM · **CI** = on th
 **The phone does not change**
 
 - **AC1** (Phone CI)**:** Every existing phone screenshot, in both orientations and at 360 × 640 and 640 × 360, is identical to the one
-  made before this feature.
+  made before this feature. Before anything moves, screenshots are added for the ⚙ sheet, the help texts, the recording strip, the
+  notices and the microphone banner, which have none.
 - **AC2** (Phone CI)**:** The existing JVM and emulator tests pass without a weaker check. The app asks for no new permission and
   still supports Android 8.0.
 - **AC3** (Phone CI, Phone)**:** After updating over the installed version, all recordings are listed and play, and the settings are kept.
-  Automated: same app id, folder and settings file, with files written by the old version.
+  Automated: same app id, a settings file written by the old version is read, and a test fixes the recordings folder's name.
 - **AC4** (Phone CI, Phone)**:** The Piano still accepts several fingers and sliding, stops when the last finger lifts, keeps its
   spoken description, and looks the same.
 
 **Screens on the PC**
 
-- **AC5** (Test)**:** The five tabs are built from the same source files on both platforms; no screen exists twice.
-- **AC6** (Test, CI)**:** Tuner, Spectrum, Record, Piano and Settings each open. Screenshots at 1000 × 640, 360 × 480 and 1920 × 1000 show nothing cut
-  off. A page longer than the window scrolls.
+- **AC5** (Test)**:** The five tabs are built from the same source files on both platforms. One exception: the drawing and the input of the piano
+  keyboard have one version each. Its notes, key positions, held-key rules, colors and label sizes are shared.
+- **AC6** (Test, CI)**:** Tuner, Spectrum, Record, Piano and Settings each open. At 1000 × 640, 360 × 480 and 1920 × 1000, a test finds their main
+  controls displayed, after scrolling where the page scrolls, and the reviewer sees nothing cut off in the screenshots.
 - **AC7** (Test)**:** The layout follows the table of [Screens](#screens), and changes while the window is resized without changing the tab or
   closing a dialog.
-- **AC8** (Test)**:** The PC shows the texts of [the table](#texts-that-differ-on-the-pc), and the word "phone" nowhere.
+- **AC8** (Test)**:** The PC shows the texts of [the table](#texts-that-differ-on-the-pc), and never "phone" as a word of its own ("microphone" is fine).
 - **AC9** (CI)**:** With *Test tone* at 440 Hz, the Tuner shows A4 within 1 cent, and the Spectrum draws.
 - **AC10** (PC)**:** With the microphone, the Tuner and the Spectrum follow an instrument as on the phone.
-- **AC11** (CI)**:** Over 10 seconds of live spectrum at 1000 × 640, 95% of the pictures are drawn in under 33 ms. The result is in the ADR before the
-  other tasks start.
+- **AC11** (CI)**:** Over 10 seconds of live spectrum at 1000 × 640, 95% of the gaps between two frames are under 33 ms. A failure is repeated once. The
+  result is in the ADR before the shared code is moved. The runner has no graphics card: this proves that the processor alone is fast enough, and AC12
+  covers the PO's graphics driver.
 - **AC12** (PC)**:** The spectrum moves without visible jerks for 10 seconds, also with the window maximized.
 - **AC13** (Test, PC)**:** On the Piano, holding the mouse button sounds a key, sliding changes it, and releasing stops it, also outside the window.
 - **AC14** (Test)**:** Settings survive a restart. A damaged settings file gives the defaults, not a crash.
@@ -239,7 +246,9 @@ How each is checked: **Test** = automated, on Linux or the JVM · **CI** = on th
   list at the next start.
 - **AC20** (Test)**:** After the app is killed during a take, the next start lists it, missing at most its last 5 seconds, with the notice.
 - **AC21** (Test, PC)**:** Unplugging the microphone, or Windows switching to another one, during a take saves the sound up to then, with the notice.
-- **AC22** (PC)**:** Putting the PC to sleep during a take saves the sound up to then, with the notice. Without activity, a take keeps the PC awake and
+  Automated: the reaction. By hand: the event itself.
+- **AC22** (Test, PC)**:** Putting the PC to sleep during a take saves the sound up to then, with the notice, and at most 1 second recorded after waking.
+  Correcting the computer's clock does not end a take. Without activity, a take keeps the PC awake and
   its screen on.
 - **AC23** (Test, PC)**:** Playback, pause, slider, rename and delete work as on the phone, and playback goes on in another window. **Record** while
   playing stops playback, and none of it is in the take.
@@ -247,6 +256,8 @@ How each is checked: **Test** = automated, on Linux or the JVM · **CI** = on th
 - **AC25** (Test)**:** If the file is gone, **Show in folder** asks for the folder. If nothing can be opened, the app goes on and writes a log line.
 - **AC26** (Test, CI)**:** Takes go to `MuffledDuck` in the user's Music folder, also when that folder was moved or has accents in its path. That path is
   shown under the list.
+- **AC38** (Test)**:** A 44.1 kHz file copied into the folder plays at its right pitch and length. A file the app cannot play says "Cannot be played
+  now."
 
 **Missing devices**
 
@@ -254,17 +265,18 @@ How each is checked: **Test** = automated, on Linux or the JVM · **CI** = on th
   disabled, and recordings can still be managed.
 - **AC28** (Test, PC)**:** After a microphone is plugged in, or allowed in Windows, **Try again** makes it work without a restart.
 - **AC29** (Test, CI)**:** Without speakers, playing says "Cannot be played now.", and neither it nor the Piano crashes or blocks the app.
-- **AC30** (PC)**:** Unplugging headphones while playing never blocks the row, and **▶** works again.
+- **AC30** (Test, PC)**:** Unplugging headphones while playing never blocks the row, and **▶** works again. Automated: the reaction. By hand: the event
+  itself.
 
 **Download and start**
 
-- **AC31** (CI)**:** The packaged app starts on the Windows runner with no Java and no Visual C++ package reachable from it, opens its window and closes
-  normally.
+- **AC31** (CI)**:** The packaged app starts on the Windows runner with a `PATH` reduced to Windows and no `JAVA_HOME`, opens its window and closes normally.
+  Our native library does not list the Visual C++ package among the files it needs.
 - **AC32** (PC)**:** Following the release text and nothing else, the app starts on the PO's PC. The window shows within about 5 seconds.
-- **AC33** (CI)**:** The zip is at most 120 MB, and 300 MB extracted. Its size is measured before the other tasks start.
+- **AC33** (CI)**:** The zip is at most 120 MB, and 300 MB extracted. Its size is measured before the shared code is moved.
 - **AC34** (CI)**:** Each release has the APK and the Windows zip, with the text above. The pull request's run has the Windows app as an artifact.
 - **AC35** (Test, CI)**:** A second copy shows "MuffledDuck is already open." and does not touch a take in progress in the first.
-- **AC36** (Test)**:** Every handled error writes a log line, never with a recording's name or path.
+- **AC36** (Test)**:** Every handled error, including a save given up on closing, writes a log line, never with a recording's name or path.
 - **AC37** (CI)**:** The PC app builds and passes its tests on Linux. The Dear ImGui app still builds and works as before.
 
 If AC11 or AC33 fails, the work stops there and the PO decides.
@@ -288,15 +300,15 @@ Each is the simplest one found. All can be changed.
 | 11 | The window's size and position are not remembered | Saving them |
 | 12 | The list is not updated live when files change in Windows | Watching the folder |
 | 13 | At most 120 MB to download | No limit |
+| 14 | The drawing of the piano keyboard is written twice, about 60 lines, an exception to "shared, not copied". It leaves the phone's keyboard as it is, look and touch | One keyboard for both, with a risk for the phone |
 
-## Questions for the architect
+## Technical limits
 
-- **T1:** Can the texts stay formatted as today on the phone (signs, decimals, phone's language) once the screens are shared?
-- **T2:** Can the existing microphone code report that Windows switched to another microphone (AC21)? It does not today.
-- **T3:** Do the time, the end of a take and the 30-minute limit still work when a minimized window draws nothing (AC17)?
-- **T4:** Does a take always end after sleep, or can it go on with a hole in the sound (AC22)?
-- **T5:** Can Windows give silence instead of an error when it refuses the microphone, and can the app tell?
-- **T6:** Can phone screenshots be compared exactly (AC1)? Today they are recorded, not compared.
+- An unplugged microphone or headphones, sleep, and the look on a real graphics card are only checked by hand: CI has none of them.
+- The app cannot tell a microphone silenced by Windows from a quiet room.
+- Playback loads the whole file: about 25 MB of memory for a take of 2 minutes, 350 MB for one of 30.
+
+Answers to the questions of the first draft: [ADR 0007](../adr/0007-pc-audio-and-adapters.md#answers-to-t1-to-t6).
 
 ## Not in this version
 

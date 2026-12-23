@@ -1,7 +1,7 @@
 # 003-waveform-editing: Waveform and simple editing
 
-- **Status:** Draft, before the ADR. Not approved by the PO, who reviews it with the finished feature
-- **ADRs:** to be written
+- **Status:** Ready for development, PO review at the end
+- **ADRs:** [0008: the edits](../adr/0008-edit-library.md), [0009: the editor in the app](../adr/0009-editor-in-the-app.md)
 
 ## Goal
 
@@ -130,13 +130,15 @@ Nothing else. Of the 45 phone screenshots, only `record_menu_portrait` and `reco
 - **Without a selection:** **▶** plays from the cursor to the end, then the cursor goes back to the start of the recording.
 - **With a selection:** **▶** plays the selection only, from the cursor if it is inside, otherwise from the selection's start. At its end, the
   cursor goes back to its start. A new selection puts the cursor at its start.
-- **▶** becomes **❚❚** while playing. The cursor follows the sound; when it leaves the view, the view moves on by one screen.
-- A tap while playing goes on from there. A tap outside the selection also removes it, so the sound then goes on to the recording's end.
+- **▶** becomes **❚❚** while playing. The cursor follows the sound, about 30 times a second; when it leaves the view, the view moves on by
+  one screen.
+- A tap while playing goes on from there. A tap outside the selection also removes it, so the sound then goes on to the recording's end,
+  after a short silence (under 1 second for 2 minutes).
   Selecting, moving a grip, an edit and undo pause it.
 - The result of the edits is heard exactly as it will be saved.
 - The screen stays on while playing. Everything that pauses playback in the list pauses it here too
   ([phone](001-record-audio.md#playback), [PC](002-pc-shared-screens.md#speakers)). It never restarts by itself.
-- If it does not work (a call, no speakers), the second line says "Cannot be played now." until the next tap on **▶** or the
+- If it does not work (a call, no speakers, phone or disk full), the second line says "Cannot be played now." until the next tap on **▶** or the
   next selection. Editing and saving still work.
 
 ### The four edits
@@ -154,17 +156,21 @@ All act on the selection, at once, without a dialog.
   made by *Trim* or *Cut* gets a fade of 5 ms. The length is exactly what is left, and nothing else changes.
 - **Honest limit:** this removes the click, not the musical jump. Cutting in the middle of a held note is heard as a sudden change of
   pitch or loudness. It is best to cut in a silence or just before a new note.
+- **What stays visible:** *Trim* shows the whole recording. After the others and *Undo*, the zoom is kept, and the view moves only if the cursor would be
+  outside.
+- While an edit or an undo is worked out, the buttons are disabled and the waveform ignores touches: too short to notice for a couple of minutes.
 - **Shape of the fades:** the gain is x², with x going from 0 to 1 at a steady pace: a quarter of the level (-12 dB) halfway. It sounds
   more even than a straight line.
 - **A fade changes only the selection.** To fade the start or the end of the recording, select up to it. In the middle, the sound before a
-  *Fade in* and after a *Fade out* stays at full level; the 5 ms of the selection next to it join the two levels, without a click.
+  *Fade in* and after a *Fade out* stays at full level; the 5 ms of the selection next to it join the two levels, without a click. The
+  quietest point is then not exact silence, but at most 1% of the level (-40 dB), less for longer selections.
 - A second fade on the same place adds to the first.
 - **Trim** is disabled when everything is selected. **Cut** is disabled when less than 0.05 seconds would remain.
 
 ### Undo
 
 - **Undo** takes back the last edit, one at a time, up to the recording as it was opened. There is no fixed number of steps.
-- It also gives back the selection that the edit used. To do the edit again, tap its button: there is no Redo.
+- It also gives back the selection that the edit used, with the cursor at its start. To do the edit again, tap its button: there is no Redo.
 - It is disabled when there is nothing to undo. Selecting, zooming and moving the cursor are not steps.
 
 ### Save
@@ -176,7 +182,7 @@ All act on the selection, at once, without a dialog.
   changed there, and the original deleted if it is not wanted.
 - The file is a 24-bit mono WAV with the original's sample rate. Sound that no edit changed is identical, bit for bit, to that of a
   24-bit original.
-- If it fails (phone or disk full, original removed from the folder), a line in red replaces the second line: "Could not be saved. Check the
+- If it fails (phone or disk full), a line in red replaces the second line: "Could not be saved. Check the
   free space." The edits are kept, no partial file is in the list, and **Save** can be tapped again.
 
 ### Leaving
@@ -199,6 +205,9 @@ All act on the selection, at once, without a dialog.
 - Anything else shows "This recording cannot be edited." with only **←**: file missing or damaged, without sound, longer, or not mono. The last two
   only happen with files copied into the PC's folder.
 - "Opening…" shows until the waveform is there: at most 1 second for a take of 2 minutes. A take of 30 minutes may need several.
+- While a recording is open in the editor on the PC, Windows refuses to delete or rename its file from outside the app.
+- **Limit for long takes:** at 30 minutes, an edit, an undo and **▶** after an edit or on a selection may take several seconds on the phone, with nothing but the disabled buttons
+  or **❚❚** to show it. **▶** then also needs up to 260 MB of free space (17 MB for 2 minutes), otherwise it says "Cannot be played now."
 - A recording under 0.05 seconds opens and plays, but nothing can be selected.
 
 ### Spoken labels
@@ -279,16 +288,17 @@ How each is checked: **Test** = automated · **Phone CI** = Android jobs · **Ph
 - **AC17** (Test)**:** *Cut* leaves exactly the total minus the selection. Everything is identical except 5 ms on each side of the joint. If the cut
   touches the start or the end, only the 5 ms at the new start or end change.
 - **AC18** (Test)**:** On a steady 440 Hz tone, a cut at any place makes no step between two samples larger than twice the largest step of the tone itself.
-- **AC19** (Test)**:** In a fade, the gain is 0 at the silent end, 0.25 (within 0.01) halfway and 1 at the other end. Nothing outside the selection changes. In
-  the middle of a recording, the 5 ms next to the untouched sound join the two levels without a step.
+- **AC19** (Test)**:** In a fade, the gain is 0.25 (within 0.01) halfway and 1 at the loud end. At the start or the end of the recording, it is exactly 0 at the
+  silent end. In the middle of a recording, the 5 ms next to the untouched sound join the two levels without a step, and the quietest gain is at most 0.01.
+  Nothing outside the selection changes.
 - **AC20** (Test)**:** The buttons are enabled and disabled as described: no selection, everything selected, nothing to undo, nothing to save.
 - **AC21** (Test)**:** After ten edits, ten *Undo* give back the original, sample for sample, each with the selection its edit used.
 - **AC22** (Phone, PC)**:** On a 2-minute take, each edit and each undo shows its result within 1 second.
 
 **Listening**
 
-- **AC23** (Test)**:** **▶** plays from the cursor to the end, or only the selection, and the cursor ends where described. It stops within 0.1
-  seconds of the selection's end.
+- **AC23** (Test)**:** **▶** plays from the cursor to the end, or only the selection, and the cursor ends where described. Nothing after the selection's
+  end is heard. The cursor's position is updated at least 25 times a second.
 - **AC24** (Test)**:** After edits, what is played is what *Save* writes. On a 2-minute take, the sound starts within 1 second of the tap.
 - **AC25** (Test, Phone)**:** Playback pauses on a tab change, on leaving the app, on a call, when another app plays, and when headphones are unplugged on the
   phone. It never restarts by itself, and the edits are intact.
@@ -331,6 +341,12 @@ Each is the simplest one found. All can be changed.
 | 10 | Saving closes the editor | Staying in it |
 | 11 | Only mono files, up to 31 minutes | Stereo files copied into the PC's folder |
 | 12 | No keyboard shortcuts on the PC, as in 002 | Space to play, Ctrl+Z |
+
+## Technical limits
+
+- The 1-second limits (AC3, AC22, AC24) were measured on a computer, with room for a phone 10 times slower. The PO's phone was not measured.
+- On the phone, the cursor is as precise as the position given by Android's player.
+- Saving a 30-minute take may be stopped by Android if the user leaves the app meanwhile: the edits are then lost, the original is intact.
 
 ## Not in this version
 

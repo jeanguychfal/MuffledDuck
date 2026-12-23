@@ -17,9 +17,11 @@
 
 // Counts what this test program allocates, to check that nothing grows with the length of a recording.
 namespace {
-std::atomic<std::size_t> g_allocatedBytes{0};
-// Called through a volatile pointer: GCC, once it inlines a delete, would take free() for a mismatch.
-void (*volatile g_free)(void*) = [](void* memory) { std::free(memory); };
+constinit std::atomic<std::size_t> g_allocatedBytes{0};
+void freeMemory(void* memory) noexcept { std::free(memory); }
+// Called through a volatile pointer: GCC, once it inlines a delete, would take free() for a mismatch. constinit: GoogleTest
+// deletes memory before the variables of this file are initialized at run time, as MSVC did with a lambda here.
+constinit void (*volatile g_free)(void*) noexcept = &freeMemory;
 }  // namespace
 
 void* operator new(std::size_t size) {

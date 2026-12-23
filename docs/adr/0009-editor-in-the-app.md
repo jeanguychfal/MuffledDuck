@@ -57,7 +57,8 @@ RecordTool: the editor if one is open, else the list      ui/edit/: EditorScreen
 ### Microphone, banner and screen
 
 `AppShell` gives `setNeeds(emptySet())` while the Record tab shows an open editor, and the tool's needs otherwise. The microphone closes, and the banner
-goes with it, since nothing needs a permission. No other change in `AudioController`. `KeepScreenOn` already follows the playback.
+goes with it, since nothing needs a permission. No other change in `AudioController`. `KeepScreenOn` already follows the playback. The **Edit** click empties them too, before
+`open`: otherwise closing a playback of the list would start the microphone during the load (found by the review of task 6).
 
 ### Saving
 

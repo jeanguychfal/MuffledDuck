@@ -7,6 +7,7 @@ Index of the Main Designer. One document per feature, named after the feature id
 |---|---|---|---|
 | [001-record-audio](001-record-audio.md) | A Record tab: level meter, takes written while recording, so an interruption keeps them, list to play, rename, share and delete | [0004](../adr/0004-take-recorder.md), [0005](../adr/0005-recording-in-the-app.md) | Approved |
 | [002-pc-shared-screens](002-pc-shared-screens.md) | The phone's five tabs in a resizable Windows window; only closing it ends a take, recordings go to the Music folder, a zip to extract and start | [0006](../adr/0006-pc-app-build-and-shared-ui.md), [0007](../adr/0007-pc-audio-and-adapters.md) | Ready for development, PO review at the end |
+| [003-waveform-editing](003-waveform-editing.md) | **Edit** in a recording's menu opens its waveform in the Record tab: drag to select, trim, cut, fade in, fade out, undo; saving always makes a new recording | To be written | Draft, PO review at the end |
 
 ## UX decisions that apply everywhere
 

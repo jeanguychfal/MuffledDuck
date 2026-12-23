@@ -11,7 +11,7 @@ Unmix has the most unknowns: its design may start earlier, alongside another fea
 | Feature | Status | What exists |
 |---|---|---|
 | Pitch detection for several instruments | Available | Guitar and tenor sax, phone and PC |
-| [001-record-audio](#001-record-audio) | In development | Microphone input, permission and an in-memory WAV writer. Nothing saves a recording |
+| [001-record-audio](#001-record-audio) | Developed: to check on the phone, then merge into `main` | Record tab: takes saved as 24-bit WAV while recording, level meter, list to play, rename, share and delete |
 | Autotune | Not started | Pitch detection. Pitch shifting is missing |
 | Unmix a file into tracks | Not started | [Brainstorm](brainstorm/plan-v2-separation.md) |
 | Mix several files together | Not started | WAV read and write, gain |

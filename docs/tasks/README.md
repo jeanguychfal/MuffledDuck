@@ -19,7 +19,7 @@ Kept by the Production Manager. Status: `Waiting` · `Ready` · `In progress` ·
 | [001-12](001-record-audio/12-silent-leave-and-error-log.md) | 001-record-audio | No notice after leaving the app, and a log line for every handled error | 001-09 | Merged | [PR 19](https://github.com/jeanguychfal/MuffledDuck/pull/19) |
 | [002-01](002-pc-shared-screens/01-spike.md) | 002-pc-shared-screens | Size and drawing check on Windows | none | Merged | [PR 21](https://github.com/jeanguychfal/MuffledDuck/pull/21) |
 | [002-02](002-pc-shared-screens/02-phone-baseline.md) | 002-pc-shared-screens | Phone baseline before anything moves | none | Merged | [PR 22](https://github.com/jeanguychfal/MuffledDuck/pull/22) |
-| [002-03](002-pc-shared-screens/03-shared-logic.md) | 002-pc-shared-screens | Shared Kotlin that draws nothing | 002-01, 002-02 | In progress | `task/002-pc-shared-screens-03` |
+| [002-03](002-pc-shared-screens/03-shared-logic.md) | 002-pc-shared-screens | Shared Kotlin that draws nothing | 002-01, 002-02 | Blocked: GitHub starts no CI job since 2026-12-23 06:12 UTC (account billing). In review meanwhile | [PR 23](https://github.com/jeanguychfal/MuffledDuck/pull/23) |
 | [002-04](002-pc-shared-screens/04-shared-screens.md) | 002-pc-shared-screens | Shared screens | 002-03 | Waiting | |
 | [002-05](002-pc-shared-screens/05-bridge.md) | 002-pc-shared-screens | Portable native bridge, tone and clip | 002-03 | Waiting | |
 | [002-06](002-pc-shared-screens/06-pc-native-library.md) | 002-pc-shared-screens | PC native library | 002-05 | Waiting | |

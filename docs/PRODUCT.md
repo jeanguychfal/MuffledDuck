@@ -34,6 +34,7 @@ Record the microphone to WAV files on the phone, and manage the recordings.
 - Power button, and force stop, during a take.
 - **Record** while playing, on the phone's speaker and on a Bluetooth speaker: nothing of it is in the take.
 - Share to two apps.
+- Open the app and tap another tab at once, about ten times: every tap changes the tab.
 - Rename with the keyboard open: upright, **Cancel** and **Save** are visible; sideways, the keyboard's ✓ key brings them back.
 - If an Android 8 phone or emulator is at hand: play a recording.
 

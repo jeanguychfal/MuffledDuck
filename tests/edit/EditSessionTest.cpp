@@ -241,6 +241,24 @@ TEST_P(EditSessionTest, FadeAtTheRecordingsEndsGoesFromSilenceToFullLevel) {
     }
 }
 
+TEST_P(EditSessionTest, FadeFromOrToAnEndOfTheRecordingReachesSilenceThere) {
+    const std::size_t length = 20000;
+
+    EditSession in = sessionOf(std::vector<float>(m_rate, 1.0f));
+    ASSERT_TRUE(in.apply(EditKind::FadeIn, {0, length}));
+    const std::vector<float> start = readAll(in.sound());
+    EXPECT_EQ(start.front(), 0.0f);
+    EXPECT_EQ(start[length - 1], 1.0f);
+    EXPECT_LT(largestStep(start, 0, start.size()), 0.001f);
+
+    EditSession out = sessionOf(std::vector<float>(m_rate, 1.0f));
+    ASSERT_TRUE(out.apply(EditKind::FadeOut, {m_rate - length, m_rate}));
+    const std::vector<float> end = readAll(out.sound());
+    EXPECT_EQ(end.back(), 0.0f);
+    EXPECT_EQ(end[m_rate - length], 1.0f);
+    EXPECT_LT(largestStep(end, 0, end.size()), 0.001f);
+}
+
 TEST_P(EditSessionTest, FadeChangesNothingOutsideItsSelection) {
     const std::vector<float> original = noise(m_rate);
     for (const EditKind kind : {EditKind::FadeIn, EditKind::FadeOut}) {

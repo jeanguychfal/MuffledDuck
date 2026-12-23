@@ -207,6 +207,18 @@ Size passes with a wide margin. Drawing passes on the one repeat allowed above, 
 goes on. The check stays a measurement: after task 7 the frame times are printed by `pc-windows` but do not fail it, so that a busy runner cannot
 block a release. AC12, on the PO's PC, decides.
 
+**The finished app** (2026-12-23, `windows-2022`, no GPU, 4 cores, the spike run again on the same kind of machine):
+
+| | Spike, [51255502279](https://github.com/jeanguychfal/MuffledDuck/actions/runs/51255502279) again | Finished app, [51412021168](https://github.com/jeanguychfal/MuffledDuck/actions/runs/51412021168) |
+|---|---|---|
+| Zip / extracted | 61.3 MB / 132.0 MB | 62.1 MB / 133.1 MB: passes |
+| Median gap, automatic | 16.3 ms | 30.6 to 30.8 ms, 31.1 ms on the Tuner |
+| 95th percentile, median run | 28.1 ms | 31.7 ms: passes, with a thin margin |
+| 95th percentile, software renderer | 28.2 ms | 107 ms |
+
+Without a graphics card, the finished app draws about 32 frames per second, half of the spike's rate. The cause was not looked for. If AC12 shows
+jerks on the PO's PC, start there.
+
 ## Phone baseline (AC1, AC3)
 
 Taken by task 2, before anything moves, on the current code.

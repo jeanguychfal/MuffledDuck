@@ -66,6 +66,10 @@ class EditControllerTest {
     private val dispatcher = StandardTestDispatcher(scope.testScheduler)
     private val audio = AudioController(tuner, FakeToneEngine(), scope, autoPoll = false, engineDispatcher = dispatcher)
 
+    /** Outcomes posted to the main thread wait here while [holdPosts] is set. */
+    private val posted = mutableListOf<() -> Unit>()
+    private var holdPosts = false
+
     private lateinit var folder: File
     private lateinit var preview: File
     private lateinit var record: RecordController
@@ -84,7 +88,7 @@ class EditControllerTest {
         assertTrue(file.setLastModified(1_700_000_000_000L))
         record = createRecordController(
             audio, recorder, folder, FakeCallMonitor(), player, FakeRecordingSharer(), scope, dispatcher,
-            postToMain = { it() }, log = lines::add, editEngine = engine, previewFile = preview,
+            postToMain = { work -> if (holdPosts) posted.add(work) else work() }, log = lines::add, editEngine = engine, previewFile = preview,
         )
         editor = record.editor
         audio.setForeground(true)
@@ -284,6 +288,7 @@ class EditControllerTest {
         select(1, 2)
         editor.apply(EditKind.Trim)
         editor.leave()
+        editor.discard()
         run()
         assertNull(editor.state.value)
 
@@ -298,15 +303,58 @@ class EditControllerTest {
         assertFalse(preview.exists())
     }
 
-    @Test
-    fun whatArrivesForAnEarlierOpeningDoesNotChangeTheNext() {
-        engine.canOpen = false
+    /** Opens, lets the engine finish while the main thread is busy, then closes and opens again. */
+    private fun openAgainBeforeTheFirstOutcomeArrives() {
+        holdPosts = true
         editor.open(original)
+        run()
         editor.leave()
         engine.canOpen = true
         editor.open(original)
+        holdPosts = false
+        posted.removeAt(0).invoke()
+    }
+
+    @Test
+    fun anOpeningThatSucceededTooLateDoesNotShowInTheNext() {
+        openAgainBeforeTheFirstOutcomeArrives()
+        assertEquals(EditPhase.Opening, state.phase)
         run()
         assertEquals(EditPhase.Ready, state.phase)
+    }
+
+    @Test
+    fun anOpeningThatFailedTooLateDoesNotShowInTheNext() {
+        engine.canOpen = false
+        openAgainBeforeTheFirstOutcomeArrives()
+        assertEquals(EditPhase.Opening, state.phase)
+        run()
+        assertEquals(EditPhase.Ready, state.phase)
+    }
+
+    @Test
+    fun anEditThatEndsTooLateDoesNotShowInTheNext() {
+        open()
+        select(1, 2)
+        editor.apply(EditKind.FadeIn)
+        editor.leave()
+        editor.discard()
+        editor.open(original)
+        run()
+        assertNull(state.selection)
+        assertEquals(0, state.edits)
+    }
+
+    @Test
+    fun leavingWhileAnEditIsWorkedOutAsksFirst() {
+        open()
+        select(1, 2)
+        editor.apply(EditKind.FadeIn)
+        editor.leave()
+        assertTrue(state.askingToDiscard)
+        run()
+        assertTrue("still asked once the edit is there", state.askingToDiscard)
+        assertEquals(1, state.edits)
     }
 
     @Test
@@ -839,6 +887,85 @@ class EditControllerTest {
         assertEquals("the user scrolled away", seconds(6, 8), state.view)
     }
 
+    @Test
+    fun afterTheEndPlayShowsTheCursorAgain() {
+        open()
+        editor.show(seconds(0, 2))
+        play()
+        fake.positionMs = 9500
+        advance(34)
+        fake.finish()
+        run()
+        assertEquals(0, state.cursor)
+        assertFalse("the view stayed at the end", state.cursor in state.view.first..state.view.end)
+        play()
+        assertTrue("${state.view}", state.cursor in state.view.first..state.view.end)
+        assertEquals(2 * SECOND, state.view.end - state.view.first)
+    }
+
+    @Test
+    fun afterTheEndOfASelectionLongerThanTheViewPlayShowsItsStart() {
+        open()
+        select(2, 8)
+        editor.show(seconds(2, 4))
+        play()
+        fake.positionMs = 5900
+        advance(34)
+        fake.finish()
+        run()
+        assertEquals(2 * SECOND, state.cursor)
+        assertFalse(state.cursor in state.view.first..state.view.end)
+        play()
+        assertTrue("${state.view}", state.cursor in state.view.first..state.view.end)
+    }
+
+    @Test
+    fun aTapAtTheVeryEndWhilePlayingSeeksThere() {
+        open()
+        play()
+        tap(10)
+        assertEquals(10 * SECOND, state.cursor)
+        assertEquals(10_000, fake.positionMs)
+        assertTrue(state.playing)
+        assertEquals(1, fake.opens)
+        fake.finish()
+        run()
+        assertEquals(0, state.cursor)
+        assertFalse(state.playing)
+    }
+
+    @Test
+    fun aCallThatStartsDuringThePreparationStopsIt() {
+        open()
+        select(2, 4)
+        editor.play()
+        fake.focusGranted = false
+        run()
+        assertFalse(state.playing)
+        assertFalse(fake.playing)
+        assertEquals(EditProblem.CannotPlay, state.problem)
+        assertEquals(2 * SECOND, state.cursor)
+    }
+
+    @Test
+    fun anUndoKeepsTheZoomAndMovesTheViewOnlyToTheCursor() {
+        open()
+        apply(EditKind.Cut, 4, 5)
+        editor.undo()
+        run()
+        assertEquals("a whole view stays whole", seconds(0, 10), state.view)
+        apply(EditKind.Cut, 4, 5)
+        editor.show(seconds(3, 6))
+        editor.undo()
+        run()
+        assertEquals("the cursor is in the view", seconds(3, 6), state.view)
+        apply(EditKind.Cut, 4, 5)
+        editor.show(seconds(7, 9))
+        editor.undo()
+        run()
+        assertEquals("the view is moved to the cursor", seconds(3, 5), state.view)
+    }
+
     // Saving
 
     @Test
@@ -888,6 +1015,22 @@ class EditControllerTest {
         run()
         assertNull(editor.state.value)
         assertNotNull(record.recordings.value!!.single { it.name == "$NAME edited" })
+    }
+
+    @Test
+    fun aSaveWhoseRenameFailsKeepsTheEdits() {
+        open()
+        apply(EditKind.Cut, 1, 2)
+        // Written, and then gone: it cannot be renamed.
+        engine.onWrite = { assertTrue(it.file.delete()) }
+        editor.save()
+        run()
+        assertEquals(EditPhase.Ready, state.phase)
+        assertEquals(EditProblem.NotSaved, state.problem)
+        assertEquals(1, state.edits)
+        assertEquals(listOf("$NAME.wav"), files())
+        assertEquals(1, record.recordings.value!!.size)
+        assertTrue(lines.any { "rename of a finished take failed" in it })
     }
 
     // Log

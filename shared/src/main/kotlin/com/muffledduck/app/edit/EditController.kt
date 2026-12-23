@@ -106,13 +106,13 @@ class EditController(
         scope.launch(engineDispatcher) { load(mine) }
     }
 
-    /** Asks first if there are edits; does nothing while saving. */
+    /** Asks first if there are edits, or one is being worked out; does nothing while saving. */
     fun leave() {
         val s = _state.value ?: return
         if (s.phase == EditPhase.Saving) {
             return
         }
-        if (s.edits > 0) {
+        if (s.edits > 0 || s.busy) {
             _state.value = s.copy(askingToDiscard = true)
         } else {
             close()
@@ -184,7 +184,10 @@ class EditController(
         if (s.playing) {
             return
         }
-        _state.value = s.copy(playing = true, problem = null)
+        // From the cursor, or the selection's start if the cursor is not in it; the view shows where that is.
+        val cursor = startIn(s.selection ?: FrameRange(0, s.numFrames), s.cursor)
+        val view = Viewport.showing(s.view, cursor, s.numFrames)
+        _state.value = s.copy(playing = true, problem = null, cursor = cursor, view = view)
         startPlayback()
     }
 
@@ -393,14 +396,13 @@ class EditController(
             if (done) {
                 onSaved(list)
             }
-            if (mine.number == number) {
-                if (done) {
-                    close()
-                } else {
-                    _state.value = _state.value?.copy(
-                        phase = EditPhase.Ready, busy = false, problem = EditProblem.NotSaved,
-                    )
-                }
+            // Still the same editor: it cannot be closed while saving.
+            if (done) {
+                close()
+            } else {
+                _state.value = _state.value?.copy(
+                    phase = EditPhase.Ready, busy = false, problem = EditProblem.NotSaved,
+                )
             }
         }
     }
@@ -417,9 +419,7 @@ class EditController(
         cancelPreparation()
         following = false
         val range = s.selection ?: FrameRange(0, s.numFrames)
-        if (s.cursor < range.first || s.cursor >= range.end) {
-            _state.value = s.copy(cursor = range.first)
-        }
+        _state.value = s.copy(cursor = startIn(range, s.cursor))
         // Neither edited nor cut to a selection: the recording itself, at once.
         val original = s.selection == null && s.edits == 0
         val file = if (original) mine.recording.file else previewFile
@@ -459,11 +459,14 @@ class EditController(
         }
     }
 
+    /** Where playing [range] starts: at the [cursor] if it is inside, otherwise at its start. */
+    private fun startIn(range: FrameRange, cursor: Long): Long =
+        if (cursor >= range.first && cursor < range.end) cursor else range.first
+
     private fun startPlayer(recording: Recording, part: Part) {
         val s = _state.value ?: return
         opened = part
-        val cursor = if (s.cursor >= part.range.first && s.cursor < part.range.end) s.cursor else part.range.first
-        val positionMs = millis(cursor - part.range.first, s.sampleRate)
+        val positionMs = millis(startIn(part.range, s.cursor) - part.range.first, s.sampleRate)
         if (playback.state.value.recording?.file == part.file) {
             playback.seekTo(positionMs)
             playback.play(recording)

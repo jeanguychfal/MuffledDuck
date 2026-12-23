@@ -94,6 +94,7 @@ fun RecordingList(record: RecordController, texts: PlatformTexts, oneLine: Boole
                     onPlay = { record.playback.play(recording) },
                     onPause = { record.playback.pause() },
                     onSeek = { record.playback.seekTo(it) },
+                    onEdit = { record.editor.open(recording) },
                     onRename = {
                         askingAbout = recording.name
                         asking = Asking.Rename
@@ -174,6 +175,7 @@ private fun RecordingRow(
     onPlay: () -> Unit,
     onPause: () -> Unit,
     onSeek: (Long) -> Unit,
+    onEdit: () -> Unit,
     onRename: () -> Unit,
     onShare: () -> Unit,
     onDelete: () -> Unit,
@@ -221,7 +223,7 @@ private fun RecordingRow(
                 },
                 onPause = onPause,
             )
-            RowMenu(recording.name, enabled, share, onRename, onShare, onDelete)
+            RowMenu(recording.name, enabled, share, onEdit, onRename, onShare, onDelete)
         }
         if (open != null) {
             if (open.failed) {
@@ -238,7 +240,7 @@ private fun RecordingRow(
 }
 
 @Composable
-private fun PlayButton(name: String, playing: Boolean, enabled: Boolean, onPlay: () -> Unit, onPause: () -> Unit) {
+internal fun PlayButton(name: String, playing: Boolean, enabled: Boolean, onPlay: () -> Unit, onPause: () -> Unit) {
     val label = phrase(if (playing) Phrases.pauseRecording else Phrases.playRecording, name)
     IconButton(onClick = if (playing) onPause else onPlay, enabled = enabled, modifier = Modifier.testTag("play_$name")) {
         val color = LocalContentColor.current
@@ -260,12 +262,13 @@ private fun PlayButton(name: String, playing: Boolean, enabled: Boolean, onPlay:
     }
 }
 
-/** The ⋮ of a row: rename, share, delete. */
+/** The ⋮ of a row: edit, rename, share, delete. */
 @Composable
 private fun RowMenu(
     name: String,
     enabled: Boolean,
     share: Phrase,
+    onEdit: () -> Unit,
     onRename: () -> Unit,
     onShare: () -> Unit,
     onDelete: () -> Unit,
@@ -282,6 +285,14 @@ private fun RowMenu(
             }
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            DropdownMenuItem(
+                text = { Text(phrase(Phrases.recordingEdit)) },
+                onClick = {
+                    open = false
+                    onEdit()
+                },
+                modifier = Modifier.testTag("menu_edit"),
+            )
             DropdownMenuItem(
                 text = { Text(phrase(Phrases.recordingRename)) },
                 onClick = {

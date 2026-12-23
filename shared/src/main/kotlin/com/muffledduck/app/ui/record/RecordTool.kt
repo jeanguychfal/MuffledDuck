@@ -36,9 +36,13 @@ import com.muffledduck.app.ui.Tool
 import com.muffledduck.app.ui.ToolContext
 import com.muffledduck.app.ui.ToolIcons
 import com.muffledduck.app.ui.TunerColors
+import com.muffledduck.app.ui.edit.EditorScreen
 import com.muffledduck.app.ui.phrase
 
-/** Records takes and plays them: time, level meter and button above the list, or beside it in landscape. */
+/**
+ * Records takes and plays them: time, level meter and button above the list, or beside it in landscape. The editor
+ * takes the place of both while a recording is open in it.
+ */
 val RecordTool = Tool(
     id = "record",
     title = Phrases.toolRecord,
@@ -51,6 +55,11 @@ val RecordTool = Tool(
 
 @Composable
 private fun RecordPortrait(context: ToolContext) {
+    val editing by context.record.editor.isOpen.collectAsState()
+    if (editing) {
+        EditorScreen(context.record.editor, landscape = false)
+        return
+    }
     Column(Modifier.fillMaxSize()) {
         TakeControls(context, messageLines = 1, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp))
         HorizontalDivider()
@@ -60,6 +69,11 @@ private fun RecordPortrait(context: ToolContext) {
 
 @Composable
 private fun RecordLandscape(context: ToolContext) {
+    val editing by context.record.editor.isOpen.collectAsState()
+    if (editing) {
+        EditorScreen(context.record.editor, landscape = true)
+        return
+    }
     Row(Modifier.fillMaxSize()) {
         Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
             // The message needs two lines in this narrow column.

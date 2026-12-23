@@ -245,7 +245,7 @@ class PcEditingTest {
             assertTrue("the tone", untouched.any { edited[it] != 0 })
             app.waitFor("the preview deleted") { !app.preview.exists() }
         }
-        assertTrue(lines.toString(), lines.none { "Été" in it || temporary.root.path in it })
+        assertTrue(lines.toString(), lines.none { "été" in it || temporary.root.path in it })
     }
 
     // AC26

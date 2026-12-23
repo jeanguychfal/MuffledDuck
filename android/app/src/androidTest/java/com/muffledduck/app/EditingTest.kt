@@ -145,8 +145,9 @@ class EditingTest {
      * the microphone, silent on the emulator, is the input again before Compose is asked anything.
      */
     private fun recordTheTestTone(seconds: Int): Recording {
+        val startsBefore = audio.status.value.startCount
         onMain { audio.setInput(InputSource.TestTone(440f)) }
-        poll("the test tone") { audio.status.value.inputRunning }
+        poll("the test tone") { audio.status.value.inputRunning && audio.status.value.startCount > startsBefore }
         onMain { record.record() }
         poll("$seconds s of sound", timeoutMs = seconds * 1000L + 20_000) {
             record.state.value.elapsedSeconds >= seconds
@@ -275,6 +276,7 @@ class EditingTest {
 
             compose.onNodeWithTag("editor_save").performClick()
             device.pressHome()
+            poll("the app left") { device.currentPackageName != app.packageName }
             waitUntil("the save over", timeoutMs = 30_000) { editor.state.value == null }
 
             val saved = File(folder, "two minutes edited.wav")

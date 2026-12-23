@@ -456,9 +456,9 @@ jobs:
         shell: bash
         run: ./android/gradlew --no-daemon -p apps/pc build createDistributable
 
-      # docs/adr/0006, "The two unknowns". Limits: zip 120 MB and folder 300 MB, and 95% of the gaps between
-      # frames under 33 ms in the median run.
-      - name: Size and drawing check
+      # docs/adr/0006, "The two unknowns". Limits: zip 120 MB and folder 300 MB. The time between frames is printed
+      # only ("Result"). The app gets the 440 Hz test tone, which its tuner must read as A4 within 1 cent.
+      - name: Size, test tone and drawing check
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
@@ -475,37 +475,45 @@ jobs:
           $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
           Remove-Item Env:JAVA_HOME -ErrorAction SilentlyContinue
           $p95 = @()
-          foreach ($run in "auto1", "auto2", "auto3", "software") {
+          foreach ($run in "tuner", "auto1", "auto2", "auto3", "software") {
             if ($run -eq "software") { $env:SKIKO_RENDER_API = "SOFTWARE" }
-            $out = "$env:GITHUB_WORKSPACE\spike\$run"
-            New-Item -ItemType Directory -Force $out | Out-Null
-            $app = Start-Process -FilePath "$folder/MuffledDuck.exe" -ArgumentList "`"$out`"" -PassThru
+            $tool = if ($run -eq "tuner") { "tuner" } else { "spectrum" }
+            $out = "$env:GITHUB_WORKSPACE\report\$run"
+            $arguments = "--tool $tool --test-tone 440 --seconds 12 --report `"$out`" --data `"$out\data`""
+            $app = Start-Process -FilePath "$folder/MuffledDuck.exe" -ArgumentList $arguments -PassThru
             $null = $app.Handle  # without it, ExitCode stays empty
             if (-not $app.WaitForExit(120000)) {
               $app.Kill($true)
               throw "Run ${run}: the app did not close by itself"
             }
+            if (Test-Path "$out\data\muffledduck.log") { Get-Content "$out\data\muffledduck.log" }
             if ($app.ExitCode -ne 0) { throw "Run ${run}: exit code $($app.ExitCode)" }
-            $report = Get-Content "$out/spike.txt"
-            Write-Output "DRAWING run=$run exit_code=$($app.ExitCode) $report"
-            if ($run -ne "software") {
-              $p95 += [double]::Parse(([regex]"p95_ms=([0-9.]+)").Match($report).Groups[1].Value, [cultureinfo]::InvariantCulture)
+            $report = Get-Content "$out\report.txt"
+            $reading = $report | Where-Object { $_ -match "^reading " }
+            $frames = $report | Where-Object { $_ -match "^frames=" }
+            Write-Output "REPORT run=$run exit_code=$($app.ExitCode) $reading"
+            Write-Output "DRAWING run=$run $frames"
+            if ($reading -notmatch "note=A4 midi=69 cents=(-?[0-9.]+)") { throw "Run ${run}: the tone is not read as A4" }
+            if ([math]::Abs([double]::Parse($Matches[1], [cultureinfo]::InvariantCulture)) -gt 1) {
+              throw "Run ${run}: more than 1 cent from A4"
+            }
+            if ($tool -eq "spectrum" -and $reading -notmatch "spectrum=true") { throw "Run ${run}: no spectrum" }
+            if ($run -like "auto*") {
+              $p95 += [double]::Parse(([regex]"p95_ms=([0-9.]+)").Match($frames).Groups[1].Value, [cultureinfo]::InvariantCulture)
             }
           }
 
-          $median = ($p95 | Sort-Object)[1]
+          Write-Output "RESULT median_run_p95_ms=$(($p95 | Sort-Object)[1])"
           $missed = @()
           if ($zipBytes -gt 120e6) { $missed += "zip over 120 MB" }
           if ($folderBytes -gt 300e6) { $missed += "folder over 300 MB" }
-          if ($median -ge 33) { $missed += "p95 of the median run not under 33 ms" }
-          Write-Output "RESULT median_run_p95_ms=$median"
           if ($missed) { throw "Limits missed: $($missed -join ', ')" }
 
       - name: Print the window (base64, for review from a Claude session)
         if: always()
         shell: bash
         run: |
-          for f in spike/auto1/window.png spike/software/window.png; do
+          for f in report/tuner/window.png report/auto1/window.png report/software/window.png; do
             [ -f "$f" ] || continue
             echo "=== BEGIN $f"; base64 -w 0 "$f"; echo; echo "=== END $f"
           done

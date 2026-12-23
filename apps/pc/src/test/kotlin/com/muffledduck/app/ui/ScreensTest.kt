@@ -117,6 +117,7 @@ class ScreensTest {
         val texts = PlatformTexts(
             share = Phrase("its own share"),
             recordingsKept = Phrase("Kept in C:\\Users\\100%\\Music"),
+            tooLoud = Phrase("its own too loud"),
             couldNotStart = Phrase("its own could not start"),
             readingsHelp = Phrase("its own readings help"),
         )
@@ -124,6 +125,10 @@ class ScreensTest {
         app.record.start()
         show(context(texts), 1000, 640)
         open("record")
+        app.recorder.peak = 1f
+        app.record.pollOnce(1)
+        waitForIdle()
+        onNodeWithText("its own too loud").assertIsDisplayed()
         onNodeWithText("Kept in C:\\Users\\100%\\Music").assertIsDisplayed()
         onNodeWithTag("menu_take").performClick()
         waitForIdle()
@@ -136,6 +141,14 @@ class ScreensTest {
         open("settings")
         onNodeWithText("its own readings help").performScrollTo().assertIsDisplayed()
         onNodeWithText("Version 1.2.3").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun withoutAWayToTryAgainThereIsNoButton() = runDesktopComposeUiTest(1000, 640) {
+        app.tuner.micAvailable = false
+        show(context(), 1000, 640)
+        onNodeWithTag("mic_banner").assertIsDisplayed()
+        onNodeWithTag("mic_retry").assertDoesNotExist()
     }
 
     @Test

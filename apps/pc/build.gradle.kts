@@ -57,14 +57,18 @@ tasks.withType<Test>().configureEach {
     testLogging.showStandardStreams = true
 }
 
+// CI passes the version of the release; jpackage wants three numbers.
+val appVersion: String = System.getenv("MD_VERSION_NAME") ?: "0.1.0"
+
 compose.desktop {
     application {
-        mainClass = "spike.MainKt"
+        mainClass = "com.muffledduck.app.pc.MainKt"
+        // Shown in Settings > About.
+        jvmArgs += "-Dmd.version=$appVersion"
         nativeDistributions {
             packageName = "MuffledDuck"
             appResourcesRootDir.set(nativeLibraries)
-            // CI passes the version of the release; jpackage wants three numbers.
-            packageVersion = System.getenv("MD_VERSION_NAME") ?: "0.1.0"
+            packageVersion = appVersion
         }
     }
 }
@@ -78,7 +82,7 @@ if (noGoogle) {
     }
     // The screen tests draw, which needs the excluded libraries.
     tasks.withType<Test>().configureEach {
-        exclude("**/ui/**")
+        exclude("**/ui/**", "**/pc/PcWindowTest*")
     }
     tasks.matching { it.name.startsWith("package") || it.name.endsWith("Distributable") }.configureEach {
         doFirst {

@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <filesystem>
@@ -151,6 +152,30 @@ TEST(ClipRenderer, A441KhzClipKeepsItsPitchAndLength) {
     for (std::size_t i = 0; i < 44100; i += 100) {
         ASSERT_NEAR(out[2 * i], std::sin(2.0 * std::numbers::pi * 440.0 * static_cast<double>(i) / 44100.0), 1.0e-6);
     }
+}
+
+TEST(ClipRenderer, PlaysAgainWhenAskedTheInstantItEnds) {
+    // Seek and play from the control thread while render() is still finishing the block that ended the clip.
+    ClipRenderer renderer(ramps(1, 16));
+    std::atomic<bool> stop{false};
+    std::thread audio([&renderer, &stop] {
+        std::vector<float> stereo(64, 0.0f);
+        while (!stop.load()) {
+            renderer.render(stereo);
+        }
+    });
+    bool lost = false;
+    for (int i = 0; i < 200'000 && !lost; ++i) {
+        renderer.seek(0.0);
+        renderer.setPlaying(true);
+        const std::chrono::steady_clock::time_point limit = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+        while (!renderer.ended() && !lost) {
+            lost = std::chrono::steady_clock::now() > limit;
+        }
+    }
+    stop.store(true);
+    audio.join();
+    EXPECT_FALSE(lost);
 }
 
 TEST(ClipRenderer, IsControlledFromAnotherThreadWhilePlaying) {

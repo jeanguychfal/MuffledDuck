@@ -5,6 +5,7 @@ project(MuffledDuck VERSION 0.1.0 LANGUAGES CXX)
 option(MD_BUILD_TESTS "Build unit tests" ${PROJECT_IS_TOP_LEVEL})
 option(MD_BUILD_APPS "Build desktop apps" ${PROJECT_IS_TOP_LEVEL})
 option(MD_BUILD_DESKTOP_GUI "Build the desktop GUI (fetches Dear ImGui, ImPlot and, if needed, GLFW)" ${PROJECT_IS_TOP_LEVEL})
+option(MD_BUILD_PC_JNI "Build the native library of the Compose PC app (needs a JDK)" OFF)
 option(MD_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" OFF)
 
 set(CMAKE_CXX_STANDARD 20)
@@ -13,6 +14,10 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 include(cmake/Warnings.cmake)
+
+if(MD_BUILD_PC_JNI)
+  set(CMAKE_POSITION_INDEPENDENT_CODE ON)  # the static libraries go into a shared one
+endif()
 
 # Visual Studio builds one project's .cpp files one after another unless /MP is set.
 if(MSVC AND CMAKE_GENERATOR MATCHES "Visual Studio")
@@ -31,6 +36,9 @@ add_subdirectory(io)
 add_subdirectory(audio)
 add_subdirectory(engine)
 add_subdirectory(bridge)
+if(MD_BUILD_PC_JNI)
+  add_subdirectory(apps/pc/native)
+endif()
 
 if(MD_BUILD_APPS)
   set(CMAKE_FOLDER apps)

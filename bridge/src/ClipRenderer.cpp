@@ -31,6 +31,11 @@ void ClipRenderer::seek(double seconds) noexcept {
     } else if (frame > 0.0) {  // false for NaN too
         position = static_cast<std::size_t>(std::llround(frame));
     }
+    // Seeking away from the end does not start the clip again. Done here, on the caller's side, so that render()
+    // never writes m_playing: it could undo a setPlaying(true) that came right after a seek.
+    if (ended()) {
+        m_playing.store(false);
+    }
     m_position.store(position);
 }
 
@@ -60,10 +65,8 @@ void ClipRenderer::render(std::span<float> stereo) noexcept {
         stereo[2 * frame] = left[position + frame];
         stereo[2 * frame + 1] = right[position + frame];
     }
-    // Not stored if seek() moved the position meanwhile: the seek wins.
-    if (m_position.compare_exchange_strong(position, position + frames) && position + frames == numFrames) {
-        m_playing.store(false);
-    }
+    // Not stored if seek() moved the position meanwhile: the seek wins. At the end nothing is left to play.
+    m_position.compare_exchange_strong(position, position + frames);
 }
 
 }  // namespace muffledduck::bridge

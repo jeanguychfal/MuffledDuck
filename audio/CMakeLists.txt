@@ -1,7 +1,7 @@
 # Audio inputs behind one interface (IAudioSource):
 #   md_audio            interfaces + synthetic signal (portable, also used on Android)
 #   md_audio_wav        WAV file played at real-time speed (desktop)
-#   md_audio_miniaudio  desktop microphone through miniaudio
+#   md_audio_miniaudio  desktop microphone and output through miniaudio
 # The Android microphone (Oboe) adapter lives in android/, next to the Oboe dependency.
 add_library(md_audio
   include/muffledduck/audio/IAudioRenderer.hpp
@@ -27,7 +27,7 @@ if(MD_BUILD_APPS OR MD_BUILD_TESTS)
   md_set_warnings(md_audio_wav)
 endif()
 
-if(MD_BUILD_APPS)
+if(MD_BUILD_APPS OR MD_BUILD_PC_JNI OR MD_BUILD_TESTS)
   # miniaudio: one public-domain header, pinned and checked by hash.
   set(MD_MINIAUDIO_DIR ${CMAKE_BINARY_DIR}/external/miniaudio)
   if(NOT EXISTS ${MD_MINIAUDIO_DIR}/miniaudio.h)
@@ -49,7 +49,9 @@ if(MD_BUILD_APPS)
 
   add_library(md_audio_miniaudio
     include/muffledduck/audio/MiniaudioCaptureSource.hpp
+    include/muffledduck/audio/MiniaudioOutput.hpp
     src/MiniaudioCaptureSource.cpp
+    src/MiniaudioOutput.cpp
     src/MiniaudioConfig.hpp)
   add_library(muffledduck::audio_miniaudio ALIAS md_audio_miniaudio)
   target_link_libraries(md_audio_miniaudio PUBLIC muffledduck::audio PRIVATE md_miniaudio_impl)

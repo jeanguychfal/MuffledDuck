@@ -5,8 +5,8 @@
 #   core              C++ libraries + unit tests on Linux (GCC, Clang) and Windows (MSVC), CLI and GUI checks
 #   android           JVM tests (logic, Compose UI, screenshots) + APK build
 #   android-emulator  on-device tests on an Android emulator: JNI engine, microphone, app lifecycle
-#   pc-linux          Compose PC app: build + tests
-#   pc-windows        Compose PC app on Windows: build + tests, package, size and drawing check
+#   pc-linux          Compose PC app: native library, build + tests
+#   pc-windows        Compose PC app on Windows: native library, build + tests, package, size and drawing check
 #   release           on pushes to main only: publish the APK as a GitHub Release
 #
 # Pull requests into main, pushes to main and manual runs run everything. A push to any other branch
@@ -394,10 +394,17 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v5
 
-      - name: Install a virtual screen
+      - name: Install a virtual screen and Ninja
         run: |
           sudo apt-get update -q >/dev/null
-          sudo apt-get install -y -q xvfb >/dev/null
+          sudo apt-get install -y -q ninja-build xvfb >/dev/null
+
+      # docs/adr/0007, "Native library": the tests load it, so it comes first.
+      - name: Build the native library
+        run: |
+          cmake -S . -B build/pc -G Ninja -DMD_BUILD_PC_JNI=ON -DMD_BUILD_TESTS=OFF -DMD_BUILD_APPS=OFF \
+            -DMD_WARNINGS_AS_ERRORS=ON -DCMAKE_BUILD_TYPE=Release
+          cmake --build build/pc --target muffledduck_jni
 
       # The PC app has its own Gradle build and uses the phone's wrapper.
       - name: Build and tests
@@ -421,12 +428,36 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v5
 
+      # docs/adr/0007, "Native library". The C++ runtime goes inside the DLL.
+      - name: Build the native library
+        shell: bash
+        run: |
+          cmake -S . -B build/pc -A x64 -DMD_BUILD_PC_JNI=ON -DMD_BUILD_TESTS=OFF -DMD_BUILD_APPS=OFF \
+            -DMD_WARNINGS_AS_ERRORS=ON -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded
+          cmake --build build/pc --config Release --parallel --target muffledduck_jni
+
+      # The PC has no Visual C++ package to install: every DLL ours needs is part of Windows.
+      - name: The native library needs only Windows' own DLLs
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $dumpbin = & $vswhere -latest -find "VC\Tools\MSVC\**\bin\Hostx64\x64\dumpbin.exe" | Select-Object -First 1
+          $output = & $dumpbin /nologo /dependents apps/pc/build/native/windows-x64/muffledduck_jni.dll
+          if ($LASTEXITCODE -ne 0) { throw "dumpbin failed" }
+          Write-Output $output
+          $needed = @($output | ForEach-Object { $_.Trim() } | Where-Object { $_ -match "^\S+\.dll$" })
+          if (-not $needed) { throw "No dependency found in the output of dumpbin" }
+          $windows = "^(kernel32|user32|advapi32|shell32|ole32|api-ms-win-core-[a-z0-9-]+)\.dll$"
+          $others = @($needed | Where-Object { $_ -notmatch $windows })
+          if ($others) { throw "Not only Windows' own DLLs: $($others -join ', ')" }
+
       - name: Build, tests and package
         shell: bash
         run: ./android/gradlew --no-daemon -p apps/pc build createDistributable
 
-      # docs/adr/0006, "The two unknowns". Limits: zip 120 MB and folder 300 MB (with 2 MB kept for the native
-      # library, not built yet), and 95% of the gaps between frames under 33 ms in the median run.
+      # docs/adr/0006, "The two unknowns". Limits: zip 120 MB and folder 300 MB, and 95% of the gaps between
+      # frames under 33 ms in the median run.
       - name: Size and drawing check
         shell: pwsh
         run: |
@@ -438,6 +469,7 @@ jobs:
           $zipBytes = (Get-Item $zip).Length
           $folderBytes = (Get-ChildItem $folder -Recurse -File | Measure-Object -Property Length -Sum).Sum
           Write-Output "SIZE zip_bytes=$zipBytes folder_bytes=$folderBytes"
+          if (-not (Test-Path "$folder/app/resources/muffledduck_jni.dll")) { throw "The package has no native library" }
 
           # The packaged app must start alone: no Java and nothing but Windows on the PATH.
           $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
@@ -463,8 +495,8 @@ jobs:
 
           $median = ($p95 | Sort-Object)[1]
           $missed = @()
-          if ($zipBytes + 2e6 -gt 120e6) { $missed += "zip over 120 MB" }
-          if ($folderBytes + 2e6 -gt 300e6) { $missed += "folder over 300 MB" }
+          if ($zipBytes -gt 120e6) { $missed += "zip over 120 MB" }
+          if ($folderBytes -gt 300e6) { $missed += "folder over 300 MB" }
           if ($median -ge 33) { $missed += "p95 of the median run not under 33 ms" }
           Write-Output "RESULT median_run_p95_ms=$median"
           if ($missed) { throw "Limits missed: $($missed -join ', ')" }

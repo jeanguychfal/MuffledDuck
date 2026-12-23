@@ -34,10 +34,10 @@ PM ───┤ small tasks, in parallel when they share no file
 
 ## Usage limits
 
-The PM reads the plan usage before launching any agent.
+The PM reads the plan usage from its cloud session's events before launching any agent.
 
 - **5-hour limit at 80%:** no new task. Running ones finish, and the PM schedules itself to restart just
-  after the reset. The session must stay open; otherwise run `/feature resume`.
+  after the reset. The app can be closed meanwhile. `/feature resume` does the same by hand.
 - **Weekly limit at 80%:** no new task until the PO decides.
 
 A running agent is not stopped, so usage can still go past 80% while it finishes.

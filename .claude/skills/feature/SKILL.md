@@ -19,22 +19,31 @@ Request: $ARGUMENTS
 
 ## Usage guard: before launching ANY agent, every time
 
-Call `mcp__ccd_session_mgmt__get_usage` (load it with ToolSearch if needed) and read `plan.windows`.
+Work runs in cloud sessions. Read the usage from this session's own events:
+
+1. `mcp__claude-code-remote__get_session` without an id gives this session's id.
+2. `mcp__claude-code-remote__list_events` with that id, `kinds: ["rate_limit_event"]` and `limit: 100`. If the
+   page holds none, go back with `before_id` set to `first_id`.
+3. In the newest event, read `unifiedWindows`: `five_hour` and `seven_day` (weekly), each with `utilization`
+   (0.07 is 7%) and `resetsAt` (Unix seconds). A window whose `resetsAt` has passed is back to 0%.
+
+The event gives the usage at its `created_at`, not now. If it is more than 30 minutes old, treat it as no reading.
 
 | Reading | Action |
 |---|---|
 | Any **weekly** limit at 80% or more | Start nothing. Tell the PO the percentage, the reset time and what is left to do, and ask how to continue. Go on only with their explicit yes, and log it in `docs/PRODUCT.md` |
 | **5-hour** limit at 80% or more | Start nothing. Pause (below) |
 | Both below 80% | Launch, then check again before the next launch |
-| Status is not `ok` | Never guess. Try once more, then ask the PO |
+| No reading | Never guess. Try once more, then ask the PO |
 
 Agents launched together all use the same limit. Launch at most 2 developers at a time, and only 1 when
 the 5-hour limit is at 60% or more. Agents already running may finish; they are not stopped.
 
-**Pause:** set the waiting tasks to `Paused` on the board and commit it. Use `CronList` to check that no
-wake-up exists, then `CronCreate` with `recurring: false`, about 5 minutes after `resetsAt` **converted to local time**, with the prompt
-`Usage limit reset: use the feature skill with "resume".` Tell the PO the wake-up time, and that this session must stay open:
-if it is closed, `/feature resume` does the same thing.
+**Pause:** set the waiting tasks to `Paused` on the board and commit it. Push the branches, because the container
+may be reclaimed while waiting. Use `mcp__claude-code-remote__list_triggers` to check that no wake-up exists, then
+`mcp__claude-code-remote__send_later` with `at` about 5 minutes after `resetsAt` (UTC) and the message
+`Usage limit reset: use the feature skill with "resume".` Tell the PO the wake-up time. The wake-up survives a
+container restart; `/feature resume` does the same thing by hand.
 
 ## Steps
 

@@ -15,7 +15,7 @@
 Only these may change, plus the dev log `docs/devlog/003-06.md`.
 
 - Create `S/ui/edit/EditorScreen.kt`, `A/ui/SystemBack.kt`, `P/ui/SystemBack.kt`, `AT/ui/EditorTest.kt`, `PT/ui/EditorScreenTest.kt`
-- Change `S/ui/AppShell.kt`, `S/ui/record/{RecordTool,RecordingList}.kt`, `AT/ui/{ScreenshotTest,RecordingDialogsTest}.kt`, `android/app/src/test/screenshots.sha256`
+- Change `S/ui/edit/{Waveform,Overview}.kt`, `PT/ui/WaveformTest.kt` (point 4 only), `S/ui/AppShell.kt`, `S/ui/record/{RecordTool,RecordingList}.kt`, `AT/ui/{ScreenshotTest,RecordingDialogsTest}.kt`, `android/app/src/test/screenshots.sha256`
 
 Short names: `S/` = `shared/src/main/kotlin/com/muffledduck/app/`, `F/` = `shared/src/testFixtures/kotlin/com/muffledduck/app/`,
 `A/` = `android/app/src/main/java/com/muffledduck/app/`, `AT/` = `android/app/src/test/java/com/muffledduck/app/`,
@@ -26,6 +26,10 @@ Short names: `S/` = `shared/src/main/kotlin/com/muffledduck/app/`, `F/` = `share
 1. `EditorScreen` in portrait and landscape, shown by `RecordTool` while an editor is open.
 2. **Edit** first in the menu, the question when leaving, `SystemBack`, the microphone off while the editor shows.
 3. New screenshots, then the hashes by the procedure of the ADR: look at every new picture.
+4. From the review of 003-05: a touch that the system takes away (cancelled, for example by the phone's back gesture) is not a release. It puts back
+   the selection and the cursor of before the touch, as a second finger does, and is never a tap; the small waveform stays where it is. Test it, if
+   possible with a synthesized cancel. Also add a test that fails without the guard on `numFrames` (a *Trim* in the middle of a drag), and
+   rename `aTapOnTheWaveformAboveAGripIsNotTheGrip`, which drags.
 
 ## Done when
 

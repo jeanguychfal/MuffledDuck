@@ -1,7 +1,7 @@
 // JNI glue of PcNative.kt: the system's functions, and the playback of a recording. Keep it thin.
 // No C++ exception may cross JNI.
 
-#include "JniPlatform.hpp"
+#include "JniSupport.hpp"
 #include "PcShell.hpp"
 
 #include "muffledduck/audio/MiniaudioOutput.hpp"
@@ -25,6 +25,8 @@ using muffledduck::bridge::logFailure;
 namespace pc = muffledduck::pc;
 namespace io = muffledduck::io;
 namespace platform = muffledduck::bridge::jni;
+using muffledduck::bridge::jni::orFallback;
+using muffledduck::bridge::jni::pathFromUtf8;
 
 namespace {
 
@@ -49,26 +51,6 @@ struct Clip {
 
 Clip& clipFromHandle(jlong handle) {
     return *reinterpret_cast<Clip*>(handle);  // NOLINT(performance-no-int-to-ptr)
-}
-
-template <typename Result, typename Work>
-Result orFallback(const char* failure, Result fallback, Work&& work) noexcept {
-    try {
-        return work();
-    } catch (const std::exception& error) {
-        logFailure(platform::log(), failure, error.what());
-    } catch (...) {
-        logFailure(platform::log(), failure, "unknown exception");
-    }
-    return fallback;
-}
-
-/// Paths cross JNI as UTF-8 bytes, as in JniBridge.cpp.
-std::filesystem::path pathFromUtf8(JNIEnv* env, jbyteArray utf8) {
-    const jsize length = env->GetArrayLength(utf8);
-    std::u8string bytes(static_cast<std::size_t>(length), u8'\0');  // a std::string would break accents on Windows
-    env->GetByteArrayRegion(utf8, 0, length, reinterpret_cast<jbyte*>(bytes.data()));
-    return {bytes};
 }
 
 /// Null, with a pending Java exception, if there is no memory for the array.

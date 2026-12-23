@@ -66,7 +66,7 @@ md_add_module_tests(engine
 target_compile_definitions(md_tests_engine PRIVATE MD_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/golden")
 
 md_add_module_tests(bridge
-  SOURCES ClipRendererTest.cpp ToneRendererTest.cpp TunerHostTest.cpp
+  SOURCES ClipRendererTest.cpp EditHostTest.cpp ToneRendererTest.cpp TunerHostTest.cpp
   LINK muffledduck::bridge)
 
 md_add_module_tests(plugins

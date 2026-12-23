@@ -84,7 +84,8 @@ class EditingTest {
             editor.discard()
             record.stop()
         }
-        waitUntil("the take is over") { record.state.value.phase == TakePhase.Idle }
+        // After a failure the test tone may still be the input: no waiting for Compose here.
+        poll("the take is over") { record.state.value.phase == TakePhase.Idle }
         onMain {
             audio.setInput(InputSource.Microphone)
             record.recordings.value.orEmpty().filter { it.file.name !in filesBefore }.forEach { record.delete(it) }
@@ -138,16 +139,21 @@ class EditingTest {
         return scenario
     }
 
-    /** A take of the test tone, of at least [seconds], made by the app. */
+    /**
+     * A take of the test tone, of at least [seconds], made by the app. The tone moves the level meter at every frame,
+     * so that Compose is never idle while it is the input of the Record tab: the take is made without the screen, and
+     * the microphone, silent on the emulator, is the input again before Compose is asked anything.
+     */
     private fun recordTheTestTone(seconds: Int): Recording {
         onMain { audio.setInput(InputSource.TestTone(440f)) }
-        waitUntil("the test tone") { audio.status.value.inputRunning }
-        tap("record_button", "a take") { record.state.value.phase != TakePhase.Idle }
-        waitUntil("$seconds s of sound", timeoutMs = seconds * 1000L + 10_000) {
+        poll("the test tone") { audio.status.value.inputRunning }
+        onMain { record.record() }
+        poll("$seconds s of sound", timeoutMs = seconds * 1000L + 20_000) {
             record.state.value.elapsedSeconds >= seconds
         }
         onMain { record.stop() }
-        waitUntil("the take saved") { record.state.value.phase == TakePhase.Idle }
+        poll("the take saved") { record.state.value.phase == TakePhase.Idle }
+        onMain { audio.setInput(InputSource.Microphone) }
         val added = files() - filesBefore
         assertEquals("one new file: $added", 1, added.size)
         return record.recordings.value!!.first { it.file.name == added.single() }

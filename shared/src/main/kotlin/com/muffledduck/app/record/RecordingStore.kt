@@ -5,6 +5,7 @@ import java.time.LocalDateTime
 
 private const val WAV = ".wav"
 private const val PART = ".wav.part"
+private const val SAVING = ".wav.saving"
 
 /** For a log line: an exception's message can hold a path, and so a name that the user typed. */
 internal fun Exception.describedWithout(file: File): String =
@@ -13,7 +14,8 @@ internal fun Exception.describedWithout(file: File): String =
 /**
  * The folder of recordings. Blocking: audio-control thread only. Portable. Never throws.
  *
- * A take is written as "name.wav.part" and renamed "name.wav" when it ends. No rename overwrites a file.
+ * A take is written as "name.wav.part" and renamed "name.wav" when it ends. No rename overwrites a file. An edited
+ * copy is written as "name.wav.saving", which is never recovered.
  * [durationMs] gives the length of a WAV file, or null if it cannot be read. [log] takes one line for each
  * failure, never with a name or a path.
  */
@@ -26,9 +28,15 @@ class RecordingStore(
 
     /**
      * Call once, before anything else: the interrupted takes, now in the list. Those without sound are deleted.
-     * One that cannot be read is returned too, with a null length: it gets no notice.
+     * One that cannot be read is returned too, with a null length: it gets no notice. Unfinished saves of the editor
+     * are deleted first.
      */
     fun recover(): List<Recording> {
+        val saves = files(SAVING)
+        saves.forEach { remove(it, "delete of an unfinished save") }
+        if (saves.isNotEmpty()) {
+            log("recovery: ${saves.size} unfinished saves")
+        }
         val recovered = mutableListOf<Recording>()
         var silent = 0
         val parts = files(PART)
@@ -54,6 +62,13 @@ class RecordingStore(
         makeFolder()
         val name = RecordingNames.defaultName(start, takenNames())
         return PendingTake(name, File(folder, name + PART))
+    }
+
+    /** A free name for an edited copy of [name], written as "name.wav.saving". [commit] and [discard] end it. */
+    fun newEdit(name: String): PendingTake {
+        makeFolder()
+        val edited = RecordingNames.edited(name, takenNames())
+        return PendingTake(edited, File(folder, edited + SAVING))
     }
 
     /** Null: the file stays ".part" and is recovered at the next start. */
@@ -135,13 +150,14 @@ class RecordingStore(
         return found.orEmpty().toList()
     }
 
-    /** Names of the recordings and of the unfinished takes. */
+    /** Names of the recordings, of the unfinished takes and of the unfinished saves. */
     private fun takenNames(except: File? = null): List<String> =
         content().map { it.name }
             .filter { it != except?.name }
             .mapNotNull {
                 when {
                     it.endsWith(PART) -> it.removeSuffix(PART)
+                    it.endsWith(SAVING) -> it.removeSuffix(SAVING)
                     it.endsWith(WAV) -> it.removeSuffix(WAV)
                     else -> null
                 }

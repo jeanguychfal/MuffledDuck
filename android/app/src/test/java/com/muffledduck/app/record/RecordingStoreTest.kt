@@ -358,4 +358,36 @@ class RecordingStoreTest {
         store.recover()
         assertLines()
     }
+
+    @Test
+    fun anEditedCopyIsWrittenAsSavingUntilItIsCommitted() {
+        file("sax.wav", 3000)
+        val edit = store.newEdit("sax")
+        assertEquals("sax edited", edit.name)
+        assertEquals("sax edited.wav.saving", edit.partFile.name)
+        FakeRecorderEngine.writeWav(edit.partFile, 2000)
+        assertEquals(listOf("sax"), store.list().map { it.name })
+        assertEquals("sax edited (2)", store.newEdit("sax").name)
+        val saved = store.commit(edit)
+        assertEquals("sax edited", saved?.name)
+        assertEquals(listOf("sax edited.wav", "sax.wav"), content())
+    }
+
+    @Test
+    fun aDiscardedEditLeavesNothing() {
+        val edit = store.newEdit("sax")
+        FakeRecorderEngine.writeWav(edit.partFile, 2000)
+        store.discard(edit)
+        assertEquals(emptyList<String>(), content())
+    }
+
+    @Test
+    fun unfinishedSavesAreDeletedWithoutBeingRecovered() {
+        file("a edited.wav.saving", 2000)
+        file("b edited.wav.saving", null)
+        file("take.wav.part", 1000)
+        assertEquals(listOf("take"), store.recover().map { it.name })
+        assertEquals(listOf("take.wav"), content())
+        assertEquals("recovery: 2 unfinished saves", lines.first())
+    }
 }

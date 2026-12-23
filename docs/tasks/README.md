@@ -30,7 +30,7 @@ Kept by the Production Manager. Status: `Waiting` · `Ready` · `In progress` ·
 | [003-01](003-waveform-editing/01-blocks.md) | 003-waveform-editing | Read and write WAV files in blocks | none | Merged | [PR 32](https://github.com/jeanguychfal/MuffledDuck/pull/32) |
 | [003-02](003-waveform-editing/02-edit-library.md) | 003-waveform-editing | The edit library | 003-01 | Merged | [PR 34](https://github.com/jeanguychfal/MuffledDuck/pull/34) |
 | [003-03](003-waveform-editing/03-editor-logic.md) | 003-waveform-editing | Editor logic in Kotlin, nothing drawn | none | Merged | [PR 33](https://github.com/jeanguychfal/MuffledDuck/pull/33) |
-| [003-04](003-waveform-editing/04-bridge.md) | 003-waveform-editing | Bridge and JNI: both apps get the real engine | 003-02, 003-03 | In review | [PR 35](https://github.com/jeanguychfal/MuffledDuck/pull/35) |
+| [003-04](003-waveform-editing/04-bridge.md) | 003-waveform-editing | Bridge and JNI: both apps get the real engine | 003-02, 003-03 | Merged | [PR 35](https://github.com/jeanguychfal/MuffledDuck/pull/35) |
 | [003-05](003-waveform-editing/05-waveform.md) | 003-waveform-editing | The two waveforms | 003-03 | In review | [PR 36](https://github.com/jeanguychfal/MuffledDuck/pull/36) |
 | [003-06](003-waveform-editing/06-editor-screen.md) | 003-waveform-editing | Editor screen and the Edit entry | 003-05 | Waiting | |
 | [003-07](003-waveform-editing/07-whole-app.md) | 003-waveform-editing | Whole app and documentation | 003-04, 003-06 | Waiting | |

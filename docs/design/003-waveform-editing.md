@@ -130,6 +130,7 @@ Nothing else. Of the 45 phone screenshots, only `record_menu_portrait` and `reco
 - **Without a selection:** **▶** plays from the cursor to the end, then the cursor goes back to the start of the recording.
 - **With a selection:** **▶** plays the selection only, from the cursor if it is inside, otherwise from the selection's start. At its end, the
   cursor goes back to its start. A new selection puts the cursor at its start.
+- When **▶** starts, the view moves to the cursor if it is outside.
 - **▶** becomes **❚❚** while playing. The cursor follows the sound, about 30 times a second; when it leaves the view, the view moves on by
   one screen.
 - A tap while playing goes on from there. A tap outside the selection also removes it, so the sound then goes on to the recording's end,
@@ -190,7 +191,7 @@ All act on the selection, at once, without a dialog.
 | Event | What happens |
 |---|---|
 | **←** or back, nothing to save | The list, at once |
-| **←** or back, with edits | "Discard the changes to *name*?" [Cancel] [Discard] |
+| **←** or back, with edits, or while an edit is worked out | "Discard the changes to *name*?" [Cancel] [Discard] |
 | **←** or back while saving | Nothing: the list comes back by itself |
 | Another tab | Playback pauses, the editor stays open. No question |
 | Rotation, window resized | Nothing is lost: edits, undo, selection, cursor, an open question. The view keeps its start and its zoom; playback goes on |

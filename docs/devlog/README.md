@@ -29,3 +29,4 @@ line here when the task is merged, so parallel tasks do not conflict.
 | [002-10](002-10.md) | android, apps/pc, CI | Reliable source for Robolectric's Android, lock test on Windows, window icon | Maven Central answers 429 to CI, to Gradle as well: large test files come from Google's copy |
 | [003-01](003-01.md) | core, io | `ISampleSource`; `WavReader` reads a WAV in blocks; `WavAppender` can sync on request | On Linux, `/dev/null` accepts writes and refuses `fsync`: it shows in a test whether code syncs |
 | [003-02](003-02.md) | edit | The edit library: trim, cut, fades, undo, peaks, as layers over the original file | A test that replaces `operator new` must also replace its `nothrow` form, or AddressSanitizer reports a mismatch |
+| [003-03](003-03.md) | shared | `EditController` and its pure functions, names and recovery of edited copies | A test of a late outcome must let it arrive after the next opening, or it passes without the check |

@@ -55,7 +55,8 @@ std::FILE* openForWriting(const std::filesystem::path& path) {
 
 void WavAppender::FileCloser::operator()(std::FILE* file) const noexcept { std::fclose(file); }
 
-WavAppender::WavAppender(const std::filesystem::path& path, std::uint32_t sampleRate) : m_sampleRate(sampleRate) {
+WavAppender::WavAppender(const std::filesystem::path& path, std::uint32_t sampleRate, Sync sync)
+    : m_sampleRate(sampleRate), m_syncPolicy(sync) {
     if (sampleRate == 0 || sampleRate > std::numeric_limits<std::uint32_t>::max() / kBytesPerSample) {
         throw WavError("unsupported sample rate for " + path.string());
     }
@@ -68,7 +69,9 @@ WavAppender::WavAppender(const std::filesystem::path& path, std::uint32_t sample
         throw WavError("cannot turn buffering off for " + path.string());
     }
     writeHeader(0);
-    sync();
+    if (m_syncPolicy == Sync::EveryAppend) {
+        this->sync();
+    }
 }
 
 void WavAppender::append(std::span<const float> mono) {
@@ -92,7 +95,9 @@ void WavAppender::append(std::span<const float> mono) {
 
     writeAt(kHeaderSize + m_numFrames * kBytesPerSample, m_bytes);
     writeHeader(numFrames);
-    sync();
+    if (m_syncPolicy == Sync::EveryAppend) {
+        sync();
+    }
     m_numFrames = numFrames;
 }
 

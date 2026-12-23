@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <limits>
 #include <numbers>
 #include <optional>
@@ -34,6 +35,11 @@ std::vector<float> readMono(const std::filesystem::path& path) {
     EXPECT_EQ(read.buffer.numChannels(), 1u);
     const std::span<float> samples = read.buffer.channel(0);
     return std::vector<float>(samples.begin(), samples.end());
+}
+
+std::vector<char> readBytes(const std::filesystem::path& path) {
+    std::ifstream in(path, std::ios::binary);
+    return std::vector<char>(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
 }
 
 std::uintmax_t wholeSize(std::size_t numFrames) { return 44U + numFrames * 3U + (numFrames * 3U) % 2U; }
@@ -150,6 +156,30 @@ TEST(WavAppender, AMovedAppenderGoesOnWithTheSameFile) {
     std::filesystem::remove(path);
 }
 
+TEST(WavAppender, OnRequestWritesTheSameBytesAsEveryAppend) {
+    const std::filesystem::path synced = tempPath("md_appender_every_append.wav");
+    const std::filesystem::path unsynced = tempPath("md_appender_on_request.wav");
+    {
+        io::WavAppender first(synced, 44100);
+        io::WavAppender second(unsynced, 44100, io::WavAppender::Sync::OnRequest);
+        for (const std::size_t length : {0U, 1U, 2U, 3U, 4801U}) {
+            std::vector<float> block(length);
+            for (std::size_t i = 0; i < length; ++i) {
+                block[i] = static_cast<float>(i % 1000U) / 1024.0f;
+            }
+            first.append(block);
+            second.append(block);
+            // Readable after every append, with or without a sync.
+            EXPECT_EQ(readBytes(unsynced), readBytes(synced));
+        }
+        second.sync();
+        EXPECT_EQ(second.numFrames(), first.numFrames());
+        EXPECT_EQ(readBytes(unsynced), readBytes(synced));
+    }  // closed: Windows cannot delete an open file
+    std::filesystem::remove(synced);
+    std::filesystem::remove(unsynced);
+}
+
 TEST(WavAppender, ThrowsWhenTheFileCannotBeCreated) {
     const std::filesystem::path path = tempPath("md_no_such_directory") / "take.wav";
     EXPECT_THROW(io::WavAppender(path, 48000), io::WavError);
@@ -177,6 +207,15 @@ TEST(WavAppender, AFailedWriteLeavesThePreviousAppends) {
     EXPECT_EQ(appender.numFrames(), first.size());
     EXPECT_EQ(readMono(path), first);
     std::filesystem::remove(path);
+}
+
+TEST(WavAppender, SyncsOnlyOnRequestWhenAsked) {
+    // /dev/null takes every write and refuses to be synced, so a sync shows as an error.
+    EXPECT_THROW(io::WavAppender("/dev/null", 48000), io::WavError);
+    io::WavAppender appender("/dev/null", 48000, io::WavAppender::Sync::OnRequest);
+    EXPECT_NO_THROW(appender.append(std::vector<float>{0.5f}));
+    EXPECT_EQ(appender.numFrames(), 1u);
+    EXPECT_THROW(appender.sync(), io::WavError);
 }
 
 TEST(WavAppender, RefusesToGrowAbove2Gb) {

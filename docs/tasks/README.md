@@ -21,8 +21,8 @@ Kept by the Production Manager. Status: `Waiting` · `Ready` · `In progress` ·
 | [002-02](002-pc-shared-screens/02-phone-baseline.md) | 002-pc-shared-screens | Phone baseline before anything moves | none | Merged | [PR 22](https://github.com/jeanguychfal/MuffledDuck/pull/22) |
 | [002-03](002-pc-shared-screens/03-shared-logic.md) | 002-pc-shared-screens | Shared Kotlin that draws nothing | 002-01, 002-02 | Blocked: GitHub starts no CI job since 2026-12-23 06:12 UTC (account billing). Code reviewed, approved pending CI | [PR 23](https://github.com/jeanguychfal/MuffledDuck/pull/23) |
 | [002-04](002-pc-shared-screens/04-shared-screens.md) | 002-pc-shared-screens | Shared screens | 002-03 | Waiting | |
-| [002-05](002-pc-shared-screens/05-bridge.md) | 002-pc-shared-screens | Portable native bridge, tone and clip | 002-03 | In progress, on top of 002-03 | `task/002-pc-shared-screens-05` |
-| [002-06](002-pc-shared-screens/06-pc-native-library.md) | 002-pc-shared-screens | PC native library | 002-05 | Waiting | |
+| [002-05](002-pc-shared-screens/05-bridge.md) | 002-pc-shared-screens | Portable native bridge, tone and clip | 002-03 | Blocked: approved pending CI | [PR 24](https://github.com/jeanguychfal/MuffledDuck/pull/24) |
+| [002-06](002-pc-shared-screens/06-pc-native-library.md) | 002-pc-shared-screens | PC native library | 002-05 | In progress, on top of 002-05 | `task/002-pc-shared-screens-06` |
 | [002-07](002-pc-shared-screens/07-pc-window.md) | 002-pc-shared-screens | PC window with Tuner, Spectrum, Piano and Settings | 002-04, 002-06 | Waiting | |
 | [002-08](002-pc-shared-screens/08-pc-recordings.md) | 002-pc-shared-screens | PC recordings | 002-07 | Waiting | |
 | [002-09](002-pc-shared-screens/09-delivery.md) | 002-pc-shared-screens | Smoke tests, release and documentation | 002-08 | Waiting | |

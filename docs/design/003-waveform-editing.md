@@ -119,7 +119,7 @@ Nothing else. Of the 45 phone screenshots, only `record_menu_portrait` and `reco
 ### Selection
 
 - The two grips hang outside the selection, one at each end, so that they stay apart when it is short. Each can be caught within 24 dp around it;
-  between two, the nearest. A grip does not jump to the finger, and stops at the other one.
+  between two, the nearest. A grip does not jump to the finger, and stops at the other one. A tap on a grip does nothing.
 - A drag that ends within 8 dp of the start or the end of the recording goes to the start or the end exactly.
 - **Shortest selection: 0.05 seconds.** A shorter drag is made that long.
 - A tap outside the selection removes it. A tap inside only moves the cursor.

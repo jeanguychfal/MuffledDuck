@@ -6,12 +6,14 @@ Status: plan v1 (real-time tuner and live spectrum) implemented. The plan and it
 ## Layers
 
 ```
-Front ends  apps/cli (pitch, tuner)  ·  apps/desktop (ImGui)  ·  android/ (Compose + JNI)
+Front ends  apps/cli (pitch, tuner)  ·  apps/desktop (ImGui)  ·  android/ and apps/pc (Compose + JNI)
+                  │
+Bridge      bridge/  TunerHost · ToneRenderer · ClipRenderer, behind the JNI of the two Compose apps
                   │ read results: TunerReading, SpectrumSnapshot · send commands
 Engine      engine/  AnalysisEngine (ring buffer, analysis thread, triple buffers) · TunerService
                   │ audio::IAudioSink / IAudioSource
 Adapters    audio/  SyntheticSource · WavFileSource · MiniaudioCaptureSource (desktop)
-            android/.../OboeInputSource (Android)
+            android/.../OboeInputSource (Android) · MiniaudioOutput (playback and Piano on the PC)
                   │
 Analysis    profiles/  guitar · tenor sax (B♭): ranges, windows, transposition, strings
             dsp/       Fft · Window · YinPitchDetector · NoteMath · MedianFilter · PitchStabilizer
@@ -54,6 +56,37 @@ audio thread ──onAudio()──► SpscRingBuffer ──► analysis thread �
 
 Other sample rates scale the window and round up to a power of two. The spectrum uses an 8192-point
 FFT at 48 kHz (5.9 Hz per bin) with a Hann window.
+
+## The two Compose apps
+
+```
+shared/src/main/kotlin/         controllers, models, all screens. No android.*, no java.awt
+shared/src/testFixtures/kotlin/ fakes used by the tests of both
+android/                        the phone's Gradle build, plus those two source folders
+apps/pc/                        the PC's own Gradle build, plus the same two folders; native/ is its JNI library
+```
+
+The same source files are compiled twice; a screen is written once, in `shared/`. Each app supplies, under the
+same names, what differs: loading the native library, the image of the spectrogram, and the drawing and input
+of the Piano's keyboard (its notes, positions, rules and colors are shared). Texts that differ on the PC are
+passed in (`PlatformTexts`). Reasons: [ADR 0006](adr/0006-pc-app-build-and-shared-ui.md) (build) and
+[ADR 0007](adr/0007-pc-audio-and-adapters.md) (sound and Windows).
+
+## PC app
+
+```
+Main                 one copy at a time (SingleInstance), log file, native library, window
+PcApp                creates once, outside the window: AudioController, RecordController, settings file, loop, closing
+PcLoop               8 ms turns, not tied to drawing: polls the take, checks the microphone, sees a sleep
+PcWindow             AppShell at the window's size; the state is kept when the layout changes
+Closing              saves the take, closes the microphone, writes settings and log, ends the process (5 s at most)
+PcFilePlayer · FolderSharer · PcFolders · FileSettingsStore   playback, "Show in folder", folders, settings
+PcNative             apps/pc/native: the shared JNI with miniaudio, Music folder, Explorer, keep awake, sleep time
+```
+
+Recordings are in `MuffledDuck` in the user's Music folder; settings, log and lock in
+`%LOCALAPPDATA%\MuffledDuck`. The package is a folder with its own Java (jpackage), delivered as a zip; the
+C++ runtime is linked into our library.
 
 ## Android app
 
@@ -107,8 +140,10 @@ Native   TunerHost ─ TunerService ─ audio::SplitSink ─► AnalysisEngine (
 Screens  ui/record/: RecordTool, LevelMeter, RecordingList, RecordingDialogs; RecordBanner (strip and notices)
 ```
 
-Only the `Android*` classes of `record/` use `android.*`. The rest of the package takes the interfaces, so it is
-tested on the JVM with fakes and can serve a PC version.
+`record/` is in `shared/`, except the `Android*` classes, which stay in `android/`. The shared part takes the
+interfaces, so it is tested on the JVM with fakes and serves both apps: on the PC the player is `PcFilePlayer`,
+sharing is "Show in folder" (`FolderSharer`), there is no call to watch, and the window's closing ends the take
+as leaving the app does on the phone.
 
 ### Threads
 
@@ -134,7 +169,7 @@ A `.part` file found at startup is a take that was interrupted, for example beca
 and listed (deleted if it has no sound). No rename overwrites a file. The name on screen is the file name, so a
 shared file has the right name. The `FileProvider` gives other apps the recordings folder only, one file at a time.
 
-## Desktop app
+## Developer desktop app
 
 `apps/desktop`: Dear ImGui + ImPlot on GLFW/OpenGL 3, a developer tool with the same tabs
 (Tuner · Spectrum · Settings) over one `TunerService`. The window is resizable: the Tuner tab stacks

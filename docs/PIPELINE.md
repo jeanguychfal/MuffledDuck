@@ -10,9 +10,10 @@
    ▼
  GitHub Actions (.github/workflows/ci.yml)
    │  core:    build + tests on Linux GCC, Linux Clang, Windows MSVC
-   │  android: build the APK            (all jobs run in parallel, ~6 min)
+   │  android: build the APK            (all jobs run in parallel)
    │  android-emulator: device tests on an emulator (pull requests and main only)
-   │  release: on main only, once all pass → GitHub Release "vX.Y.Z" with the APK attached
+   │  pc-linux, pc-windows: the PC app; Windows also packages it and runs it
+   │  release: on main only, once all pass → GitHub Release "vX.Y.Z" with the APK and the Windows zip
    ▼
  Your Galaxy A17
       open the latest release in the browser → tap the APK → install
@@ -30,14 +31,14 @@
 
 ## 2. Branches and pull requests
 
-- `main` is what ships: **every push to `main` publishes a new APK release.**
+- `main` is what ships: **every push to `main` publishes a new release**, with the APK and the Windows zip.
 - Work happens on branches: `feature/<id>` for a feature and `task/<id>-<nn>` for one task of it
   ([team/README.md](team/README.md)), `claude/<topic>` for anything else.
 - A push to a branch tests only what changed (next section). Task pull requests go into their feature
   branch and add no CI run.
 - The pull request into `main` runs everything. Merge it once CI is green.
 - The APK of a pull request (or of a branch that changed the app) is downloadable from the run's **Artifacts** section on GitHub
-  (as a zip), for testing before merging.
+  (as a zip), for testing before merging. So is the Windows app of a pull request (**muffledduck-pc-zip**).
 
 ## 3. GitHub Actions
 
@@ -50,13 +51,37 @@ Workflow: `.github/workflows/ci.yml`.
 | `core` | PRs into `main`, pushes to `main`, manual runs | Compiles with warnings as errors, runs unit tests, smoke-tests the CLI (`pitch`, `tuner` on a test tone). Linux GCC takes screenshots of the desktop app (artifact **desktop-screenshots**). Windows uploads `muffledduck-cli.exe` and `muffledduck-desktop.exe` (artifact **muffledduck-windows**). |
 | `android` | same as `core`, and branch pushes that changed `android/` | JVM tests (controller, layouts, Compose UI, Roborazzi screenshots → artifact **android-screenshots**), then `assembleRelease` → `MuffledDuck-0.1.N.apk`. |
 | `android-emulator` | same as `core` | Starts an Android 14 emulator, installs the debug app, takes screenshots of every tool in both orientations and checks that the microphone stream opens, then runs the device tests (JNI engine, microphone, rotation/background lifecycle). Artifact **emulator-results**. |
-| `release` | pushes to `main` | Creates GitHub Release `v0.1.N` with the APK (needs `core` and both Android jobs). |
+| `pc-linux` | same as `core`, and branch pushes that changed `apps/pc/`, `shared/`, or a library that the PC app links (`bridge/`, `audio/`, ...) | The PC app's native library, then all its tests, the screens under `xvfb-run`. |
+| `pc-windows` | same as `core`, and manual runs with `scope` = `pc-windows` | The same on Windows, then the package and `scripts/pc/smoke-test.ps1` on it: size, test tone, drawing times (printed only), a take in a moved Music folder, a second copy, closing during the take, restart. Artifacts **muffledduck-pc-windows** (the folder) and **muffledduck-pc-zip**. |
+| `release` | pushes to `main` | Creates GitHub Release `v0.1.N` with the APK, then adds `MuffledDuck-0.1.N-windows.zip` (needs `core`, both Android jobs and `pc-windows`). |
+
+**A failure of `pc-windows` stops the whole release, the APK included.** Read the `CHECK FAILED` line of its
+log; if the runner was only too slow, run the failed jobs again. The zip is added after the release is
+published: if only that last step fails, the release has the APK alone, the run is red, and the next push to
+`main` publishes both.
+
+To check a branch on Windows without a pull request:
+`gh workflow run ci.yml --ref <branch> -f scope=pc-windows`. Do not push while it runs.
+
+### Screenshots of the phone
+
+The `android` job compares the hash of each screenshot with `android/app/src/test/screenshots.sha256`, so that
+no screen of the phone changes by accident. When a feature changes or adds a screen on purpose:
+
+1. Push the branch. The job fails at **Screenshots are unchanged**. That step prints the hash of every picture,
+   and the step before it prints the pictures themselves (base64).
+2. Look at each picture whose hash differs or is new, and check that this is the change that was meant.
+3. Copy the lines of those pictures from the log into `screenshots.sha256` (one line per picture; remove the
+   line of a picture that no longer exists), commit and push.
+
+If every hash changes without a change of a screen (a new Java on the runner, for example), run the job on
+`main` first: the same change there proves it.
 
 Keeping CI fast (about 6 minutes; it was ~20 before these were in place):
 
 - Branch pushes test only what they changed ([ADR 0001](adr/0001-ci-scope.md)). Once a pull request into
   `main` is open, the branch push run stops after `changes`, because the pull request run covers it.
-- Jobs wait only for `changes` (a few seconds); `release` waits for all of them.
+- Jobs wait only for `changes` (a few seconds); `release` waits for `core`, the Android jobs and `pc-windows`.
 - Linux C++ builds use ccache and the packaged GoogleTest; Windows compiles once, through
   `build.bat` (Visual Studio, `/MP`).
 - Android uses the NDK and CMake versions preinstalled on GitHub's `ubuntu-24.04` runners

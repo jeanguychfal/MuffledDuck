@@ -9,6 +9,7 @@ Prints GitHub Actions outputs (key=value):
     modules  libraries whose tests must run: the changed ones and those that depend on them
     apps     true when the CLI, the desktop app or the shared build files changed
     android  true when the Android app changed
+    pc       true when the Compose PC app (apps/pc) changed
 
 The dependencies are read from the CMake files, so a new library needs no change here.
 Pull requests into main do not use this: they always test everything.
@@ -26,6 +27,7 @@ TEST_CALL = re.compile(r"^md_add_module_tests\(\s*(\w+)([^)]*)\)", re.MULTILINE)
 
 NO_BUILD = ("docs/", ".claude/")
 ANDROID = ("android/", "scripts/android/")
+PC = ("apps/pc/",)  # a Gradle build of its own; tested before APPS
 APPS = ("apps/",)
 
 
@@ -58,7 +60,7 @@ def affected(files: list[str]) -> dict[str, str]:
     libs = libraries()
     library_deps, test_deps = dependencies(libs)
     changed: set[str] = set()
-    everything = apps = android = False
+    everything = apps = android = pc = False
 
     for file in files:
         parts = file.split("/")
@@ -66,6 +68,8 @@ def affected(files: list[str]) -> dict[str, str]:
             continue
         if file.startswith(ANDROID):
             android = True
+        elif file.startswith(PC):
+            pc = True
         elif file.startswith(APPS):
             apps = True
         elif parts[0] in libs:
@@ -91,6 +95,7 @@ def affected(files: list[str]) -> dict[str, str]:
         "modules": " ".join(modules),
         "apps": str(apps or everything).lower(),
         "android": str(android).lower(),
+        "pc": str(pc).lower(),
     }
 
 

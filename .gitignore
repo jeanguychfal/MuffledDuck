@@ -9,6 +9,9 @@ android/build/
 android/app/build/
 android/app/.cxx/
 android/local.properties
+apps/pc/.gradle/
+apps/pc/.kotlin/
+apps/pc/build/
 *.apk
 *.aab
 *.jks

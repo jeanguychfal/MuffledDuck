@@ -151,6 +151,7 @@ long long TunerHost::wavDurationMs(const std::filesystem::path& path) {
         if (!file.empty() && at != std::string::npos) {
             message.replace(at, file.size(), "<file>");
         }
+        __android_log_print(ANDROID_LOG_ERROR, kTag, "length not read: %s", message.c_str());
         return -1;
     }
 }

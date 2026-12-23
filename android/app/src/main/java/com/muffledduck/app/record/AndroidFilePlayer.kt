@@ -80,6 +80,7 @@ class AndroidFilePlayer(private val context: Context, private val log: (String) 
 
     private fun giveUp(player: MediaPlayer, file: File, e: Exception): Boolean {
         player.release()
+        log("cannot open for playback: ${e.describedWithout(file)}")
         return false
     }
 

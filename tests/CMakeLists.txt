@@ -70,5 +70,5 @@ md_add_module_tests(plugins
   LINK muffledduck::plugin_gain)
 
 md_add_module_tests(io
-  SOURCES WavAppenderTest.cpp WavFileTest.cpp
+  SOURCES WavAppenderTest.cpp WavFileTest.cpp WavReaderTest.cpp
   LINK muffledduck::io)

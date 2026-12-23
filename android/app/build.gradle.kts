@@ -18,11 +18,16 @@ val hasReleaseKey = keystorePath != null && file(keystorePath).exists()
 val abisFromProperty: List<String>? =
     (findProperty("md.abis") as String?)?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }
 
-// The Android system of the JVM tests (sdk = 34 of Robolectric 4.14.1). Gradle downloads it, with its retries and its
-// cache. Robolectric's own download has neither, and Maven Central often refused it in CI.
-val robolectricAndroidJar: Configuration by configurations.creating { isTransitive = false }
+// The two Android systems that Robolectric 4.14.1 opens for the JVM tests: theirs (sdk = 34) and the newest that it
+// knows (35). Gradle downloads them, with its retries and its cache. Robolectric's own download has neither, and Maven
+// Central often refused it in CI. One configuration for each, as one configuration keeps a single version of a library.
+val robolectricAndroidJars = listOf("14-robolectric-10818077-i7", "15-robolectric-12650502-i7").map { version ->
+    configurations.detachedConfiguration(
+        dependencies.create("org.robolectric:android-all-instrumented:$version"),
+    ).apply { isTransitive = false }
+}
 val robolectricAndroid = tasks.register<Sync>("robolectricAndroid") {
-    from(robolectricAndroidJar)
+    from(robolectricAndroidJars)
     into(layout.buildDirectory.dir("robolectric-android"))
 }
 
@@ -139,7 +144,6 @@ dependencies {
     testImplementation(composeBom)
     testImplementation("androidx.compose.ui:ui-test-junit4")
     testImplementation("org.robolectric:robolectric:4.14.1")
-    robolectricAndroidJar("org.robolectric:android-all-instrumented:14-robolectric-10818077-i7")
     testImplementation("androidx.test:core:1.6.1")
     testImplementation("io.github.takahirom.roborazzi:roborazzi:1.32.2")
     testImplementation("io.github.takahirom.roborazzi:roborazzi-compose:1.32.2")

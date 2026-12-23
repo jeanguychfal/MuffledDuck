@@ -25,4 +25,4 @@ Kept by the Production Manager. Status: `Waiting` · `Ready` · `In progress` ·
 | [002-06](002-pc-shared-screens/06-pc-native-library.md) | 002-pc-shared-screens | PC native library | 002-05 | Blocked: approved pending CI | [PR 25](https://github.com/jeanguychfal/MuffledDuck/pull/25) |
 | [002-07](002-pc-shared-screens/07-pc-window.md) | 002-pc-shared-screens | PC window with Tuner, Spectrum, Piano and Settings | 002-04, 002-06 | Blocked: approved pending CI | [PR 27](https://github.com/jeanguychfal/MuffledDuck/pull/27) |
 | [002-08](002-pc-shared-screens/08-pc-recordings.md) | 002-pc-shared-screens | PC recordings | 002-07 | Blocked: approved pending CI | [PR 28](https://github.com/jeanguychfal/MuffledDuck/pull/28) |
-| [002-09](002-pc-shared-screens/09-delivery.md) | 002-pc-shared-screens | Smoke tests, release and documentation | 002-08 | In progress, on top of 002-08 | `task/002-pc-shared-screens-09` |
+| [002-09](002-pc-shared-screens/09-delivery.md) | 002-pc-shared-screens | Smoke tests, release and documentation | 002-08 | Blocked: approved pending CI | [PR 29](https://github.com/jeanguychfal/MuffledDuck/pull/29) |

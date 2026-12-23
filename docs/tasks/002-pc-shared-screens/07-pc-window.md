@@ -25,6 +25,8 @@ top of [ADR 0006, Tasks](../../adr/0006-pc-app-build-and-shared-ui.md#tasks).
 2. Add `checkInput` and `retryInput` to `AudioController`, and **Try again** to the banner. The phone never shows it.
 3. Add the command line and `--report`; `pc-windows` uses it with the 440 Hz tone. The size limits still fail the job; the frame times are printed but do not (ADR 0006, "Result").
 4. Delete `spike/`.
+5. Tests asked by the review of 002-04, in `PT/ui/ScreensTest.kt` and a new `PT/ui/PixelImageTest.kt`: the PC's `tooLoud` text is shown; "Try again" is absent without
+   `onRetryMicrophone`; the PC `PixelImage` keeps colors and partial alpha.
 
 ## Done when
 

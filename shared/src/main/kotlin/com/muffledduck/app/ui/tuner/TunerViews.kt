@@ -15,7 +15,6 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
@@ -24,10 +23,11 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.muffledduck.app.R
 import com.muffledduck.app.model.NoteNames
 import com.muffledduck.app.model.TunerReading
+import com.muffledduck.app.ui.Phrases
 import com.muffledduck.app.ui.TunerColors
+import com.muffledduck.app.ui.phrase
 import kotlin.math.abs
 
 /** The note in big letters, cents and frequency, and the instrument hint below. */
@@ -37,7 +37,7 @@ fun TunerReadout(reading: TunerReading, preferWritten: Boolean, noteSize: TextUn
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         if (!reading.hasPitch) {
             Text("\u2013", fontSize = noteSize, color = dim, modifier = Modifier.testTag("note_name"))
-            Text(stringResource(R.string.play_a_note), style = MaterialTheme.typography.titleMedium, color = dim)
+            Text(phrase(Phrases.playANote), style = MaterialTheme.typography.titleMedium, color = dim)
             return@Column
         }
         val shown = reading.displayMidi(preferWritten)
@@ -49,17 +49,17 @@ fun TunerReadout(reading: TunerReading, preferWritten: Boolean, noteSize: TextUn
             modifier = Modifier.testTag("note_name"),
         )
         Text(
-            stringResource(R.string.cents_and_hz, reading.cents, reading.frequencyHz),
+            phrase(Phrases.centsAndHz, reading.cents, reading.frequencyHz),
             style = MaterialTheme.typography.titleLarge,
             modifier = Modifier.testTag("cents_text"),
         )
         val hint = when {
-            reading.guitarString != 0 -> stringResource(
-                R.string.guitar_string_hint, reading.guitarString,
+            reading.guitarString != 0 -> phrase(
+                Phrases.guitarStringHint, reading.guitarString,
                 NoteNames.guitarStringName(reading.guitarString), reading.guitarStringCents,
             )
-            reading.instrument.transposes && preferWritten -> stringResource(R.string.written_hint, NoteNames.name(reading.midi))
-            reading.instrument.transposes -> stringResource(R.string.concert_hint, NoteNames.name(reading.writtenMidi))
+            reading.instrument.transposes && preferWritten -> phrase(Phrases.writtenHint, NoteNames.name(reading.midi))
+            reading.instrument.transposes -> phrase(Phrases.concertHint, NoteNames.name(reading.writtenMidi))
             else -> null
         }
         if (hint != null) {

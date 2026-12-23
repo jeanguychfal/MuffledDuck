@@ -16,22 +16,23 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import com.muffledduck.app.R
 import com.muffledduck.app.audio.AudioNeed
 import com.muffledduck.app.model.NoteNames
 import com.muffledduck.app.model.TunerReading
+import com.muffledduck.app.ui.Phrases
 import com.muffledduck.app.ui.SettingsSheetHost
 import com.muffledduck.app.ui.Tool
 import com.muffledduck.app.ui.ToolContext
+import com.muffledduck.app.ui.ToolIcons
 import com.muffledduck.app.ui.TunerColors
+import com.muffledduck.app.ui.phrase
 import com.muffledduck.app.ui.settings.InstrumentControls
 
 val SpectrumTool = Tool(
     id = "spectrum",
-    title = R.string.tool_spectrum,
-    icon = R.drawable.ic_tool_spectrum,
+    title = Phrases.toolSpectrum,
+    icon = ToolIcons.spectrum,
     needs = setOf(AudioNeed.TunerReadings, AudioNeed.Spectrum),
     hasSettingsSheet = true,
     portrait = { SpectrumPortrait(it) },
@@ -42,9 +43,9 @@ val SpectrumTool = Tool(
 @Composable
 private fun ReadingOverlay(reading: TunerReading, preferWritten: Boolean, modifier: Modifier = Modifier) {
     val text = if (reading.hasPitch) {
-        stringResource(R.string.overlay_reading, NoteNames.name(reading.displayMidi(preferWritten)), reading.cents, reading.frequencyHz)
+        phrase(Phrases.overlayReading, NoteNames.name(reading.displayMidi(preferWritten)), reading.cents, reading.frequencyHz)
     } else {
-        stringResource(R.string.play_a_note)
+        phrase(Phrases.playANote)
     }
     Text(
         text,

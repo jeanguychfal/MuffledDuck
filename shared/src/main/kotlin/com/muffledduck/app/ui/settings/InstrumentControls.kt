@@ -17,13 +17,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import com.muffledduck.app.R
 import com.muffledduck.app.model.Instrument
 import com.muffledduck.app.settings.Settings
 import com.muffledduck.app.settings.SettingsStore
+import com.muffledduck.app.ui.Phrases
+import com.muffledduck.app.ui.phrase
 
 /**
  * The settings a player changes while playing: instrument, A4 and (tenor sax) written/concert.
@@ -46,7 +46,7 @@ fun InstrumentControls(store: SettingsStore, modifier: Modifier = Modifier) {
         A4Stepper(settings.a4Hz) { hz -> store.update { it.copy(a4Hz = hz) } }
         if (settings.instrument.transposes) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
-                Text(stringResource(R.string.show_written), style = MaterialTheme.typography.bodyMedium)
+                Text(phrase(Phrases.showWritten), style = MaterialTheme.typography.bodyMedium)
                 Switch(
                     checked = settings.showWritten,
                     onCheckedChange = { checked -> store.update { it.copy(showWritten = checked) } },
@@ -65,7 +65,7 @@ fun A4Stepper(a4Hz: Float, onChange: (Float) -> Unit) {
             Text("\u2212", style = MaterialTheme.typography.titleLarge)
         }
         Text(
-            stringResource(R.string.a4_value, a4Hz),
+            phrase(Phrases.a4Value, a4Hz),
             modifier = Modifier.width(150.dp).testTag("a4_value"),
             textAlign = TextAlign.Center,
             style = MaterialTheme.typography.titleMedium,

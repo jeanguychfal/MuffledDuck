@@ -5,6 +5,8 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.view.MotionEvent
 import android.view.View
+import com.muffledduck.app.ui.Phrases
+import com.muffledduck.app.ui.phrase
 
 /**
  * One-octave piano keyboard (C4 to B4, white and black keys). Several fingers and sliding
@@ -28,7 +30,7 @@ class PianoView(context: Context) : View(context) {
     private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
 
     init {
-        contentDescription = context.getString(R.string.piano_description)
+        contentDescription = phrase(Phrases.pianoDescription)
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {

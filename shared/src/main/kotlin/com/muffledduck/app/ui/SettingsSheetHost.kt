@@ -16,10 +16,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import com.muffledduck.app.R
 import com.muffledduck.app.ui.settings.InstrumentControls
 
 /**
@@ -33,7 +30,7 @@ fun SettingsSheetHost(context: ToolContext, content: @Composable () -> Unit) {
     Box(Modifier.fillMaxSize()) {
         content()
         IconButton(onClick = { open = true }, modifier = Modifier.align(Alignment.TopEnd).testTag("open_settings_sheet")) {
-            Icon(painterResource(R.drawable.ic_tool_settings), contentDescription = stringResource(R.string.tool_settings))
+            Icon(ToolIcons.settings, contentDescription = phrase(Phrases.toolSettings))
         }
     }
     if (open) {

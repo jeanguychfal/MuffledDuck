@@ -21,13 +21,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
-import com.muffledduck.app.R
 import com.muffledduck.app.record.NameProblem
 import com.muffledduck.app.record.RecordingNames
+import com.muffledduck.app.ui.Phrases
+import com.muffledduck.app.ui.phrase
 
 /**
  * Asks for another name for the recording [name]. [others] are the names of the other recordings. The typed text is
@@ -44,7 +44,7 @@ internal fun RenameDialog(name: String, others: List<String>, onSave: (String) -
     AlertDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier.testTag("rename_dialog"),
-        title = { Text(stringResource(R.string.recording_rename)) },
+        title = { Text(phrase(Phrases.recordingRename)) },
         text = {
             // Scrolls where the dialog has too little height for it. With the keyboard open on a very low screen, the
             // buttons can be behind the keyboard until its Done key closes it.
@@ -57,13 +57,13 @@ internal fun RenameDialog(name: String, others: List<String>, onSave: (String) -
                     modifier = Modifier.fillMaxWidth().focusRequester(focus).testTag("rename_field"),
                 )
                 val message = when (problem) {
-                    NameProblem.Forbidden -> R.string.name_forbidden
-                    NameProblem.AlreadyUsed -> R.string.name_used
+                    NameProblem.Forbidden -> Phrases.nameForbidden
+                    NameProblem.AlreadyUsed -> Phrases.nameUsed
                     NameProblem.Empty, null -> null
                 }
                 if (message != null) {
                     Text(
-                        stringResource(message),
+                        phrase(message),
                         modifier = Modifier.padding(top = 4.dp).testTag("rename_problem"),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.error,
@@ -74,12 +74,12 @@ internal fun RenameDialog(name: String, others: List<String>, onSave: (String) -
         },
         confirmButton = {
             TextButton(onClick = { onSave(typed.text) }, enabled = problem == null, modifier = Modifier.testTag("rename_save")) {
-                Text(stringResource(R.string.rename_save))
+                Text(phrase(Phrases.renameSave))
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss, modifier = Modifier.testTag("rename_cancel")) {
-                Text(stringResource(R.string.dialog_cancel))
+                Text(phrase(Phrases.dialogCancel))
             }
         },
     )
@@ -109,15 +109,15 @@ internal fun DeleteDialog(name: String, onDelete: () -> Unit, onDismiss: () -> U
     AlertDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier.testTag("delete_dialog"),
-        text = { Text(stringResource(R.string.delete_question, name)) },
+        text = { Text(phrase(Phrases.deleteQuestion, name)) },
         confirmButton = {
             TextButton(onClick = onDelete, modifier = Modifier.testTag("delete_confirm")) {
-                Text(stringResource(R.string.recording_delete))
+                Text(phrase(Phrases.recordingDelete))
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss, modifier = Modifier.testTag("delete_cancel")) {
-                Text(stringResource(R.string.dialog_cancel))
+                Text(phrase(Phrases.dialogCancel))
             }
         },
     )

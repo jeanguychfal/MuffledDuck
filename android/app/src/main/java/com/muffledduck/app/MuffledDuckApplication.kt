@@ -16,6 +16,7 @@ import com.muffledduck.app.record.AndroidFilePlayer
 import com.muffledduck.app.record.AndroidRecordingSharer
 import com.muffledduck.app.record.RecordController
 import com.muffledduck.app.settings.DataStoreSettingsStore
+import com.muffledduck.app.ui.AppPlatform
 import com.muffledduck.app.ui.ToolContext
 import java.io.File
 import java.util.concurrent.Executors
@@ -76,7 +77,7 @@ class MuffledDuckApplication : Application() {
             postToMain = postToMain,
             log = log,
         )
-        toolContext = ToolContext(audio, settings, record)
+        toolContext = ToolContext(audio, settings, record, AppPlatform(version = BuildConfig.VERSION_NAME))
 
         scope.launch { settings.settings.collect { audio.applySettings(it) } }
         val foreground = AppForeground(audio, record, scope, frames, Dispatchers.Default)

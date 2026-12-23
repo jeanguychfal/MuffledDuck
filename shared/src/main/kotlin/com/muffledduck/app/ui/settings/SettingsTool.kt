@@ -20,24 +20,25 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import com.muffledduck.app.BuildConfig
-import com.muffledduck.app.R
 import com.muffledduck.app.audio.InputSource
 import com.muffledduck.app.record.TakePhase
 import com.muffledduck.app.settings.Settings
 import com.muffledduck.app.settings.ThemeMode
+import com.muffledduck.app.ui.Phrases
+import com.muffledduck.app.ui.PlatformTexts
 import com.muffledduck.app.ui.Tool
 import com.muffledduck.app.ui.ToolContext
+import com.muffledduck.app.ui.ToolIcons
+import com.muffledduck.app.ui.phrase
 import kotlin.math.ln
 import kotlin.math.exp
 import kotlin.math.roundToInt
 
 val SettingsTool = Tool(
     id = "settings",
-    title = R.string.tool_settings,
-    icon = R.drawable.ic_tool_settings,
+    title = Phrases.toolSettings,
+    icon = ToolIcons.settings,
     needs = emptySet(),
     hasSettingsSheet = false,
     portrait = { SettingsScreen(it) },
@@ -66,7 +67,7 @@ private fun IntSetting(
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(label, modifier = Modifier.weight(1f).testTag("${tag}_value"))
         TextButton(onClick = { onChange(default) }, enabled = value != default) {
-            Text(stringResource(R.string.setting_default))
+            Text(phrase(Phrases.settingDefault))
         }
     }
     Slider(
@@ -79,21 +80,25 @@ private fun IntSetting(
 }
 
 @Composable
-private fun TunerResponseControls(settings: Settings, update: ((Settings) -> Settings) -> Unit) {
+private fun TunerResponseControls(
+    settings: Settings,
+    texts: PlatformTexts,
+    update: ((Settings) -> Settings) -> Unit,
+) {
     IntSetting(
-        label = stringResource(R.string.smoothing_value, settings.smoothingFrames, settings.smoothingMs),
+        label = phrase(Phrases.smoothingValue, settings.smoothingFrames, settings.smoothingMs),
         value = settings.smoothingFrames,
         range = Settings.MIN_SMOOTHING_FRAMES..Settings.MAX_SMOOTHING_FRAMES,
         default = Settings.DEFAULT_SMOOTHING_FRAMES,
-        help = stringResource(R.string.smoothing_help),
+        help = phrase(Phrases.smoothingHelp),
         tag = "smoothing",
     ) { frames -> update { it.copy(smoothingFrames = frames) } }
     IntSetting(
-        label = stringResource(R.string.readings_value, settings.readingsPerSecond),
+        label = phrase(Phrases.readingsValue, settings.readingsPerSecond),
         value = settings.readingsPerSecond,
         range = Settings.MIN_READINGS_PER_SECOND..Settings.MAX_READINGS_PER_SECOND,
         default = Settings.DEFAULT_READINGS_PER_SECOND,
-        help = stringResource(R.string.readings_help),
+        help = phrase(texts.readingsHelp),
         tag = "readings",
     ) { rate -> update { it.copy(readingsPerSecond = rate) } }
 }
@@ -110,15 +115,15 @@ private fun SettingsScreen(context: ToolContext) {
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp).testTag("settings_screen"),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        SectionTitle(stringResource(R.string.section_instrument))
+        SectionTitle(phrase(Phrases.sectionInstrument))
         InstrumentControls(context.settings)
         HorizontalDivider()
 
-        SectionTitle(stringResource(R.string.section_tuner_response))
-        TunerResponseControls(settings) { change -> context.settings.update(change) }
+        SectionTitle(phrase(Phrases.sectionTunerResponse))
+        TunerResponseControls(settings, context.platform.texts) { change -> context.settings.update(change) }
         HorizontalDivider()
 
-        SectionTitle(stringResource(R.string.section_theme))
+        SectionTitle(phrase(Phrases.sectionTheme))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             for (mode in ThemeMode.entries) {
                 FilterChip(
@@ -130,25 +135,25 @@ private fun SettingsScreen(context: ToolContext) {
         }
         HorizontalDivider()
 
-        SectionTitle(stringResource(R.string.section_input))
+        SectionTitle(phrase(Phrases.sectionInput))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(
                 selected = input == InputSource.Microphone,
                 enabled = inputEnabled,
                 onClick = { context.audio.setInput(InputSource.Microphone) },
-                label = { Text(stringResource(R.string.input_microphone)) },
+                label = { Text(phrase(Phrases.inputMicrophone)) },
                 modifier = Modifier.testTag("input_microphone"),
             )
             FilterChip(
                 selected = input is InputSource.TestTone,
                 enabled = inputEnabled,
                 onClick = { context.audio.setInput(InputSource.TestTone((input as? InputSource.TestTone)?.frequencyHz ?: 440f)) },
-                label = { Text(stringResource(R.string.input_test_tone)) },
+                label = { Text(phrase(Phrases.inputTestTone)) },
                 modifier = Modifier.testTag("input_test_tone"),
             )
         }
         (input as? InputSource.TestTone)?.let { tone ->
-            Text(stringResource(R.string.test_tone_value, tone.frequencyHz))
+            Text(phrase(Phrases.testToneValue, tone.frequencyHz))
             // Logarithmic slider: equal distances = equal musical intervals.
             Slider(
                 enabled = inputEnabled,
@@ -159,20 +164,20 @@ private fun SettingsScreen(context: ToolContext) {
                     context.audio.setInput(InputSource.TestTone((hz * 10f).roundToInt() / 10f))
                 },
             )
-            Text(stringResource(R.string.test_tone_help), style = MaterialTheme.typography.bodySmall)
+            Text(phrase(Phrases.testToneHelp), style = MaterialTheme.typography.bodySmall)
         }
         HorizontalDivider()
 
-        SectionTitle(stringResource(R.string.section_about))
-        Text(stringResource(R.string.version_label, BuildConfig.VERSION_NAME))
+        SectionTitle(phrase(Phrases.sectionAbout))
+        Text(phrase(Phrases.versionLabel, context.platform.version))
         Text(
-            if (status.sampleRate > 0) stringResource(R.string.status_line, status.sampleRate, status.droppedSamples, status.startCount)
-            else stringResource(R.string.status_idle),
+            if (status.sampleRate > 0) phrase(Phrases.statusLine, status.sampleRate, status.droppedSamples, status.startCount)
+            else phrase(Phrases.statusIdle),
             style = MaterialTheme.typography.bodySmall,
             modifier = Modifier.fillMaxWidth().testTag("status_line"),
         )
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(R.string.settings_help), style = MaterialTheme.typography.bodySmall)
+            Text(phrase(Phrases.settingsHelp), style = MaterialTheme.typography.bodySmall)
         }
     }
 }

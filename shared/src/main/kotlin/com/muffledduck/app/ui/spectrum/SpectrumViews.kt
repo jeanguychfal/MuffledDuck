@@ -1,6 +1,5 @@
 package com.muffledduck.app.ui.spectrum
 
-import android.graphics.Bitmap
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -15,7 +14,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
@@ -96,7 +94,7 @@ fun SpectrumPlot(frame: SpectrumFrame?, modifier: Modifier = Modifier) {
 fun Spectrogram(frame: SpectrumFrame?, history: SpectrumHistory, modifier: Modifier = Modifier, columns: Int = 160) {
     val rows = 128
     val buffer = remember(columns) { SpectrogramBuffer(columns, rows) }
-    val bitmap = remember(columns) { Bitmap.createBitmap(columns, rows, Bitmap.Config.ARGB_8888) }
+    val bitmap = remember(columns) { PixelImage(columns, rows) }
     var version by remember { mutableIntStateOf(0) }
     var drawn by remember(history) { mutableLongStateOf(maxOf(0L, history.total - columns)) }
     LaunchedEffect(frame?.sequence) {
@@ -113,14 +111,14 @@ fun Spectrogram(frame: SpectrumFrame?, history: SpectrumHistory, modifier: Modif
             drawn++
         }
         if (added) {
-            bitmap.setPixels(buffer.pixels, 0, columns, 0, 0, columns, rows)
+            bitmap.set(buffer.pixels)
             version++
         }
     }
     Canvas(modifier.testTag("spectrogram")) {
         @Suppress("UNUSED_EXPRESSION") version  // redraw when a column is added
         drawImage(
-            bitmap.asImageBitmap(),
+            bitmap.image,
             srcOffset = IntOffset.Zero,
             srcSize = IntSize(columns, rows),
             dstSize = IntSize(size.width.toInt(), size.height.toInt()),

@@ -4,7 +4,10 @@ import com.muffledduck.app.record.FilePlayer
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 
 private const val POLL_MS = 100L
@@ -136,11 +139,13 @@ internal class PcFilePlayer(
     }
 
     private suspend fun poll() {
+        val watch = currentCoroutineContext().job
         while (true) {
             delay(POLL_MS)
             val stopped: ((Boolean) -> Unit)?
             synchronized(lock) {
-                // Closed or paused while this waited for the lock.
+                // open(), on its own thread, may have replaced the clip while this waited for the lock.
+                watch.ensureActive()
                 if (clip == 0L) {
                     return
                 }
@@ -155,7 +160,13 @@ internal class PcFilePlayer(
                         closeAfterPause()
                         stopped = onStopped
                     }
-                    else -> return
+                    // Paused by the native side, not by pause(): moved to the end and back before this looked.
+                    else -> if (clips.play(clip)) {
+                        stopped = null
+                    } else {
+                        closeAfterPause()
+                        stopped = onStopped
+                    }
                 }
             }
             if (stopped != null) {

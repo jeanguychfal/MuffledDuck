@@ -41,6 +41,18 @@ class PcFoldersTest {
     }
 
     @Test
+    fun aWrappedFailureIsPlacedWhereItBegan() {
+        val cause = IllegalStateException()
+        cause.stackTrace = arrayOf(StackTraceElement("com.muffledduck.app.pc.PcApp", "start", "PcApp.kt", 7))
+        val line = describeFailure("cannot start", java.lang.reflect.InvocationTargetException(cause))
+        assertEquals(
+            "cannot start: InvocationTargetException, caused by IllegalStateException at " +
+                "com.muffledduck.app.pc.PcApp.start:7",
+            line,
+        )
+    }
+
+    @Test
     fun aFailureIsDescribedWithoutItsMessages() {
         val failure = IllegalStateException("Répétition.wav", IOException("/home/someone/Music"))
         val line = describeFailure("not caught", failure)

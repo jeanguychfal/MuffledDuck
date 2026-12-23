@@ -60,10 +60,11 @@ internal data class PcOptions(
 
 /**
  * The line of the log for an exception caught nowhere, or at the start. The classes and our own places only: a message
- * may hold the name or the path of a recording.
+ * may hold the name or the path of a recording. The places are those of the deepest cause, where it began.
  */
 internal fun describeFailure(what: String, failure: Throwable): String {
     val causes = generateSequence(failure) { it.cause }.take(4).joinToString(", caused by ") { it.javaClass.simpleName }
-    val places = failure.stackTrace.take(8).joinToString("; ") { "${it.className}.${it.methodName}:${it.lineNumber}" }
+    val deepest = generateSequence(failure) { it.cause }.take(16).last()
+    val places = deepest.stackTrace.take(8).joinToString("; ") { "${it.className}.${it.methodName}:${it.lineNumber}" }
     return "$what: $causes at $places"
 }

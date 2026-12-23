@@ -128,6 +128,35 @@ class PcFilePlayerTest {
     }
 
     @Test
+    fun movedToTheEndAndBackWhilePlayingItGoesOnFromThere() {
+        openAndPlay()
+        // The native side pauses a clip that is moved away from its end.
+        player.seekTo(LENGTH_MS)
+        player.seekTo(1000)
+        advance(100)
+        assertEquals(1, clips.opened[0].state)
+        assertEquals("play at 1000", clips.calls.last())
+        assertTrue(stopped.isEmpty())
+        // Still watched: its end is seen.
+        clips.opened[0].state = 2
+        advance(100)
+        assertEquals(listOf(false), stopped)
+    }
+
+    @Test
+    fun ifItCannotGoOnAfterTheEndAndBackItPausesThere() {
+        openAndPlay()
+        player.seekTo(LENGTH_MS)
+        player.seekTo(1000)
+        clips.canPlay = false
+        advance(100)
+        assertEquals(listOf(false), stopped)
+        assertEquals(1000L, player.positionMs)
+        advance(30_000)
+        assertEquals(0, clips.open)
+    }
+
+    @Test
     fun aLongPauseClosesTheOutputAndKeepsThePlace() {
         openAndPlay()
         clips.opened[0].positionMs = 1500

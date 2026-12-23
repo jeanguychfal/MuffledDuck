@@ -23,6 +23,8 @@ top of [ADR 0006, Tasks](../../adr/0006-pc-app-build-and-shared-ui.md#tasks).
 1. Write the player, the folders, **Show in folder**, keep awake, sleep, `Closing` and `SingleInstance`.
 2. Add `interrupt()` to `RecordController`. The phone never calls it.
 3. Test closing with a take, without one, while starting, with a blocked engine, and twice.
+4. Clips, from the review of 002-06: close the clip when playback ends or pauses for long, because an open output keeps the PC awake; at the end, seek to 0 before
+   playing again, not after; calls on one clip never overlap.
 
 ## Done when
 

@@ -331,10 +331,11 @@ private class Drag(
         }
     }
 
-    /** A drag ends near an end of the recording: it goes there. Without a drag, this is a tap. */
+    /** A drag ends near an end of the recording: it goes there. Without a drag, this is a tap, unless on a grip. */
     fun release(scope: AwaitPointerEventScope, position: Offset, state: EditState, actions: Actions) {
         if (!selecting) {
-            if (!moved) {
+            // A tap on a grip does nothing.
+            if (!moved && grip == null) {
                 actions.tap(geometry(scope, state.view).frameAt(down.position.x))
             }
             return

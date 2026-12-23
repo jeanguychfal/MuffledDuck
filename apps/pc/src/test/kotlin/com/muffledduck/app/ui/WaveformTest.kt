@@ -258,6 +258,25 @@ class WaveformTest {
         assertEquals(FrameRange(69_120, 92_160), state.selection)
     }
 
+    @Test
+    fun aTapOnAGripDoesNothing() = onTheEditor {
+        select(96_000, 240_000)
+        tap(low(x(144_000)))
+        editor.play()
+        waitForIdle()
+        assertTrue(state.playing)
+        val before = state
+        val seeks = app.player.seeks
+        for (point in listOf(grip(96_000, start = true), grip(240_000, start = false))) {
+            tap(point)
+            assertEquals("finger on $point", before, state)
+            click(point)
+            assertEquals("mouse on $point", before, state)
+        }
+        assertEquals("the player is left alone", seeks, app.player.seeks)
+        assertTrue(app.player.playing)
+    }
+
     // AC12
 
     @Test

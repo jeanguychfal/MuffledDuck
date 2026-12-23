@@ -67,8 +67,9 @@ if (numFrames == 0) {
 ### Namespaces
 
 One namespace per module, nested under `muffledduck`: `muffledduck::core`, `muffledduck::dsp`,
-`muffledduck::profiles`, `muffledduck::audio`, `muffledduck::engine`, `muffledduck::plugins`,
-`muffledduck::io`, `muffledduck::cli`, `muffledduck::desktop`, `muffledduck::android`.
+`muffledduck::profiles`, `muffledduck::audio`, `muffledduck::engine`, `muffledduck::edit`, `muffledduck::bridge`,
+`muffledduck::plugins`, `muffledduck::io`, `muffledduck::cli`, `muffledduck::desktop`, `muffledduck::pc`,
+`muffledduck::android`.
 No `using namespace` in headers.
 
 ### Other conventions

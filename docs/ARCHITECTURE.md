@@ -8,7 +8,7 @@ Status: plan v1 (real-time tuner and live spectrum) implemented. The plan and it
 ```
 Front ends  apps/cli (pitch, tuner)  ·  apps/desktop (ImGui)  ·  android/ and apps/pc (Compose + JNI)
                   │
-Bridge      bridge/  TunerHost · ToneRenderer · ClipRenderer, behind the JNI of the two Compose apps
+Bridge      bridge/  TunerHost · ToneRenderer · ClipRenderer · EditHost, behind the JNI of the two Compose apps
                   │ read results: TunerReading, SpectrumSnapshot · send commands
 Engine      engine/  AnalysisEngine (ring buffer, analysis thread, triple buffers) · TunerService
                   │ audio::IAudioSink / IAudioSource
@@ -20,12 +20,16 @@ Analysis    profiles/  guitar · tenor sax (B♭): ranges, windows, transpositio
                        SpectrumAnalyzer · SignalGenerator      (pure: no I/O, no threads, no UI)
 
 Plugins     plugins/gain (future: plugins/<name>)  ── each implements core::IAudioProcessor
-I/O         io/  WAV read/write (desktop and tests)
-Core        core/  IAudioProcessor · ProcessorChain · AudioBuffer(View) · LinearSmoother · Decibels · SineGenerator
+Editing     edit/  EditSession (trim, cut, fades, undo) · peaks                 (no file, no thread, no UI)
+I/O         io/  WAV read and write, whole or in blocks (WavReader, WavAppender)
+Core        core/  IAudioProcessor · ISampleSource · ProcessorChain · AudioBuffer(View) · LinearSmoother · Decibels
+                   SineGenerator
 ```
 
 Dependencies only point **down**. `dsp` and `core` depend on nothing but the C++ standard library;
-`profiles` depends on `dsp`; `engine` on `dsp`, `profiles` and the `audio` interfaces. No library
+`profiles` depends on `dsp`; `engine` on `dsp`, `profiles` and the `audio` interfaces; `edit` on `core`
+alone (it reads sound through `core::ISampleSource`, which `io::WavReader` behind `bridge::EditHost` provides);
+`bridge` joins them for the apps. No library
 knows about a front end. The engine does not know where audio comes from: the microphone on the
 desktop (miniaudio) and on Android (Oboe) are two small adapters behind `audio::IAudioSource`.
 
@@ -168,6 +172,42 @@ microphone (Oboe) ─► take ring ─► writer thread ─► filesDir/recordin
 A `.part` file found at startup is a take that was interrupted, for example because the app was killed: it is renamed
 and listed (deleted if it has no sound). No rename overwrites a file. The name on screen is the file name, so a
 shared file has the right name. The `FileProvider` gives other apps the recordings folder only, one file at a time.
+
+## Editing
+
+Reasons: [ADR 0008](adr/0008-edit-library.md) (the edits) and [ADR 0009](adr/0009-editor-in-the-app.md) (the app).
+
+### Classes
+
+```
+RecordController
+  EditController        one recording at a time: selection, cursor, view, playback, undo, save (shared/, .../edit/)
+    EditEngine          NativeEditEngine: JNI, one bridge::EditHost per opened recording
+    RecordingStore      the name of the copy, the partial file, the rename
+    PlaybackController  the same one as the list's
+
+Native   EditHost ─ io::WavReader (core::ISampleSource) ─► edit::EditSession: one layer per edit
+Screens  ui/edit/: EditorScreen, Waveform, Overview. RecordTool shows them in the place of the list
+```
+
+The original file is never changed: an edit is a layer that reads the sound below it, so nothing is loaded in
+memory and undo removes a layer. The waveform is drawn from the loudest of every 64 samples.
+
+### Threads
+
+The sound and the files are handled on `audio-control`, so a save that was asked for ends before the PC closes. The
+main thread decides and publishes `EditState`; what arrives for an editor closed meanwhile is ignored. The editor
+belongs to the app, not to a screen: rotating, resizing and changing tab lose nothing. It uses no microphone.
+
+### Files
+
+```
+preview.wav                     what is heard when it is not the recording itself: the edited sound, or the selection
+recordings/<name> edited.wav.saving ─► <name> edited.wav      24-bit, mono, synced, then renamed
+```
+
+The preview is in `cacheDir` on the phone and in the data folder on the PC; it is deleted when the editor closes and
+when the app starts. A `.wav.saving` found at startup is a save that did not finish: it is deleted, not listed.
 
 ## Developer desktop app
 

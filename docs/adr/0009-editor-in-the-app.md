@@ -203,8 +203,8 @@ object RecordingNames { fun edited(name: String, taken: Collection<String>): Str
 2. **At 30 minutes, an edit, an undo and ▶ after an edit may take several seconds on the phone**, with the buttons disabled, and ▶ needs up to 260 MB of free space, otherwise
    "Cannot be played now." Avoiding it costs the C++ player above, about two tasks. Position: not worth it for takes of a couple of minutes.
 3. **A tap outside the selection while playing** goes on after a short silence, under 1 s for 2 minutes, not without a gap. Same cost to avoid.
-4. **The cursor moves about 30 times a second while playing** (AC23 asks for 25). `POSITION_PERIOD_MS` in `PlaybackController` goes from 100 to 33, so the list's slider is also
-   smoother; at 10 per second the cursor would jump by a tenth of the closest view.
+4. **The cursor moves about 30 times a second while playing** (AC23 asks for 25); at 10 per second it would jump by a tenth of the closest view.
+   `PlaybackController.play` takes the period of the position updates: 33 ms from the editor, 100 ms by default, so the list is redrawn as before.
 5. **AC19, a fade in the middle of a recording:** the 5 ms that join the full level replace the exact 0. The quietest point is then at most 0.0101 (-40 dB) for the shortest selection, and
    lower for longer ones. "Gain 0" holds at the recording's start and end.
 

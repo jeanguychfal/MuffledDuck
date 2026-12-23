@@ -1,7 +1,7 @@
 # Testing on a PC
 
 Two parts: [the MuffledDuck app on Windows](#the-muffledduck-app-on-windows), with the checks by hand on the
-PC and on the phone, then [the developer programs](#developer-programs) (tuner and spectrum).
+PC and on the phone (those of the editor apart, for each), then [the developer programs](#developer-programs) (tuner and spectrum).
 
 ## The MuffledDuck app on Windows
 
@@ -57,6 +57,42 @@ CI has no microphone, no speakers, no graphics card and cannot sleep. In this or
 - [ ] Put the PC to sleep during a take. After waking, the take is saved with the notice, with at most
       1 second recorded after waking.
 - [ ] Change the computer's clock during a take: the take goes on.
+
+### Editing: checks by hand on the PC
+
+Have a take of 2 minutes ready.
+
+- [ ] **⋮**, **Edit:** the waveform shows within about 1 second.
+- [ ] Drag to select, move both grips, use **−**, **+**, and click and drag on the small waveform: from the whole
+      take down to 1 second across. The selection stays on the same sound.
+- [ ] The wheel zooms around the pointer: the sound under it stays there, except at the two ends of the take.
+- [ ] Dragging, zooming and scrolling follow the mouse without visible jerks.
+- [ ] **Trim**, **Cut**, **Fade in**, **Fade out** and each **Undo** show their result within 1 second.
+- [ ] **▶** plays through the speakers what you see. Only the selection if there is one. No click at a cut.
+- [ ] While it plays, open another tab, then come back: it is paused and the edits are there. It does not start
+      again by itself. Unplug the headphones while it plays: **▶** still works.
+- [ ] **Save:** the list comes back with "*name* edited" at the top. It plays in another program too, and the
+      original is as before.
+
+### Editing: checks by hand on the phone
+
+Have a take of 2 minutes and one of 30 minutes ready.
+
+- [ ] **⋮**, **Edit** on the 2-minute take: the waveform shows within 1 second.
+- [ ] Drag to select, move both grips, pinch, scroll with two fingers, **−**, **+** and the small waveform: from
+      the whole take down to 1 second across. The selection stays on the same sound.
+- [ ] Dragging, pinching and scrolling follow the finger without visible jerks.
+- [ ] **Trim**, **Cut**, **Fade in**, **Fade out** and each **Undo** show their result within 1 second.
+- [ ] The 30-minute take opens, can be edited, undone, heard and saved. It may take several seconds; the app
+      does not crash.
+- [ ] Play a selection, then each of these in turn: change tab, press Home, receive a call, start music in
+      another app, unplug the headphones. Each pauses it, it never starts again by itself, and the edits are there.
+- [ ] The back gesture: without edits it returns to the list; with edits it asks first. A drag that starts near
+      the edge of the waveform selects and does not go back.
+- [ ] Start playing a take in the list, then choose **Edit** on it: the microphone indicator of Android does not
+      show, while the editor opens or after.
+- [ ] With TalkBack: every control is spoken, the waveform says its length, position and selection, its slider
+      moves the cursor, and the three actions of its menu make and remove a selection.
 
 ### Checks by hand on the phone
 

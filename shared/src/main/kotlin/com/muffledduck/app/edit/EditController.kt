@@ -14,6 +14,9 @@ import kotlinx.coroutines.launch
 
 private const val LARGEST_SCALE = 20f
 
+/** The cursor follows the sound about 30 times a second: the list's 10 would make it jump when zoomed in. */
+private const val CURSOR_PERIOD_MS = 33L
+
 /**
  * The editor of one recording at a time: cursor, selection, playback, undo, save and leaving (ADR 0009). Created by
  * RecordController, once for the app.
@@ -469,9 +472,9 @@ class EditController(
         val positionMs = millis(startIn(part.range, s.cursor) - part.range.first, s.sampleRate)
         if (playback.state.value.recording?.file == part.file) {
             playback.seekTo(positionMs)
-            playback.play(recording)
+            playback.play(recording, CURSOR_PERIOD_MS)
         } else {
-            playback.play(recording)
+            playback.play(recording, CURSOR_PERIOD_MS)
             playback.seekTo(positionMs)
         }
         // Only now: until here, the player's position is not yet the one asked for.

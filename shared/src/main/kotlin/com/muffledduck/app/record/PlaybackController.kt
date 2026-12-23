@@ -37,7 +37,7 @@ class PlaybackController(
 ) {
     private val _state = MutableStateFlow(PlaybackState())
 
-    /** The position is updated about 30 times a second while playing. */
+    /** While playing, the position is updated as often as the last [play] asked. */
     val state: StateFlow<PlaybackState> = _state.asStateFlow()
 
     /** Counts the files asked for and the closes, so that what arrives for an earlier one is recognized. */
@@ -45,9 +45,14 @@ class PlaybackController(
     private var opening = false
     private var micClosed = false
     private var positionJob: Job? = null
+    private var positionPeriodMs = LIST_PERIOD_MS
 
-    /** Plays [recording] from where it was paused, or from the start if it was not the open one. */
-    fun play(recording: Recording) {
+    /**
+     * Plays [recording] from where it was paused, or from the start if it was not the open one. Its position is then
+     * updated every [positionPeriodMs]: 10 times a second by default, enough for the slider of the list.
+     */
+    fun play(recording: Recording, positionPeriodMs: Long = LIST_PERIOD_MS) {
+        this.positionPeriodMs = positionPeriodMs
         val current = _state.value
         if (current.recording?.file == recording.file && !current.failed) {
             if (current.playing) {
@@ -160,7 +165,7 @@ class PlaybackController(
         stopPositionUpdates()
         positionJob = scope.launch {
             while (true) {
-                delay(POSITION_PERIOD_MS)
+                delay(positionPeriodMs)
                 _state.value = _state.value.copy(positionMs = player.positionMs)
             }
         }
@@ -204,6 +209,6 @@ class PlaybackController(
     }
 
     private companion object {
-        const val POSITION_PERIOD_MS = 33L
+        const val LIST_PERIOD_MS = 100L
     }
 }

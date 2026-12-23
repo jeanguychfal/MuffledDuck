@@ -9,6 +9,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.DesktopComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -16,6 +17,7 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.runDesktopComposeUiTest
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import com.muffledduck.app.edit.FrameRange
 import com.muffledduck.app.fakes.FakeRecorderEngine
 import com.muffledduck.app.record.TakePhase
 import com.muffledduck.app.ui.TestApp
@@ -111,5 +113,50 @@ class PcWindowTest {
         onNodeWithTag("rename_field").assertTextContains("guitar in E")
         resize(1000, 640)
         onNodeWithTag("rename_field").assertTextContains("guitar in E")
+    }
+
+    // AC7
+
+    @Test
+    fun aResizeKeepsTheEditorItsPlaybackAndAnOpenQuestion() = runDesktopComposeUiTest(1920, 1000) {
+        FakeRecorderEngine.writeWav(File(app.folder, "take.wav"), 3000)
+        app.record.start()
+        show(tool = "record")
+        onNodeWithTag("menu_take").performClick()
+        onNodeWithTag("menu_edit").performClick()
+        waitForIdle()
+        val editor = app.record.editor
+        // 10 s, cut to 5 s, then zoomed in around a selection.
+        editor.select(FrameRange(0, 240_000))
+        waitForIdle()
+        onNodeWithTag("edit_trim").performClick()
+        editor.select(FrameRange(48_000, 96_000))
+        waitForIdle()
+        onNodeWithTag("zoom_in").performClick()
+        onNodeWithTag("play_take").performClick()
+        waitForIdle()
+        val before = editor.state.value!!
+        assertTrue(before.playing)
+        assertTrue(before.view.end - before.view.first < before.numFrames)
+
+        val sizes = listOf(360 to 480, 1920 to 1000, 839 to 640, 1000 to 640)
+        for ((width, height) in sizes) {
+            resize(width, height)
+            onNodeWithTag("editor").assertIsDisplayed()
+            onNodeWithTag("waveform").assertIsDisplayed()
+            assertEquals(before, editor.state.value)
+            assertTrue(app.player.playing)
+        }
+
+        onNodeWithTag("editor_back").performClick()
+        waitForIdle()
+        for ((width, height) in sizes) {
+            resize(width, height)
+            onNodeWithTag("discard_dialog").assertExists()
+        }
+        onNodeWithTag("discard_cancel").performClick()
+        waitForIdle()
+        assertEquals(before, editor.state.value)
+        onNodeWithTag("edit_undo").assertIsEnabled()
     }
 }

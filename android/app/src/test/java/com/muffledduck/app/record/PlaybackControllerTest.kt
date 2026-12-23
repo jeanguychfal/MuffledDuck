@@ -79,15 +79,34 @@ class PlaybackControllerTest {
     }
 
     @Test
-    fun thePositionFollowsThePlayerThirtyTimesASecond() {
+    fun thePositionFollowsThePlayerTenTimesASecond() {
         playback.play(first)
         fake.positionMs = 700
-        scope.advanceTimeBy(32)
+        scope.advanceTimeBy(99)
         assertEquals(0, playback.state.value.positionMs)
         scope.advanceTimeBy(2)
         assertEquals(700, playback.state.value.positionMs)
         fake.positionMs = 800
-        scope.advanceTimeBy(33)
+        scope.advanceTimeBy(100)
+        assertEquals(800, playback.state.value.positionMs)
+    }
+
+    /** The editor's cursor asks for more than the list's slider, also when it resumes the file that is open. */
+    @Test
+    fun eachPlayChoosesHowOftenThePositionIsUpdated() {
+        playback.play(first)
+        playback.pause()
+        playback.play(first, positionPeriodMs = 33)
+        fake.positionMs = 700
+        scope.advanceTimeBy(34)
+        assertEquals(700, playback.state.value.positionMs)
+
+        playback.pause()
+        playback.play(first)
+        fake.positionMs = 800
+        scope.advanceTimeBy(99)
+        assertEquals(700, playback.state.value.positionMs)
+        scope.advanceTimeBy(2)
         assertEquals(800, playback.state.value.positionMs)
     }
 

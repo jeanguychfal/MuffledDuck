@@ -9,6 +9,8 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.UiDevice
 import com.muffledduck.app.audio.NativeTunerEngine
+import com.muffledduck.app.edit.FrameRange
+import com.muffledduck.app.edit.NativeEditEngine
 import com.muffledduck.app.record.AndroidFilePlayer
 import java.io.File
 import java.util.concurrent.CountDownLatch
@@ -201,6 +203,34 @@ class AndroidFilePlayerTest {
         assertFalse(player.open(File(folder, "missing.wav")) {})
         assertEquals(0L, player.durationMs)
         onMain { assertFalse(player.play()) }
+    }
+
+    /** What the editor plays: a part of a recording, down to the shortest selection. */
+    @Test
+    fun filesOf50MsAndOf1sWrittenByTheEditorPlayToTheirEndAndSaySo() {
+        val session = checkNotNull(NativeEditEngine().open(file)) { "the recording cannot be edited" }
+        try {
+            for (lengthMs in listOf(50L, 1000L)) {
+                val part = File(folder, "part of $lengthMs ms.wav")
+                val frames = session.sampleRate * lengthMs / 1000
+                assertTrue(session.write(FrameRange(0, frames), part, durable = false))
+                val stopped = CountDownLatch(1)
+                var failed = true
+                assertTrue(
+                    player.open(part) {
+                        failed = it
+                        stopped.countDown()
+                    },
+                )
+                assertEquals(lengthMs.toDouble(), player.durationMs.toDouble(), 10.0)
+                onMain { assertTrue("audio focus refused", player.play()) }
+                assertTrue("$lengthMs ms: never reached the end", stopped.await(5, TimeUnit.SECONDS))
+                assertFalse(failed)
+                waitFor("back at the start") { position() == 0L }
+            }
+        } finally {
+            session.close()
+        }
     }
 
     /** The app's own error lines in logcat. */

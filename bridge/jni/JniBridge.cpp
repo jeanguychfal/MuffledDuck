@@ -2,20 +2,20 @@
 // NativeTunerEngine.kt <-> TunerHost (microphone analysis). Keep it thin: no logic here.
 // Compiled into each app's JNI library, which implements JniPlatform.hpp.
 
-#include "JniPlatform.hpp"
+#include "JniSupport.hpp"
 
 #include "muffledduck/bridge/TunerHost.hpp"
 
 #include <jni.h>
 
-#include <exception>
 #include <filesystem>
 #include <span>
 #include <string>
 
 using muffledduck::bridge::IToneOutput;
-using muffledduck::bridge::logFailure;
 using muffledduck::bridge::TunerHost;
+using muffledduck::bridge::jni::orFallback;
+using muffledduck::bridge::jni::pathFromUtf8;
 namespace platform = muffledduck::bridge::jni;
 
 namespace {
@@ -39,27 +39,6 @@ jboolean readInto(JNIEnv* env, jfloatArray array, Reader&& reader) {
     const bool wrote = reader(std::span<float>(elements, static_cast<std::size_t>(length)));
     env->ReleaseFloatArrayElements(array, elements, wrote ? 0 : JNI_ABORT);
     return wrote ? JNI_TRUE : JNI_FALSE;
-}
-
-/// Paths cross JNI as UTF-8 bytes: GetStringUTFChars gives *modified* UTF-8, which breaks names with an emoji.
-std::filesystem::path pathFromUtf8(JNIEnv* env, jbyteArray utf8) {
-    const jsize length = env->GetArrayLength(utf8);
-    std::u8string bytes(static_cast<std::size_t>(length), u8'\0');  // a std::string would break accents on Windows
-    env->GetByteArrayRegion(utf8, 0, length, reinterpret_cast<jbyte*>(bytes.data()));
-    return {bytes};
-}
-
-/// No C++ exception may cross JNI: logs it as `failure`, without any path, and returns the fallback instead.
-template <typename Result, typename Work>
-Result orFallback(const char* failure, Result fallback, Work&& work) noexcept {
-    try {
-        return work();
-    } catch (const std::exception& error) {
-        logFailure(platform::log(), failure, error.what());
-    } catch (...) {
-        logFailure(platform::log(), failure, "unknown exception");
-    }
-    return fallback;
 }
 
 }  // namespace

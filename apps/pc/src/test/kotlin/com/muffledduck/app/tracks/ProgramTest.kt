@@ -76,6 +76,32 @@ class ProgramTest {
         assertNull(programOf(listOf(sax, late), late, only = false, selection = FrameRange(0, 9_600)))
     }
 
+    /** A muted track from 5.5 s on, after the sax, which ends at 6 s: its frames are at 96000 Hz. */
+    private val overTheEnd = drums.copy(start = 11 * SECOND / 2)
+
+    private fun stretch(current: Track, first: Long, end: Long) =
+        programOf(listOf(sax, current), current, only = false, selection = FrameRange(first, end))
+
+    @Test
+    fun aStretchOverTheLastHeardEndIsKeptWhole() {
+        val expected = Program(listOf(saxPart(96_000)), 96_000, 11L * 48_000, 13L * 48_000)
+        assertEquals(expected, stretch(overTheEnd, 0, 96_000))
+    }
+
+    @Test
+    fun aStretchFromTheLastHeardEndOnHasNothingToHear() {
+        assertNull(stretch(overTheEnd, 48_000, 57_600))
+        val justBefore = Program(listOf(saxPart(96_000)), 96_000, 6L * 96_000 - 1, 6L * 96_000 + 9_599)
+        assertEquals(justBefore, stretch(overTheEnd, 47_999, 57_599))
+    }
+
+    @Test
+    fun aStretchOfAMutedTrackBeforeTheFirstHeardSoundIsItsSilence() {
+        // The sax starts at 1 s.
+        val expected = Program(listOf(saxPart(96_000)), 96_000, 0, 48_000)
+        assertEquals(expected, stretch(drums, 0, 48_000))
+    }
+
     @Test
     fun aMutedTrackThatIsMovedGivesAnEqualProgram() {
         val moved = listOf(guitar, sax, drums.copy(start = 30 * SECOND, levelDb = 5))

@@ -134,9 +134,9 @@ class PlacingTest {
         for (id in 1..7) {
             val rate = if (id % 2 == 0) 48_000 else 44_100
             val next = track(id, 1, start = previous.end, rate = rate, frames = 40_000L + id * 7_919)
-            // The mixer's length of a converted sound: rounded up.
+            // The mixer's length of a converted sound: rounded to the nearest frame.
             val end = TimeLine.frames(previous.start, 48_000) +
-                (previous.numFrames * 48_000 + previous.sampleRate - 1) / previous.sampleRate
+                (previous.numFrames * 48_000 + previous.sampleRate / 2) / previous.sampleRate
             val gap = TimeLine.frames(next.start, 48_000) - end
             assertTrue("$id: $gap", abs(gap) <= 1)
             previous = next

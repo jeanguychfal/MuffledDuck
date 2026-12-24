@@ -11,8 +11,8 @@ import java.io.File
 
 /**
  * A TrackEngine without native code: no sound is read, only the lengths of the edits are worked out. As the real one,
- * it holds nothing for a file between two calls, cannot read a file that is gone, and refuses an edit outside the
- * sound. A writing takes [steps] steps, the last one Done; the file is a fake WAV of [FakeRecorderEngine], which
+ * it holds nothing for a file between two calls, cannot read a file that is gone, and refuses the edits that
+ * edit::EditSession refuses. A writing reports a sound that is gone, has changed or has a refused edit. It takes [steps] steps, the last one Done; the file is a fake WAV of [FakeRecorderEngine], which
  * holds its length in milliseconds, and holds "partial" until then.
  */
 class FakeTrackEngine(
@@ -65,9 +65,9 @@ class FakeTrackEngine(
             return null
         }
         val format = formatOf(file)
-        val length = lengthAfter(format.numFrames, edits) ?: return null
+        val length = lengthAfter(format, edits) ?: return null
         val peaks = FloatArray(((length + 63) / 64).toInt()) { loudest }
-        return SoundShape(format.sampleRate, format.numFrames, length, format.sampleRate / 20L, peaks)
+        return SoundShape(format.sampleRate, format.numFrames, length, minFramesOf(format.sampleRate), peaks)
     }
 
     override fun write(program: Program, target: File, durable: Boolean): MixWriting? {
@@ -77,12 +77,22 @@ class FakeTrackEngine(
 
     private fun formatOf(file: File): Format = formats[file] ?: Format(sampleRate, numFrames)
 
-    /** Null: an edit is outside the sound that those before it leave. */
-    private fun lengthAfter(original: Long, edits: List<Edit>): Long? {
-        var length = original
+    /** 0.05 s, rounded to the nearest frame, as edit::EditSession. */
+    private fun minFramesOf(sampleRate: Int): Long = (sampleRate + 10) / 20L
+
+    /** Null: an edit is refused, as by edit::EditSession::apply. */
+    private fun lengthAfter(format: Format, edits: List<Edit>): Long? {
+        val minFrames = minFramesOf(format.sampleRate)
+        var length = format.numFrames
         for (edit in edits) {
             val (first, end) = edit.range
-            if (first < 0 || end <= first || end > length) {
+            if (first < 0 || end > length || end - first < minFrames) {
+                return null
+            }
+            if (edit.kind == EditKind.Trim && end - first == length) {
+                return null
+            }
+            if (edit.kind == EditKind.Cut && length - (end - first) < minFrames) {
                 return null
             }
             length = when (edit.kind) {
@@ -104,15 +114,21 @@ class FakeTrackEngine(
             onStep(stepsTaken)
             stepsTaken++
             taken++
-            val gone = program.parts.indexOfFirst { it.file in unreadable || !it.file.isFile }
+            // The length of each sound at the rate of the writing; null: it cannot be read.
+            val lengths = program.parts.map { part ->
+                val format = formatOf(part.file)
+                val asExpected = part.file !in unreadable && part.file.isFile &&
+                    format == Format(part.sampleRate, part.recordedFrames)
+                val length = if (asExpected) lengthAfter(format, part.edits) else null
+                // Rounded to the nearest, as mix::ResampledSource.
+                length?.let { (it * program.sampleRate + part.sampleRate / 2) / part.sampleRate }
+            }
+            val gone = lengths.indexOf(null)
             if (gone >= 0) {
                 goneIndex = gone
                 return MixStep.SoundGone
             }
-            val lastEnd = program.parts.maxOf {
-                val length = lengthAfter(it.recordedFrames, it.edits) ?: 0
-                it.startFrame + length * program.sampleRate / it.sampleRate
-            }
+            val lastEnd = program.parts.zip(lengths.filterNotNull()).maxOf { (part, length) -> part.startFrame + length }
             val frames = minOf(program.end, lastEnd) - program.first
             if (frames <= 0 || !target.parentFile.isDirectory) {
                 return MixStep.NotWritten

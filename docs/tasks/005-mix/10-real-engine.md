@@ -17,6 +17,7 @@ Only these may change, plus the dev log `docs/devlog/005-10.md`.
 
 - Create `bridge/jni/TrackJni.cpp`, `S/tracks/NativeTrackEngine.kt`, `PT/tracks/NativeTracksTest.kt`
 - Change `apps/pc/native/CMakeLists.txt`, `android/app/src/main/cpp/CMakeLists.txt`
+- From the review of 005-08: `bridge/src/{MixWriter,TrackSound}.cpp`, `tests/bridge/{MixWriterTest,TrackSoundTest}.cpp`
 
 Short names: `S/` = `shared/src/main/kotlin/com/muffledduck/app/`, `F/` = `shared/src/testFixtures/kotlin/com/muffledduck/app/`,
 `A/`, `AT/`, `AD/` = `android/app/src/{main,test,androidTest}/java/com/muffledduck/app/`, `P/`, `PT/` = `apps/pc/src/{main,test}/kotlin/com/muffledduck/app/`.
@@ -36,6 +37,8 @@ Short names: `S/` = `shared/src/main/kotlin/com/muffledduck/app/`, `F/` = `share
 
 1. `TrackJni.cpp` as `MixJni.cpp`: no logic, failures logged by class only. Refused: arrays of different lengths, a negative number, edits not in threes, an unknown kind.
 2. Add it to both native libraries, beside `EditJni.cpp` and `MixJni.cpp`, which stay until task 15.
+3. From the review of 005-08: a C++ test for a range entirely before the first sound (silence, no failure), and one for a truncated file, read and
+   mixed with edits; `MixWriter.cpp` uses the rate limits of `TrackSound.hpp`; no peak is infinite or NaN, whatever a float file holds.
 
 ## Done when
 

@@ -40,6 +40,8 @@ dev log says why not. Those on `RecordController.edit` and `canEdit` are for tas
 2. `TracksController`. Rules go in the classes of task 09, not here.
 3. `RecordController`: `tracks`, blocked by a take, paused by `setForeground(false)`; `changeFile` refuses its files too; `start()` still deletes `preview.wav`. `edit`, `canEdit` and the import **do not change yet**.
 
+From the review of 005-09: `newExport` does not clean the name it is given. Clean it and refuse forbidden characters before calling it ("x.wav", "a/b").
+
 ## Done when
 
 - [ ] AC2, AC8 to AC19, AC21 to AC23, AC27 to AC30, AC33, for the logic; 003 AC6, AC8, AC21, AC25, AC33 and 004 AC8 to AC13, for the tracks

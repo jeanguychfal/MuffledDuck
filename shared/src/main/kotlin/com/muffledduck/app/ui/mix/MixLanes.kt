@@ -74,8 +74,11 @@ private val LANE_HEIGHT = 48.dp
 
 /** Between a lane's edge and 0:00, so that the frame of the chosen lane does not cover the sound. */
 private val INSET = 8.dp
-private val PADDING = 2.dp
-private val SHAPE_HEIGHT = 28.dp
+private val TOP_PADDING = 2.dp
+
+/** With the two below, a lane is 48 dp high at the normal text size, and its shape stays clear of the frame. */
+private val BOTTOM_PADDING = 4.dp
+private val SHAPE_HEIGHT = 26.dp
 private val FRAME = 2.dp
 private val LINE = 2.dp
 private val SNAP = 8.dp
@@ -284,7 +287,9 @@ private fun Lane(
             .then(frame),
     ) {
         // The label says it all.
-        Column(Modifier.fillMaxWidth().padding(horizontal = INSET, vertical = PADDING).clearAndSetSemantics {}) {
+        val inside = Modifier.fillMaxWidth()
+            .padding(start = INSET, end = INSET, top = TOP_PADDING, bottom = BOTTOM_PADDING)
+        Column(inside.clearAndSetSemantics {}) {
             Row {
                 val style = MaterialTheme.typography.bodySmall
                 val color = if (sound.muted) dimColor() else MaterialTheme.colorScheme.onSurface

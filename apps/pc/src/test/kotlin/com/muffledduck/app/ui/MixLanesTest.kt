@@ -150,7 +150,7 @@ class MixLanesTest {
     // AC6
 
     @Test
-    fun aDragMovesOnlyTheSoundOfItsLaneByTheDistanceOfTheDrag() = onTheLanes(EIGHT_SECONDS, EIGHT_SECONDS) {
+    fun aDragMovesOnlyTheSoundOfItsLaneByTheDistanceOfTheDrag() = onTheLanes(EIGHT_SECONDS, FOUR_SECONDS) {
         drag(1, 123)
         assertEquals(listOf(0L, 123L), starts)
         assertEquals(sounds[1].id, mixer.state.value.selectedId)
@@ -187,11 +187,11 @@ class MixLanesTest {
         move(1, 0)
         drag(1, 791)
         assertEquals("9 dp are too far", 791L, starts[1])
-        move(1, 500)
-        drag(1, -492)
+        move(1, 300)
+        drag(1, -292)
         assertEquals(0L, starts[1])
-        move(1, 500)
-        drag(1, -491)
+        move(1, 300)
+        drag(1, -291)
         assertEquals(9L, starts[1])
         // The start of another.
         move(0, 100)

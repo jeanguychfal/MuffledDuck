@@ -15,7 +15,7 @@ Unmix has the most unknowns: its design may start earlier, alongside another fea
 | [002-pc-shared-screens](#002-pc-shared-screens) | Merged into `main` on 2026-12-23 | The phone's five tabs on Windows, in a zip that brings its own Java |
 | [003-waveform-editing](#003-waveform-editing) | Merged into `main` on 2026-12-24 | The editor, phone and PC: waveform, zoom, trim, cut, fades, undo, saved as a new recording |
 | [004-edit-tab-import](#004-edit-tab-import) | Merged into `main` on 2026-12-24 | Edit tab, phone and PC: opens a recording, or imports a WAV, MP3 or FLAC as a mono copy |
-| [005-mix](#005-mix) | First version built; second round after the PO's review, in design | One window in the Edit tab, phone and PC, to edit and mix up to 8 tracks; **Export** builds the audio file |
+| [005-mix](#005-mix) | First version built; second round after the PO's review, in development | One window in the Edit tab, phone and PC, to edit and mix up to 8 tracks; **Export** builds the audio file |
 | [006-projects](#006-projects) | Backlog, proposed next | The mix and the editor |
 | Autotune | Not started | Pitch detection. Pitch shifting is missing |
 | Unmix a file into tracks | Not started | [Brainstorm](brainstorm/plan-v2-separation.md) |

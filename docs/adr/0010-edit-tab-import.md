@@ -4,6 +4,7 @@
 - **Date:** 2026-12-23
 - **Feature:** 004-edit-tab-import, on the same branch and pull request as 003
 - **Design doc:** [004-edit-tab-import](../design/004-edit-tab-import.md)
+- **Partly replaced by [0012](0012-tracks-as-data.md#what-changes-in-earlier-adrs):** an import can run while sounds are open, and what **Edit** does with open sounds. The import itself, the tabs and the pickers are still right
 
 The import, the sixth tab, and a take while the editor is open. The editor stays as in [ADR 0009](0009-editor-in-the-app.md), except the
 [points below](#what-changes-in-adr-0009). The [task list](#tasks) is at the end.

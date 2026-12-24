@@ -5,6 +5,7 @@ import android.content.ContentResolver
 import android.content.res.AssetFileDescriptor
 import android.net.Uri
 import android.os.CancellationSignal
+import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.provider.OpenableColumns
 import java.io.File
@@ -47,7 +48,13 @@ internal class UriSound(private val resolver: ContentResolver, private val uri: 
         var opened: InputStream? = null
         try {
             val descriptor = client.openAssetFile(uri, "r", signal) ?: throw IOException("no file")
-            val source = Source(client, descriptor, descriptor.createInputStream())
+            val input = try {
+                descriptor.createInputStream()
+            } catch (e: Throwable) {
+                runCatching { descriptor.close() }
+                throw e
+            }
+            val source = Source(client, descriptor, input)
             synchronized(this) {
                 if (cancelled) {
                     source.close()
@@ -102,13 +109,18 @@ internal class UriSound(private val resolver: ContentResolver, private val uri: 
 
         /**
          * A pipe that can tell throws if it was closed with an error, or if its writer's process died. Such a process
-         * can close the end that gives the bytes before the one that says so: hence the wait.
+         * can close the end that gives the bytes before the one that says so: hence the wait. A writer that detached
+         * its descriptor can tell nothing more: that pipe has ended as any other.
          */
         private fun checkEnd() {
             val pipe = descriptor.parcelFileDescriptor
             if (pipe.canDetectErrors()) {
                 SystemClock.sleep(END_SETTLE_MS)
-                pipe.checkError()
+                try {
+                    pipe.checkError()
+                } catch (e: ParcelFileDescriptor.FileDescriptorDetachedException) {
+                    // Not an error: the other app writes to the descriptor itself, and has written all it had.
+                }
             }
         }
     }

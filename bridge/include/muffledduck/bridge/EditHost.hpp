@@ -13,11 +13,6 @@ namespace muffledduck::bridge {
 /// and allocates. One thread at a time (audio-control).
 class EditHost {
 public:
-    static constexpr double kMaxSeconds = 1860.0;
-    static constexpr std::uint32_t kMinSampleRate = 8000;
-    static constexpr std::uint32_t kMaxSampleRate = 192000;
-    static constexpr std::size_t kFramesPerPeak = 64;
-
     /// Throws: WavReader's errors, no sound, over 31 minutes, a rate outside 8000 to 192000 Hz.
     explicit EditHost(const std::filesystem::path& file);
 
@@ -27,7 +22,8 @@ public:
     /// The shortest selection.
     [[nodiscard]] std::uint64_t minFrames() const noexcept { return m_session.minFrames(); }
 
-    /// The largest |sample| of each group of kFramesPerPeak frames of the edited sound. Throws WavError.
+    /// The largest |sample| of each group of kFramesPerPeak (TrackSound.hpp) frames of the edited sound. Throws
+    /// WavError.
     [[nodiscard]] std::vector<float> peaks();
 
     /// The new peaks. Empty: the edit is refused. If it throws, nothing has changed.

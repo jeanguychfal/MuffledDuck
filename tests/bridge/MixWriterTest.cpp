@@ -1,5 +1,6 @@
 #include "muffledduck/bridge/MixWriter.hpp"
 
+#include "muffledduck/io/WavAppender.hpp"
 #include "muffledduck/io/WavFile.hpp"
 #include "muffledduck/io/WavReader.hpp"
 
@@ -16,6 +17,7 @@
 #include <fstream>
 #include <iterator>
 #include <limits>
+#include <memory>
 #include <new>
 #include <numbers>
 #include <stdexcept>
@@ -70,6 +72,9 @@ using namespace muffledduck;
 using bridge::MixWriter;
 using Step = MixWriter::Step;
 using Sound = MixWriter::Sound;
+using Range = MixWriter::Range;
+using edit::Edit;
+using edit::EditKind;
 
 namespace {
 
@@ -128,6 +133,11 @@ double amplitudeAt(const std::vector<std::int32_t>& values, double hz) {
         cosine += values[i] * std::cos(phase);
     }
     return 2.0 * std::hypot(sine, cosine) / static_cast<double>(values.size()) / 8388608.0;
+}
+
+/// The part of `values` that a range of a mix is.
+std::vector<std::int32_t> part(const std::vector<std::int32_t>& values, std::size_t first, std::size_t end) {
+    return {values.begin() + static_cast<std::ptrdiff_t>(first), values.begin() + static_cast<std::ptrdiff_t>(end)};
 }
 
 int run(MixWriter& writer) {
@@ -207,6 +217,15 @@ protected:
         if (turnedDownDb != nullptr) {
             *turnedDownDb = writer.turnedDownDb();
         }
+        return samplesOf(target());
+    }
+
+    /// The samples of the mix of `sounds`, of `range` only.
+    [[nodiscard]] std::vector<std::int32_t> ranged(std::vector<Sound> sounds, Range range,
+                                                   std::uint32_t sampleRate = kRate) const {
+        MixWriter writer(std::move(sounds), sampleRate, target(), false, range);
+        run(writer);
+        EXPECT_EQ(writer.turnedDownDb(), 0.0f);
         return samplesOf(target());
     }
 
@@ -510,6 +529,109 @@ TEST_F(MixWriterTest, ReadsAndWritesOneSecondAtATimeHoweverLongTheSoundsAre) {
     // 1 s of the mix in floats, and a little for the conversion table and the streams.
     EXPECT_LE(g_largestAllocation.load(), 2U * kRate * sizeof(float) + 1024);
     EXPECT_GE(g_largestAllocation.load(), 2U * kRate * sizeof(float));
+}
+
+TEST_F(MixWriterTest, AnEditedSoundAtZeroDbIsTheEditedSound) {
+    Sound only = sound("a.wav", tone(3 * kRate + 5, 440.0, 0.5));
+    only.edits = {{EditKind::Trim, {100, 3 * kRate}},
+                  {EditKind::Cut, {kRate, kRate + 3000}},
+                  {EditKind::FadeIn, {0, 4000}},
+                  {EditKind::FadeOut, {9000, 15000}}};
+    {
+        const std::unique_ptr<core::ISampleSource> expected =
+            edit::editedSound(std::make_unique<io::WavReader>(only.file), kRate, only.edits);
+        std::vector<float> samples(static_cast<std::size_t>(expected->numFrames()));
+        expected->read(0, samples);
+        io::WavAppender out(file("expected.wav"), kRate, io::WavAppender::Sync::OnRequest);
+        out.append(samples);
+    }
+
+    const std::vector<std::int32_t> result = mixed({only});
+
+    EXPECT_EQ(result.size(), 3U * kRate - 100U - 3000U);
+    EXPECT_TRUE(result == samplesOf(file("expected.wav")));
+}
+
+TEST_F(MixWriterTest, ARangeIsThatPartOfTheWholeMix) {
+    constexpr std::uint32_t kMixRate = 2 * kRate;
+    // Converted, with a fade over its first second; then silence; then a second sound from 5 s on.
+    Sound low = sound("low.wav", tone(3 * kRate, 500.0, 0.25));
+    low.edits = {{EditKind::FadeIn, {0, kRate}}, {EditKind::Cut, {2 * kRate, 2 * kRate + 4000}}};
+    const Sound high = sound("high.wav", tone(2 * kMixRate, 700.0, 0.25, kMixRate), 5 * kMixRate, 0.0f, kMixRate);
+    const std::vector<std::int32_t> whole = mixed({low, high}, nullptr, kMixRate);
+    ASSERT_EQ(whole.size(), 7U * kMixRate);
+
+    const std::vector<std::pair<std::size_t, std::size_t>> ranges = {
+        {0, whole.size()},
+        {kMixRate / 2 + 1, 3 * kMixRate},      // from the middle of the fade
+        {2 * kMixRate + 3, 6 * kMixRate},      // from the converted sound
+        {4 * kMixRate + 7, 5 * kMixRate + 9},  // from the silence
+        {100, 101},
+        {6 * kMixRate - 1, whole.size()},
+    };
+    for (const auto& [first, end] : ranges) {
+        EXPECT_TRUE(ranged({low, high}, {first, end}, kMixRate) == part(whole, first, end)) << first << " to " << end;
+    }
+}
+
+TEST_F(MixWriterTest, AnEndPastTheLastSoundIsTheEndOfTheLastSound) {
+    const Sound only = sound("a.wav", tone(2 * kRate, 440.0, 0.25));
+    const std::vector<std::int32_t> whole = mixed({only});
+
+    EXPECT_TRUE(ranged({only}, {kRate, 10 * kRate}) == part(whole, kRate, 2 * kRate));
+}
+
+TEST_F(MixWriterTest, AnEmptyRangeIsRefusedOnceTheFilesAreOpen) {
+    const Sound only = sound("a.wav", std::vector<std::int32_t>(100, 1));
+
+    for (const Range range : {Range{50, 50}, Range{60, 50}, Range{100, 200}, Range{100}, Range{0, 0}}) {
+        MixWriter writer({only}, kRate, target(), false, range);
+
+        EXPECT_THROW(static_cast<void>(writer.step()), std::invalid_argument) << range.first << " to " << range.end;
+        EXPECT_THROW(static_cast<void>(writer.step()), std::invalid_argument);  // the same answer again
+        EXPECT_FALSE(std::filesystem::exists(target()));
+    }
+    EXPECT_TRUE(std::filesystem::remove(only.file));
+}
+
+TEST_F(MixWriterTest, ARefusedEditNamesItsSound) {
+    const std::vector<std::int32_t> values(kRate, 1);
+    const Sound good = sound("good.wav", values);
+    Sound bad = sound("bad.wav", values);
+    bad.edits = {{EditKind::Cut, {0, 4000}}, {EditKind::Trim, {0, 4001}}};  // the second one: outside what is left
+
+    MixWriter writer = writerOf({good, bad});
+
+    EXPECT_EQ(failingSound(writer), 1U);
+    EXPECT_EQ(failingSound(writer), 1U);
+    EXPECT_FALSE(std::filesystem::exists(target()));
+    EXPECT_TRUE(std::filesystem::remove(good.file));
+    EXPECT_TRUE(std::filesystem::remove(bad.file));
+}
+
+TEST_F(MixWriterTest, TooLoudOnlyOutsideTheRangeIsNotTurnedDown) {
+    std::vector<std::int32_t> values(4 * kRate, 1 << 20);
+    values.front() = kMax;
+    values.back() = kMax;
+    const Sound only = sound("a.wav", values, 0, 6.0f);
+
+    const std::vector<std::int32_t> result = ranged({only}, {kRate, 3 * kRate});  // expects 0 dB
+
+    ASSERT_EQ(result.size(), 2U * kRate);
+    EXPECT_NEAR(result.front(), (1 << 20) * std::pow(10.0, 0.3), 2.0);
+}
+
+TEST_F(MixWriterTest, ATooLoudRangeIsMeasuredAndWrittenOverTheRangeOnly) {
+    std::vector<std::int32_t> values(6 * kRate, 1 << 20);
+    values[3 * kRate - 1] = kMax;
+    MixWriter writer({sound("a.wav", values, 0, 6.0f)}, kRate, target(), false, {kRate, 3 * kRate});
+
+    EXPECT_EQ(run(writer), 4);  // 2 s written or measured, then 2 s written again
+
+    const std::vector<std::int32_t> result = samplesOf(target());
+    ASSERT_EQ(result.size(), 2U * kRate);
+    EXPECT_NEAR(result.back(), 0.99 * 8388608, 2.0);
+    EXPECT_NEAR(result.front(), (1 << 20) * 0.99 * 8388608.0 / kMax, 2.0);
 }
 
 }  // namespace

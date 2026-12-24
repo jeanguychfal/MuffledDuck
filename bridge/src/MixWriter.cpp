@@ -25,8 +25,14 @@ bool isUsable(std::uint32_t sampleRate) { return sampleRate >= kMinSampleRate &&
 
 }  // namespace
 
-MixWriter::MixWriter(std::vector<Sound> sounds, std::uint32_t sampleRate, std::filesystem::path target, bool durable)
-    : m_sounds(std::move(sounds)), m_sampleRate(sampleRate), m_target(std::move(target)), m_durable(durable) {
+MixWriter::MixWriter(std::vector<Sound> sounds, std::uint32_t sampleRate, std::filesystem::path target, bool durable,
+                     Range range)
+    : m_sounds(std::move(sounds)),
+      m_sampleRate(sampleRate),
+      m_target(std::move(target)),
+      m_durable(durable),
+      m_range(range),
+      m_position(range.first) {
     if (m_sounds.empty() || !isUsable(m_sampleRate)) {
         throw std::invalid_argument("a mix needs sounds and a sample rate from 8000 to 192000 Hz");
     }
@@ -67,7 +73,7 @@ void MixWriter::open() {
             if (reader->sampleRate() != sound.sampleRate || reader->numFrames() != sound.numFrames) {
                 throw io::WavError("the file has changed");
             }
-            source = std::move(reader);
+            source = edit::editedSound(std::move(reader), sound.sampleRate, sound.edits);
         } catch (const std::bad_alloc&) {
             throw;  // not the sound's fault
         } catch (const std::exception& error) {
@@ -80,11 +86,15 @@ void MixWriter::open() {
         sources.push_back({std::move(source), sound.start, core::dbToGain(sound.levelDb)});
     }
     m_mix = std::make_unique<mix::MixSource>(std::move(sources));
+    m_range.end = std::min(m_range.end, m_mix->numFrames());
+    if (m_range.first >= m_range.end) {
+        throw std::invalid_argument("nothing to write in this range");
+    }
     createTarget();
 }
 
 MixWriter::Step MixWriter::workOneSecond() {
-    const std::uint64_t end = m_mix->numFrames();
+    const std::uint64_t end = m_range.end;
     m_block.resize(static_cast<std::size_t>(std::min<std::uint64_t>(m_sampleRate, end - m_position)));
     m_mix->read(m_position, m_block);
     m_position += m_block.size();
@@ -110,7 +120,7 @@ MixWriter::Step MixWriter::workOneSecond() {
         m_pass = Pass::TurnedDown;
         m_gain = kTurnedDownPeak / m_loudest;
         m_turnedDownDb = core::gainToDb(m_loudest / kTurnedDownPeak);
-        m_position = 0;
+        m_position = m_range.first;
         createTarget();
         return Step::More;
     }

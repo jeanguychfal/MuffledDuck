@@ -1,6 +1,6 @@
 #include "muffledduck/bridge/SoundImport.hpp"
 
-#include "muffledduck/bridge/EditHost.hpp"
+#include "muffledduck/bridge/TrackSound.hpp"
 
 #include <algorithm>
 #include <span>
@@ -18,9 +18,7 @@ constexpr std::uint64_t kSmallLossPerSecond = 2;
 /// Of the stated length, in tenths: less than this read is refused.
 constexpr std::uint64_t kTenthsNeeded = 9;
 
-std::uint64_t maxFrames(std::uint32_t sampleRate) {
-    return static_cast<std::uint64_t>(EditHost::kMaxSeconds) * sampleRate;
-}
+std::uint64_t maxFrames(std::uint32_t sampleRate) { return static_cast<std::uint64_t>(kMaxSoundSeconds) * sampleRate; }
 
 }  // namespace
 
@@ -61,7 +59,7 @@ std::optional<double> SoundImport::progress() const noexcept {
 
 SoundImport::Step SoundImport::decodeOneSecond() {
     if (!m_out) {
-        if (m_sampleRate < EditHost::kMinSampleRate || m_sampleRate > EditHost::kMaxSampleRate || m_numChannels == 0 ||
+        if (m_sampleRate < kMinSampleRate || m_sampleRate > kMaxSampleRate || m_numChannels == 0 ||
             m_numChannels > kMaxChannels) {
             return Step::NotASound;
         }

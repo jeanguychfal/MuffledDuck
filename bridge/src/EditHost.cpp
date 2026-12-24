@@ -1,5 +1,6 @@
 #include "muffledduck/bridge/EditHost.hpp"
 
+#include "muffledduck/bridge/TrackSound.hpp"
 #include "muffledduck/edit/Peaks.hpp"
 #include "muffledduck/io/WavAppender.hpp"
 #include "muffledduck/io/WavReader.hpp"
@@ -19,13 +20,13 @@ constexpr std::uint64_t kSecondsPerBlock = 10;
 [[nodiscard]] edit::EditSession openSession(const std::filesystem::path& file, std::uint32_t& sampleRate) {
     std::unique_ptr<io::WavReader> reader = std::make_unique<io::WavReader>(file);
     sampleRate = reader->sampleRate();
-    if (sampleRate < EditHost::kMinSampleRate || sampleRate > EditHost::kMaxSampleRate) {
+    if (sampleRate < kMinSampleRate || sampleRate > kMaxSampleRate) {
         throw std::invalid_argument("sample rate outside 8000 to 192000 Hz");
     }
     if (reader->numFrames() == 0) {
         throw std::invalid_argument("no sound");
     }
-    if (static_cast<double>(reader->numFrames()) > EditHost::kMaxSeconds * sampleRate) {
+    if (static_cast<double>(reader->numFrames()) > kMaxSoundSeconds * sampleRate) {
         throw std::invalid_argument("longer than 31 minutes");
     }
     return edit::EditSession(std::move(reader), static_cast<double>(sampleRate));

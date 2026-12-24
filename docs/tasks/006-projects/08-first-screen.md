@@ -2,7 +2,7 @@
 
 - **Feature branch:** `feature/006-projects`
 - **Task branch:** `task/006-projects-08`
-- **ADR:** [0013](../../adr/0013-project-folders.md), "API" (`ProjectsController`), "Changes not saved, and waiting" (questions drawn without a window)
+- **ADR:** [0015](../../adr/0015-project-folders.md), "API" (`ProjectsController`), "Changes not saved, and waiting" (questions drawn without a window)
 - **Design:** [006](../../design/006-projects.md), "The Edit tab with nothing open", "Landscape", ⋮ of a project, "The safety copy", "Rename, delete, share", "States"
 - **Needs:** 006-06
 - **In parallel with:** 09

@@ -2,7 +2,7 @@
 
 - **Feature branch:** `feature/006-projects`
 - **Task branch:** `task/006-projects-03`
-- **ADR:** [0013](../../adr/0013-project-folders.md), "The safety copy", API (`SafetyCopy`)
+- **ADR:** [0015](../../adr/0015-project-folders.md), "The safety copy", API (`SafetyCopy`)
 - **Design:** [006](../../design/006-projects.md), "The safety copy"
 - **Needs:** 006-01
 - **In parallel with:** 02 and 04

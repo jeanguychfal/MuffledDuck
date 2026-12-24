@@ -2,7 +2,7 @@
 
 - **Feature branch:** `feature/006-projects`
 - **Task branch:** `task/006-projects-01`
-- **ADR:** [0013](../../adr/0013-project-folders.md), "Folders and names", "The project file", API (`ProjectDocument` to `Disk`, `SaveRequest` to `SaveOutcome`)
+- **ADR:** [0015](../../adr/0015-project-folders.md), "Folders and names", "The project file", API (`ProjectDocument` to `Disk`, `SaveRequest` to `SaveOutcome`)
 - **Design:** [006](../../design/006-projects.md), "Rename, delete, share" (names)
 - **Needs:** none
 - **In parallel with:** none

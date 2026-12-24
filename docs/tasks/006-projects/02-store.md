@@ -2,7 +2,7 @@
 
 - **Feature branch:** `feature/006-projects`
 - **Task branch:** `task/006-projects-02`
-- **ADR:** [0013](../../adr/0013-project-folders.md), "Saving", "Undo and leftovers" (deleting), "A project that is not whole", API (`ProjectStore`)
+- **ADR:** [0015](../../adr/0015-project-folders.md), "Saving", "Undo and leftovers" (deleting), "A project that is not whole", API (`ProjectStore`)
 - **Design:** [006](../../design/006-projects.md), "Save", "Rename, delete, share", "When something goes wrong"
 - **Needs:** 006-01
 - **In parallel with:** 03 and 04

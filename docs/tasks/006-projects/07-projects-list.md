@@ -2,7 +2,7 @@
 
 - **Feature branch:** `feature/006-projects`
 - **Task branch:** `task/006-projects-07`
-- **ADR:** [0013](../../adr/0013-project-folders.md), API (`ProjectsController`), "The safety copy" (at the start)
+- **ADR:** [0015](../../adr/0015-project-folders.md), API (`ProjectsController`), "The safety copy" (at the start)
 - **Design:** [006](../../design/006-projects.md), "The Edit tab with nothing open", "Sounds that no track uses", "Rename, delete, share"
 - **Needs:** 006-02, 006-03
 - **In parallel with:** 05

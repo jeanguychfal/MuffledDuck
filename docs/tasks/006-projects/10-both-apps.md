@@ -2,7 +2,7 @@
 
 - **Feature branch:** `feature/006-projects`
 - **Task branch:** `task/006-projects-10`
-- **ADR:** [0013](../../adr/0013-project-folders.md), "Folders and names", "The safety copy" (Android, PC), Tests
+- **ADR:** [0015](../../adr/0015-project-folders.md), "Folders and names", "The safety copy" (Android, PC), Tests
 - **Design:** [006](../../design/006-projects.md), all the criteria
 - **Needs:** 006-08, 006-09
 - **In parallel with:** none

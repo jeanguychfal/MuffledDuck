@@ -1,4 +1,4 @@
-# 0013: A project is a folder with a text file, saved by one atomic replacement
+# 0015: A project is a folder with a text file, saved by one atomic replacement
 
 - **Status:** Accepted
 - **Date:** 2026-12-24

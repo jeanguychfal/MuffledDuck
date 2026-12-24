@@ -129,8 +129,10 @@ Organize sounds by project, and save the work without building an audio file. Fr
 | 2 | Project folders | Sounds are organized by project (a folder). Base sounds are shared by projects and never changed |
 | 3 | Save a sound back | In a project, an edited sound can be saved back. The user chooses each time: replace it, or save a copy |
 
-Decided by the PO: each project has its own copy of its sounds, and saving is a button with a safety copy behind it. To settle in the design: what happens
-when a file is missing or damaged, and what becomes of the recordings that exist today.
+Decided by the PO: each project has its own copy of its sounds, and saving is a button with a safety copy behind it. See the [design](design/006-projects.md).
+
+Built at the same time as 007-autotune, each on its own branch from `main`. The second one to be merged brings `main` into its branch, in an integration task
+of its own: a project must then also keep the autotune of each track.
 
 ## Backlog
 

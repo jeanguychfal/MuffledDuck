@@ -1,7 +1,7 @@
 # 006-projects: Save the work, by project
 
 - **Status:** Approved by the PO on 2026-12-24, with the four recommended choices
-- **ADRs:** [0013: project folders](../adr/0013-project-folders.md), accepted. [Answers to its objections](#answers-to-the-objections-of-adr-0013) are at the end
+- **ADRs:** [0015: project folders](../adr/0015-project-folders.md), accepted. [Answers to its objections](#answers-to-the-objections-of-adr-0015) are at the end
 - **Changes in** [005](005-mix.md): the bar, the second line, the questions on closing, the first screen of the Edit tab and the picker. Everything else in 005 stays
 
 To approve: [four choices need your opinion](#four-choices-that-need-you). The [others](#other-choices-made-for-the-po) follow the simplest good answer.
@@ -248,7 +248,7 @@ Changed: the note of Export is now "Makes one audio file, in your recordings." T
 
 ## Limits to know
 
-Times on a phone are **assumed, not measured**, from those of ADR 0013: a processor 10 times slower than the test computer, and copies at 100 to 200 MB a second.
+Times on a phone are **assumed, not measured**, from those of ADR 0015: a processor 10 times slower than the test computer, and copies at 100 to 200 MB a second.
 
 - **Disk space:** a project doubles the space of its sounds while the recordings exist: 17 MB for each sound of 2 minutes at 48 kHz, so up to 140 MB for 8. A sound brought in by **Browse…** is first a recording, then also a copy. A Replace keeps the former sound until the window is closed.
 - **Repeating a sound:** in a saved project, choose it under *In this project*. Ticking the recording again makes a second copy, "(2)".
@@ -324,7 +324,7 @@ Times on a phone are **assumed, not measured**, from those of ADR 0013: a proces
 - Undo after closing, Redo, former versions of a project, notes, saving by itself without **Save**.
 - Opening a project from anywhere on the PC's disk: it must be in the `Projects` folder.
 
-## Answers to the objections of ADR 0013
+## Answers to the objections of ADR 0015
 
 | # | Objection | Answer |
 |---|---|---|

@@ -1,7 +1,7 @@
 # 007-autotune: Autotune: correct the pitch of a track
 
-- **Status:** Draft, before the ADR. The PO reviews at delivery
-- **ADRs:** none yet
+- **Status:** Agrees with the ADRs, except for the [four points](#for-the-technical-architect) still to settle in 0014. The PO reviews at delivery
+- **ADRs:** [0013: the sound](../adr/0013-autotune-sound.md), [0014: autotune in the app](../adr/0014-autotune-in-the-app.md)
 - **Builds on:** the tracks window of [005](005-mix.md). What is not mentioned here does not change
 
 ## Goal
@@ -122,10 +122,12 @@ The column scrolls. When Autotune is closed, its button has a line of its own th
 ### Opening, leaving, removing
 
 - **Autotune** opens its controls in the panel. On a track that never had one, **it is turned on at once** with the defaults, as *Trim* acts at once. That is one step of **Undo**.
+  Playback pauses while the notes are being found; **▶** starts it again.
 - It is reached with or without a selection, and always covers the whole track. Opening it removes the selection, and the second line says "Whole track."
 - **Done**, or the phone's back, returns to the usual panel. **←** still closes the tracks. The panel is not data: it closes with the tracks, and survives a rotation.
 - **To change it later:** choose the track, tap **Autotune**. Everything is as it was left. Nothing piles up: a change replaces the previous correction, always worked out from the recording.
-- **To remove it:** turn the switch off, or **Undo**. Off keeps the settings and the corrected notes.
+- **To remove it:** turn the switch off, or **Undo**. Off keeps the settings and the corrected notes; the key and
+  the slider are disabled until it is on again.
 - Choosing another track keeps the controls open, for that track. If it never had an autotune, its switch is off and nothing changes until it is turned on.
 
 ### The two controls
@@ -153,7 +155,7 @@ The column scrolls. When Autotune is closed, its button has a line of its own th
 ### Hearing and comparing
 
 - Each change is in the track at once, and is one step of **Undo**: one use of the slider, one **OK**. While playing, it is heard from the same position after a short silence, as a change of level.
-- **The switch compares with the original**, at the same position and level. Several switches in a row are one step of **Undo**, or none if it ends as it began.
+- **The switch compares with the original**, at the same position, with the same level setting. Several switches in a row are one step of **Undo**, or none if it ends as it began.
 - **▶**, **This track only** and a selection work as in 005. In part 1, dragging on the waveform while Autotune is open selects what **▶** plays, not what is corrected.
 
 ### With trim, cut, fades and the rest
@@ -174,20 +176,25 @@ The waveform may keep the shape of the original: only the pitch changes. **The r
 
 | Case | Second line | What is done |
 |---|---|---|
-| No clear note in the track | "No clear note found: one note at a time only." | Nothing. The switch stays off and disabled; no step of **Undo** |
+| No clear note in the recording | "No clear note found: one note at a time only." | Nothing. The switch stays off and disabled; no step of **Undo** |
 | A clear note in less than half of the time where there is sound | "Few clear notes: chords cannot be tuned." | The clear notes are corrected, the rest is left |
 | Otherwise | The hint | Breath, consonants, noise and silence are left as they are |
+
+This is judged once, on the whole recording: trimming the track afterwards does not change the message.
 
 **Honest limit:** the app cannot recognize every chord. A strummed one may be taken for a single note, and will then sound wrong. The switch and **Undo** are the way back.
 
 ### Notes (part 2)
 
-While Autotune is open, **the notes replace the waveform in the large view**, with the same time line, zoom, scroll and cursor. With the switch off they are dimmed and cannot be changed.
+While Autotune is open, **the notes replace the waveform in the large view**, with the same time line, zoom, scroll and cursor.
+
+- **Switch off:** the notes are dimmed and cannot be changed. Taps and drags do what they do on the waveform, and the panel keeps its switch, also with a selection.
+- **No autotune yet on this track, no clear note, or notes still being found:** the waveform stays.
 
 **How they are drawn**
 
 - One row for each semitone, named at the left; if rows are too low for every name, only some have one. Rows outside the key are darker.
-- Each note is a bar **where it will be heard**. A thin line shows the pitch that was played, so the distance between them is the correction.
+- Each note is a bar **at the height of the pitch that is heard**: on a row from 50% up, between two rows below. A thin line shows the pitch that was played, so the distance between them is the correction.
 - **Full bar:** automatic. **Bar with a dot:** placed by hand. **Hollow bar:** left as the original. Never by color alone.
 - The rows fit the notes in view, with two more on each side, and at least 8 rows. **Zooming in on a phrase makes them taller.** They do not change during a gesture.
 
@@ -198,7 +205,7 @@ While Autotune is open, **the notes replace the waveform in the large view**, wi
 | Choose a note | Tap it, or within 24 dp above or below it. The cursor goes to its start |
 | Choose several | Drag sideways: the notes whose middle is in the selection |
 | **Move a note** | Drag it up or down, or choose it and use **−** **+**: one semitone for each tap |
-| Put the cursor, remove the selection | Tap where there is no note, or **Unselect** |
+| Put the cursor, remove the selection | Tap where there is no note, as on the waveform: outside the selection, this also removes it. Or **Unselect** |
 | Zoom, scroll | As in 005 |
 
 - Choosing a note is selecting its part of the sound, so **▶** plays that part alone, as in 005. **Unselect**, then **▶**, plays on from there. There are no grips here: drag again.
@@ -226,7 +233,8 @@ All others exist, among them "Concert pitch · written *x*", "A4 = *x* Hz", OK, 
 
 ## States
 
-No permission is needed. The new lines of text come after the errors, "Exported" and "Too loud" of 005, and before the hint.
+No permission is needed. Opening Autotune clears an error, "Exported" and "Too loud". The second line then shows the first that applies: a take, an error, finding the notes, no clear note, the chosen notes (part 2), exported, too loud,
+the selection, few clear notes, the hint. So the name of a note being dragged is never hidden.
 
 | State | What the user sees | What they can do |
 |---|---|---|
@@ -235,7 +243,7 @@ No permission is needed. The new lines of text come after the errors, "Exported"
 | Working: preparing the sound | **❚❚**, in silence, as in 005 | Everything |
 | No clear note, or few | The lines [above](#when-there-is-no-clear-note) | Everything else |
 | Error: the file cannot be read | "*name* can no longer be read. Remove it." The track is unchanged | As in 005 |
-| A take starts | "Stop recording to edit." The search for notes is given up, and the track is unchanged | Stop, then tap again |
+| A take starts | "Stop recording to edit." The search for notes is given up, and the track is unchanged | Stop, then turn the switch on |
 | Interrupted (call, app in background) | Playback pauses, the search for notes goes on, everything is kept | Everything on return |
 
 ## What to expect, honestly
@@ -247,12 +255,23 @@ No permission is needed. The new lines of text come after the errors, "Exported"
 - A note more than a quarter tone off goes to the wrong neighbour with **All 12 notes**. The right key helps; part 2 corrects the rest.
 - Other instruments, or the room, heard in the recording are moved together with the note, or prevent finding it.
 - The limits between notes are found by the app, and cannot be changed. A slide may be cut in a strange place.
-- **Waits, targets that the ADR must confirm on an assumed phone:** finding the notes of a 2-minute track, 10 seconds at most, once for each track. **▶** or a change with one tuned 2-minute track, 3 seconds at most. Longer sounds take longer in proportion.
+- **Two notes played without a gap and less than about 70 cents apart are taken for one**: for example a semitone whose first note is too high and the second too low. They then get one target. A new attack or a breath between them separates them.
+- A note longer than 10 seconds is shown, and corrected, in several parts.
+- The corrected sound may be a little softer: up to 1.5 dB on test sounds, for large moves. The level's slider makes up for it.
+- **Proved on synthetic sounds only.** Real voices, saxes and guitars are judged by ear, in AC22.
+
+| Wait, 2-minute tracks | Target | Estimated, on a phone **assumed** 10 times slower than the test computer |
+|---|---|---|
+| Finding the notes, once for each recording | 10 s at most | 2 to 3.5 s |
+| **▶** or a change, one tuned track | 3 s at most | About 1.2 s |
+| The same, eight tuned tracks | None | 3 to 5 s, twice that if too loud |
+
+Longer sounds take longer in proportion.
 
 ## Acceptance criteria
 
 **Test** = automated · **Phone CI** = Android jobs · **Phone**, **PC** = by hand, by the PO. "The three sounds" are test signals like a voice, a tenor sax and a plucked guitar string, one note at a time.
-"In tune" is the average pitch of a held note of 0.3 second or more. All criteria of 005 still hold, except that its screenshots of the panel are made again.
+"In tune" is the average pitch of a held note of 0.3 second or more. In AC3, AC4 and AC23, notes that follow each other without a gap are played at least 70 cents apart. All criteria of 005 still hold, except that its screenshots of the panel are made again.
 
 ### Part 1, automatic
 
@@ -271,7 +290,7 @@ No permission is needed. The new lines of text come after the errors, "Exported"
 - **AC13** (Test)**:** One use of the slider and one **OK** are one step of **Undo** each, **Cancel** none. Several switches in a row are one step, or none if it ends as it began. Mixed with edits and moves, all is undone in reverse order.
 - **AC14** (Test)**:** While playing, a change is heard from the same position, within 0.1 second. **▶** without a selection and **Export** give the same samples. The recording's file is identical, byte for byte.
 - **AC15** (Test)**:** Two tracks, also of the same recording, have independent autotunes. Choosing a track that never had one, with the controls open, does not turn it on.
-- **AC16** (Test)**:** Noise alone, and silence, give "No clear note found…", a disabled switch and no step of **Undo**. A track with clear notes in less than half of its sounding time gives "Few clear notes…".
+- **AC16** (Test)**:** Noise alone, and silence, give "No clear note found…", a disabled switch and no step of **Undo**, also just after an export or "Too loud". A track with clear notes in less than half of its sounding time gives "Few clear notes…".
 - **AC17** (Test)**:** **Done** or the phone's back while the notes are being found, and a take that starts, leave the track unchanged. A rotation and another tab do not stop the search.
 - **AC18** (Test)**:** The lane says "autotune" and the button is filled exactly when it is on.
 - **AC19** (Phone CI)**:** At 360 × 640 and 640 × 360, at normal text size, no control is cut off, the slider of the level is at least 110 dp wide, and the waveform keeps the heights of AC6 of 005. With large text, everything is reached by scrolling.
@@ -281,11 +300,11 @@ No permission is needed. The new lines of text come after the errors, "Exported"
 
 ### Part 2, note by note
 
-- **AC23** (Test)**:** With Autotune open, the large view shows the notes, each within 1 dp of its place on the common time line, on the row of the note that is heard. For the three sounds playing a scale of 8 held notes, exactly 8 bars are drawn.
+- **AC23** (Test)**:** With Autotune open, the large view shows the notes, each within 1 dp of its place on the common time line, at the height of the pitch that is heard: on a row from 50% up, between two rows below. For the three sounds playing a scale of 8 held notes, each played at least 70 cents from the one before, exactly 8 bars are drawn.
 - **AC24** (Test)**:** Without a correction by hand, the sound has the same samples as part 1.
-- **AC25** (Test)**:** A tap on a note, or up to 24 dp above or below it, chooses it; the second line gives its name, the note played and the cents. A sideways drag chooses the notes whose middle it covers. A tap elsewhere removes the selection.
+- **AC25** (Test)**:** A tap on a note, or up to 24 dp above or below it, chooses it; the second line gives its name, the note played and the cents. A sideways drag chooses the notes whose middle it covers. A tap where there is no note, outside the selection, removes it. With the switch off, no note can be changed and the switch stays displayed.
 - **AC26** (Test)**:** A vertical drag moves the note by whole semitones, at least 16 dp for each. **−** and **+** move it by one. It stops 5 semitones from what was played.
-- **AC27** (Test)**:** A note moved by hand is heard in tune with its new place within 5 cents, at any strength from 0 to 100%. The held part of the other notes is not changed.
+- **AC27** (Test)**:** A note moved by hand is heard in tune with its new place within 5 cents, at any strength from 0 to 100%. The held part of the other notes keeps its pitch within 2 cents.
 - **AC28** (Test)**:** **Original** gives the held part of the note its original pitch, within 2 cents. **Automatic** gives back exactly the automatic sound.
 - **AC29** (Test)**:** A new key or strength does not move notes placed by hand or left as **Original**. After *Trim* and *Cut*, corrections stay on the same sound.
 - **AC30** (Test)**:** Each drag, tap on **−** or **+**, **Original** and **Automatic** is one step of **Undo**, which chooses the notes again.
@@ -295,9 +314,12 @@ No permission is needed. The new lines of text come after the errors, "Exported"
 
 ## For the Technical Architect
 
-- To save in 006, the autotune is plain data in the track: on or off, key, strength, A4, and the corrections by hand, placed by their time **in the recording**. Not the sound, and not the notes found only in memory.
-- Parts 1 and 2 must use the same notes, so part 1 already needs them.
-- If one range for the three sounds cannot meet AC3, say so with figures. The fallback is three chips, Voice, Tenor sax and Guitar, in the key dialog. An error of one octave does no harm by itself to the correction: the distance to the nearest note is the same.
+The first five objections of 0014 are accepted and written above; the sixth asks for nothing. To settle in 0014, each changing what the user sees:
+
+1. **Opening must also clear "Exported" and "Too loud"**, in every case of `openAutotune`, even without a step. Otherwise they hide "Finding the notes…" and "No clear note found…".
+2. **Order of the second line**, as under [States](#states). In 0014, "Few clear notes" comes before the selection: in part 2 it would always hide the name of the chosen note.
+3. **Part 2, when the notes cannot be changed:** 0014 does not say what is shown with the switch off, or without an autotune or a clear note. See [Notes](#notes-part-2).
+4. **A lone track replaced by another recording** (005, nothing to lose) closes the panel, as closing the window does.
 
 ## Choices made for the PO
 

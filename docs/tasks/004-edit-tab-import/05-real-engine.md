@@ -15,7 +15,7 @@ Both apps import real files through `SoundImport`.
 Only these may change, plus the dev log `docs/devlog/004-05.md`.
 
 - Create `bridge/jni/ImportJni.cpp`, `S/edit/NativeImportEngine.kt`, `PT/edit/NativeImportTest.kt`
-- Change `android/app/src/main/cpp/CMakeLists.txt`, `apps/pc/native/CMakeLists.txt`, `A/MuffledDuckApplication.kt`, `P/pc/PcApp.kt`
+- Change `android/app/src/main/cpp/CMakeLists.txt`, `apps/pc/native/CMakeLists.txt`, `A/MuffledDuckApplication.kt`, `P/pc/PcApp.kt`, and for point 3 `S/edit/ImportController.kt`, `PT/edit/ImportControllerTest.kt`
 
 Short names: `S/` = `shared/src/main/kotlin/com/muffledduck/app/`, `F/` = `shared/src/testFixtures/kotlin/com/muffledduck/app/`,
 `A/` = `android/app/src/main/java/com/muffledduck/app/`, `AT/` = `android/app/src/test/java/com/muffledduck/app/`,
@@ -26,6 +26,9 @@ Short names: `S/` = `shared/src/main/kotlin/com/muffledduck/app/`, `F/` = `share
 1. `ImportJni.cpp` and `NativeImportEngine`, as `EditJni` and `NativeEditEngine` do it.
 2. From the review of 004-01: the message of a `WavError` holds the path, so log only the class. Catch `std::exception`: on Windows, a path may throw
    `std::system_error`. A lack of memory is not "Check the free space".
+3. From the review of 004-04: `input.close()` in `copy` must survive any exception, not only `IOException`, with a test. Check that closing the native
+   session cannot throw, or that a failure there after `Done` is "not saved".
+4. Log the rate and the channels of a successful import: `ImportController` does not know them.
 
 ## Done when
 

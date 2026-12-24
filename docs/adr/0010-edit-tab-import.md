@@ -55,7 +55,7 @@ The import, the sixth tab, and a take while the editor is open. The editor stays
 PickedSound ─► ImportController ──► ImportEngine (NativeImportEngine: JNI) ─► bridge::SoundImport ─► io::WavAppender
 (phone: Uri      │   state, cancel        io::openSoundFile (miniaudio): WAV, MP3, FLAC ┘  mono, limits
  PC: file)       │
-                 ├── RecordingStore       "name.wav.saving", rename
+                 ├── RecordingStore       "import-N.wav.saving", rename
                  └── onImported ─► RecordController: the list, then editor.open(copy) if nothing is missing
 ```
 
@@ -65,7 +65,7 @@ PickedSound ─► ImportController ──► ImportEngine (NativeImportEngine: 
 |---|---|---|
 | 1 | Main | State *Importing*, without a name or progress |
 | 2 | `Dispatchers.IO` | Asks the file's name, which can take time with a cloud app, and shows it |
-| 3 | `audio-control` | `store.newImport(name)`: the partial file. Always after the clean-up of the app's start, which was queued first |
+| 3 | `audio-control` | `store.newImport(name)`: the partial file, `import-N.wav.saving`, which no other import shares, not even a cancelled one that still writes. Always after the clean-up of the app's start, which was queued first |
 | 4 | `Dispatchers.IO` | Copies the file if it is not a local one (**the bar moves without a value**), then `step()` until `Done` (0 to 100%) |
 | 5 | Main | If still wanted: *Adding*. From here it cannot be stopped, and **Cancel** is disabled; it takes milliseconds |
 | 6 | `audio-control` | `commit` (rename), `list()`, or `discard` after a failure or a cancel |
@@ -257,7 +257,7 @@ class RecordController(/* ... */ importEngine: ImportEngine = ImportEngine { _, 
     fun canEdit(): Boolean
     fun edit(recording: Recording)                                           // nothing if !canEdit()
 }
-class RecordingStore { fun newImport(name: String): PendingTake }            // "name.wav.saving"; commit() finds the free name
+class RecordingStore { fun newImport(name: String): PendingTake }            // "import-N.wav.saving", its own; commit() finds the free name
 object RecordingNames { fun imported(fileName: String?): String }
 internal val LocalPickSound: ProvidableCompositionLocal<() -> Unit>          // com.muffledduck.app.ui.edit. Given by each platform
 internal val LocalOpenTool: ProvidableCompositionLocal<(id: String) -> Unit> // com.muffledduck.app.ui, Tool.kt. Given by AppShell

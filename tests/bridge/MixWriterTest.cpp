@@ -1,6 +1,7 @@
 #include "muffledduck/bridge/MixWriter.hpp"
 
 #include "muffledduck/io/WavFile.hpp"
+#include "muffledduck/io/WavReader.hpp"
 
 #include <gtest/gtest.h>
 
@@ -10,9 +11,11 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <limits>
 #include <new>
 #include <numbers>
 #include <stdexcept>
@@ -25,6 +28,8 @@ namespace {
 // The largest allocation while g_watched: what is read from a file or worked out is allocated before it is used.
 std::atomic<bool> g_watched{false};
 std::atomic<std::size_t> g_largestAllocation{0};
+/// The next allocation of this size throws std::bad_alloc. 0: none.
+std::atomic<std::size_t> g_failingSize{0};
 // Called through a pointer so that GCC does not pair it with the replaced operator new and warn.
 void (*const volatile g_free)(void*) = std::free;
 
@@ -38,6 +43,10 @@ void note(std::size_t size) noexcept {
 
 void* operator new(std::size_t size) {
     note(size);
+    std::size_t failing = size;
+    if (size != 0 && g_failingSize.compare_exchange_strong(failing, 0)) {
+        throw std::bad_alloc();
+    }
     void* memory = std::malloc(size == 0 ? 1 : size);
     if (memory == nullptr) {
         throw std::bad_alloc();
@@ -167,6 +176,21 @@ protected:
             bytes += '\0';
         }
         return {write(name, bytes), sampleRate, values.size(), start, levelDb};
+    }
+
+    /// A mono 32-bit float file of `values`, as one put in the folder of the recordings.
+    [[nodiscard]] Sound floatSound(const std::string& name, const std::vector<float>& values) const {
+        const std::uint64_t dataSize = values.size() * sizeof(float);
+        std::string bytes = "RIFF" + littleEndian(36U + dataSize, 4) + "WAVEfmt " + littleEndian(16, 4) +
+                            littleEndian(3, 2) + littleEndian(1, 2) + littleEndian(kRate, 4) +
+                            littleEndian(std::uint64_t{kRate} * sizeof(float), 4) + littleEndian(sizeof(float), 2) +
+                            littleEndian(32, 2) + "data" + littleEndian(dataSize, 4);
+        for (const float value : values) {
+            std::uint32_t bits = 0;
+            std::memcpy(&bits, &value, sizeof(bits));
+            bytes += littleEndian(bits, 4);
+        }
+        return {write(name, bytes), kRate, values.size(), 0, 0.0f};
     }
 
     [[nodiscard]] MixWriter writerOf(std::vector<Sound> sounds, std::uint32_t sampleRate = kRate) const {
@@ -315,6 +339,69 @@ TEST_F(MixWriterTest, ASoundTooLoudOnlyAtTheEndTurnsTheWholeMixDown) {
     EXPECT_NEAR(result.front(), expected, 2.0);
     EXPECT_NEAR(result[result.size() - 2], expected, 2.0);
     EXPECT_NEAR(writer.turnedDownDb(), 6.0f + 0.087f, 0.01f);
+}
+
+TEST_F(MixWriterTest, ASampleThatIsNotANumberIsSilenceAndChangesNothingElse) {
+    for (const float bad : {std::numeric_limits<float>::quiet_NaN(), std::numeric_limits<float>::infinity(),
+                            -std::numeric_limits<float>::infinity()}) {
+        float turnedDownDb = 1.0f;
+
+        const std::vector<std::int32_t> result = mixed({floatSound("a.wav", {0.25f, bad, -0.5f})}, &turnedDownDb);
+
+        EXPECT_EQ(turnedDownDb, 0.0f) << bad;
+        EXPECT_EQ(result, (std::vector<std::int32_t>{1 << 21, 0, -(1 << 22)})) << bad;
+    }
+}
+
+TEST_F(MixWriterTest, ASampleThatIsNotANumberIsSilenceInAMixThatIsTurnedDown) {
+    for (const float bad : {std::numeric_limits<float>::quiet_NaN(), std::numeric_limits<float>::infinity(),
+                            -std::numeric_limits<float>::infinity()}) {
+        float turnedDownDb = 0.0f;
+
+        const std::vector<std::int32_t> result = mixed({floatSound("a.wav", {bad, 2.0f, -0.5f})}, &turnedDownDb);
+
+        EXPECT_NEAR(turnedDownDb, 20.0f * std::log10(2.0f / 0.99f), 0.01f) << bad;
+        ASSERT_EQ(result.size(), 3U);
+        EXPECT_EQ(result[0], 0) << bad;
+        EXPECT_NEAR(result[1], 0.99 * 8388608, 2.0) << bad;
+        EXPECT_NEAR(result[2], -0.2475 * 8388608, 2.0) << bad;
+    }
+}
+
+TEST_F(MixWriterTest, ALackOfMemoryIsNotASoundThatCannotBeRead) {
+    MixWriter writer = writerOf({sound("a.wav", {1, 2, 3})});
+    g_failingSize.store(sizeof(io::WavReader));
+
+    EXPECT_THROW(static_cast<void>(writer.step()), std::bad_alloc);
+    g_failingSize.store(0);
+}
+
+TEST_F(MixWriterTest, ASoundThatFailsWhileWrittenTurnedDownIsNamed) {
+    const std::vector<std::int32_t> values(2 * kRate, kMax);
+    const Sound first = sound("a.wav", values);
+    const Sound second = sound("b.wav", values);
+    MixWriter writer = writerOf({first, second});
+    ASSERT_EQ(writer.step(), Step::More);  // too loud
+    ASSERT_EQ(writer.step(), Step::More);  // measured: written again from here
+    std::filesystem::resize_file(second.file, 44);
+
+    EXPECT_EQ(failingSound(writer), 1U);
+    EXPECT_TRUE(std::filesystem::remove(first.file));
+    EXPECT_TRUE(std::filesystem::remove(target()));
+}
+
+TEST_F(MixWriterTest, ATargetThatFailsWhenWrittenTurnedDownFails) {
+    const std::vector<std::int32_t> values(2 * kRate, kMax);
+    const Sound first = sound("a.wav", values);
+    const Sound second = sound("b.wav", values);
+    MixWriter writer = writerOf({first, second});
+    ASSERT_EQ(writer.step(), Step::More);  // too loud: the target is closed
+    std::filesystem::remove(target());
+    std::filesystem::create_directory(target());
+
+    EXPECT_THROW(static_cast<void>(writer.step()), io::WavError);
+    EXPECT_TRUE(std::filesystem::remove(first.file));
+    EXPECT_TRUE(std::filesystem::remove(second.file));
 }
 
 TEST_F(MixWriterTest, AFileThatIsMissingOrChangedOrNotASoundNamesItsSound) {

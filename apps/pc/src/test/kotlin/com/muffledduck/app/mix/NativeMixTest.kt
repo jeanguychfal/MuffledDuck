@@ -29,6 +29,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -145,11 +146,41 @@ class NativeMixTest {
         settle()
 
         assertEquals(7, state.turnedDownDb)
+        val played = mixFile.readBytes()
         mixer.save()
         settle()
         assertEquals(7, state.turnedDownDb)
+        assertArrayEquals(played, File(folder, "Mix.wav").readBytes())
         val loudest = samplesOf(File(folder, "Mix.wav")).maxOf { abs(it) } / 8_388_608.0
         assertTrue("$loudest", loudest > 0.98 && loudest < 1.0)
+    }
+
+    @Test
+    fun theLevelReachesTheNativeSide() {
+        val sound = recording("level", 8_000, IntArray(100) { 1_000_000 })
+        val target = File(folder, "out")
+        val writing = NativeMixEngine().open(listOf(MixPart(sound, 8_000, 100, 0, -6)), 8_000, target, false)!!
+
+        assertEquals(MixStep.Done, writing.step())
+        writing.close()
+
+        // 1 000 000 at -6 dB.
+        assertTrue(samplesOf(target).all { abs(it - 501_187) <= 1 })
+    }
+
+    /** /dev/null takes the writes and refuses the sync: it shows that "durable" reaches the native side. */
+    @Test
+    fun onlyADurableMixIsSynced() {
+        val target = File("/dev/null")
+        assumeTrue(System.getProperty("os.name") == "Linux")
+        val sound = recording("durable", 8_000, IntArray(100) { 1 })
+        val parts = listOf(MixPart(sound, 8_000, 100, 0, 0))
+
+        for ((durable, expected) in listOf(false to MixStep.Done, true to MixStep.NotWritten)) {
+            val writing = NativeMixEngine().open(parts, 8_000, target, durable)!!
+            assertEquals(expected, writing.step())
+            writing.close()
+        }
     }
 
     @Test

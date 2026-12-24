@@ -27,7 +27,7 @@ Short names: `S/` = `shared/src/main/kotlin/com/muffledduck/app/`, `F/` = `share
 1. The two pickers. A second tap while one is open does nothing.
 2. Whole-app tests on the PC and on the emulator.
 3. `ARCHITECTURE.md`; in `TESTING_ON_PC.md`, the checks by hand (AC23, AC24) and those of 003 that name the old place of the editor. Look also for "five tabs" in the README and the documents, and report what is wrong outside your files.
-4. `PcEditingTest.aTakeOfTheTestToneIsEditedHeardAndSaved` failed once on Windows (run 51496362960). Its `play()` waits for a clip other than the last one, but a clip
+4. `PcEditingTest.aTakeOfTheTestToneIsEditedHeardAndSaved` failed on Windows in about half of the runs (51496362960, 51500186252, 51510550614 first attempt). Its `play()` waits for a clip other than the last one, but a clip
    is an address, which can be used again. Count the plays instead, and check that this explains the failure.
 5. From the review of 004-05, in `NativeImportTest`: check that the imported copies of the MP3, the FLAC and a WAV of a tone are at 440 Hz within 1 cent; retry
    `recover()` after the killed process only on Windows.

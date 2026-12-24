@@ -58,7 +58,7 @@ class TracksController(
 
     private val _used = MutableStateFlow<Set<File>>(emptySet())
 
-    /** The files of the tracks, of every step of the history, and those being read. */
+    /** The files of the tracks, of every step of the history, those ticked in the picker and those being read. */
     val used: StateFlow<Set<File>> = _used.asStateFlow()
 
     private val history = TrackHistory()
@@ -179,6 +179,7 @@ class TracksController(
             picked
         }
         _state.value = _state.value.copy(picked = changed)
+        updateUsed()
     }
 
     fun addPicked() {
@@ -198,6 +199,7 @@ class TracksController(
         pause()
         cancelImport()
         _state.value = _state.value.copy(picked = null)
+        updateUsed()
     }
 
     /** A recording was imported: ticked in the picker, opened with nothing open, and otherwise only in the list. */
@@ -208,6 +210,7 @@ class TracksController(
             val ticked = picked.any { it.file == recording.file }
             if (!ticked && s.tracks.size + picked.size < MAX_TRACKS) {
                 _state.value = s.copy(picked = picked + recording)
+                updateUsed()
             }
         } else if (s.tracks.isEmpty()) {
             open(recording)
@@ -451,7 +454,7 @@ class TracksController(
         player.deletePreview()
     }
 
-    private fun ready(): TracksState? = _state.value.takeIf { it.ready && !it.opening }
+    private fun ready(): TracksState? = _state.value.takeIf { it.ready }
 
     private fun nothingToLose(): Boolean =
         _state.value.tracks.size == 1 && (history.isEmpty || _state.value.tracks == exported)
@@ -502,7 +505,9 @@ class TracksController(
     }
 
     private fun updateUsed() {
-        _used.value = _state.value.tracks.map { it.recording.file }.toSet() + history.files + reading
+        val s = _state.value
+        val shown = s.tracks.map { it.recording } + s.picked.orEmpty()
+        _used.value = shown.map { it.file }.toSet() + history.files + reading
     }
 
     private fun chooseTrack(track: Track) {

@@ -58,7 +58,7 @@ data class TracksState(
     val whole: Long get() = Placing.whole(tracks)
 
     val ready: Boolean
-        get() = tracks.isNotEmpty() && !blocked && !exporting && !busy && question == null
+        get() = tracks.isNotEmpty() && !blocked && !opening && !exporting && !busy && question == null
 
     val canTrim: Boolean
         get() = canFade && selection != FrameRange(0, current?.numFrames ?: 0)

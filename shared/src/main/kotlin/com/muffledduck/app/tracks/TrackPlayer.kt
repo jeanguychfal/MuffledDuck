@@ -163,7 +163,15 @@ internal class TrackPlayer(
 
     fun seekTo(ticks: Long) {
         position = ticks
-        if (following && holds()) {
+        if (!following || !holds()) {
+            return
+        }
+        val heardEnd = heardStart + TimeLine.ofMs(playback.state.value.durationMs)
+        if (restartJob?.isActive == true && ticks !in heardStart..heardEnd) {
+            // The sound still heard does not reach there: it stops, and the restart starts from this time.
+            playback.pause()
+            unfollow()
+        } else {
             playback.seekTo(TimeLine.ms(ticks - heardStart))
         }
     }
@@ -216,6 +224,8 @@ internal class TrackPlayer(
     /** Plays [program] from [position], or from its start if that is outside its range. */
     private fun start() {
         val wanted = program ?: return
+        // Also of the recording itself: a preparation under way must not replace it later.
+        val mine = ++wish
         if (position < wanted.startTicks() || position >= wanted.endTicks()) {
             position = wanted.startTicks()
             listener.onPosition(position)
@@ -233,7 +243,6 @@ internal class TrackPlayer(
             cannotPlay()
             return
         }
-        val mine = ++wish
         scope.launch(engineDispatcher) {
             val written = prepare(wanted, target) { mine == wish }
             val size = if (written is Written.Done) target.length() else 0

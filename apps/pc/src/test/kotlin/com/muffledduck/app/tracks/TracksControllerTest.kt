@@ -534,6 +534,38 @@ class TracksControllerTest {
         assertTrue(folder.list()!!.none { it.endsWith(".saving") })
     }
 
+    @Test
+    fun closingTheWindowStopsAnImportInProgress() {
+        open()
+        tracks.openPicker()
+        record.importer.start(FakePickedSound("song.mp3"))
+        tracks.leave()
+        run()
+        assertEmpty()
+        assertEquals(listOf(GUITAR, SAX, DRUMS), names())
+    }
+
+    @Test
+    fun whatIsTickedInThePickerKeepsItsFile() {
+        open()
+        tracks.openPicker()
+        tracks.toggle(sax)
+        tracks.imported(drums)
+        assertEquals(setOf(guitar.file, sax.file, drums.file), tracks.used.value)
+        record.delete(sax)
+        record.rename(drums, "other")
+        run()
+        assertTrue(sax.file.exists())
+        assertTrue(drums.file.exists())
+        tracks.toggle(drums)
+        assertEquals(setOf(guitar.file, sax.file), tracks.used.value)
+        tracks.closePicker()
+        assertEquals(setOf(guitar.file), tracks.used.value)
+        record.delete(sax)
+        run()
+        assertFalse(sax.file.exists())
+    }
+
     // choose
 
     @Test
@@ -1184,6 +1216,31 @@ class TracksControllerTest {
         deliverPosts()
         assertFalse(state.playing)
         assertNull(player.file)
+    }
+
+    @Test
+    fun aTapOutsideASelectionBeforeItsPreviewIsReadyPlaysTheRecordingItself() {
+        open()
+        select(2, 4)
+        tracks.play()
+        tracks.tap(6 * SECOND)
+        run()
+        assertEquals(guitar.file, player.file)
+        assertTrue(player.playing)
+        assertEquals(6_000, player.positionMs)
+    }
+
+    @Test
+    fun thisTrackOnlyUntouchedGivesUpTheSameWay() {
+        open()
+        add(sax)
+        tracks.setOnly(true)
+        select(2, 4)
+        tracks.play()
+        tracks.tap(6 * SECOND)
+        run()
+        assertEquals(sax.file, player.file)
+        assertEquals(6_000, player.positionMs)
     }
 
     @Test

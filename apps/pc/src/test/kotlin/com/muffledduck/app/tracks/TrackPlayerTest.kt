@@ -307,6 +307,58 @@ class TrackPlayerTest {
     }
 
     @Test
+    fun aRecordingPlayedItselfGivesUpThePreparationUnderWayHoweverThatWouldHaveEnded() {
+        val alone = program(level = 0)
+        val endings = listOf<Pair<Program, () -> Unit>>(
+            program() to {},
+            program(level = -4) to { engine.writeSucceeds = false },
+            Program(listOf(part(guitar), part(sax)), RATE, 0, Long.MAX_VALUE) to { sax.delete() },
+        )
+        for ((prepared, ending) in endings) {
+            ending()
+            told.clear()
+            problem = null
+            tracks.play(prepared, 0)
+            tracks.play(alone, 2 * SECOND)
+            run()
+            assertEquals(guitar, player.file)
+            assertTrue(player.playing)
+            assertNull(problem)
+            assertEquals(listOf("turned down 0"), told)
+            tracks.pause()
+        }
+        assertFalse(preview.exists())
+    }
+
+    @Test
+    fun aTimeOutsideThePreviewSetBeforeARestartIsWhereItStarts() {
+        engine.formats[sax] = FakeTrackEngine.Format(RATE, 20L * RATE)
+        for (at in listOf(SECOND, 16 * SECOND)) {
+            // What the player says of the 10 s still heard.
+            player.durationMs = 10_000
+            play(program(start = 4), from = 5 * SECOND)
+            // The same sound, with the sax from 0 to 20 s: it reaches further on both sides.
+            val wider = Program(
+                listOf(part(guitar, start = 4, levelDb = -3), MixPart(sax, RATE, 20L * RATE, emptyList(), 0, 0)),
+                RATE, 0, Long.MAX_VALUE,
+            )
+            tracks.changeTo(wider)
+            tracks.seekTo(at)
+            // Of the preview that is written next.
+            player.durationMs = 20_000
+            pass(100)
+            player.finish()
+            run()
+            pass(200)
+            assertPlayingThePreview()
+            assertEquals(at / TICKS_PER_SECOND * 1_000, player.positionMs)
+            assertFalse("ended" in told)
+            tracks.pause()
+            assertEquals(at, position)
+        }
+    }
+
+    @Test
     fun aRestartOutsideTheNewRangeStartsAtItsStart() {
         play(program())
         player.positionMs = 1_000

@@ -44,6 +44,7 @@ class TracksStateTest {
         val off = listOf(
             state.copy(tracks = emptyList(), currentId = null),
             state.copy(busy = true),
+            state.copy(opening = true),
             state.copy(exporting = true),
             state.copy(blocked = true),
             state.copy(question = Question.Leave),

@@ -78,4 +78,11 @@ class RecordingNamesTest {
     fun theLongestNameIs60Characters() {
         assertEquals(60, RecordingNames.MAX_LENGTH)
     }
+
+    @Test
+    fun anExportIsProposedAsMixOrAsTheEditedName() {
+        assertEquals("Mix", RecordingNames.forExport(null, emptyList()))
+        assertEquals("Mix (2)", RecordingNames.forExport(null, listOf("mix")))
+        assertEquals("sax edited", RecordingNames.forExport("sax", listOf("sax")))
+    }
 }

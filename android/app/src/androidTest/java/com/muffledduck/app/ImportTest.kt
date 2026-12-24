@@ -296,6 +296,18 @@ class ImportTest {
         }
     }
 
+    // AC14
+
+    @Test
+    fun aFileWrittenByAnAppThatDetachedItsDescriptorIsImportedWhole() {
+        openEditTab().use {
+            choose("detached", "tone.flac")
+
+            waitForTheEditor("tone")
+            assertTone(editor.recording.value!!.file)
+        }
+    }
+
     @Test
     fun aNameThatCannotBeHadDoesNotStopTheImportNorTheDeathOfTheOtherAppTheApp() {
         openEditTab().use {

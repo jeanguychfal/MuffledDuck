@@ -6,6 +6,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import javax.swing.SwingUtilities
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -66,6 +67,15 @@ class SoundFileDialogTest {
         runPosted()
 
         assertEquals(listOf(file), started.map { it.file })
+    }
+
+    @Test
+    fun aWindowAcceptedWithoutAChoiceGivesNothing() {
+        val folder = temporary.root
+
+        assertNull(chosenFile(emptyArray()))
+        assertNull(chosenFile(arrayOf(File(folder, SOUND_PATTERN))))
+        assertEquals(File(folder, "sax.mp3"), chosenFile(arrayOf(File(folder, "sax.mp3"))))
     }
 
     @Test

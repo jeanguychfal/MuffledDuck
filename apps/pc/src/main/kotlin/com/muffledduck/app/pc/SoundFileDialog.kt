@@ -32,8 +32,13 @@ internal fun chooseSoundFile(owner: Frame): File? {
     dialog.file = SOUND_PATTERN
     dialog.setFilenameFilter { _, name -> isListedSound(name) }
     dialog.isVisible = true
-    return dialog.files.firstOrNull()
+    val files = dialog.files
+    dialog.dispose()
+    return chosenFile(files)
 }
+
+/** What the file window gave back. Linux's own window, accepted without a choice, gives back the pattern it showed. */
+internal fun chosenFile(files: Array<File>): File? = files.firstOrNull()?.takeIf { it.name != SOUND_PATTERN }
 
 /**
  * What the button calls: asks [choose] for a file and gives it to [start]. A click that was on its way while the

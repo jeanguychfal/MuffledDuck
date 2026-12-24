@@ -102,7 +102,10 @@ public class CloudProvider extends ContentProvider {
         // "broken" and "dies" give enough that only the failure itself can tell that something is missing.
         boolean fails = behaviour.equals("broken") || behaviour.equals("dies");
         int length = fails ? sound.length * 93 / 100 : sound.length;
-        try (OutputStream out = new FileOutputStream(end.getFileDescriptor())) {
+        // "detached" lets go of the descriptor before it writes, which the other end of the pipe is told.
+        try (OutputStream out = behaviour.equals("detached")
+                ? new ParcelFileDescriptor.AutoCloseOutputStream(ParcelFileDescriptor.adoptFd(end.detachFd()))
+                : new FileOutputStream(end.getFileDescriptor())) {
             for (int at = 0; at < length; at += CHUNK_BYTES) {
                 if (at >= length / 2 && behaviour.equals("gate")) {
                     release.await(60, TimeUnit.SECONDS);

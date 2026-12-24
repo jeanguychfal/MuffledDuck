@@ -14,6 +14,7 @@ import android.provider.OpenableColumns
 import androidx.test.core.app.ApplicationProvider
 import com.muffledduck.app.ui.TestApp
 import java.io.File
+import java.io.FileInputStream
 import java.io.FileNotFoundException
 import java.io.IOException
 import java.util.concurrent.CountDownLatch
@@ -21,6 +22,7 @@ import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
@@ -40,6 +42,10 @@ class SoundProvider : ContentProvider() {
     var queryFailure: Throwable? = null
     var openFailure: Throwable? = null
     var givesNoFile = false
+
+    /** The file is given, but no stream can be made of it. */
+    var givesNoStream = false
+    var given: ParcelFileDescriptor? = null
 
     /** Opening waits until it is cancelled. */
     var openWaits = false
@@ -75,6 +81,12 @@ class SoundProvider : ContentProvider() {
             return null
         }
         val descriptor = ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
+        given = descriptor
+        if (givesNoStream) {
+            return object : AssetFileDescriptor(descriptor, 0, UNKNOWN_LENGTH) {
+                override fun createInputStream(): FileInputStream = throw IOException("no stream")
+            }
+        }
         return AssetFileDescriptor(descriptor, 0, AssetFileDescriptor.UNKNOWN_LENGTH)
     }
 
@@ -169,6 +181,15 @@ class UriSoundTest {
 
         provider.queryFailure = StackOverflowError("sax solo")
         assertEquals("StackOverflowError", assertThrows(IOException::class.java) { sound().name() }.message)
+    }
+
+    @Test
+    fun aFileThatGivesNoStreamIsClosed() {
+        provider.givesNoStream = true
+
+        assertThrows(IOException::class.java) { sound().open() }
+
+        assertFalse("still open", provider.given!!.fileDescriptor.valid())
     }
 
     // AC19

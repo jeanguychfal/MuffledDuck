@@ -86,27 +86,37 @@ Have a stereo MP3 of 4 minutes, a WAV, a FLAC and a USB key with a sound on it.
 - [ ] A file from a synchronised cloud folder that is not downloaded yet (OneDrive) is imported, or an error says
       that it cannot be.
 - [ ] A picture renamed to `.mp3` shows "This file cannot be imported. Choose a WAV, MP3 or FLAC sound."
-- [ ] Start a long import and close the window: at the next start nothing of it is in the list, and no message
+- [ ] Import a sound file of about 30 minutes from a slow USB key, which leaves time, and close the window while the
+      bar moves: at the next start nothing of it is in the list, and no message
       shows.
 
 ### Import: checks by hand on the phone
 
-Have a stereo MP3 of 4 minutes stored on the phone, a USB key with a sound, and a sound in Google Drive that is
-not downloaded to the phone.
+Have a stereo MP3 of 4 minutes stored on the phone, a USB key with a sound, and three large sounds (a file of about
+30 minutes) in Google Drive that were never opened on the phone: once downloaded, a file is kept on the phone and
+imports in a few seconds, so each check below takes a new one.
 
 - [ ] **Edit** tab, **Import a sound:** the system's picker opens and shows WAV, MP3 and FLAC files, among all
       others. Closing it changes nothing.
 - [ ] Import the 4-minute MP3 from the phone: the editor opens within 10 seconds, and **▶** plays the song.
-- [ ] Import from the USB key, and from Google Drive: the bar moves while the file comes. The copy has the file's
-      name.
-- [ ] From Google Drive again, then **Cancel** at once: the first screen is back and nothing is added. The same in
-      airplane mode: an error says that the file cannot be imported, and the app goes on.
+- [ ] Import from the USB key, and one of the large files from Google Drive: the bar moves while the file comes. The
+      copy has the file's name.
+- [ ] Choose another large file of Google Drive that was never opened, then **Cancel** at once: the first screen is
+      back and nothing is added.
+- [ ] In airplane mode, choose a third large file that was never opened: an error says that the file cannot be
+      imported, and the app goes on.
 - [ ] Choose a picture: the error names the three formats.
 - [ ] With **Don't keep activities** (developer options) on, import a file: it arrives all the same. Turn the
       option off again.
-- [ ] Open the picker, press Home, close MuffledDuck with `adb shell am kill com.muffledduck.app`, come back and
-      choose a file: it is imported.
-- [ ] During an import, press Home, wait, come back: it has gone on, or nothing of it is in the list.
+- [ ] In the developer options, set **Background process limit** to **No background processes**. Open the picker,
+      press Home, open another app, then go back to MuffledDuck with the recent apps button and choose a file: it is
+      imported. Set the limit back to **Standard limit**.
+- [ ] Import a sound file of about 30 minutes from Google Drive (never opened) or from a slow USB key, which leaves
+      time. While the bar moves, press Home, wait, come back: it has gone on, or nothing of it is in the list.
+
+The developer options, on the Samsung Galaxy A17: **Settings**, **About phone**, **Software information**, then tap
+**Build number** 7 times. They are then at the bottom of **Settings**. When the checks are done, put back what you
+changed, then turn **Developer options** off with the switch at the top of that screen.
 
 ### Editing: checks by hand on the phone
 

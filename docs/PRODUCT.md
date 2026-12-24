@@ -126,7 +126,7 @@ Organize sounds by project, and save the work without building an audio file. Fr
 | Order | Part | What it is |
 |---|---|---|
 | 1 | Project file | A small file that lists the sounds of a mix, with their start, level, mute and edits. **Save** writes it, and it can be opened again. It holds no audio. **Export** stays apart |
-| 2 | Project folders | Sounds are organized by project (a folder). Base sounds are shared by projects and never changed |
+| 2 | Project folders | Sounds are organized by project (a folder), each with its own copy of its sounds. Recordings are never changed |
 | 3 | Save a sound back | In a project, an edited sound can be saved back. The user chooses each time: replace it, or save a copy |
 
 Decided by the PO: each project has its own copy of its sounds, and saving is a button with a safety copy behind it. See the [design](design/006-projects.md).

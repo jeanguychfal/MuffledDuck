@@ -67,3 +67,4 @@ Kept by the Production Manager. Status: `Waiting` · `Todo` · `Ready` · `In pr
 | [006-08](006-projects/08-first-screen.md) | 006-projects | First screen of the Edit tab | 006-06 | Todo | `task/006-projects-08` |
 | [006-09](006-projects/09-window-screen.md) | 006-projects | The window's bar, second line, dialogs and picker | 006-06 | Todo | `task/006-projects-09` |
 | [006-10](006-projects/10-both-apps.md) | 006-projects | Both apps, whole-app tests and documentation | 006-08, 006-09 | Todo | `task/006-projects-10` |
+| [006-11](006-projects/11-with-autotune.md) | 006-projects | Projects and autotune together | 006-10, 007 in `main` | Waiting | `task/006-projects-11` |

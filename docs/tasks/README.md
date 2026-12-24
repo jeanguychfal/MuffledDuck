@@ -56,4 +56,4 @@ Kept by the Production Manager. Status: `Waiting` · `Todo` · `Ready` · `In pr
 | [005-12](005-mix/12-time-line.md) | 005-mix | The time line: large view, list of tracks, navigator | 005-09 | Merged | [PR 60](https://github.com/jeanguychfal/MuffledDuck/pull/60) |
 | [005-13](005-mix/13-tracks-window.md) | 005-mix | The window, the picker and the dialogs | 005-11, 005-12 | Merged | [PR 63](https://github.com/jeanguychfal/MuffledDuck/pull/63) |
 | [005-14](005-mix/14-switch.md) | 005-mix | The app shows the new window | 005-10, 005-13 | Merged | [PR 64](https://github.com/jeanguychfal/MuffledDuck/pull/64) |
-| [005-15](005-mix/15-clean-up.md) | 005-mix | Remove the first round, whole-app tests and documentation | 005-14 | Paused | |
+| [005-15](005-mix/15-clean-up.md) | 005-mix | Remove the first round, whole-app tests and documentation | 005-14 | In progress | |

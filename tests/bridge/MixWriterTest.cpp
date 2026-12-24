@@ -1,0 +1,426 @@
+#include "muffledduck/bridge/MixWriter.hpp"
+
+#include "muffledduck/io/WavFile.hpp"
+
+#include <gtest/gtest.h>
+
+#include <algorithm>
+#include <atomic>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <new>
+#include <numbers>
+#include <stdexcept>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace {
+
+// The largest allocation while g_watched: what is read from a file or worked out is allocated before it is used.
+std::atomic<bool> g_watched{false};
+std::atomic<std::size_t> g_largestAllocation{0};
+// Called through a pointer so that GCC does not pair it with the replaced operator new and warn.
+void (*const volatile g_free)(void*) = std::free;
+
+void note(std::size_t size) noexcept {
+    if (g_watched.load() && size > g_largestAllocation.load()) {
+        g_largestAllocation.store(size);
+    }
+}
+
+}  // namespace
+
+void* operator new(std::size_t size) {
+    note(size);
+    void* memory = std::malloc(size == 0 ? 1 : size);
+    if (memory == nullptr) {
+        throw std::bad_alloc();
+    }
+    return memory;
+}
+
+// The other scalar form is replaced too, so that every delete below frees what malloc() gave.
+void* operator new(std::size_t size, const std::nothrow_t& /*tag*/) noexcept {
+    note(size);
+    return std::malloc(size == 0 ? 1 : size);
+}
+
+void operator delete(void* memory) noexcept { g_free(memory); }
+
+void operator delete(void* memory, std::size_t /*size*/) noexcept { g_free(memory); }
+
+using namespace muffledduck;
+using bridge::MixWriter;
+using Step = MixWriter::Step;
+using Sound = MixWriter::Sound;
+
+namespace {
+
+constexpr std::uint32_t kRate = 8000;
+constexpr std::int32_t kMax = 8388607;
+constexpr std::int32_t kMin = -8388608;
+
+std::string littleEndian(std::uint64_t value, int numBytes) {
+    std::string result;
+    for (int i = 0; i < numBytes; ++i) {
+        result += static_cast<char>((value >> (8U * static_cast<unsigned>(i))) & 0xFFU);
+    }
+    return result;
+}
+
+/// The 44 bytes before the samples of a 24-bit PCM WAV, as the app writes them.
+std::string header(std::uint32_t sampleRate, std::uint64_t numFrames, std::uint16_t channels = 1) {
+    const std::uint64_t dataSize = numFrames * 3 * channels;
+    return "RIFF" + littleEndian(36U + dataSize + (dataSize & 1U), 4) + "WAVEfmt " + littleEndian(16, 4) +
+           littleEndian(1, 2) + littleEndian(channels, 2) + littleEndian(sampleRate, 4) +
+           littleEndian(std::uint64_t{sampleRate} * 3 * channels, 4) + littleEndian(3U * channels, 2) +
+           littleEndian(24, 2) + "data" + littleEndian(dataSize, 4);
+}
+
+std::string bytesOf(const std::filesystem::path& path) {
+    std::ifstream in(path, std::ios::binary);
+    return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+}
+
+/// The samples of a 24-bit file, as integers.
+std::vector<std::int32_t> samplesOf(const std::filesystem::path& path) {
+    io::WavData data = io::readWav(path);
+    std::vector<std::int32_t> values;
+    for (const float sample : data.buffer.channel(0)) {
+        values.push_back(static_cast<std::int32_t>(std::lround(sample * 8388608.0f)));
+    }
+    return values;
+}
+
+std::vector<std::int32_t> tone(std::size_t count, double hz, double amplitude, std::uint32_t sampleRate = kRate) {
+    std::vector<std::int32_t> values(count);
+    for (std::size_t i = 0; i < count; ++i) {
+        const double phase = 2.0 * std::numbers::pi * hz * static_cast<double>(i) / sampleRate;
+        values[i] = static_cast<std::int32_t>(std::lround(amplitude * kMax * std::sin(phase)));
+    }
+    return values;
+}
+
+/// Of the sine of `hz` in the samples, 1 = full scale.
+double amplitudeAt(const std::vector<std::int32_t>& values, double hz) {
+    double sine = 0.0;
+    double cosine = 0.0;
+    for (std::size_t i = 0; i < values.size(); ++i) {
+        const double phase = 2.0 * std::numbers::pi * hz * static_cast<double>(i) / kRate;
+        sine += values[i] * std::sin(phase);
+        cosine += values[i] * std::cos(phase);
+    }
+    return 2.0 * std::hypot(sine, cosine) / static_cast<double>(values.size()) / 8388608.0;
+}
+
+int run(MixWriter& writer) {
+    int steps = 1;
+    while (writer.step() == Step::More) {
+        ++steps;
+    }
+    return steps;
+}
+
+std::size_t failingSound(MixWriter& writer) {
+    try {
+        run(writer);
+    } catch (const mix::SoundReadError& error) {
+        return error.index();
+    }
+    ADD_FAILURE() << "no sound failed";
+    return 999;
+}
+
+/// A folder of its own for each test, removed afterwards.
+class MixWriterTest : public ::testing::Test {
+protected:
+    void SetUp() override {
+        const std::string name = ::testing::UnitTest::GetInstance()->current_test_info()->name();
+        m_folder = std::filesystem::temp_directory_path() / ("md_mix_writer_" + name);
+        std::filesystem::remove_all(m_folder);
+        std::filesystem::create_directories(m_folder);
+    }
+    void TearDown() override { std::filesystem::remove_all(m_folder); }
+
+    [[nodiscard]] std::filesystem::path file(const std::string& name) const { return m_folder / name; }
+    [[nodiscard]] std::filesystem::path target() const { return file("mix.wav"); }
+
+    std::filesystem::path write(const std::string& name, const std::string& bytes) const {
+        std::ofstream(file(name), std::ios::binary).write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
+        return file(name);
+    }
+
+    /// A mono 24-bit file of `values`, as a sound of a mix.
+    [[nodiscard]] Sound sound(const std::string& name, const std::vector<std::int32_t>& values, std::uint64_t start = 0,
+                              float levelDb = 0.0f, std::uint32_t sampleRate = kRate) const {
+        std::string bytes = header(sampleRate, values.size());
+        for (const std::int32_t value : values) {
+            bytes += littleEndian(static_cast<std::uint32_t>(value), 3);
+        }
+        if ((values.size() * 3) % 2 != 0) {
+            bytes += '\0';
+        }
+        return {write(name, bytes), sampleRate, values.size(), start, levelDb};
+    }
+
+    [[nodiscard]] MixWriter writerOf(std::vector<Sound> sounds, std::uint32_t sampleRate = kRate) const {
+        return MixWriter(std::move(sounds), sampleRate, target(), false);
+    }
+
+    /// The samples of the mix of `sounds`.
+    [[nodiscard]] std::vector<std::int32_t> mixed(std::vector<Sound> sounds, float* turnedDownDb = nullptr,
+                                                  std::uint32_t sampleRate = kRate) const {
+        MixWriter writer = writerOf(std::move(sounds), sampleRate);
+        run(writer);
+        if (turnedDownDb != nullptr) {
+            *turnedDownDb = writer.turnedDownDb();
+        }
+        return samplesOf(target());
+    }
+
+private:
+    std::filesystem::path m_folder;
+};
+
+TEST_F(MixWriterTest, RefusesNoSoundAndRatesItCannotUseAndTouchesNoFile) {
+    const Sound usable{file("missing.wav"), 48000, 10, 0, 0.0f};
+    const auto refused = [&](std::vector<Sound> sounds, std::uint32_t rate) {
+        EXPECT_THROW(static_cast<void>(writerOf(std::move(sounds), rate)), std::invalid_argument) << rate;
+    };
+    refused({}, 48000);
+    refused({usable}, 7999);
+    refused({usable}, 192001);
+    refused({usable}, 44100);  // a sound above the rate of the mix
+    refused({Sound{file("missing.wav"), 7999, 10, 0, 0.0f}}, 48000);
+    EXPECT_NO_THROW(static_cast<void>(writerOf({usable}, 192000)));
+    EXPECT_FALSE(std::filesystem::exists(target()));
+}
+
+TEST_F(MixWriterTest, EachSoundStartsAtItsFrameWithItsGain) {
+    std::vector<std::int32_t> click(100, 0);
+    click[0] = 1 << 20;
+
+    const std::vector<std::int32_t> result =
+        mixed({sound("a.wav", click, 0, -6.0f), sound("b.wav", click, 12345, 6.0f), sound("c.wav", click, 20000)});
+
+    ASSERT_EQ(result.size(), 20100U);  // the end of the last one
+    const auto db = [&](std::size_t at) { return 20.0 * std::log10(result[at] / static_cast<double>(1 << 20)); };
+    EXPECT_NEAR(db(0), -6.0, 0.1);
+    EXPECT_NEAR(db(12345), 6.0, 0.1);
+    EXPECT_EQ(result[20000], 1 << 20);
+    for (std::size_t i = 0; i < result.size(); ++i) {
+        if (i != 0 && i != 12345 && i != 20000) {
+            ASSERT_EQ(result[i], 0) << i;
+        }
+    }
+}
+
+TEST_F(MixWriterTest, ALowerRateIsConvertedAndKeepsItsLength) {
+    const Sound low = sound("low.wav", tone(44100, 500.0, 0.25, 44100), 4800, 0.0f, 44100);
+    const Sound high = sound("high.wav", std::vector<std::int32_t>(100, 0), 0, 0.0f, 48000);
+
+    const std::vector<std::int32_t> result = mixed({low, high}, nullptr, 48000);
+
+    EXPECT_EQ(result.size(), 4800U + 48000U);
+    const std::vector<std::int32_t> expected = tone(48000, 500.0, 0.25, 48000);
+    for (std::size_t i = 100; i < 47900; ++i) {
+        ASSERT_NEAR(result[4800 + i], expected[i], 1000) << i;
+    }
+}
+
+TEST_F(MixWriterTest, OneSoundAtZeroDbGivesTheSameBytes) {
+    std::vector<std::int32_t> noise(3 * kRate + 1);
+    for (std::size_t i = 0; i < noise.size(); ++i) {
+        noise[i] = static_cast<std::int32_t>((i * 2654435761U) % (1U << 24U)) + kMin;
+    }
+    noise[1] = kMin;
+    noise[2] = kMax;
+    const Sound only = sound("noise.wav", noise);
+
+    MixWriter writer = writerOf({only});
+    EXPECT_EQ(run(writer), 4);
+
+    EXPECT_EQ(writer.turnedDownDb(), 0.0f);
+    EXPECT_TRUE(bytesOf(target()) == bytesOf(only.file));
+    EXPECT_EQ(writer.step(), Step::Done);  // and nothing more
+    EXPECT_TRUE(bytesOf(target()) == bytesOf(only.file));
+}
+
+TEST_F(MixWriterTest, TwoFullScaleTonesAreTurnedDownWithoutFlatTops) {
+    const std::vector<std::int32_t> full = tone(2 * kRate, 440.0, 1.0);
+    float turnedDownDb = 0.0f;
+
+    const std::vector<std::int32_t> result = mixed({sound("a.wav", full), sound("b.wav", full)}, &turnedDownDb);
+
+    const std::int32_t loudest = *std::max_element(result.begin(), result.end());
+    EXPECT_GT(loudest, 0.98 * 8388608);
+    EXPECT_LT(loudest, kMax);
+    EXPECT_NEAR(turnedDownDb, 6.108f, 0.01f);
+    ASSERT_EQ(result.size(), full.size());
+    for (std::size_t i = 0; i < full.size(); ++i) {
+        ASSERT_NEAR(result[i], 0.99 * full[i], 2.0) << i;  // the same shape
+    }
+}
+
+TEST_F(MixWriterTest, TurningDownKeepsTheBalance) {
+    const std::vector<std::int32_t> result =
+        mixed({sound("a.wav", tone(2 * kRate, 440.0, 1.0)), sound("b.wav", tone(2 * kRate, 1000.0, 0.5))});
+
+    EXPECT_NEAR(20.0 * std::log10(amplitudeAt(result, 440.0) / amplitudeAt(result, 1000.0)), 6.0206, 0.01);
+    const std::int32_t loudest = *std::max_element(result.begin(), result.end());
+    EXPECT_GT(loudest, 0.98 * 8388608);
+    EXPECT_LE(loudest, kMax);
+}
+
+TEST_F(MixWriterTest, ASumThatJustFitsIsNotTurnedDown) {
+    float turnedDownDb = 1.0f;
+
+    const std::vector<std::int32_t> result = mixed(
+        {sound("a.wav", {4000000, -4000000, 100}), sound("b.wav", {kMax - 4000000, kMin + 4000000, 1})}, &turnedDownDb);
+
+    EXPECT_EQ(turnedDownDb, 0.0f);
+    EXPECT_EQ(result, (std::vector<std::int32_t>{kMax, kMin, 101}));
+}
+
+TEST_F(MixWriterTest, ASumOneStepTooLoudIsTurnedDown) {
+    for (const auto& [first, second] : {std::pair{kMax, 1}, std::pair{kMin, -1}}) {
+        float turnedDownDb = 0.0f;
+        const std::vector<std::int32_t> result =
+            mixed({sound("a.wav", {first}), sound("b.wav", {second})}, &turnedDownDb);
+
+        EXPECT_GT(turnedDownDb, 0.0f);
+        ASSERT_EQ(result.size(), 1U);
+        EXPECT_NEAR(std::abs(result[0]), 0.99 * 8388608, 2.0);
+    }
+}
+
+TEST_F(MixWriterTest, ASoundTooLoudOnlyAtTheEndTurnsTheWholeMixDown) {
+    std::vector<std::int32_t> values(3 * kRate + 10, 1 << 20);
+    values.back() = kMax;
+
+    MixWriter writer = writerOf({sound("a.wav", values, 0, 6.0f)});
+    const int steps = run(writer);
+
+    EXPECT_EQ(steps, 8);  // 4 s written or measured, then 4 s written again
+    const std::vector<std::int32_t> result = samplesOf(target());
+    ASSERT_EQ(result.size(), values.size());
+    EXPECT_NEAR(result.back(), 0.99 * 8388608, 2.0);
+    const double expected = (1 << 20) * 0.99 * 8388608.0 / kMax;
+    EXPECT_NEAR(result.front(), expected, 2.0);
+    EXPECT_NEAR(result[result.size() - 2], expected, 2.0);
+    EXPECT_NEAR(writer.turnedDownDb(), 6.0f + 0.087f, 0.01f);
+}
+
+TEST_F(MixWriterTest, AFileThatIsMissingOrChangedOrNotASoundNamesItsSound) {
+    const std::vector<std::int32_t> values(100, 1);
+    const Sound good = sound("good.wav", values);
+    const std::vector<std::string> names = {"missing", "rate", "length", "stereo", "text"};
+    for (const std::string& name : names) {
+        Sound bad = sound(name + ".wav", values);
+        if (name == "missing") {
+            std::filesystem::remove(bad.file);
+        } else if (name == "rate") {
+            bad = sound(name + ".wav", values, 0, 0.0f, 9000);
+            bad.sampleRate = kRate;
+        } else if (name == "length") {
+            bad.numFrames = 99;
+        } else if (name == "stereo") {
+            write(name + ".wav", header(kRate, 100, 2) + std::string(600, '\0'));
+        } else {
+            write(name + ".wav", "not a sound");
+        }
+
+        MixWriter writer = writerOf({good, bad}, 48000);
+
+        EXPECT_EQ(failingSound(writer), 1U) << name;
+        EXPECT_EQ(failingSound(writer), 1U) << name;  // the same answer again
+        EXPECT_FALSE(std::filesystem::exists(target())) << name;
+    }
+    EXPECT_TRUE(std::filesystem::remove(good.file));  // closed
+}
+
+TEST_F(MixWriterTest, AFileCutShortWhileItIsReadNamesItsSound) {
+    const std::vector<std::int32_t> values(3 * kRate, 1);
+    const Sound first = sound("a.wav", values);
+    const Sound second = sound("b.wav", values);
+    MixWriter writer = writerOf({first, second});
+    ASSERT_EQ(writer.step(), Step::More);
+    std::filesystem::resize_file(second.file, 44 + 3 * kRate);
+
+    EXPECT_EQ(failingSound(writer), 1U);
+    EXPECT_TRUE(std::filesystem::remove(first.file));
+    EXPECT_TRUE(std::filesystem::remove(target()));
+}
+
+TEST_F(MixWriterTest, AWriterGivenUpClosesItsFiles) {
+    const Sound only = sound("a.wav", std::vector<std::int32_t>(3 * kRate, 1));
+    {
+        MixWriter writer = writerOf({only});
+        ASSERT_EQ(writer.step(), Step::More);
+    }
+    EXPECT_TRUE(std::filesystem::remove(only.file));
+    EXPECT_TRUE(std::filesystem::remove(target()));
+}
+
+TEST_F(MixWriterTest, ATargetInAMissingFolderIsNotASoundThatCannotBeRead) {
+    const Sound only = sound("a.wav", {1, 2, 3});
+    MixWriter writer({only}, kRate, file("missing") / "mix.wav", false);
+
+    EXPECT_THROW(static_cast<void>(writer.step()), io::WavError);
+    EXPECT_THROW(static_cast<void>(writer.step()), io::WavError);
+    EXPECT_TRUE(std::filesystem::remove(only.file));
+}
+
+TEST_F(MixWriterTest, AFullDiskFails) {
+    if (!std::filesystem::exists("/dev/full")) {
+        GTEST_SKIP() << "Linux only";
+    }
+    MixWriter writer({sound("a.wav", {1, 2, 3})}, kRate, "/dev/full", false);
+
+    EXPECT_THROW(static_cast<void>(writer.step()), io::WavError);
+}
+
+/// /dev/null takes the writes and refuses the sync: it shows whether the writer syncs.
+TEST_F(MixWriterTest, OnlyADurableMixIsSynced) {
+#ifndef __linux__
+    GTEST_SKIP() << "Linux only";
+#else
+    const Sound only = sound("a.wav", {1, 2, 3});
+    MixWriter plain({only}, kRate, "/dev/null", false);
+    EXPECT_EQ(plain.step(), Step::Done);
+
+    MixWriter durable({only}, kRate, "/dev/null", true);
+    EXPECT_THROW(static_cast<void>(durable.step()), io::WavError);
+#endif
+}
+
+TEST_F(MixWriterTest, ReadsAndWritesOneSecondAtATimeHoweverLongTheSoundsAre) {
+    // 30 minutes of silence, as holes in the files where the system has them.
+    constexpr std::uint64_t kFrames = 30 * 60 * kRate;
+    std::vector<Sound> sounds;
+    for (const char* name : {"a.wav", "b.wav", "c.wav", "d.wav"}) {
+        const std::filesystem::path path = write(name, header(kRate, kFrames));
+        std::filesystem::resize_file(path, 44 + 3 * kFrames);
+        sounds.push_back({path, kRate, kFrames, 0, 0.0f});
+    }
+    MixWriter writer = writerOf(std::move(sounds), 2 * kRate);  // converted too
+
+    g_largestAllocation.store(0);
+    g_watched.store(true);
+    for (int i = 0; i < 3; ++i) {
+        ASSERT_EQ(writer.step(), Step::More);
+    }
+    g_watched.store(false);
+
+    // 1 s of the mix in floats, and a little for the conversion table and the streams.
+    EXPECT_LE(g_largestAllocation.load(), 2U * kRate * sizeof(float) + 1024);
+    EXPECT_GE(g_largestAllocation.load(), 2U * kRate * sizeof(float));
+}
+
+}  // namespace

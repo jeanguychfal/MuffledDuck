@@ -15,7 +15,7 @@ Unmix has the most unknowns: its design may start earlier, alongside another fea
 | [002-pc-shared-screens](#002-pc-shared-screens) | Merged into `main` on 2026-12-23 | The phone's five tabs on Windows, in a zip that brings its own Java |
 | [003-waveform-editing](#003-waveform-editing) | Merged into `main` on 2026-12-24 | The editor, phone and PC: waveform, zoom, trim, cut, fades, undo, saved as a new recording |
 | [004-edit-tab-import](#004-edit-tab-import) | Merged into `main` on 2026-12-24 | Edit tab, phone and PC: opens a recording, or imports a WAV, MP3 or FLAC as a mono copy |
-| [005-mix](#005-mix) | In development | WAV read and write in blocks, import, waveform peaks |
+| [005-mix](#005-mix) | Built, waiting for the PO's review | **Mix sounds** in the Edit tab, phone and PC: up to 4 recordings, each with its start, level and mute, saved as a new one |
 | Autotune | Not started | Pitch detection. Pitch shifting is missing |
 | Unmix a file into tracks | Not started | [Brainstorm](brainstorm/plan-v2-separation.md) |
 
@@ -99,6 +99,10 @@ On the phone and the PC, from the same shared screens.
 - Save the mix as a new recording. The original files are never changed.
 - First version, chosen by the PM: a few tracks, mono like the editor and the import.
 - Not included: effects, stereo and panning, recording a track while the others play, automation.
+
+**Checks by hand:** [the PC](TESTING_ON_PC.md#mix-checks-by-hand-on-the-pc) and
+[the phone](TESTING_ON_PC.md#mix-checks-by-hand-on-the-phone). The PO may overrule any of the
+[12 choices](design/005-mix.md#choices-made-for-the-po) made for them.
 
 ## Backlog
 

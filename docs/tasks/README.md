@@ -48,4 +48,4 @@ Kept by the Production Manager. Status: `Waiting` · `Ready` · `In progress` ·
 | [005-04](005-mix/04-lanes.md) | 005-mix | Lanes and texts | 005-02 | Merged | [PR 51](https://github.com/jeanguychfal/MuffledDuck/pull/51) |
 | [005-05](005-mix/05-screens.md) | 005-mix | Screens | 005-04 | Merged | [PR 53](https://github.com/jeanguychfal/MuffledDuck/pull/53) |
 | [005-06](005-mix/06-whole-app.md) | 005-mix | Whole app and documentation | 005-03, 005-05 | Merged | [PR 55](https://github.com/jeanguychfal/MuffledDuck/pull/55) |
-| [005-07](005-mix/07-screen-on.md) | 005-mix | Screen on while a mix is prepared (found by the last review) | 005-06 | In progress | |
+| [005-07](005-mix/07-screen-on.md) | 005-mix | Screen on while a mix is prepared (found by the last review) | 005-06 | Merged | [PR 56](https://github.com/jeanguychfal/MuffledDuck/pull/56) |

@@ -107,6 +107,8 @@ private fun RecordLandscape(context: ToolContext) {
  */
 private fun edit(context: ToolContext, recording: Recording) {
     context.audio.setNeeds(emptySet())
+    // The list is hidden behind the editor: without this, its sound would go on with no button to stop it.
+    context.record.playback.close()
     context.record.editor.open(recording)
     // Refused, during a take: the list needs its meter as before.
     if (!context.record.editor.isOpen.value) {

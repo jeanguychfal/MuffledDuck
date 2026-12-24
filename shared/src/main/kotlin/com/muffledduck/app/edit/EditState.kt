@@ -27,8 +27,10 @@ data class EditState(
     val playing: Boolean,
     val problem: EditProblem?,
     val askingToDiscard: Boolean,
+    /** A take runs: nothing can be changed or played. */
+    val blocked: Boolean = false,
 ) {
-    private val ready: Boolean get() = phase == EditPhase.Ready && !busy
+    private val ready: Boolean get() = phase == EditPhase.Ready && !busy && !blocked
 
     val canTrim: Boolean
         get() = ready && selection != null && selection != FrameRange(0, numFrames)

@@ -1073,7 +1073,7 @@ class RecordControllerTest {
     }
 
     @Test
-    fun byDefaultNothingCanBeEditedAndNoTakeStartsOverTheEditor() {
+    fun byDefaultNothingCanBeEditedAndATakeStartsBesideTheEditor() {
         file("old.wav", 3000)
         record.start()
         run()
@@ -1081,12 +1081,16 @@ class RecordControllerTest {
         run()
         assertEquals(EditPhase.Unavailable, record.editor.state.value?.phase)
         record.record()
-        run()
-        assertEquals(TakePhase.Idle, record.state.value.phase)
-        record.editor.leave()
-        run()
-        record.record()
         assertEquals(TakePhase.Starting, record.state.value.phase)
+        record.editor.leave()
+        assertEquals("not during a take", EditPhase.Unavailable, record.editor.state.value?.phase)
+        advance(500)
+        engine.hear(1000)
+        poll()
+        record.stop()
+        run()
+        record.editor.leave()
+        assertNull(record.editor.state.value)
     }
 
     @Test

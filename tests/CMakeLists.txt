@@ -59,6 +59,10 @@ md_add_module_tests(edit
   SOURCES EditSessionTest.cpp PeaksTest.cpp
   LINK muffledduck::edit)
 
+md_add_module_tests(mix
+  SOURCES MixSourceTest.cpp ResampledSourceTest.cpp
+  LINK muffledduck::mix)
+
 md_add_module_tests(engine
   SOURCES AnalysisEngineTest.cpp MiniaudioOutputTest.cpp OfflineAnalysisTest.cpp SpscRingBufferTest.cpp
     TakeRecorderTest.cpp TripleBufferTest.cpp

@@ -30,6 +30,17 @@ void WavReader::read(std::uint64_t first, std::span<float> out) {
     if (!m_file.read(reinterpret_cast<char*>(m_bytes.data()), static_cast<std::streamsize>(m_bytes.size()))) {
         throw WavError("cannot read the samples");
     }
+    if (m_format == kFormatPcm && m_bits == 24) {
+        // The format of the app's recordings, tested once and not for each sample: a mix reads them all (ADR 0011).
+        const std::uint8_t* p = m_bytes.data();
+        for (float& sample : out) {
+            const std::uint32_t raw = static_cast<std::uint32_t>(p[0]) | (static_cast<std::uint32_t>(p[1]) << 8U) |
+                                      (static_cast<std::uint32_t>(p[2]) << 16U);
+            sample = static_cast<float>(static_cast<std::int32_t>(raw ^ 0x800000U) - 0x800000) / 8388608.0f;
+            p += 3;
+        }
+        return;
+    }
     for (std::size_t i = 0; i < out.size(); ++i) {
         out[i] = decodeSample(m_bytes.data() + i * bytesPerSample, m_format, m_bits);
     }

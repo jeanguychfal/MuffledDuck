@@ -45,6 +45,9 @@ From 005-11, settled by the PM: `closePicker` works at any time, a take included
 
 The name field of **Export** stops at `RecordingNames.MAX_LENGTH`, as *Rename* does: `export` does not check it.
 
+From the review of 005-11: when the old sound reaches its end during the 300 ms before a restart, `onEnded` (`S/tracks/TrackPlayer.kt`) cancels the
+restart, and the playback stops though the new sound is longer. Fix it, with its test first in `TracksControllerTest`.
+
 ## Done when
 
 - [ ] AC6, AC7, AC10, AC14, AC15, AC18, AC21, AC22, AC27, AC31, AC32, for the window; 003 AC7, AC11

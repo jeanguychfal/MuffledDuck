@@ -57,3 +57,4 @@ line here when the task is merged, so parallel tasks do not conflict.
 | [005-13](005-13.md) | shared/ui/tracks | The window: tracks, large view, panel, picker, Export, questions | A field that shows a rounded value must not write it back when nothing was typed |
 | [005-14](005-14.md) | shared, both apps | Both apps show the new window, with the real engine; the old screens are gone | A saved dialog flag outlives the tracks when Android ends the app: tie it to what it is about |
 | [005-15](005-15.md) | all | The first round removed, the whole app tested, the documents brought up to date | Dialogs with a text field never go idle in Robolectric, but draw nothing on a real Android: measure with `dumpsys gfxinfo` before blaming the app |
+| [007-04](007-04.md) | shared/tracks | `Autotune` in the track, `NoteRules`, the switch in the history, `PitchEngine` | `MutableList.removeLast()` does not exist on older phones when compiled with JDK 21: `removeLastOrNull()` |

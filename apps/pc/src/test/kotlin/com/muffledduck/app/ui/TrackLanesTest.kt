@@ -423,8 +423,15 @@ class TrackLanesTest {
         return if (columns.isEmpty()) null else columns.first()..columns.last()
     }
 
+    /** Out of the view: its line would hide a column of the shapes. */
+    private fun DesktopComposeUiTest.hideTheCursor() {
+        window.cursor.value = cs(10_000)
+        waitForIdle()
+    }
+
     @Test
     fun theLanesShareTheViewAndAreAtLeast48DpHigh() = onTheLanes(EIGHT_SECONDS, FOUR_SECONDS, 480, TRACK_FRAMES) {
+        hideTheCursor()
         move(1, 300)
         assertEquals(MARGIN until MARGIN + 800, shape(0))
         assertEquals(MARGIN + 300 until MARGIN + 700, shape(1))
@@ -443,6 +450,7 @@ class TrackLanesTest {
 
     @Test
     fun aDragOnlyTranslatesTheShape() = onTheLanes(EIGHT_SECONDS, EIGHT_SECONDS) {
+        hideTheCursor()
         onRoot().captureToImage()
         val before = computed
         assertEquals(2, before)

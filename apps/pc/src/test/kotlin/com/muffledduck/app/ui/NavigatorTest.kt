@@ -1,5 +1,6 @@
 package com.muffledduck.app.ui
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -38,7 +39,10 @@ class NavigatorTest {
             MuffledDuckTheme(ThemeMode.Dark) {
                 primary = MaterialTheme.colorScheme.primary
                 Surface(Modifier.fillMaxSize()) {
-                    Navigator(window.state, window.cursor, window::show)
+                    // The column lets it take its own height: the surface would stretch it.
+                    Column {
+                        Navigator(window.state, window.cursor, window::show)
+                    }
                 }
             }
         }

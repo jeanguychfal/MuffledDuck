@@ -60,4 +60,18 @@ class EditedNameTest {
             }
         }
     }
+
+    @Test
+    fun anExportOfSeveralTracksIsProposedAsMix() {
+        assertEquals("Mix", RecordingNames.forExport(null, listOf("sax")))
+        assertEquals("Mix (2)", RecordingNames.forExport(null, listOf("MIX")))
+        assertEquals("Mix (3)", RecordingNames.forExport(null, listOf("mix", "Mix (2)")))
+    }
+
+    @Test
+    fun anExportOfOneTrackIsProposedAsItsEditedName() {
+        assertEquals("x edited", RecordingNames.forExport("x", listOf("x")))
+        assertEquals("x edited (2)", RecordingNames.forExport("x edited", listOf("X EDITED")))
+        assertEquals("a".repeat(53) + " edited", RecordingNames.forExport("a".repeat(60), emptyList()))
+    }
 }

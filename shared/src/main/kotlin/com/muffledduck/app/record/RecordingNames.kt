@@ -56,6 +56,13 @@ object RecordingNames {
     }
 
     /**
+     * The name proposed for an export: "Mix" for several tracks, which have no [name], and otherwise the edited copy
+     * of [name]. No name of [others] has it.
+     */
+    fun forExport(name: String?, others: Collection<String>): String =
+        if (name == null) firstFree("Mix", others) else edited(name, others)
+
+    /**
      * The name of a recording imported from a file called [fileName], which may be taken: without the ending, with "-"
      * for what a name cannot hold, without white space and dots at its ends, cut to [MAX_LENGTH]. "Imported sound" if
      * nothing is left.

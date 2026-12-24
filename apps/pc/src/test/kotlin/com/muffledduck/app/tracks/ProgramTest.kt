@@ -1,0 +1,84 @@
+package com.muffledduck.app.tracks
+
+import com.muffledduck.app.edit.EditKind
+import com.muffledduck.app.edit.FrameRange
+import com.muffledduck.app.record.Recording
+import java.io.File
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+private const val SECOND = TICKS_PER_SECOND.toLong()
+private const val LAST = Long.MAX_VALUE
+
+class ProgramTest {
+    private val edits = listOf(Edit(EditKind.FadeIn, FrameRange(0, 4_800)))
+
+    private val guitar = Track(
+        1, Recording("guitar", File("guitar.wav"), 1, 10_000), 44_100, 441_000, 2_205, 1f,
+        edits = edits, start = 2 * SECOND, levelDb = -3,
+    )
+    private val sax = Track(
+        2, Recording("sax", File("sax.wav"), 1, 5_000), 48_000, 240_000, 2_400, 1f, start = SECOND,
+    )
+    private val drums = Track(
+        3, Recording("drums", File("drums.wav"), 1, 1_000), 96_000, 96_000, 4_800, 1f, start = 0, muted = true,
+    )
+    private val all = listOf(guitar, sax, drums)
+
+    private fun guitarPart(rate: Int) =
+        MixPart(File("guitar.wav"), 44_100, 441_000, edits, 2L * rate, -3)
+
+    private fun saxPart(rate: Int) = MixPart(File("sax.wav"), 48_000, 240_000, emptyList(), rate.toLong(), 0)
+
+    @Test
+    fun everythingIsTheTracksNotMutedAtTheHighestRateOfAll() {
+        val expected = Program(listOf(guitarPart(96_000), saxPart(96_000)), 96_000, 96_000, LAST)
+        assertEquals(expected, programOf(all, guitar, only = false, selection = null))
+    }
+
+    @Test
+    fun thisTrackOnlyIsTheCurrentOneAtItsOwnRateFromItsStart() {
+        val expected = Program(listOf(guitarPart(44_100)), 44_100, 88_200, LAST)
+        assertEquals(expected, programOf(all, guitar, only = true, selection = null))
+    }
+
+    @Test
+    fun thisTrackOnlyHearsAMutedTrack() {
+        val part = MixPart(File("drums.wav"), 96_000, 96_000, emptyList(), 0, 0)
+        assertEquals(Program(listOf(part), 96_000, 0, LAST), programOf(all, drums, only = true, selection = null))
+    }
+
+    @Test
+    fun withOneTrackThereIsNoThisTrackOnly() {
+        assertEquals(
+            Program(listOf(saxPart(48_000)), 48_000, 48_000, LAST),
+            programOf(listOf(sax), sax, only = true, selection = null),
+        )
+        assertNull(programOf(listOf(drums), drums, only = true, selection = null))
+    }
+
+    @Test
+    fun aSelectionIsThatStretchOfTime() {
+        // One second of the guitar, from its third one: seconds 4 to 5 of the mix.
+        val selection = FrameRange(2 * 44_100, 3 * 44_100)
+        val everything = Program(listOf(guitarPart(96_000), saxPart(96_000)), 96_000, 4L * 96_000, 5L * 96_000)
+        assertEquals(everything, programOf(all, guitar, only = false, selection = selection))
+        val alone = Program(listOf(guitarPart(44_100)), 44_100, 4L * 44_100, 5L * 44_100)
+        assertEquals(alone, programOf(all, guitar, only = true, selection = selection))
+    }
+
+    @Test
+    fun thereIsNothingToHearWithEveryTrackMutedOrAStretchAfterTheLastSound() {
+        assertNull(programOf(listOf(drums, drums.copy(id = 4)), drums, only = false, selection = null))
+        assertNull(programOf(emptyList(), drums, only = false, selection = null))
+        val late = drums.copy(start = 20 * SECOND)
+        assertNull(programOf(listOf(sax, late), late, only = false, selection = FrameRange(0, 9_600)))
+    }
+
+    @Test
+    fun aMutedTrackThatIsMovedGivesAnEqualProgram() {
+        val moved = listOf(guitar, sax, drums.copy(start = 30 * SECOND, levelDb = 5))
+        assertEquals(programOf(all, guitar, false, null), programOf(moved, guitar, false, null))
+    }
+}

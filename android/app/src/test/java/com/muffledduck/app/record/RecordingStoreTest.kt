@@ -438,4 +438,31 @@ class RecordingStoreTest {
         assertEquals(emptyList<Recording>(), store.recover())
         assertEquals(emptyList<String>(), content())
     }
+
+    @Test
+    fun anExportIsWrittenAsSavingUntilItIsCommitted() {
+        val export = store.newExport("My song")
+        assertEquals("My song", export.name)
+        assertEquals("My song.wav.saving", export.partFile.name)
+        FakeRecorderEngine.writeWav(export.partFile, 2000)
+        assertEquals(emptyList<Recording>(), store.list())
+        assertEquals("My song", store.commit(export)?.name)
+        assertEquals(listOf("My song.wav"), content())
+    }
+
+    @Test
+    fun anExportNeverOverwritesANameTakenMeanwhile() {
+        val export = store.newExport("Mix")
+        FakeRecorderEngine.writeWav(export.partFile, 2000)
+        file("mix.wav", 1000)
+        assertEquals("Mix (2)", store.commit(export)?.name)
+        assertEquals(listOf("Mix (2).wav", "mix.wav"), content())
+    }
+
+    @Test
+    fun anUnfinishedExportIsDeletedAtTheStartWithoutANotice() {
+        FakeRecorderEngine.writeWav(store.newExport("Mix").partFile, 2000)
+        assertEquals(emptyList<Recording>(), store.recover())
+        assertEquals(emptyList<String>(), content())
+    }
 }

@@ -66,11 +66,12 @@ private:
     std::uint32_t m_sampleRate = 0;
     std::filesystem::path m_target;
     bool m_durable = false;
+    Range m_range;  ///< Once open, its end is not past the last sound.
 
     std::unique_ptr<mix::MixSource> m_mix;   ///< Null before the first step and once closed.
     std::unique_ptr<io::WavAppender> m_out;  ///< Null also while measuring.
     std::vector<float> m_block;              ///< 1 s of the mix.
-    std::uint64_t m_position = 0;            ///< In frames of the mix.
+    std::uint64_t m_position = 0;            ///< In frames of the mix, from m_range.first on.
     Pass m_pass = Pass::Direct;
     float m_loudest = 0.0f;
     float m_gain = 1.0f;  ///< Of the whole mix, in Pass::TurnedDown.

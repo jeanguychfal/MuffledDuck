@@ -25,7 +25,7 @@ Short names: `S/` = `shared/src/main/kotlin/com/muffledduck/app/`, `F/` = `share
 
 Write the tests first. The ADR has the formulas, the signatures and the thresholds: follow them to the letter.
 
-- Count a drag from where it is recognized ([005-12](../devlog/005-12.md))
+- Count a drag from where it is recognized ([005-12](../../devlog/005-12.md))
 - Tests, switch off: bars dimmed, a vertical drag on a bar never calls `onMove`, a tap and a sideways drag do what they do on the waveform
 
 ## Done when

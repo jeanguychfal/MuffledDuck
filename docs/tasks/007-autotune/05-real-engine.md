@@ -26,7 +26,7 @@ Short names: `S/` = `shared/src/main/kotlin/com/muffledduck/app/`, `F/` = `share
 
 Write the tests first. The ADR has the formulas, the signatures and the thresholds: follow them to the letter.
 
-- Break the JNI on purpose to see whether the tests notice ([005-03](../devlog/005-03.md)). Build with GCC, Clang, and MSVC by a run with `scope=pc-windows`
+- Break the JNI on purpose to see whether the tests notice ([005-03](../../devlog/005-03.md)). Build with GCC, Clang, and MSVC by a run with `scope=pc-windows`
 
 ## Done when
 

@@ -117,6 +117,23 @@ class TrackPickerTest {
         }
     }
 
+    /** Added now, the import would go on unseen, and the next opening of the picker would clear what it says. */
+    @Test
+    fun nothingIsAddedWhileAFileIsImported() = onThePicker { ui ->
+        with(ui) {
+            click("pick_drums")
+            enabled("picker_add")
+            importThread.held = true
+            record.importer.start(FakePickedSound("song.mp3"))
+            waitForIdle()
+            onNodeWithTag("picker_add").assertIsNotEnabled()
+            click("import_cancel")
+            importThread.release()
+            waitForIdle()
+            enabled("picker_add")
+        }
+    }
+
     @Test
     fun cancelOfThePickerStopsTheImportToo() = onThePicker { ui ->
         with(ui) {

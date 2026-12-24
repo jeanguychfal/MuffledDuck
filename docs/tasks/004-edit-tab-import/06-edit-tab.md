@@ -15,7 +15,7 @@ The sixth tab: its first screen, the editor in it, **Edit** in the menu that lea
 Only these may change, plus the dev log `docs/devlog/004-06.md`.
 
 - Create `S/ui/edit/{EditTool,EditHome}.kt`, `AT/ui/EditTabTest.kt`, `PT/ui/EditTabTest.kt`
-- Change `S/ui/{AppShell,ToolRegistry,ToolIcons,Phrases}.kt`, `S/ui/record/{RecordTool,RecordingList}.kt`, `S/ui/edit/EditorScreen.kt`, `S/edit/EditController.kt` (`isOpen`),
+- Change `S/ui/{AppShell,ToolRegistry,ToolIcons,Phrases}.kt`, `S/ui/record/{RecordTool,RecordingList}.kt`, `S/ui/edit/{EditorScreen,Waveform,Overview}.kt`, `S/edit/EditController.kt` (`isOpen`),
   `AT/ui/{AppShellTest,EditorTest,RecordToolTest,RecordingDialogsTest,ScreenshotTest}.kt`, `PT/ui/{ScreensTest,EditorScreenTest}.kt`,
   `PT/pc/PcWindowTest.kt`, `PT/edit/{EditControllerTest,EditorAndTakesTest}.kt`, `AD/EditingTest.kt`, `android/app/src/test/screenshots.sha256`
 
@@ -27,7 +27,8 @@ Short names: `S/` = `shared/src/main/kotlin/com/muffledduck/app/`, `F/` = `share
 
 1. The Edit tool and its first screen, in both layouts and all the states of the design.
 2. **⋮ > Edit** goes to the tab. The microphone does not run between the tap and the editor, with a test that fails without it.
-3. The editor during a take. `isOpen` is removed.
+3. The editor during a take. `isOpen` is removed, and so is the line of 004-03 in `RecordTool.edit()` that closes the playback.
+   Zoom, the gestures and the small waveform are disabled too (`touchable` in `Waveform.kt` ignores `blocked` today).
 4. Screenshots: look at every new picture. Compare the 61 that change with the script of the ADR, and put its output in the dev log.
 
 ## Done when

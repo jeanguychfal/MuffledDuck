@@ -1,4 +1,5 @@
 #include "muffledduck/bridge/MixWriter.hpp"
+#include "muffledduck/bridge/TrackSound.hpp"
 
 #include "muffledduck/io/WavAppender.hpp"
 #include "muffledduck/io/WavFile.hpp"
@@ -389,6 +390,22 @@ TEST_F(MixWriterTest, ASampleThatIsNotANumberIsSilenceInAMixThatIsTurnedDown) {
     }
 }
 
+TEST_F(MixWriterTest, ASampleThatIsNotANumberSilencesItsOwnSoundOnly) {
+    for (const float bad : {std::numeric_limits<float>::quiet_NaN(), std::numeric_limits<float>::infinity()}) {
+        std::vector<float> values(200, 0.0f);
+        values[100] = bad;
+        const Sound broken = floatSound("a.wav", values);
+        for (const std::uint32_t rate : {kRate, std::uint32_t{11025}}) {  // as it is, and converted
+            const Sound other = sound("b.wav", std::vector<std::int32_t>(200, 1 << 21), 0, 0.0f, rate);
+
+            const std::vector<std::int32_t> result = mixed({broken, other}, nullptr, rate);
+
+            ASSERT_GE(result.size(), 200U);
+            EXPECT_EQ(part(result, 0, 200), std::vector<std::int32_t>(200, 1 << 21)) << bad << " at " << rate;
+        }
+    }
+}
+
 TEST_F(MixWriterTest, ALackOfMemoryIsNotASoundThatCannotBeRead) {
     MixWriter writer = writerOf({sound("a.wav", {1, 2, 3})});
     g_failingSize.store(sizeof(io::WavReader));
@@ -592,6 +609,29 @@ TEST_F(MixWriterTest, AnEmptyRangeIsRefusedOnceTheFilesAreOpen) {
         EXPECT_FALSE(std::filesystem::exists(target()));
     }
     EXPECT_TRUE(std::filesystem::remove(only.file));
+}
+
+TEST_F(MixWriterTest, ARangeBeforeTheFirstSoundIsSilence) {
+    const Sound only = sound("a.wav", std::vector<std::int32_t>(kRate, 1000), 2 * kRate);
+
+    EXPECT_EQ(ranged({only}, {0, kRate + 5}), std::vector<std::int32_t>(kRate + 5, 0));
+}
+
+TEST_F(MixWriterTest, ATruncatedFileIsReadAndMixedWithEditsAsFarAsItGoes) {
+    const std::vector<std::int32_t> values = tone(3 * kRate, 440.0, 0.5);
+    Sound only = sound("a.wav", values);
+    std::filesystem::resize_file(only.file, 44 + 2 * kRate * 3 + 1);  // in the middle of a frame
+    only.edits = {{EditKind::Cut, {0, kRate / 2}}, {EditKind::FadeOut, {0, kRate}}};
+
+    const bridge::TrackShape shape = bridge::readTrack(only.file, only.edits);
+    only.numFrames = shape.recordedFrames;
+
+    EXPECT_EQ(shape.recordedFrames, 2U * kRate);
+    EXPECT_EQ(shape.numFrames, 3U * kRate / 2);
+    const std::vector<std::int32_t> result = mixed({only});
+    ASSERT_EQ(result.size(), 3U * kRate / 2);
+    // The fade ends at 1 s; what follows is the file from 1.5 s on.
+    EXPECT_EQ(part(result, kRate, result.size()), part(values, 3 * kRate / 2, 2 * kRate));
 }
 
 TEST_F(MixWriterTest, ARefusedEditNamesItsSound) {

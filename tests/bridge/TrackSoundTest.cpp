@@ -8,10 +8,13 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <bit>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
+#include <limits>
 #include <memory>
 #include <span>
 #include <stdexcept>
@@ -70,6 +73,32 @@ void writeSilence(const std::filesystem::path& path, std::uint32_t rate, std::ui
     put(40, numFrames * 2U, 4);
     header.close();
     std::filesystem::resize_file(path, 44U + numFrames * 2U);
+}
+
+/// A mono 32-bit float file, as one put in the folder of the recordings.
+void writeFloatSound(const std::filesystem::path& path, std::span<const float> samples) {
+    std::ofstream out(path, std::ios::binary);
+    const auto put = [&out](std::uint64_t value, int numBytes) {
+        for (int i = 0; i < numBytes; ++i) {
+            out.put(static_cast<char>((value >> (8U * static_cast<unsigned>(i))) & 0xFFU));
+        }
+    };
+    const std::uint64_t dataSize = samples.size() * sizeof(float);
+    out << "RIFF";
+    put(36U + dataSize, 4);
+    out << "WAVEfmt ";
+    put(16, 4);
+    put(3, 2);
+    put(1, 2);
+    put(kRate, 4);
+    put(std::uint64_t{kRate} * sizeof(float), 4);
+    put(sizeof(float), 2);
+    put(32, 2);
+    out << "data";
+    put(dataSize, 4);
+    for (const float sample : samples) {
+        put(std::bit_cast<std::uint32_t>(sample), 4);
+    }
 }
 
 /// A folder of its own for each test, removed afterwards.
@@ -202,4 +231,24 @@ TEST_F(TrackSoundTest, TakesANameWithAccentsAndAnEmoji) {
     writeSound(in, signal(kRate));
 
     EXPECT_EQ(readTrack(in, {}).numFrames, kRate);
+}
+
+TEST_F(TrackSoundTest, NoPeakIsInfiniteOrNotANumberWhateverAFloatFileHolds) {
+    constexpr std::size_t kGroups = 40;  // longer than the shortest selection
+    const float infinite = std::numeric_limits<float>::infinity();
+    const float huge = std::numeric_limits<float>::max();
+    std::vector<float> samples(kGroups * bridge::kFramesPerPeak, 0.25f);
+    samples[1] = infinite;
+    samples[bridge::kFramesPerPeak] = -infinite;
+    samples[2 * bridge::kFramesPerPeak] = std::numeric_limits<float>::quiet_NaN();
+    samples.back() = -huge;
+    writeFloatSound(file("a.wav"), samples);
+    std::vector<float> expected(kGroups, 0.25f);
+    expected.back() = huge;
+    const std::vector<Edit> faded = {{EditKind::FadeOut, {0, samples.size()}}};
+
+    EXPECT_EQ(readTrack(file("a.wav"), {}).peaks, expected);
+    for (const float peak : readTrack(file("a.wav"), faded).peaks) {
+        EXPECT_TRUE(std::isfinite(peak)) << peak;
+    }
 }

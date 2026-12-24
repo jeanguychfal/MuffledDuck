@@ -1,5 +1,6 @@
 #include "muffledduck/bridge/TrackSound.hpp"
 
+#include "FiniteSound.hpp"
 #include "muffledduck/edit/Peaks.hpp"
 #include "muffledduck/io/WavReader.hpp"
 
@@ -38,8 +39,8 @@ TrackShape readTrack(const std::filesystem::path& file, std::span<const edit::Ed
     if (static_cast<double>(shape.recordedFrames) > kMaxSoundSeconds * shape.sampleRate) {
         throw std::invalid_argument("longer than 31 minutes");
     }
-    const std::unique_ptr<core::ISampleSource> sound =
-        edit::editedSound(std::move(reader), static_cast<double>(shape.sampleRate), edits);
+    const std::unique_ptr<core::ISampleSource> sound = edit::editedSound(
+        std::make_unique<FiniteSound>(std::move(reader)), static_cast<double>(shape.sampleRate), edits);
     shape.numFrames = sound->numFrames();
     shape.minFrames = minFramesAt(shape.sampleRate);
     shape.peaks = edit::peaksOf(*sound, kFramesPerPeak);

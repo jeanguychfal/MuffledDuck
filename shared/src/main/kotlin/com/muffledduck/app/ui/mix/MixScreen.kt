@@ -72,6 +72,12 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 
 private val EDGE = 16.dp
+
+/** At the sides of the column beside the lanes, in landscape. */
+private val SIDE = 8.dp
+
+/** A slider's bounds for a screen reader go 10 dp past what is drawn: with [SIDE], they stay in the column. */
+private val SLIDER_INSET = 2.dp
 private val ICON = 16.dp
 
 /** The lanes have their own 8 dp between their edge and 0:00: with these, 0:00 is under the texts. */
@@ -196,10 +202,13 @@ private fun Mix(mixer: MixController, state: MixState, landscape: Boolean) {
                 PlayRow(mixer, state)
             }
             VerticalDivider()
-            Column(Modifier.weight(1f).fillMaxHeight().padding(horizontal = 8.dp)) {
+            Column(Modifier.weight(1f).fillMaxHeight()) {
                 // Above what scrolls: in a low window, Save stays.
-                SaveButton(mixer, state, Modifier.align(Alignment.End).padding(top = 4.dp))
-                Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 4.dp)) {
+                SaveButton(mixer, state, Modifier.align(Alignment.End).padding(top = 4.dp, end = SIDE))
+                Column(
+                    Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
+                        .padding(start = SIDE, end = SIDE, bottom = 4.dp),
+                ) {
                     key(selected.id) {
                         SoundRows(mixer, state, selected, startCs, landscape = true)
                     }
@@ -461,7 +470,7 @@ private fun LevelRow(mixer: MixController, state: MixState, sound: MixSound, lan
             name()
             value()
         }
-        slider(Modifier.fillMaxWidth())
+        slider(Modifier.fillMaxWidth().padding(horizontal = SLIDER_INSET))
     } else {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             name()

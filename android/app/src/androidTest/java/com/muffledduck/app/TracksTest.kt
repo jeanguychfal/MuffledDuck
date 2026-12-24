@@ -37,6 +37,7 @@ import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -148,7 +149,7 @@ class TracksTest {
 
     private fun tap(tag: String, what: String, done: () -> Boolean) {
         compose.tapOn(tag)
-        waitUntil("$what, after a tap on $tag", done)
+        waitUntil("$what, after a tap on $tag", condition = done)
     }
 
     /** A mono 24-bit recording of a square wave of about 200 Hz, or of silence, with the header of the library. */

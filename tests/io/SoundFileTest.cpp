@@ -134,6 +134,15 @@ std::string noise(std::size_t size) {
     return result;
 }
 
+/// The frames of an MP3 without the ID3v2 tag that FFmpeg writes before them.
+std::string withoutId3v2(const std::string& mp3) {
+    std::size_t size = 0;
+    for (std::size_t i = 6; i < 10; ++i) {
+        size = size * 128U + static_cast<std::uint8_t>(mp3[i]);
+    }
+    return mp3.substr(10U + size);
+}
+
 }  // namespace
 
 TEST_F(SoundFileTest, Mp3AndFlacGiveTheToneOfOneSecond) {
@@ -273,4 +282,41 @@ TEST_F(SoundFileTest, ASpanWithoutRoomForAFrameReadsNothing) {
 
     EXPECT_EQ(stream->read({&one, 1}), 0U);
     EXPECT_EQ(readAll(*stream).size(), 200U);
+}
+
+TEST_F(SoundFileTest, TakesAnMp3WithAndWithoutTagsAndAfterZeros) {
+    for (const char* name : {"tone.mp3", "long.mp3"}) {  // MPEG 1 and MPEG 2.5
+        SCOPED_TRACE(name);
+        const std::string tagged = bytesOf(sound(name));
+        ASSERT_EQ(tagged.substr(0, 3), "ID3");
+        const std::string bare = withoutId3v2(tagged);
+        const std::string id3v1 = "TAG" + std::string(125, ' ');
+
+        for (const std::string& bytes :
+             {bare, bare + id3v1, std::string(100'000, '\0') + bare, std::string(3, '\0') + tagged}) {
+            EXPECT_NE(io::openSoundFile(write("a.mp3", bytes)), nullptr);
+        }
+    }
+}
+
+TEST_F(SoundFileTest, RefusesAnMp3ThatDoesNotStartAsOne) {
+    const std::string bare = withoutId3v2(bytesOf(sound("tone.mp3")));
+    const std::string header = bare.substr(0, 4);
+
+    // A program or a data file in which the decoder would find frames further on.
+    EXPECT_EQ(io::openSoundFile(write("a.mp3",
+                                      "\x7f"
+                                      "ELF" +
+                                          noise(3000) + bare)),
+              nullptr);
+    // A header at the start that no other one follows.
+    EXPECT_EQ(io::openSoundFile(write("b.mp3", header + noise(3000) + bare)), nullptr);
+    EXPECT_EQ(io::openSoundFile(write("c.mp3", header)), nullptr);
+    EXPECT_EQ(io::openSoundFile(write("d.mp3", std::string(100'000, '\0'))), nullptr);
+}
+
+TEST_F(SoundFileTest, RefusesFlacInsideOgg) {
+    ASSERT_EQ(bytesOf(sound("tone.oga")).substr(0, 4), "OggS");
+
+    EXPECT_EQ(io::openSoundFile(sound("tone.oga")), nullptr);
 }

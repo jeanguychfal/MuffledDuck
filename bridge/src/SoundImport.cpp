@@ -9,6 +9,8 @@
 namespace muffledduck::bridge {
 namespace {
 
+/// More is no recording, and a step of 1 s of it would take too much memory.
+constexpr std::uint32_t kMaxChannels = 8;
 /// A sound of less than 1/20 s (0.05 s) is refused.
 constexpr std::uint64_t kShortestPerSecond = 20;
 /// Missing up to 1/2 s (0.5 s) is ordinary.
@@ -59,7 +61,8 @@ std::optional<double> SoundImport::progress() const noexcept {
 
 SoundImport::Step SoundImport::decodeOneSecond() {
     if (!m_out) {
-        if (m_sampleRate < EditHost::kMinSampleRate || m_sampleRate > EditHost::kMaxSampleRate || m_numChannels == 0) {
+        if (m_sampleRate < EditHost::kMinSampleRate || m_sampleRate > EditHost::kMaxSampleRate || m_numChannels == 0 ||
+            m_numChannels > kMaxChannels) {
             return Step::NotASound;
         }
         if (m_framesStated > maxFrames(m_sampleRate)) {

@@ -4,6 +4,9 @@
 
 #include <miniaudio.h>
 
+#include <algorithm>
+#include <array>
+#include <cstring>
 #include <exception>
 #include <optional>
 
@@ -67,6 +70,70 @@ ma_result onTell(ma_vfs* vfs, ma_vfs_file /*file*/, ma_int64* cursor) {
     return MA_SUCCESS;
 }
 
+/// An MPEG layer III frame, from the 4 bytes of its header.
+struct Mp3Frame {
+    std::uint32_t stream;  ///< Version, layer and sample rate: the same in every frame of a file.
+    std::uint32_t length;  ///< In bytes, header included.
+};
+
+/// Nothing: no such header. The "free" bit rate, which does not tell the length, counts as none.
+std::optional<Mp3Frame> mp3FrameOf(const std::array<std::uint8_t, 4>& header) {
+    const std::uint32_t version = (header[1] >> 3U) & 3U;  // 3: MPEG 1, 2: MPEG 2, 0: MPEG 2.5, 1: none
+    const std::uint32_t layer = (header[1] >> 1U) & 3U;    // 1: layer III
+    const std::uint32_t bitRateIndex = header[2] >> 4U;
+    const std::uint32_t rateIndex = (header[2] >> 2U) & 3U;
+    if (header[0] != 0xFF || (header[1] & 0xE0U) != 0xE0U || version == 1 || layer != 1 || bitRateIndex == 0 ||
+        bitRateIndex == 15 || rateIndex == 3) {
+        return std::nullopt;
+    }
+    constexpr std::array<std::uint32_t, 15> kMpeg1KBits{0,   32,  40,  48,  56,  64,  80, 96,
+                                                        112, 128, 160, 192, 224, 256, 320};
+    constexpr std::array<std::uint32_t, 15> kMpeg2KBits{0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160};
+    constexpr std::array<std::uint32_t, 3> kMpeg1Rates{44100, 48000, 32000};
+    const bool mpeg1 = version == 3;
+    const std::uint32_t bitRate = 1000U * (mpeg1 ? kMpeg1KBits : kMpeg2KBits)[bitRateIndex];
+    const std::uint32_t sampleRate = kMpeg1Rates[rateIndex] >> (mpeg1 ? 0U : version == 2 ? 1U : 2U);
+    const std::uint32_t padding = (header[2] >> 1U) & 1U;
+    return Mp3Frame{(version << 4U) | (layer << 2U) | rateIndex, (mpeg1 ? 144U : 72U) * bitRate / sampleRate + padding};
+}
+
+/// The decoder finds frames by chance in programs and data files, and plays them as noise. So a file is only given to
+/// it if, after any zero bytes, it starts with an ID3v2 tag, or with a frame that another one follows.
+bool startsAsMp3(std::ifstream& in) {
+    std::array<char, 4096> block{};
+    std::streamoff start = 0;
+    for (;;) {
+        in.read(block.data(), block.size());
+        const std::streamsize count = in.gcount();
+        const std::streamsize zeros =
+            std::find_if(block.begin(), block.begin() + count, [](char byte) { return byte != 0; }) - block.begin();
+        start += zeros;
+        if (zeros < count) {
+            break;
+        }
+        if (!in) {
+            return false;  // nothing but zeros
+        }
+    }
+    const auto headerAt = [&in](std::streamoff position) {
+        std::array<std::uint8_t, 4> header{};  // stays zero past the end, which is no frame
+        in.clear();
+        in.seekg(position);
+        in.read(reinterpret_cast<char*>(header.data()), header.size());
+        return header;
+    };
+    const std::array<std::uint8_t, 4> first = headerAt(start);
+    if (std::memcmp(first.data(), "ID3", 3) == 0) {
+        return true;
+    }
+    const std::optional<Mp3Frame> frame = mp3FrameOf(first);
+    if (!frame) {
+        return false;
+    }
+    const std::optional<Mp3Frame> next = mp3FrameOf(headerAt(start + frame->length));
+    return next && next->stream == frame->stream;
+}
+
 /// The length that the header of a 16-bit, 24-bit or float WAV states, even if less is there. 0: it states none.
 /// Nothing: the file is not such a WAV.
 std::optional<std::uint64_t> statedWavFrames(const std::filesystem::path& file) {
@@ -108,10 +175,18 @@ public:
         if (!m_files.file) {
             return false;
         }
-        // The format, channels and rate of the file, in float. The name given here has no ending: WAV, FLAC and MP3
-        // are tried in turn on the content.
-        const ma_decoder_config config = ma_decoder_config_init(ma_format_f32, 0, 0);
-        if (ma_decoder_init_vfs(&m_files, "sound", &config, &m_decoder) != MA_SUCCESS) {
+        std::array<char, 4> magic{};
+        m_files.file.read(magic.data(), magic.size());
+        // The decoder of FLAC also reads it inside Ogg, which is not one of the formats.
+        if (std::memcmp(magic.data(), "OggS", magic.size()) == 0) {
+            return false;
+        }
+        rewind();
+        const bool mp3Allowed = startsAsMp3(m_files.file);
+        // Unknown: WAV, FLAC and MP3 are tried in turn on the content. Otherwise only that one.
+        const bool opened = mp3Allowed ? initDecoder(ma_encoding_format_unknown)
+                                       : initDecoder(ma_encoding_format_wav) || initDecoder(ma_encoding_format_flac);
+        if (!opened) {
             return false;
         }
         m_open = true;
@@ -143,7 +218,8 @@ public:
         }
         ma_uint64 numRead = 0;
         const ma_result result = ma_decoder_read_pcm_frames(&m_decoder, interleaved.data(), capacity, &numRead);
-        // Frames read before an error are given now; the error comes back with the next read.
+        // Frames read with an error are given. miniaudio does not promise to report it again: the sound may then just
+        // end, and only the stated length shows that a part is missing.
         if (numRead == 0 && result != MA_SUCCESS && result != MA_AT_END) {
             throw SoundError(ma_result_description(result));
         }
@@ -151,6 +227,20 @@ public:
     }
 
 private:
+    void rewind() {
+        m_files.file.clear();
+        m_files.file.seekg(0);
+    }
+
+    /// The format, channels and rate of the file, in float. The name given to miniaudio has no ending, so that only the
+    /// content counts.
+    bool initDecoder(ma_encoding_format encoding) {
+        rewind();
+        ma_decoder_config config = ma_decoder_config_init(ma_format_f32, 0, 0);
+        config.encodingFormat = encoding;
+        return ma_decoder_init_vfs(&m_files, "sound", &config, &m_decoder) == MA_SUCCESS;
+    }
+
     FileSystem m_files;  ///< Before the decoder, which reads through it until it is closed.
     ma_decoder m_decoder{};
     bool m_open = false;

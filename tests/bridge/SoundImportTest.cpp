@@ -282,6 +282,24 @@ TEST_F(SoundImportTest, TakesRatesFrom8To192KHz) {
     }
 }
 
+TEST_F(SoundImportTest, TakesUpTo8Channels) {
+    for (const auto& [channels, expected] :
+         {std::pair{8U, Step::Done}, std::pair{9U, Step::NotASound}, std::pair{254U, Step::NotASound}}) {
+        SCOPED_TRACE(channels);
+        std::filesystem::remove(target());
+        std::size_t largest = 0;
+        SoundImport import = importOf({.channels = channels,
+                                       .stated = 800,
+                                       .present = 800,
+                                       .frame = std::vector<float>(channels, 0.25f),
+                                       .largestRead = &largest});
+
+        EXPECT_EQ(run(import), expected);
+        EXPECT_EQ(std::filesystem::exists(target()), expected == Step::Done);
+        EXPECT_EQ(largest, expected == Step::Done ? std::size_t{channels} * kRate : 0U);  // no block for the others
+    }
+}
+
 TEST_F(SoundImportTest, WhatIsMissingDecides) {
     struct Case {
         std::uint64_t stated;

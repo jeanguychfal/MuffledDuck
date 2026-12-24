@@ -191,4 +191,34 @@ object Phrases {
     val tracksStartOf = Phrase("Start of %1\$s, %2\$s, change")
     val tracksPickerRow = Phrase("Select %1\$s, %2\$s long")
     val tracksRemove = Phrase("Remove %1\$s")
+
+    // Autotune of a track. "Cancel", "OK", "A4 = …" and "Concert pitch · written …" are above.
+    val autotune = Phrase("Autotune")
+
+    /** After the name in a lane, and at the end of its spoken label. */
+    val autotuneInLane = Phrase("autotune")
+    val autotuneKey = Phrase("Key")
+    val autotuneAllNotes = Phrase("All 12 notes")
+    val autotuneMajor = Phrase("Major")
+    val autotuneMinor = Phrase("Minor")
+
+    /** A key by name, with its note: "C major". */
+    val autotuneMajorKey = Phrase("%1\$s major")
+    val autotuneMinorKey = Phrase("%1\$s minor")
+    val autotuneStrength = Phrase("Strength %1\$d%%")
+    val autotuneNoChange = Phrase("No change")
+    val autotuneLight = Phrase("Light")
+    val autotuneNatural = Phrase("Natural")
+    val autotuneTight = Phrase("Tight")
+    val autotuneRobotic = Phrase("Robotic")
+    val autotuneDone = Phrase("Done")
+    val autotuneFinding = Phrase("Finding the notes… %1\$d%%")
+    val autotuneHint = Phrase("Whole track. ▶ to hear, switch off to compare.")
+    val autotuneNoClearNote = Phrase("No clear note found: one note at a time only.")
+    val autotuneFewClearNotes = Phrase("Few clear notes: chords cannot be tuned.")
+
+    // Spoken only.
+    val autotuneOf = Phrase("Autotune of %1\$s")
+    val autotuneKeyChange = Phrase("Key, %1\$s, change")
+    val autotuneStrengthSpoken = Phrase("Strength %1\$d%%, %2\$s")
 }

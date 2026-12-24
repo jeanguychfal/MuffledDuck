@@ -99,24 +99,17 @@ object Phrases {
     val deleteQuestion = Phrase("Delete %1\$s? This cannot be undone.")
     val nameForbidden = Phrase("A name cannot contain / \\ : * ? \" < > | or start or end with a dot.")
     val nameUsed = Phrase("Another recording has this name.")
-    val startFailed = Phrase("Could not open the audio output")
 
-    // The editor. "Save", "Cancel" and "Cannot be played now." are above.
+    // The edits of a track. "Cannot be played now." is above.
     val recordingEdit = Phrase("Edit")
     val editorOpening = Phrase("Opening…")
-    val editorUnavailable = Phrase("This recording cannot be edited.")
-    val editorHint = Phrase("Drag on the waveform to select a part.")
     val editorSelected = Phrase("Selected %1\$s to %2\$s")
     val editTrim = Phrase("Trim")
     val editCut = Phrase("Cut")
     val editFadeIn = Phrase("Fade in")
     val editFadeOut = Phrase("Fade out")
     val editUndo = Phrase("Undo")
-    val editorSaving = Phrase("Saving…")
     val editorNotSaved = Phrase("Could not be saved. Check the free space.")
-    val discardQuestion = Phrase("Discard the changes to %1\$s?")
-    val discardConfirm = Phrase("Discard")
-    val editorBack = Phrase("Back to the recordings")
     val zoomOut = Phrase("Zoom out")
     val zoomIn = Phrase("Zoom in")
     val waveformLabel = Phrase("Waveform, %1\$s long")
@@ -146,18 +139,10 @@ object Phrases {
     val stopToEdit = Phrase("Stop recording to edit.")
     val openInEditTab = Phrase("Open in the Edit tab")
 
-    // The mix. "Save", "Saving…", "Position", "Play %1\$s", "Back to the recordings", "Cannot be played now.",
-    // "Could not be saved. Check the free space.", "No recordings yet.", "Stop recording to edit." and the level in dB
-    // are above.
-    val mixSounds = Phrase("Mix sounds")
+    // The lanes and the level. "Position", "Play %1\$s" and the level in dB are above.
 
-    /** The title of the screen, and the name of the sound that is played. */
+    /** The name of the sound that is played when there are several tracks. */
     val mixTitle = Phrase("Mix")
-    val mixListTitle = Phrase("Recordings: tap one to add")
-    val mixImportFirst = Phrase("To add another file, import it first.")
-    val mixCannotAdd = Phrase("This recording cannot be added.")
-    val mixAddSound = Phrase("Add a sound")
-    val mixHint = Phrase("Drag a sound to move it.")
     val mixMute = Phrase("Mute")
     val mixMuted = Phrase("muted")
 
@@ -165,24 +150,14 @@ object Phrases {
     val mixMutedAfterName = Phrase(" · %1\$s")
     val mixStart = Phrase("Start")
     val mixLevel = Phrase("Level")
-    val mixTurnedDown = Phrase("Too loud together: the whole mix is turned down by %1\$d dB.")
-    val mixSavedAs = Phrase("Saved as %1\$s.")
-    val mixSoundGone = Phrase("%1\$s can no longer be read. Remove it from the mix.")
-    val usedInMix = Phrase("Used in the mix")
 
-    // Spoken only.
-    val mixBack = Phrase("Back to the mix")
-    val mixAddRow = Phrase("Add %1\$s")
-    val mixAddRowWithLength = Phrase("Add %1\$s, %2\$s")
-
-    /** Name, start and length; "muted" follows. */
+    /** Spoken only: name, start and length; "muted" follows. */
     val mixLane = Phrase("%1\$s, starts at %2\$s, %3\$s long")
-    val mixRemove = Phrase("Remove %1\$s from the mix")
     val mixEarlier = Phrase("Start earlier")
     val mixLater = Phrase("Start later")
     val mixLevelOf = Phrase("Level of %1\$s, %2\$d dB")
 
-    // The tracks, in the Edit tab. "Export" below is what "Save" was: that word waits for the projects (006).
+    // The tracks, in the Edit tab. "Export" below makes a recording: "Save" waits for the projects (006).
     val tracksBrowse = Phrase("Browse…")
     val tracksAdd = Phrase("Add a track")
     val tracksPickerTitle = Phrase("Add tracks")

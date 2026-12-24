@@ -11,9 +11,7 @@ import androidx.compose.runtime.MonotonicFrameClock
 import com.muffledduck.app.audio.AudioController
 import com.muffledduck.app.audio.NativeTunerEngine
 import com.muffledduck.app.audio.VsyncFrameClock
-import com.muffledduck.app.edit.NativeEditEngine
 import com.muffledduck.app.edit.NativeImportEngine
-import com.muffledduck.app.mix.NativeMixEngine
 import com.muffledduck.app.record.AndroidCallMonitor
 import com.muffledduck.app.record.AndroidFilePlayer
 import com.muffledduck.app.record.AndroidRecordingSharer
@@ -80,11 +78,9 @@ class MuffledDuckApplication : Application() {
             engineDispatcher = engineDispatcher,
             postToMain = postToMain,
             log = log,
-            editEngine = NativeEditEngine(),
             previewFile = File(cacheDir, "preview.wav"),
             importEngine = NativeImportEngine(),
             importCopies = File(cacheDir, "import"),
-            mixEngine = NativeMixEngine(),
             trackEngine = NativeTrackEngine(),
         )
         toolContext = ToolContext(audio, settings, record, AppPlatform(version = BuildConfig.VERSION_NAME))

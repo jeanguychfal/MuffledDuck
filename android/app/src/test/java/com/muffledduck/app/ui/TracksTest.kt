@@ -86,7 +86,7 @@ class TracksTest {
         app.audio, app.recorder, app.folder, app.calls, app.player, FakeRecordingSharer(),
         CoroutineScope(Dispatchers.Unconfined),
         if (engineThread == null) Dispatchers.Unconfined else StandardTestDispatcher(engineThread),
-        postToMain = { it() }, editEngine = app.editing, previewFile = app.preview, trackEngine = app.tracking,
+        postToMain = { it() }, previewFile = app.preview, trackEngine = app.tracking,
     )
 
     private var held: TestCoroutineScheduler? = null
@@ -372,6 +372,56 @@ class TracksTest {
     @Config(qualifiers = RecordingDialogsTest.NARROW)
     fun theTimeDialogOfAnAppThatWasEndedDoesNotComeBack() = leftOver("tracks_start", "time_dialog")
 
+    /**
+     * Android ends the app with [dialog] open and [typed] in its field: the tracks are gone, what the screen saved is
+     * not. The app that starts again has a controller of its own. Then another sound is opened, and the dialog asked for.
+     */
+    private fun typedBeforeTheEnd(button: String, dialog: String, field: String, typed: String) {
+        add()
+        var running = record
+        var ends = false
+        val restoration = StateRestorationTester(compose)
+        restoration.setContent {
+            DisposableEffect(Unit) {
+                onDispose {
+                    if (ends) {
+                        ends = false
+                        running.tracks.leave()
+                        running = recordOn(null)
+                        running.start()
+                    }
+                }
+            }
+            MuffledDuckApp(ToolContext(app.audio, app.store, running), onRequestMicPermission = {}, initialToolId = "edit")
+        }
+        compose.waitForIdle()
+        ui { running.edit(running.recordings.value!!.single { it.name == "guitar_E2" }) }
+        click(button)
+        compose.onNodeWithTag(field).performTextReplacement(typed)
+        compose.waitForIdle()
+        ends = true
+        restoration.emulateSavedInstanceStateRestore()
+        compose.waitForIdle()
+        ui { running.edit(running.recordings.value!!.single { it.name == "sax solo" }) }
+        compose.onNodeWithTag(dialog).assertDoesNotExist()
+        click(button)
+        compose.onNodeWithTag(dialog).assertExists()
+    }
+
+    @Test
+    @Config(qualifiers = RecordingDialogsTest.NARROW)
+    fun theNameTypedForAnExportDoesNotComeBackForAnotherSound() {
+        typedBeforeTheEnd("tracks_export", "export_dialog", "export_name", "Evening")
+        compose.onNodeWithTag("export_name").assertTextContains("sax solo edited")
+    }
+
+    @Test
+    @Config(qualifiers = RecordingDialogsTest.NARROW)
+    fun theTimeTypedForATrackDoesNotComeBackForAnotherSound() {
+        typedBeforeTheEnd("tracks_start", "time_dialog", "time_field", "12.5")
+        compose.onNodeWithTag("time_field").assertTextContains("0:00.00")
+    }
+
     // A touch that the system takes away, as its back gesture does.
 
     private fun TouchInjectionScope.at(frame: Long): Offset {
@@ -417,6 +467,18 @@ class TracksTest {
         }
         assertEquals(FrameRange(2 * RATE, 5 * RATE), state.selection)
         assertEquals(2L * TICKS_PER_SECOND, tracks.cursor.value)
+    }
+
+    @Test
+    fun aCancelledTouchOnTheNavigatorLeavesTheView() {
+        show()
+        ui { tracks.show(FrameRange(0, 2L * TICKS_PER_SECOND)) }
+        val view = state.view
+        touch("navigator") {
+            down(centerRight)
+            cancel()
+        }
+        assertEquals(view, state.view)
     }
 
     // Without dragging, and what a finger needs (AC32).

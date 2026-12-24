@@ -233,7 +233,7 @@ class ImportControllerTest {
         assertEquals(0, third.opens)
         assertEquals(2, engine.sources.size)
         // Said in the log, without the name of the file.
-        assertTrue("import: not started: a take is running or a sound is open" in lines)
+        assertTrue("import: not started: a take is running" in lines)
     }
 
     // Problems

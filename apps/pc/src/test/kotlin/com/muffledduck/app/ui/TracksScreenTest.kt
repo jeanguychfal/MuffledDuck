@@ -110,7 +110,7 @@ internal class TracksApp {
     val record = createRecordController(
         app.audio, app.recorder, app.folder, app.calls, app.player, FakeRecordingSharer(),
         CoroutineScope(Dispatchers.Unconfined), engine, postToMain = { it() },
-        editEngine = app.editing, previewFile = app.preview,
+        previewFile = app.preview,
         importEngine = app.importing, importCopies = app.importCopies, importDispatcher = importThread,
         trackEngine = app.tracking,
     )

@@ -47,6 +47,16 @@ import com.muffledduck.app.tracks.TracksState
 import com.muffledduck.app.ui.Phrases
 import com.muffledduck.app.ui.ToolContext
 import com.muffledduck.app.ui.phrase
+import com.muffledduck.app.ui.record.limited
+import java.util.WeakHashMap
+
+/**
+ * Part of the key of what is typed in a dialog, one for each run of the app. Android gives what was saved to the next
+ * run too, where the tracks are gone: a text of that run must not come back for another sound.
+ */
+private val runs = WeakHashMap<TracksController, Long>()
+
+private fun runOf(tracks: TracksController): Long = runs.getOrPut(tracks) { System.nanoTime() }
 
 /** The two questions of the window, which are part of its state: a rotation keeps them. */
 @OptIn(ExperimentalLayoutApi::class)
@@ -101,12 +111,13 @@ internal fun TypedTimeDialog(tracks: TracksController, state: TracksState, id: I
         LaunchedEffect(Unit) { onDismiss() }
         return
     }
-    val shown = rememberSaveable(key = "tracks_shown_time") { TimeLine.text(track.start) }
-    var typed by rememberSaveable(stateSaver = TextFieldValue.Saver, key = "tracks_typed_time") {
+    val run = runOf(tracks)
+    val shown = rememberSaveable(key = "tracks_shown_time_$run") { TimeLine.text(track.start) }
+    var typed by rememberSaveable(stateSaver = TextFieldValue.Saver, key = "tracks_typed_time_$run") {
         val time = shown
         mutableStateOf(TextFieldValue(time, TextRange(0, time.length)))
     }
-    var unreadable by rememberSaveable(key = "tracks_unreadable_time") { mutableStateOf(false) }
+    var unreadable by rememberSaveable(key = "tracks_unreadable_time_$run") { mutableStateOf(false) }
     val confirm = {
         val ticks = TimeLine.parsed(typed.text)
         if (typed.text == shown) {
@@ -166,9 +177,10 @@ internal fun TypedTimeDialog(tracks: TracksController, state: TracksState, id: I
 internal fun ExportDialog(context: ToolContext, state: TracksState, onDismiss: () -> Unit) {
     val tracks = context.record.tracks
     val recordings by context.record.recordings.collectAsState()
-    var only by rememberSaveable(key = "tracks_export_only") { mutableStateOf(false) }
-    var changed by rememberSaveable(key = "tracks_export_changed") { mutableStateOf(false) }
-    var typed by rememberSaveable(stateSaver = TextFieldValue.Saver, key = "tracks_export_name") {
+    val run = runOf(tracks)
+    var only by rememberSaveable(key = "tracks_export_only_$run") { mutableStateOf(false) }
+    var changed by rememberSaveable(key = "tracks_export_changed_$run") { mutableStateOf(false) }
+    var typed by rememberSaveable(stateSaver = TextFieldValue.Saver, key = "tracks_export_name_$run") {
         val name = tracks.proposedName(false)
         mutableStateOf(TextFieldValue(name, TextRange(0, name.length)))
     }
@@ -259,23 +271,5 @@ private fun Choice(label: String, chosen: Boolean, tag: String, onChoose: () -> 
     ) {
         RadioButton(selected = chosen, onClick = null)
         Text(label, modifier = Modifier.padding(start = 8.dp))
-    }
-}
-
-/** The field stops at the longest name, as that of Rename does. */
-private fun limited(before: TextFieldValue, after: TextFieldValue): TextFieldValue {
-    val max = RecordingNames.MAX_LENGTH
-    return when {
-        after.text.length <= max || after.text.length <= before.text.length -> after
-        // Typing into a full field changes nothing. Pasting over a selection is cut, as into a field with room.
-        before.text.length >= max && before.selection.collapsed -> before
-        else -> {
-            var text = after.text.take(max)
-            // Not half of a character that takes two places, such as an emoji.
-            if (text.last().isHighSurrogate()) {
-                text = text.dropLast(1)
-            }
-            after.copy(text = text)
-        }
     }
 }

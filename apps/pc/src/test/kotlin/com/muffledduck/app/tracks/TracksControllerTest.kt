@@ -1406,6 +1406,24 @@ class TracksControllerTest {
     // Export (AC27, AC28)
 
     @Test
+    fun whatIsPlayedAfterAnExportDoesNotChangeTheFigureOfTheFile() {
+        val first = open()
+        add(sax)
+        tracks.moveTo(first, 2 * SECOND)
+        select(1, 3)
+        for ((ofTheFile, ofThePart) in listOf(4 to 0, 0 to 4)) {
+            engine.turnedDownDb = ofTheFile.toFloat()
+            tracks.export(tracks.proposedName(false), false)
+            run()
+            engine.turnedDownDb = ofThePart.toFloat()
+            play()
+            assertNotNull(state.exportedAs)
+            assertEquals("the figure of the exported file", ofTheFile, state.turnedDownDb)
+            tracks.pause()
+        }
+    }
+
+    @Test
     fun exportWritesEverythingWithoutTheSelectionAndAddsTheRecordingFirst() {
         val first = open()
         add(sax)

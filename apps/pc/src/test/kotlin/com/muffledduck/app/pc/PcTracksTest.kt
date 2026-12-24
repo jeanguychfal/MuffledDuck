@@ -463,7 +463,96 @@ class PcTracksTest {
     }
 
     @Test
-    fun aTakeAndAnImportLeaveTheTracksAsTheyWere() {
+    fun threeTracksEditedMovedAndLeveledAreExportedAsHeardThenUndoneToTheFirstAsOpened() {
+        val folder = twoRecordings()
+        tone(File(folder, "drums.wav"), RATE, 3 * RATE / 2, 110.0)
+        val sources = folder.listFiles()!!.associateWith { it.readBytes() }
+        Run(folder).use { app ->
+            app.start()
+            val opened = app.open("guitare été").tracks
+            // The tracks before each step.
+            val before = mutableListOf(opened)
+            fun step(what: () -> Unit) {
+                what()
+                val tracks = app.state().tracks
+                assertTrue("nothing changed", tracks != before.last())
+                before.add(tracks)
+            }
+            step { app.add("sax", "drums") }
+            val (guitar, sax, drums) = app.state().tracks.map { it.id }
+            fun choose(id: Int) = app.onMain { app.tracks.choose(id) }
+            step {
+                choose(guitar)
+                app.edit(EditKind.Trim, FrameRange(22_050, 66_150))
+            }
+            step { app.onMain { app.tracks.moveTo(sax, ms(1_250)) } }
+            step { app.onMain { app.tracks.setLevel(drums, -9) } }
+            step {
+                choose(sax)
+                app.edit(EditKind.FadeOut, FrameRange(RATE / 2L, RATE.toLong()))
+            }
+            step { app.onMain { app.tracks.setMuted(drums, true) } }
+            step { app.onMain { app.tracks.remove(sax) } }
+            assertEquals(listOf(guitar, drums), app.state().tracks.map { it.id })
+            app.onMain { app.tracks.undo() }
+            app.waitFor("the removed track, with its edit") {
+                !app.tracks.state.value.busy && app.tracks.state.value.tracks == before[before.size - 2]
+            }
+            before.removeAt(before.lastIndex)
+
+            app.onMain { app.tracks.tap(0) }
+            app.play()
+            val heard = app.preview.readBytes()
+            app.onMain { app.tracks.pause() }
+            assertArrayEquals(heard, File(folder, "${app.export()}.wav").readBytes())
+            assertEquals("the edits add nothing", sources.size + 1, app.files().size)
+
+            while (before.size > 1) {
+                before.removeAt(before.lastIndex)
+                app.onMain { app.tracks.undo() }
+                app.waitFor("the undo to step ${before.size}") {
+                    !app.tracks.state.value.busy && app.tracks.state.value.tracks == before.last()
+                }
+            }
+            assertEquals(opened, app.state().tracks)
+            assertFalse(app.state().canUndo)
+        }
+        sources.forEach { (file, bytes) -> assertArrayEquals(bytes, file.readBytes()) }
+    }
+
+    @Test
+    fun aTrackWhoseFileIsDeletedOutsideTheAppSaysSoAndCanBeRemoved() {
+        val folder = twoRecordings()
+        Run(folder).use { app ->
+            app.start()
+            app.open("guitare été")
+            app.add("sax")
+            val sax = app.state().tracks[1].id
+            assertTrue(File(folder, "sax.wav").delete())
+
+            app.onMain {
+                app.tracks.tap(0)
+                app.tracks.play()
+            }
+            app.waitFor("the message") { app.tracks.state.value.problem == TracksProblem.SoundGone("sax") }
+            assertFalse(app.state().playing)
+            app.onMain { app.tracks.export("Mix", only = false) }
+            app.waitFor("the export refused") {
+                !app.tracks.state.value.exporting && app.tracks.state.value.problem == TracksProblem.SoundGone("sax")
+            }
+            assertEquals(listOf("guitare été.wav"), app.files())
+
+            app.onMain { app.tracks.remove(sax) }
+            assertEquals(1, app.state().tracks.size)
+            app.play()
+            app.onMain { app.tracks.pause() }
+            assertEquals("guitare été edited", app.export())
+        }
+        assertTrue(lines.toString(), lines.none { "été" in it || "sax" in it || temporary.root.path in it })
+    }
+
+    @Test
+    fun aTakeAnImportAndAnExportLeaveTheTracksAndTheirUndoAsTheyWere() {
         val chosen = temporary.newFile("imported.wav")
         tone(chosen, RATE, RATE / 2, 220.0)
         Run(twoRecordings()).use { app ->
@@ -512,6 +601,14 @@ class PcTracksTest {
                 app.record.importer.state.value == ImportState() && app.record.recordings.value!!.size == 4
             }
             assertUnchanged()
+
+            // Nor does an export: the same tracks, and the last step, the mute, is still there to undo.
+            assertEquals("Mix", app.export())
+            assertEquals(before.copy(exportedAs = "Mix"), app.state())
+            app.onMain { app.tracks.undo() }
+            app.waitFor("the mute undone") { app.tracks.state.value.tracks.none { it.muted } }
+            app.onMain { app.tracks.setMuted(sax, true) }
+            assertEquals(before.tracks, app.state().tracks)
 
             app.add(take, "imported")
             app.onMain { app.tracks.tap(0) }

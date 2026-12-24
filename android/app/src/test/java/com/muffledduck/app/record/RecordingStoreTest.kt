@@ -389,24 +389,10 @@ class RecordingStoreTest {
     }
 
     @Test
-    fun anEditedCopyIsWrittenAsSavingUntilItIsCommitted() {
-        file("sax.wav", 3000)
-        val edit = store.newEdit("sax")
-        assertEquals("sax edited", edit.name)
-        assertEquals("sax edited.wav.saving", edit.partFile.name)
-        FakeRecorderEngine.writeWav(edit.partFile, 2000)
-        assertEquals(listOf("sax"), store.list().map { it.name })
-        assertEquals("sax edited (2)", store.newEdit("sax").name)
-        val saved = store.commit(edit)
-        assertEquals("sax edited", saved?.name)
-        assertEquals(listOf("sax edited.wav", "sax.wav"), content())
-    }
-
-    @Test
-    fun aDiscardedEditLeavesNothing() {
-        val edit = store.newEdit("sax")
-        FakeRecorderEngine.writeWav(edit.partFile, 2000)
-        store.discard(edit)
+    fun aDiscardedExportLeavesNothing() {
+        val export = store.newExport("sax edited")
+        FakeRecorderEngine.writeWav(export.partFile, 2000)
+        store.discard(export)
         assertEquals(emptyList<String>(), content())
     }
 
@@ -421,22 +407,14 @@ class RecordingStoreTest {
     }
 
     @Test
-    fun aMixIsWrittenAsMixThenMix2() {
-        val mix = store.newMix()
-        assertEquals("Mix", mix.name)
-        assertEquals("Mix.wav.saving", mix.partFile.name)
-        FakeRecorderEngine.writeWav(mix.partFile, 2000)
-        assertEquals("an unfinished one takes its name", "Mix (2)", store.newMix().name)
-        assertEquals("Mix", store.commit(mix)?.name)
+    fun anExportTakesTheFirstFreeNameFromTheOneWanted() {
+        val export = store.newExport("Mix")
+        assertEquals("Mix", export.name)
+        FakeRecorderEngine.writeWav(export.partFile, 2000)
+        assertEquals("an unfinished one takes its name", "Mix (2)", store.newExport("Mix").name)
+        assertEquals("Mix", store.commit(export)?.name)
         file("mix (2).wav", 1000)
-        assertEquals("ignoring case", "Mix (3)", store.newMix().name)
-    }
-
-    @Test
-    fun anUnfinishedMixIsDeletedAtTheStartWithoutANotice() {
-        file("Mix.wav.saving", 2000)
-        assertEquals(emptyList<Recording>(), store.recover())
-        assertEquals(emptyList<String>(), content())
+        assertEquals("ignoring case", "Mix (3)", store.newExport("Mix").name)
     }
 
     @Test

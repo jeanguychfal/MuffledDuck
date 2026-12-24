@@ -4,7 +4,6 @@ import com.muffledduck.app.audio.AudioController
 import com.muffledduck.app.audio.AudioNeed
 import com.muffledduck.app.audio.InputSource
 import com.muffledduck.app.createRecordController
-import com.muffledduck.app.edit.EditPhase
 import com.muffledduck.app.fakes.FakeCallMonitor
 import com.muffledduck.app.fakes.FakeFilePlayer
 import com.muffledduck.app.fakes.FakeRecorderEngine
@@ -1073,33 +1072,35 @@ class RecordControllerTest {
     }
 
     @Test
-    fun byDefaultNothingCanBeEditedAndATakeStartsBesideTheEditor() {
+    fun byDefaultNothingCanBeOpenedInTheWindowAndATakeStartsBesideIt() {
         file("old.wav", 3000)
         record.start()
         run()
-        record.editor.open(recording("old"))
+        record.tracks.open(recording("old"))
         run()
-        assertEquals(EditPhase.Unavailable, record.editor.state.value?.phase)
+        assertEquals(listOf("old"), record.tracks.state.value.cannotOpen)
+        assertTrue(record.tracks.state.value.tracks.isEmpty())
         record.record()
         assertEquals(TakePhase.Starting, record.state.value.phase)
-        record.editor.leave()
-        assertEquals("not during a take", EditPhase.Unavailable, record.editor.state.value?.phase)
+        assertTrue(record.tracks.state.value.blocked)
         advance(500)
         engine.hear(1000)
         poll()
         record.stop()
         run()
-        record.editor.leave()
-        assertNull(record.editor.state.value)
+        assertFalse(record.tracks.state.value.blocked)
     }
 
     @Test
-    fun theEditorDoesNotOpenDuringATake() {
+    fun theWindowOpensNothingDuringATake() {
         file("old.wav", 3000)
         record.start()
         run()
         startRecording()
-        record.editor.open(recording("old"))
-        assertNull(record.editor.state.value)
+        record.tracks.open(recording("old"))
+        run()
+        assertTrue(record.tracks.state.value.tracks.isEmpty())
+        assertFalse(record.tracks.state.value.opening)
+        assertTrue(record.tracks.state.value.cannotOpen.isEmpty())
     }
 }

@@ -42,7 +42,7 @@ data class ImportState(
  * its own, so that a stuck one blocks no other. The folder of recordings is used on [engineDispatcher] (the
  * audio-control thread, the same instance as the takes, so that its order replaces locks). Outcomes are posted back
  * with [postToMain]; those of an import given up meanwhile change nothing. [scope] is a main-thread scope.
- * [copies] receives the copy of a sound that is not a local file. [blocked]: a take runs, or a sound is open.
+ * [copies] receives the copy of a sound that is not a local file. [blocked]: a take runs.
  * [log] takes one line for each failure and success, never with a name or a path. [onImported] gets the list with
  * the new recording, and the recording to open: null if a part of it is missing.
  */
@@ -83,8 +83,8 @@ class ImportController(
             return
         }
         if (blocked()) {
-            // The file was chosen in the system's window, and a take or an opened sound came first.
-            log("import: not started: a take is running or a sound is open")
+            // The file was chosen in the system's window, and a take came first.
+            log("import: not started: a take is running")
             return
         }
         val mine = Import(++number, sound)

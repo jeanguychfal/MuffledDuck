@@ -34,4 +34,5 @@ line here when the task is merged, so parallel tasks do not conflict.
 | [003-05](003-05.md) | shared | `Waveform` and `Overview`: drawing, touch, mouse, screen reader; all the texts of the editor | A line 1 px high centered on a whole pixel is drawn as two half-transparent rows: a test that looks for its color finds nothing |
 | [003-06](003-06.md) | shared, android, apps/pc | The editor screen, **Edit** in the menu, `SystemBack`, microphone off in the editor | On the desktop, `performTouchInput { cancel() }` does nothing: test a cancelled touch under Robolectric |
 | [003-07](003-07.md) | shared, tests, docs | Whole-app tests of the editor on the PC and the emulator; the list's position back to 10 updates a second | On a slow emulator, a screen that changes 30 times a second is never idle: poll the state instead of `waitForIdle` |
+| [004-02](004-02.md) | shared | Six tabs fit in a small phone's bar and rail; a tool can go to another tab with `LocalOpenTool` | |
 | [004-03](004-03.md) | shared | A take, the list's playback and an open editor live together; a recording can be requested while another has edits | |

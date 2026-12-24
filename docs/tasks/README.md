@@ -35,7 +35,7 @@ Kept by the Production Manager. Status: `Waiting` · `Ready` · `In progress` ·
 | [003-06](003-waveform-editing/06-editor-screen.md) | 003-waveform-editing | Editor screen and the Edit entry | 003-05 | Merged | [PR 37](https://github.com/jeanguychfal/MuffledDuck/pull/37) |
 | [003-07](003-waveform-editing/07-whole-app.md) | 003-waveform-editing | Whole app and documentation | 003-04, 003-06 | Merged | [PR 38](https://github.com/jeanguychfal/MuffledDuck/pull/38) |
 | [004-01](004-edit-tab-import/01-native-import.md) | 004-edit-tab-import | Native import | none | In review | [PR 41](https://github.com/jeanguychfal/MuffledDuck/pull/41) |
-| [004-02](004-edit-tab-import/02-six-tabs.md) | 004-edit-tab-import | Six tabs in the shell | none | In review | [PR 42](https://github.com/jeanguychfal/MuffledDuck/pull/42) |
+| [004-02](004-edit-tab-import/02-six-tabs.md) | 004-edit-tab-import | Six tabs in the shell | none | Merged | [PR 42](https://github.com/jeanguychfal/MuffledDuck/pull/42) |
 | [004-03](004-edit-tab-import/03-editor-and-takes.md) | 004-edit-tab-import | Editor and takes | none | Merged | [PR 40](https://github.com/jeanguychfal/MuffledDuck/pull/40) |
 | [004-04](004-edit-tab-import/04-import-logic.md) | 004-edit-tab-import | Import logic | 004-03 | In progress | `task/004-edit-tab-import-04` |
 | [004-05](004-edit-tab-import/05-real-engine.md) | 004-edit-tab-import | Real engine in both apps | 004-01, 004-04 | Waiting | |

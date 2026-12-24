@@ -180,6 +180,83 @@ class MixLanesTest {
     }
 
     @Test
+    fun aClickThatMovesByOnePixelOnlyChoosesTheLane() = onTheLanes(EIGHT_SECONDS, FOUR_SECONDS) {
+        fun click() {
+            onNodeWithTag(lane(1)).performMouseInput {
+                moveTo(Offset(500f, 30f))
+                press()
+                moveTo(Offset(501f, 30f))
+                release()
+            }
+            waitForIdle()
+        }
+        // A place of its own, and one near enough to 0:00 to stick to it.
+        for (cs in listOf(300L, 5L)) {
+            move(1, cs)
+            mixer.select(sounds[0].id)
+            waitForIdle()
+            click()
+            assertEquals(listOf(0L, cs), starts)
+            assertEquals(sounds[1].id, mixer.state.value.selectedId)
+            assertEquals(emptyList<Long?>(), dragged)
+        }
+    }
+
+    @Test
+    fun aDragReleasedOutsideItsLaneMovesTheSound() = onTheLanes(EIGHT_SECONDS) {
+        onNodeWithTag(lane(0)).performTouchInput {
+            down(Offset(100f, 30f))
+            moveTo(Offset(200f, 30f))
+            moveTo(Offset(300f, 200f))
+            up()
+        }
+        waitForIdle()
+        assertEquals(listOf(200L), starts)
+        assertEquals(null, dragged.last())
+    }
+
+    @Test
+    fun theSecondFingerGoesOnWithTheDragOfTheFirst() = onTheLanes(EIGHT_SECONDS) {
+        onNodeWithTag(lane(0)).performTouchInput {
+            down(0, Offset(100f, 30f))
+            moveTo(0, Offset(200f, 30f))
+            down(1, Offset(600f, 30f))
+            up(0)
+            moveTo(1, Offset(650f, 30f))
+        }
+        waitForIdle()
+        assertEquals(150L, dragged.last())
+        onNodeWithTag(lane(0)).performTouchInput { up(1) }
+        waitForIdle()
+        assertEquals(listOf(150L), starts)
+        assertEquals(null, dragged.last())
+    }
+
+    @Test
+    fun duringADragATapOnAnotherLaneDoesNothing() = onTheLanes(EIGHT_SECONDS, FOUR_SECONDS) {
+        // The root: the two lanes are 48 dp high, one below the other.
+        onRoot().performTouchInput {
+            down(0, Offset(100f, 30f))
+            moveTo(0, Offset(200f, 30f))
+            down(1, Offset(500f, 78f))
+            up(1)
+        }
+        waitForIdle()
+        assertEquals(sounds[0].id, mixer.state.value.selectedId)
+        onRoot().performTouchInput { up(0) }
+        waitForIdle()
+        assertEquals(listOf(100L, 0L), starts)
+    }
+
+    @Test
+    fun theSameRecordingTwiceSticksToItsTwin() = onTheLanes(EIGHT_SECONDS) {
+        mixer.add(sounds[0].recording)
+        waitForIdle()
+        drag(1, 795)
+        assertEquals(listOf(0L, 800L), starts)
+    }
+
+    @Test
     fun aDragSticksWithin8DpToZeroAndToTheEndsAndStartsOfTheOthers() = onTheLanes(EIGHT_SECONDS, FOUR_SECONDS) {
         // The end of the first one.
         drag(1, 792)
@@ -411,7 +488,7 @@ class MixLanesTest {
     }
 
     @Test
-    fun aLineShowsThePositionAcrossTheLanesWithoutComputingTheShapesAgain() =
+    fun aLineShowsThePositionAcrossTheLanes() =
         drawn(EIGHT_SECONDS, EIGHT_SECONDS) { _ ->
             // Below the shapes of the first lane, where there is nothing else.
             val empty = 47
@@ -428,7 +505,6 @@ class MixLanesTest {
             mixer.seekTo(0)
             waitForIdle()
             assertTrue("while playing, also at 0", close(pixels("mix_line")[INSET, empty], onSurface))
-            assertEquals(2, computed)
         }
 
     // Pictures

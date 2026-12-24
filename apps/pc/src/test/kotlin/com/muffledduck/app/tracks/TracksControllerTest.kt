@@ -396,6 +396,16 @@ class TracksControllerTest {
     }
 
     @Test
+    fun leavingWhileAnEditIsWorkedOutAsks() {
+        open()
+        select(1, 3)
+        tracks.apply(EditKind.FadeIn)
+        assertTrue(state.busy)
+        tracks.leave()
+        assertEquals(Question.Leave, state.question)
+    }
+
+    @Test
     fun severalTracksAlwaysAsk() {
         open()
         add(sax)

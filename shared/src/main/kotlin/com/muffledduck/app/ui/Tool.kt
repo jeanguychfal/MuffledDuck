@@ -1,6 +1,7 @@
 package com.muffledduck.app.ui
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.muffledduck.app.audio.AudioController
 import com.muffledduck.app.audio.AudioNeed
@@ -30,3 +31,6 @@ class Tool(
     val portrait: @Composable (ToolContext) -> Unit,
     val landscape: @Composable (ToolContext) -> Unit,
 )
+
+/** Goes to the tab of the tool with this id; an unknown id does nothing. Given by [AppShell]. Main thread. */
+internal val LocalOpenTool = staticCompositionLocalOf<(id: String) -> Unit> { {} }

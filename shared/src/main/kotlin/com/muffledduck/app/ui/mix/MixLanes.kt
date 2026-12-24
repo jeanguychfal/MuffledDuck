@@ -62,10 +62,10 @@ import com.muffledduck.app.mix.MixSound
 import com.muffledduck.app.mix.MixState
 import com.muffledduck.app.mix.MixTime
 import com.muffledduck.app.ui.Phrases
-import com.muffledduck.app.ui.edit.WaveShape
-import com.muffledduck.app.ui.edit.slop
-import com.muffledduck.app.ui.edit.takenAway
 import com.muffledduck.app.ui.phrase
+import com.muffledduck.app.ui.tracks.WaveShape
+import com.muffledduck.app.ui.tracks.slop
+import com.muffledduck.app.ui.tracks.takenAway
 import com.muffledduck.app.ui.tuner.dimColor
 import kotlin.math.abs
 import kotlin.math.roundToInt

@@ -1,0 +1,384 @@
+package com.muffledduck.app.ui.tracks
+
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerType
+import androidx.compose.ui.input.pointer.isPrimaryPressed
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.dp
+import com.muffledduck.app.edit.FrameRange
+import com.muffledduck.app.tracks.Placing
+import com.muffledduck.app.tracks.TICKS_PER_SECOND
+import com.muffledduck.app.tracks.TimeLine
+import com.muffledduck.app.tracks.Track
+import com.muffledduck.app.tracks.TracksState
+import com.muffledduck.app.ui.Phrases
+import com.muffledduck.app.ui.phrase
+import com.muffledduck.app.ui.tuner.dimColor
+import kotlin.math.abs
+import kotlin.math.roundToInt
+import kotlin.math.roundToLong
+import kotlinx.coroutines.flow.StateFlow
+
+private val LANE_HEIGHT = 48.dp
+
+/** Between a lane's edge and its name. */
+private val NAME_INSET = 8.dp
+private val TOP_PADDING = 2.dp
+
+/** With the two below, a lane is 48 dp high at the normal text size, and its shape stays clear of the frame. */
+private val BOTTOM_PADDING = 4.dp
+private val SHAPE_HEIGHT = 26.dp
+private val FRAME = 2.dp
+private val SNAP = 8.dp
+
+/** A very short sound can still be seen. */
+private val SHORTEST_SOUND = 8.dp
+private const val MUTED_ALPHA = 0.35f
+
+/** A screen reader moves a track by 1 s. */
+private const val SPOKEN_STEP = TICKS_PER_SECOND.toLong()
+
+/**
+ * The track that is being moved: where it was and how long the view was when the drag started, and where it is shown.
+ */
+private data class LaneDrag(val id: Int, val from: Long, val length: Long, val start: Long)
+
+/** The finger or the mouse on one lane, from where it first touched. */
+private class Finger {
+    var travel = 0f
+    var takenAway = false
+
+    /** A finger, or the left button of the mouse. */
+    var primary = true
+
+    /** It has gone further sideways than a click or a tap may. */
+    var moved = false
+
+    /** The drag of its lane has started, and nothing is moved yet. */
+    var waiting = false
+}
+
+/**
+ * The list of tracks, one lane for each, on the same time line as the large view, and the cursor's line across them. It
+ * scrolls up and down, and to the current track when that changes. A drag sideways moves a track: its start is held here
+ * until the release, when [onMove] gets it. [onDragged] gets what to show meanwhile, and null when the drag ends. A
+ * screen reader moves a track by 1 s with [onNudge]. Times are ticks. [onColumns] is called each time the columns of a
+ * shape are computed.
+ */
+@Composable
+internal fun TrackLanes(
+    state: TracksState,
+    cursor: StateFlow<Long>,
+    onChoose: (Int) -> Unit,
+    onMove: (Int, Long) -> Unit,
+    onNudge: (Int, Long) -> Unit,
+    onDragged: (Long?) -> Unit,
+    modifier: Modifier = Modifier,
+    onColumns: () -> Unit = {},
+) {
+    var drag by remember { mutableStateOf<LaneDrag?>(null) }
+    val current = rememberUpdatedState(state)
+    val dragged = rememberUpdatedState(onDragged)
+    val choose = rememberUpdatedState(onChoose)
+    val move = rememberUpdatedState(onMove)
+
+    fun end(id: Int) {
+        if (drag?.id == id) {
+            drag = null
+            dragged.value(null)
+        }
+    }
+
+    // A take, an export: what is being dragged stays where it was.
+    LaunchedEffect(state.ready) {
+        if (!state.ready) {
+            drag?.let { end(it.id) }
+        }
+    }
+
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+        val density = LocalDensity.current
+        // What the view takes. The same for every lane and for the large view.
+        val width = maxOf(1f, constraints.maxWidth - 2 * with(density) { TIME_MARGIN.toPx() })
+        val latestWidth = rememberUpdatedState(width)
+
+        fun follow(track: Track, finger: Finger) {
+            if (finger.waiting && finger.moved && drag == null) {
+                finger.waiting = false
+                val view = current.value.view
+                drag = LaneDrag(track.id, track.start, maxOf(1, view.end - view.first), track.start)
+                dragged.value(track.start)
+            }
+            val held = drag?.takeIf { it.id == track.id } ?: return
+            val wide = latestWidth.value
+            val by = (finger.travel.toDouble() / wide * held.length).roundToLong()
+            val within = (with(density) { SNAP.toPx() }.toDouble() / wide * held.length).toLong()
+            val start = Placing.snapped(track, held.from + by, current.value.tracks, cursor.value, within)
+            if (start != held.start) {
+                drag = held.copy(start = start)
+                dragged.value(start)
+            }
+        }
+
+        Box(Modifier.fillMaxWidth()) {
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+                for (track in state.tracks) {
+                    key(track.id) {
+                        val finger = remember { Finger() }
+                        val latest = rememberUpdatedState(track)
+                        DisposableEffect(Unit) { onDispose { end(track.id) } }
+                        Lane(
+                            track = track,
+                            peaks = state.shapes[track.id] ?: NO_PEAKS,
+                            view = state.view,
+                            start = drag?.takeIf { it.id == track.id }?.start ?: track.start,
+                            selected = track.id == state.currentId,
+                            enabled = state.ready,
+                            finger = finger,
+                            // During a drag, what is shown stays that of the lane that is dragged.
+                            onChoose = {
+                                if (drag == null) {
+                                    choose.value(track.id)
+                                }
+                            },
+                            onDragStart = {
+                                if (drag == null && finger.primary) {
+                                    choose.value(track.id)
+                                    finger.waiting = true
+                                    follow(latest.value, finger)
+                                }
+                            },
+                            onDrag = { follow(latest.value, finger) },
+                            onDragStop = {
+                                follow(latest.value, finger)
+                                val held = drag?.takeIf { it.id == track.id }
+                                finger.waiting = false
+                                end(track.id)
+                                if (held != null && !finger.takenAway && current.value.ready) {
+                                    move.value(track.id, held.start)
+                                }
+                            },
+                            onNudge = onNudge,
+                            onColumns = onColumns,
+                        )
+                    }
+                }
+            }
+            CursorLine(cursor, state.view, Modifier.matchParentSize())
+        }
+    }
+}
+
+/** The name above the shape, which is at its place in time. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun Lane(
+    track: Track,
+    peaks: FloatArray,
+    view: FrameRange,
+    start: Long,
+    selected: Boolean,
+    enabled: Boolean,
+    finger: Finger,
+    onChoose: () -> Unit,
+    onDragStart: () -> Unit,
+    onDrag: () -> Unit,
+    onDragStop: () -> Unit,
+    onNudge: (Int, Long) -> Unit,
+    onColumns: () -> Unit,
+) {
+    val spoken = phrase(
+        Phrases.mixLane, track.recording.name, TimeLine.text(start), TimeLine.text(track.end - track.start),
+    )
+    val label = if (track.muted) "$spoken, ${phrase(Phrases.mixMuted)}" else spoken
+    val latest = Placing.placed(track, TimeLine.LONGEST)
+    val frame = if (selected) {
+        Modifier.border(FRAME, MaterialTheme.colorScheme.primary, RoundedCornerShape(6.dp))
+    } else {
+        Modifier
+    }
+    val requester = remember { BringIntoViewRequester() }
+    LaunchedEffect(selected) {
+        if (selected) {
+            // A track just added is not laid out yet.
+            withFrameNanos {}
+            requester.bringIntoView()
+        }
+    }
+    Box(
+        Modifier.fillMaxWidth()
+            .heightIn(min = LANE_HEIGHT)
+            .bringIntoViewRequester(requester)
+            .testTag("lane_${track.id}")
+            // Before the two others: it sees each event before they do.
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    finger.travel = 0f
+                    finger.takenAway = false
+                    finger.moved = false
+                    finger.waiting = false
+                    finger.primary = down.type != PointerType.Mouse || currentEvent.buttons.isPrimaryPressed
+                    // A mouse starts a drag after almost nothing: a click that shakes is not one.
+                    val slop = slop(down.type)
+                    var id = down.id
+                    var from = down.position.x
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        val change = event.changes.firstOrNull { it.id == id } ?: break
+                        if (change.takenAway) {
+                            finger.takenAway = true
+                            break
+                        }
+                        finger.travel = change.position.x - from
+                        if (abs(finger.travel) > slop) {
+                            finger.moved = true
+                        }
+                        if (!change.pressed) {
+                            // As draggable does, the drag goes on with another finger of the lane.
+                            val other = event.changes.firstOrNull { it.pressed } ?: break
+                            id = other.id
+                            from = other.position.x - finger.travel
+                        }
+                    }
+                }
+            }
+            .selectable(selected = selected, enabled = enabled, onClick = onChoose)
+            // Sideways only: a drag up or down is left to the column that scrolls.
+            .draggable(
+                rememberDraggableState { onDrag() },
+                Orientation.Horizontal,
+                enabled = enabled,
+                onDragStarted = { onDragStart() },
+                onDragStopped = { onDragStop() },
+            )
+            .semantics {
+                contentDescription = label
+                if (!enabled) {
+                    disabled()
+                }
+                val now = start.toDouble() / TICKS_PER_SECOND
+                progressBarRangeInfo =
+                    ProgressBarRangeInfo(now.toFloat(), 0f..(latest.toDouble() / TICKS_PER_SECOND).toFloat())
+                setProgress { seconds ->
+                    // A screen reader asks for a step of its own size: only its direction counts.
+                    val moves = enabled && seconds != now.toFloat()
+                    if (moves) {
+                        onNudge(track.id, if (seconds > now.toFloat()) SPOKEN_STEP else -SPOKEN_STEP)
+                    }
+                    moves
+                }
+            }
+            .then(frame),
+    ) {
+        // The label says it all.
+        val inside = Modifier.fillMaxWidth().padding(top = TOP_PADDING, bottom = BOTTOM_PADDING)
+        Column(inside.clearAndSetSemantics {}) {
+            Row(Modifier.padding(horizontal = NAME_INSET)) {
+                val style = MaterialTheme.typography.bodySmall
+                val color = if (track.muted) dimColor() else MaterialTheme.colorScheme.onSurface
+                Text(
+                    track.recording.name,
+                    modifier = Modifier.weight(1f, fill = false),
+                    style = style,
+                    color = color,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (track.muted) {
+                    Text(phrase(Phrases.mixMutedAfterName, phrase(Phrases.mixMuted)), style = style, color = color)
+                }
+            }
+            Box(Modifier.fillMaxWidth().padding(horizontal = TIME_MARGIN).height(SHAPE_HEIGHT).clipToBounds()) {
+                LaneShape(track, peaks, view, start, onColumns)
+            }
+        }
+    }
+}
+
+/**
+ * The shape of [track] for [view] and one view more on each side, at the track's own start. A drag to [start] only moves
+ * it sideways: its columns are not computed again.
+ */
+@Composable
+private fun LaneShape(track: Track, peaks: FloatArray, view: FrameRange, start: Long, onColumns: () -> Unit) {
+    val first = TimeLine.frames(view.first - track.start, track.sampleRate)
+    val length = TimeLine.frames(view.end - track.start, track.sampleRate) - first
+    val around = FrameRange(first - length, first + 2 * length)
+    val views = maxOf(1.0, (view.end - view.first).toDouble())
+    Box(
+        Modifier.fillMaxSize()
+            .layout { measurable, constraints ->
+                val width = constraints.maxWidth
+                val placeable = measurable.measure(Constraints.fixed(3 * width, constraints.maxHeight))
+                val shift = ((start - track.start) / views * width).roundToInt()
+                layout(width, placeable.height) { placeable.place(shift - width, 0) }
+            }
+            .alpha(if (track.muted) MUTED_ALPHA else 1f),
+    ) {
+        WaveShape(
+            peaks, track.numFrames, around, track.scale, 0.dp, onColumns,
+            Modifier.onlySound(around, track.numFrames, 0.dp, SHORTEST_SOUND),
+        )
+    }
+}
+
+/** The only reader of the cursor here, and only when drawing: the lanes are not redrawn with it. */
+@Composable
+private fun CursorLine(cursor: StateFlow<Long>, view: FrameRange, modifier: Modifier) {
+    val at by cursor.collectAsState()
+    val color = MaterialTheme.colorScheme.onSurface
+    Spacer(modifier.testTag("lanes_line").drawBehind { drawCursor(view, at, color) })
+}

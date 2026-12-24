@@ -181,4 +181,39 @@ object Phrases {
     val mixEarlier = Phrase("Start earlier")
     val mixLater = Phrase("Start later")
     val mixLevelOf = Phrase("Level of %1\$s, %2\$d dB")
+
+    // The tracks, in the Edit tab. "Export" below is what "Save" was: that word waits for the projects (006).
+    val tracksBrowse = Phrase("Browse…")
+    val tracksAdd = Phrase("Add a track")
+    val tracksPickerTitle = Phrase("Add tracks")
+    val tracksAddPicked = Phrase("Add %1\$d")
+    val tracksCannotOpen = Phrase("%1\$s cannot be opened.")
+    val tracksHintOne = Phrase("Drag on the waveform to trim, cut or fade.")
+    val tracksHintSeveral = Phrase("Waveform: drag to select. Track: drag to move.")
+    val tracksUnselect = Phrase("Unselect")
+    val tracksOnly = Phrase("This track only")
+    val tracksStartHere = Phrase("Start here")
+    val tracksTypeTime = Phrase("Type a time such as 1:02.35.")
+    val tracksExport = Phrase("Export")
+    val tracksExportName = Phrase("Name")
+    val tracksExportEverything = Phrase("Everything")
+    val tracksExporting = Phrase("Exporting…")
+    val tracksExportNote = Phrase(
+        "Makes one audio file, in your recordings. Tracks and edits are not saved: closing the app loses them.",
+    )
+    val tracksExportedAs = Phrase("Exported as %1\$s. It is in the Record tab.")
+    val tracksTurnedDown = Phrase("Too loud: turned down by %1\$d dB.")
+    val tracksSoundGone = Phrase("%1\$s can no longer be read. Remove it.")
+    val tracksLeaveQuestion = Phrase("Close the tracks? What was not exported is lost.")
+    val tracksOpenQuestion = Phrase("Tracks are open. Add %1\$s to them, or close them? What was not exported is lost.")
+    val tracksQuestionAdd = Phrase("Add")
+    val tracksQuestionCloseThem = Phrase("Close them")
+    val tracksQuestionClose = Phrase("Close")
+
+    // Spoken only.
+    val tracksClose = Phrase("Close the tracks")
+    val tracksStartAt = Phrase("Start %1\$s at %2\$s")
+    val tracksStartOf = Phrase("Start of %1\$s, %2\$s, change")
+    val tracksPickerRow = Phrase("Select %1\$s, %2\$s long")
+    val tracksRemove = Phrase("Remove %1\$s")
 }

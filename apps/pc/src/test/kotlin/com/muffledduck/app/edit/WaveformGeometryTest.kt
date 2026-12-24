@@ -60,6 +60,24 @@ class WaveformGeometryTest {
     }
 
     @Test
+    fun aViewThatStartsBeforeTheSoundOrEndsAfterItIsEmptyThere() {
+        val peaks = floatArrayOf(0.1f, 0.5f, 0.2f, 0.3f)
+        fun columns(first: Long, end: Long, count: Int) =
+            WaveformGeometry(FrameRange(first, end), width = 100f, margin = 0f).columns(peaks, 256, count)
+        val inside = columns(0, 256, 4)
+        assertArrayEquals(floatArrayOf(0.1f, 0.5f, 0.2f, 0.3f), inside, 0f)
+        assertArrayEquals(floatArrayOf(0f, 0f) + inside + floatArrayOf(0f, 0f), columns(-128, 384, 8), 0f)
+        // A column that is half before the sound holds the half that is in it.
+        assertArrayEquals(floatArrayOf(0.1f, 0.5f, 0.3f), columns(-64, 320, 3), 0f)
+        // All of it before, and all of it after.
+        assertArrayEquals(FloatArray(4), columns(-512, -256, 4), 0f)
+        assertArrayEquals(FloatArray(4), columns(-256, 0, 4), 0f)
+        assertArrayEquals(FloatArray(4), columns(256, 512, 4), 0f)
+        // Before the sound, with columns narrower than a frame.
+        assertArrayEquals(floatArrayOf(0f, 0f, 0.1f, 0.1f), columns(-1, 1, 4), 0f)
+    }
+
+    @Test
     fun theFrameUnderThePointerStaysWithinOnePixelWhenZooming() {
         val width = 1000f
         var view = FrameRange(0, numFrames)

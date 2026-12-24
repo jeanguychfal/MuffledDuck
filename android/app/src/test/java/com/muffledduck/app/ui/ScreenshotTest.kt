@@ -637,6 +637,9 @@ class ScreenshotTest {
 
     private fun assertWhole(tag: String) {
         val node = compose.onNodeWithTag(tag).assertIsDisplayed().fetchSemanticsNode()
+        if (kotlin.math.abs(node.size.width - node.boundsInRoot.width) > 1f) {
+            File("build/outputs/roborazzi/debug_$tag.png").writeText("${node.size} ${node.boundsInRoot}")
+        }
         assertEquals("$tag is cut off", node.size.height.toFloat(), node.boundsInRoot.height, 1f)
         assertEquals("$tag is cut off", node.size.width.toFloat(), node.boundsInRoot.width, 1f)
     }

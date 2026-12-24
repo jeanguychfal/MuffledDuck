@@ -174,6 +174,14 @@ class MixScreenTest {
         waitForIdle()
     }
 
+    /** With the clock stopped: [ms] go by, with the screen redrawn meanwhile, as a single advance would not. */
+    private fun DesktopComposeUiTest.passes(ms: Int) {
+        repeat(ms / 100) {
+            mainClock.advanceTimeBy(100)
+            waitForIdle()
+        }
+    }
+
     private val mixControls = arrayOf(
         "mix_back", "mix_save", "play_Mix", "mix_position", "mix_mute", "mix_remove", "mix_earlier", "mix_later", "mix_level",
         "mix_add",
@@ -359,15 +367,15 @@ class MixScreenTest {
             moveTo(center)
             press()
         }
-        mainClock.advanceTimeBy(1000)
+        passes(1000)
         val before = sounds[0].startCs
         assertTrue("$before steps", before > 0)
         record.record()
-        mainClock.advanceTimeBy(1000)
+        passes(1000)
         assertTrue(app.recorder.taking)
         assertEquals(before, sounds[0].startCs)
         onNodeWithTag("mix_later").performMouseInput { release() }
-        mainClock.advanceTimeBy(500)
+        passes(500)
         assertEquals(before, sounds[0].startCs)
         mainClock.autoAdvance = true
         app.recorder.hear(1000)

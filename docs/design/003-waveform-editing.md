@@ -3,7 +3,7 @@
 - **Status:** Ready for development, PO review at the end
 - **ADRs:** [0008: the edits](../adr/0008-edit-library.md), [0009: the editor in the app](../adr/0009-editor-in-the-app.md)
 - **Partly replaced by [004](004-edit-tab-import.md):** the PO wants editing in a tab of its own, with import. The editor stays as described here,
-  but it opens from the **Edit** tab, and "the list" it returns to is that tab's first screen. Parts marked *(004)* are no longer right.
+  but it opens in the **Edit** tab, and "the list" it returns to is that tab's first screen. Parts marked *(004)* are no longer right.
 
 ## Goal
 
@@ -16,7 +16,7 @@ The sketches and rules are the same on the phone and on the PC, unless said othe
 
 ## Main path
 
-1. *(004: tap the recording in the **Edit** tab.)* In the **Record** tab, open **⋮** on a recording and choose **Edit**. The editor takes the place of the tab's content, with the
+1. *(004: or tap the recording in the **Edit** tab, where the editor now opens.)* In the **Record** tab, open **⋮** on a recording and choose **Edit**. The editor takes the place of the tab's content, with the
    whole waveform.
 2. Drag across the music to select it. Move the two grips to adjust, zoom in to be precise.
 3. Tap **▶** to hear the selection, then **Trim**. The noise before and after is gone.
@@ -73,7 +73,7 @@ The landscape sketch in a wide window, the portrait one in a narrow window, by t
 
 ### Existing screens that change
 
-*(004: **Edit** is removed from this menu again. See [the new list](004-edit-tab-import.md#existing-screens-that-change).)*
+*(004: **Edit** now opens the recording in the Edit tab. See [the new list](004-edit-tab-import.md#existing-screens-that-change).)*
 
 | Screen | Change |
 |---|---|
@@ -86,7 +86,7 @@ Nothing else. Of the 45 phone screenshots, only `record_menu_portrait` and `reco
 ### The editor's place
 
 *(004: it is in the Edit tab, and a take can start while it is open. See [the tab](004-edit-tab-import.md#the-tab) and
-[the takes](004-edit-tab-import.md#with-the-record-tab).)*
+[the takes](004-edit-tab-import.md#takes-while-a-sound-is-open).)*
 
 - It is part of the Record tab, not a sixth tab: it needs a recording, which is chosen there. One recording at a time.
 - Another tab can be opened meanwhile. Back on **Record**, the editor is as it was: edits, selection, cursor and zoom.
@@ -264,7 +264,7 @@ How each is checked: **Test** = automated · **Phone CI** = Android jobs · **Ph
 
 - **AC1** (Phone CI) *(replaced by AC1 of 004)* **:** Of the 45 existing phone screenshots, only `record_menu_portrait` and `record_menu_landscape` change, and only by **Edit** at the top
   of the menu.
-- **AC2** (Test) *(replaced by AC6, AC7 and AC11 of 004)* **:** **Edit** opens the editor in the Record tab, with the name and the whole waveform. It is disabled during a take, like the rest of the
+- **AC2** (Test) *(replaced by AC6, AC7, AC11 and AC30 to AC32 of 004)* **:** **Edit** opens the editor in the Record tab, with the name and the whole waveform. It is disabled during a take, like the rest of the
   menu.
 - **AC3** (Test, Phone)**:** A take of 2 minutes shows its waveform within 1 second on the PO's phone. A 30-minute take opens, can be edited and saved, and
   does not crash the app.
@@ -337,7 +337,7 @@ Each is the simplest one found. All can be changed.
 
 | # | Choice | Instead of |
 |---|---|---|
-| 1 | **Overruled by the PO, see [004](004-edit-tab-import.md).** The editor opens from **⋮ > Edit**, inside the Record tab | A sixth tab, or a tap on the row |
+| 1 | **Overruled by the PO: the editor is in a tab of its own, see [004](004-edit-tab-import.md).** The editor opens from **⋮ > Edit**, inside the Record tab | A sixth tab, or a tap on the row |
 | 2 | *Save* always makes a new recording, "*name* edited", without asking | Replacing the original, or asking for a name |
 | 3 | One finger selects; two fingers, or the small waveform, scroll | One finger scrolls, and a long press selects |
 | 4 | The fades cover the selection | A length to choose in a dialog |

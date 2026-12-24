@@ -1,6 +1,6 @@
-# 0010: Imports are decoded by our own C++ code on a background thread; Android decodes only what it cannot
+# 0010: Imports are decoded by miniaudio on both apps, on a background thread
 
-- **Status:** Proposed
+- **Status:** Accepted, 2026-12-24
 - **Date:** 2026-12-23
 - **Feature:** 004-edit-tab-import, on the same branch and pull request as 003
 - **Design doc:** [004-edit-tab-import](../design/004-edit-tab-import.md)
@@ -12,8 +12,9 @@ The import, the sixth tab, and a take while the editor is open. The editor stays
 
 - `miniaudio` 0.11.26 is in the project, for the PC's sound only: one header, downloaded by CMake with a hash, public domain or MIT-0. It also holds decoders for
   WAV, MP3 and FLAC, which we switch off (`MA_NO_DECODING`). The phone's build does not compile it.
-- Android decodes AAC, Vorbis, Opus, MP3 and FLAC. Google promises only 8 and 16-bit WAV, and FLAC up to 48 kHz in mono or stereo
+- For Android's own decoders, Google promises only 8 and 16-bit WAV, and FLAC up to 48 kHz in mono or stereo
   ([supported formats](https://developer.android.com/media/platform/supported-formats)). The design wants 24-bit and float WAV, exactly.
+- The Product Owner wants the same formats on both apps: WAV, MP3 and FLAC. Others may come later.
 - `audio-control` runs one task at a time: a take cannot start while something else holds it.
 - `RecordingStore` already has `.wav.saving`: deleted at the next start without a notice, renamed at the end.
 
@@ -38,12 +39,13 @@ The import, the sixth tab, and a take while the editor is open. The editor stays
 
 | Question | Chosen | Rejected |
 |---|---|---|
-| Decoders | **miniaudio for WAV, MP3 and FLAC on both; Android's decoder only for the rest** (M4A, OGG). Same result on every phone, 24-bit exact, tested in the container and on Windows | Android for all but WAV: a third reader for WAV, results that differ by phone, tests only on the emulator. FFmpeg: large, LGPL, a build of its own for each system. Media3: a large dependency, for the phone only |
-| Language of the Android decoder | **C++, `AMediaExtractor` and `AMediaCodec` of the NDK** (part of Android, no new dependency), behind the same interface as miniaudio | Kotlin `MediaCodec`: samples cross JNI in the other direction, a second path through the import |
-| Reading the chosen file on the phone | **Copy it to the app's cache first**, then decode a normal file | Decoding from the `Uri`: a cloud file may be a pipe, in which neither M4A nor the count of MP3 frames can go back. Both ways would be needed |
+| Decoder | **miniaudio, on both apps.** Same result everywhere, 24-bit exact, tested in the container and on Windows | Android's decoders on the phone: a separate reader for WAV, results that differ by phone, tests only on the emulator. FFmpeg: large, LGPL, a build of its own for each system |
+| Reading the chosen file on the phone | **Copy it to the app's cache first**, then decode a normal file | Decoding from the `Uri`: a cloud file may be a pipe, and miniaudio has to go back in the file. Both ways would be needed |
 | Thread | **`Dispatchers.IO`**; only the choice of the partial file and the final rename run on `audio-control` | All on `audio-control`: **Record** waits, up to a minute on a slow phone. A single import thread: one stuck cloud file would block the next import |
 | Cancel | **Kotlin asks for one step at a time**, 1 s of sound, and looks at a flag between two | A callback or an atomic across JNI |
 | The picker | **A `LocalPickSound` function given by each platform** around `AppShell` | A `SystemBack`-like function in the tab: rotating changes the layout, and the phone then loses the answer of a picker that was open |
+| Types in the phone's picker | **All files; a wrong one is refused after the choice** | `audio/*`: hides a valid file whose source gives no type or a vague one, such as `application/octet-stream`. A list of types: never complete |
+| How a tool changes the tab | **`LocalOpenTool`, given by the shell**, which holds the selected tab | The selected tab in a controller: it would have to be saved and restored by hand after Android stops the app |
 | Tight rail | **Material's rail with lower items** | Our own rail; scrolling; hiding the names |
 
 ## Decision
@@ -51,7 +53,7 @@ The import, the sixth tab, and a take while the editor is open. The editor stays
 ```
 PickedSound ─► ImportController ──► ImportEngine (NativeImportEngine: JNI) ─► bridge::SoundImport ─► io::WavAppender
 (phone: Uri      │   state, cancel        io::openSoundFile (miniaudio): WAV, MP3, FLAC ┘  mono, limits
- PC: file)       │                        else openPlatformSound: phone MediaCodecSound, PC nothing
+ PC: file)       │
                  ├── RecordingStore       "name.wav.saving", rename
                  └── onImported ─► RecordController: the list, then editor.open(copy) if nothing is missing
 ```
@@ -80,10 +82,10 @@ PickedSound ─► ImportController ──► ImportEngine (NativeImportEngine: 
 
 ### Sound
 
-- `openSoundFile` does not trust the name. A file that starts with `OggS`, or has `ftyp` at byte 4, is not given to miniaudio, whose MP3 search could find something in it.
+- `openSoundFile` looks at the content, never at the name.
 - Mono: the average of all channels, in `double`. `WavAppender` already cuts at the maximum and turns NaN into silence.
-- `MediaCodecSound`: first audio track. Rate and channels come from the **decoder's** output format, not from the track (they differ for HE-AAC). Samples are 16-bit, or
-  float if `"pcm-encoding"` is 4. A format that changes on the way, or 2 s without any answer of the decoder, is an error.
+- **A new format** is a new `ISoundStream` in `io/`, chosen in `openSoundFile`; if it needs the system's decoder, its class stays with that app and JNI hands it to `SoundImport`.
+  Nothing else in the import knows the formats, except the texts. Nothing is built for this now.
 
 ### A part is missing
 
@@ -97,19 +99,19 @@ miniaudio does not report damage, the sound just ends early: a FLAC with 400 bad
 | Less than 90% read | `NotASound` |
 | No stated length | `Done`: it cannot be known |
 
-- **Sounds under 5 s:** 0.5 s can be more than 10% of them. The first line wins, so they are kept without a message. Checking the 90% first would refuse very short M4A files, whose
-  ordinary difference (about 0.05 s) can be over 10%.
+- **Sounds under 5 s:** 0.5 s can be more than 10% of them. The first line wins, so they are kept without a message, as the design says.
 - A `SoundError` in the middle counts as the end of the sound if a length is stated; otherwise the file is refused, since it is known to be damaged but not by how much.
 - **WAV:** `openSoundFile` takes the length from the header, with `readLayout`, which gets one more field: the size as written, beside the size present. This covers the
   16-bit, 24-bit and float files that the design promises. For other WAV files `readLayout` refuses the format, and miniaudio's corrected length is used: a missing part is not seen.
 - **Not stated**, for a WAV: 0, or 0x7FFFF000 and more when the file holds less. This includes 0xFFFFFFFF, and the "2 GB" that some programs write when they do not know the end.
 - **MP3 without a stated length:** miniaudio counts the frames that are there, so a cut is not seen, as the design says.
-- **Phone, M4A and OGG:** the track's duration. For anything else that Android opens (AMR, raw AAC) the duration may be a guess: `expectedFrames()` is 0.
 
 ### The phone's picker
 
-- `MuffledDuckApp` holds `rememberLauncherForActivityResult(OpenDocument())`, with `audio/*` and `application/ogg`. It is above the layouts, so it is the same launcher after
+- `MuffledDuckApp` holds `rememberLauncherForActivityResult(OpenDocument())`, with `*/*`. It is above the layouts, so it is the same launcher after
   a rotation, and after Android has killed and restarted the app: the answer then arrives when the screen is back. The selected tab is saved as today.
+- **No filter:** pictures and documents show too, and the user may choose one. It is then refused with the text that names the three formats. In exchange, no valid file is hidden, wherever it
+  comes from.
 - The `Uri` is read at once and never kept, so no lasting permission is needed.
 - The copy goes to `cacheDir/import/`, one file per import, deleted at the end of the decoding. The folder is emptied at the app's start. The copy stops when less than
   50 MB would be free: a wrong choice must not fill the phone.
@@ -120,9 +122,8 @@ miniaudio does not report damage, the sound just ends early: a FLAC with 400 bad
 
 ### The PC's picker
 
-`java.awt.FileDialog`, the Windows window, with `*.wav;*.mp3;*.flac`. It is modal, but Swing goes on running the app's tasks. The file is read in place, without a copy.
-The same flag as on
-the phone ignores a second click that was already on its way. In tests, `PcContent` gets a function that returns a file.
+`java.awt.FileDialog`, the Windows window, with `*.wav;*.mp3;*.flac`: on a PC the ending can be trusted, and typing `*` as the name shows every file. It is modal, but Swing goes on
+running the app's tasks. The file is read in place, without a copy. The same flag as on the phone ignores a second click that was already on its way. In tests, `PcContent` gets a function that returns a file.
 
 ### A take while the editor is open
 
@@ -136,7 +137,27 @@ the phone ignores a second click that was already on its way. In tests, `PcConte
 | *Rename*, *Delete* of the open recording | Disabled in the menu, and refused by `RecordController` |
 | First screen during a take | `SystemBack {}`: back does nothing there (AC11) |
 
-The Edit tool has no needs, so the microphone and its banner follow without a special case: `editorOpen` in `AppShell` and the `setNeeds` calls of `RecordTool` are removed.
+The Edit tool has no needs, so the microphone and its banner follow without a special case: `editorOpen` in `AppShell` is removed.
+
+### Edit in the menu of the Record tab
+
+`RecordTool` does, in one go on the main thread: `if (record.canEdit()) { openTool("edit"); record.edit(recording) }`.
+
+- **`openTool`** is `LocalOpenTool`. The shell gives the tool's needs to `AudioController` **at once**, then selects the tab. The microphone's closing is therefore queued on `audio-control` before
+  the sound's loading, and it does not start in between. The shell's own effect then repeats the same needs, and pauses the playback of the list. `RecordTool` no longer calls `setNeeds`.
+- **`canEdit()`** is false during a take, an import or a save. It disables **Edit** in the menu, which follows it while open, and is checked again at the tap: refused, the tab does not change.
+- **`edit(recording)`** is also what a row of the first screen calls. It clears the import's message, then `editor.open(recording)`:
+
+| In the editor | `open(recording)` |
+|---|---|
+| Nothing | Opens it |
+| This recording | Nothing |
+| Another one, no edits and none being worked out | Closes it, opens the new one |
+| Another one, with edits or one being worked out | Keeps `recording` as **requested** and asks the existing question |
+
+- `discard()` closes, then opens the requested recording if there is one. `cancelLeaving()`, `leave()` and `setBlocked(true)` forget it.
+- The requested recording is a field of `EditController`, which belongs to the app, beside `askingToDiscard`: both survive a rotation, a resize and a tab change. If Android stops the app, the edits are lost
+  anyway, and so is the question.
 
 ### Six tabs
 
@@ -187,9 +208,6 @@ public:
     [[nodiscard]] std::optional<double> progress() const noexcept;
 };
 }
-
-// bridge/jni/JniPlatform.hpp: one more function. Null: this system has none, or it refuses the file. PC: always null.
-[[nodiscard]] std::unique_ptr<io::ISoundStream> openPlatformSound(const std::filesystem::path& file);
 ```
 
 `SoundImport` refuses (`NotASound`) a rate outside 8 to 192 kHz and less than 0.05 s. The limits shared with `EditHost` become its public constants.
@@ -226,14 +244,22 @@ class ImportController(engine, store, copies: File?, scope, engineDispatcher, im
 }
 
 // Changes in existing classes
-class EditController { val recording: StateFlow<Recording?>; internal fun setBlocked(value: Boolean) }   // replace isOpen and blocked
+class EditController {
+    val recording: StateFlow<Recording?>                                     // the open one. Replaces isOpen
+    internal fun setBlocked(value: Boolean)                                  // replaces blocked
+    fun open(recording: Recording)                                           // may ask first, see the table above
+}
 class EditState { val blocked: Boolean = false }                             // last; when true, canTrim, canCut... are false
 class RecordController(/* ... */ importEngine: ImportEngine = ImportEngine { _, _ -> null }, importCopies: File? = null,
-                       importDispatcher: CoroutineDispatcher = Dispatchers.IO) { val importer: ImportController }
+                       importDispatcher: CoroutineDispatcher = Dispatchers.IO) {
+    val importer: ImportController
+    fun canEdit(): Boolean
+    fun edit(recording: Recording)                                           // nothing if !canEdit()
+}
 class RecordingStore { fun newImport(name: String): PendingTake }            // "name.wav.saving"; commit() finds the free name
 object RecordingNames { fun imported(fileName: String?): String }
-class PlatformTexts { val importFormats: Phrase; val importRefused: Phrase }
-internal val LocalPickSound: ProvidableCompositionLocal<() -> Unit>          // com.muffledduck.app.ui.edit
+internal val LocalPickSound: ProvidableCompositionLocal<() -> Unit>          // com.muffledduck.app.ui.edit. Given by each platform
+internal val LocalOpenTool: ProvidableCompositionLocal<(id: String) -> Unit> // com.muffledduck.app.ui, Tool.kt. Given by AppShell
 ```
 
 - `imported`: takes off the ending only if it has 1 to 5 letters or digits with at least one letter, so "2026-12-22 14.30.05" stays whole. Forbidden and
@@ -246,98 +272,89 @@ internal val LocalPickSound: ProvidableCompositionLocal<() -> Unit>          // 
 | # | Answer |
 |---|---|
 | 1 | Lower items, 51 dp at 336 dp; names of a fixed size when it is tight; the bar's limit becomes 10 dp. Tested with a window of 336 dp |
-| 2 | miniaudio on both for WAV, MP3, FLAC. Android only for M4A and OGG |
+| 2 | miniaudio on both apps, for WAV, MP3 and FLAC |
 | 3 | `Dispatchers.IO`, by steps of 1 s of sound. Given up at once on the screen; ends carry a number and go through the main thread |
-| 4 | The length is known for WAV, MP3 and FLAC, and nearly always for M4A and OGG. Without it, the limit stops the import at 31 minutes |
+| 4 | The length is nearly always known. Without it, the limit stops the import at 31 minutes |
 | 5 | The launcher is above the layouts, so the answer arrives after a restart. The `Uri` is copied at once; a slow source shows a bar without a value |
 | 6 | [The table above](#a-take-while-the-editor-is-open). `PlaybackController` does not change |
-| 7 | Yes for MP3: 0.4 s here. If the phone is 10 times slower, 4 s. M4A and OGG were not measured |
+| 7 | Yes for MP3: 0.4 s here. If the phone is 10 times slower, 4 s |
 
 ## Settled with the designer
-
-The design now says all of this.
 
 1. An error stays until the next import or the opening of a recording: watching every tap of the tab would cost more.
 2. A missing part is told, never silent, and the editor stays closed: [the rule](#a-part-is-missing).
 3. In a tight rail the names do not grow with the text size. At 150% they would need 64 dp each, 412 in all.
 4. After **Cancel**, a cloud app that does not answer can keep its temporary copy open longer. The user does not wait.
-5. M4A and OGG are tested on the emulator only, so in full CI runs, not on each push.
-6. The screen stays on during an import.
-7. More formats pass than promised (8-bit and 32-bit WAV, AIFF, AMR on the phone). Refusing them would need code.
-8. **Record** during the final rename keeps the complete import.
+5. The screen stays on during an import.
+6. More formats pass than promised (8-bit and 32-bit WAV, AIFF). Refusing them would need code.
+7. **Record** during the final rename keeps the complete import.
 
 **One detail left:** a WAV that states a length of 0, as after a crash of some recorders, is **refused**, not imported: miniaudio reads nothing from it (tested). The user is told, so nothing is
 lost silently. To import it, we would have to guess where the sound ends, in a WAV reader of our own. Not worth it.
 
-OGG Vorbis on the PC would cost one more public domain file, `stb_vorbis`, that miniaudio knows how to use; Opus would need a real library. M4A on Windows: Media Foundation, about one
-task. Neither is worth it now.
-
 ## Tests
 
-**Test sounds** in `tests/sounds/`: `tone.mp3`, `tone.flac`, `tone.m4a`, `tone-vorbis.ogg`, `tone-opus.ogg`, 1 s, 440 Hz, stereo; and `long.mp3`, `long.flac`,
-8 s, 8 kHz, mono, long enough to miss more than 0.5 s and still have 90%. **106 KB in all**, made once with FFmpeg and committed, with the commands in a `README.md`. No network, no licence
+**Test sounds** in `tests/sounds/`: `tone.mp3`, `tone.flac`, 1 s, 440 Hz, stereo; and `long.mp3`, `long.flac`,
+8 s, 8 kHz, mono, long enough to miss more than 0.5 s and still have 90%. **85 KB in all**, made once with FFmpeg and committed, with the commands in a `README.md`. No network, no licence
 question. WAV files are written by the tests. The cut files are the first 93% and 70% of the bytes of the long ones.
 
 | Where | What |
 |---|---|
-| **Container and CI, GoogleTest `io`** | `openSoundFile`: MP3 and FLAC give 440 Hz within 1 cent and 1 s within 0.1 s. WAV 16, 24, float, 1, 2 and 6 channels. Refused: text, picture bytes, empty, `ftyp`, `OggS`. **AC28:** `expectedFrames()` of a WAV cut short is the header's; 0, 0x7FFFF000 and 0xFFFFFFFF give 0; an MP3 and a FLAC cut to 93% state their whole length |
+| **Container and CI, GoogleTest `io`** | `openSoundFile`: MP3 and FLAC give 440 Hz within 1 cent and 1 s within 0.1 s. WAV 16, 24, float, 1, 2 and 6 channels. Refused: text, picture bytes, empty, the first bytes of an M4A and of an OGG. **AC28:** `expectedFrames()` of a WAV cut short is the header's; 0, 0x7FFFF000 and 0xFFFFFFFF give 0; an MP3 and a FLAC cut to 93% state their whole length |
 | **The same, `bridge`** | `SoundImport` with a fake stream: mono 16 and 24-bit identical, stereo within 1 step; clipping, NaN; 1860 s passes and one frame more is `TooLong`, with and without a stated length; 0.04 s; rates. **30 minutes: no read asks for more than 1 s** (AC22). Target in a missing folder. **AC28:** missing 0.5 s and one frame more, also in a sound of 1 s; 90% and one frame less; no stated length; an error in the middle with and without one |
-| **Container, `pc-linux`, `pc-windows`: `PT/edit/`, no drawing** | `ImportController` with fakes: every row of the tables; cancel in each phase, also with an `open()` that never returns; late ends; a second import; names; nothing with a name in the log. **AC28:** with `partlyRead`, the copy is first in the list and the editor is closed; the message goes with the next import or opening. **AC29:** `PcLoop` keeps the computer awake. `EditController` and `RecordController`: AC6, AC8 to AC13 |
+| **Container, `pc-linux`, `pc-windows`: `PT/edit/`, no drawing** | `ImportController` with fakes: every row of the tables; cancel in each phase, also with an `open()` that never returns; late ends; a second import; names; nothing with a name in the log. **AC28:** with `partlyRead`, the copy is first in the list and the editor is closed; the message goes with the next import or opening. **AC29:** `PcLoop` keeps the computer awake. `EditController` and `RecordController`: AC6, AC8 to AC13, AC30 to AC32; every row of the table of [Edit in the menu](#edit-in-the-menu-of-the-record-tab), then *Discard* and *Cancel* |
 | **The same, real library: `NativeImportTest`** | WAV, MP3, FLAC from start to editor; the same three cut to 93% and 70% (AC28); source unchanged; `/dev/full` or a read-only folder gives `NotSaved`; process ended during an import, then `recover()` |
-| **`pc-linux` only: `PT/ui/`** | The first screen in its states, both lengths in the message, **Cancel** disabled while *Adding*, `onKeepScreenOn` during an import (AC29), spoken labels, 1000 × 640 and 360 × 480, no microphone; rail at 640 × 336 at 100, 150 and 200% |
-| **`Android APK` job, Robolectric** | Six tabs, back, menu, screenshots, "partly read" included. The picker with a false `ActivityResultRegistry`: two taps start it once, a third after the answer starts it again; with `StateRestorationTester` and a rotation in between. `UriSound` on Robolectric's `ContentResolver`: name, copy, cancel of a blocked read |
-| **`android-emulator`, full runs** | The five files through the real `MediaCodecSound` and miniaudio: 440 Hz within 1 cent, length within 0.1 s; the whole app with a `PickedSound` on a test file |
-| **By hand** | AC23, AC24. The time of an M4A of 4 minutes. The picker with "Don't keep activities" on, and with the app killed behind it |
-
-In the container, `MediaCodecSound.cpp` can only be compiled against stubs, as in [002-05](../devlog/002-05.md). The emulator is its only real test, so task 5 ends with a full manual run.
+| **`pc-linux` only: `PT/ui/`** | The first screen in its states, both lengths in the message, **Cancel** disabled while *Adding*, `onKeepScreenOn` during an import (AC29), spoken labels, 1000 × 640 and 360 × 480, no microphone. **Edit** in the menu: tab, question, disabled during an import and a save. **When the sound is loaded, the microphone is off and was not started again**, from an idle list and from one that plays (as in the tests of 003-06); refused, it runs as before. The question and the requested recording survive a resize. Rail at 640 × 336 at 100, 150 and 200% |
+| **`Android APK` job, Robolectric** | Six tabs, back, menu, a rotation while the question of **Edit** is open, screenshots, "partly read" included. The picker with a false `ActivityResultRegistry`: two taps start it once, a third after the answer starts it again; with `StateRestorationTester` and a rotation in between. `UriSound` on Robolectric's `ContentResolver`: name, copy, cancel of a blocked read |
+| **`android-emulator`, full runs** | The whole app with a `PickedSound` on `tone.mp3` and `tone.flac`: 440 Hz within 1 cent, then edit and save |
+| **By hand** | AC23, AC24. The picker with "Don't keep activities" on, and with the app killed behind it |
 
 ### Screenshots
 
 The procedure is that of [ADR 0009](0009-editor-in-the-app.md#screenshot-hashes), but 61 of 64 hashes change. Looking is not enough for AC1: a throwaway script takes both sets of
-pictures from the job logs, removes the bar (80 dp at the bottom) or the rail (80 dp on the left), and compares the rest pixel by pixel. For the two `record_menu_*`, the old set is
-that of `main`. Its output goes in the dev log.
+pictures from the job logs, removes the bar (80 dp at the bottom) or the rail (80 dp on the left), and compares the rest pixel by pixel. Its output goes in the dev log.
 
 ## What changes in ADR 0009
 
 - The editor is shown by the Edit tool, not by `RecordTool`. `isOpen` becomes `recording`.
-- `record()` no longer refuses while the editor is open; `open()` no longer closes the playback; `close()` closes only its own.
+- `record()` no longer refuses while the editor is open; `open()` no longer closes the playback, and may replace the sound that is open; `close()` closes only its own playback.
 - The microphone section: replaced by "the Edit tool has no needs".
 
 ## Consequences
 
 - No new dependency; the phone's build now downloads and compiles miniaudio, without its device part (`MA_NO_DEVICE_IO`). About 0.25 MB more per processor type.
 - The settings of miniaudio move from `MiniaudioConfig.hpp` to definitions of its CMake target, so that every user has the same ones.
-- A seventh tab needs another navigation, as the design says: 7 × 48 + 32 = 368 dp.
-- **Assumptions:** the phone is at most 10 times slower than the container. Android's decoder needs a few seconds for 4 minutes. `Modifier.height` gives the same result in 1.7.3 as in
-  1.5.12. The Windows file window filters by `*.wav;*.mp3;*.flac`. The NDK functions exist since Android 5; `"pcm-encoding"` is written as text because its
-  constant is newer than our oldest Android (8.0). To check in the NDK header.
+- A seventh tab does not fit: 7 × 48 + 32 = 368 dp. The Product Owner accepts a hamburger menu that selects a group of features when that happens.
+- **Assumptions:** the phone is at most 10 times slower than the container. `Modifier.height` gives the same result in 1.7.3 as in
+  1.5.12. The Windows file window filters by `*.wav;*.mp3;*.flac`.
 
 ## Tasks
 
 Short names as in [ADR 0009](0009-editor-in-the-app.md#tasks).
 
 ```
-1 native import ────────────────────────┐
-2 six tabs in the shell ──────────┐     ├─► 5 JNI, Android decoder ─┐
-3 editor and takes ─► 4 import ───┼─────┘                           ├─► 8 whole app
-                      logic       └─► 6 Edit tab ─► 7 pickers ──────┘
+1 native import   2 six tabs   3 editor and takes     need nothing
+3     ─► 4 import logic
+1 + 4 ─► 5 real engine
+2 + 4 ─► 6 Edit tab
+5 + 6 ─► 7 pickers, whole app
 ```
 
-Two developers: 1 and 2 beside 3 and 4, then 5 beside 6 and 7. Parallel tasks share no file.
+One developer: 1 to 7 in order. Two: 1 and 2 beside 3 and 4, then 5 beside 6. Parallel tasks share no file.
 
 **1 Native import** (`io`, `bridge`). Needs nothing.
 - Create `cmake/miniaudio/{CMakeLists.txt,MiniaudioImplementation.cpp}`, `io/include/muffledduck/io/SoundStream.hpp`, `io/src/SoundFile.cpp`,
   `bridge/include/muffledduck/bridge/SoundImport.hpp`, `bridge/src/SoundImport.cpp`, `tests/io/SoundFileTest.cpp`, `tests/bridge/SoundImportTest.cpp`,
-  `tests/sounds/{README.md,tone.mp3,tone.flac,tone.m4a,tone-vorbis.ogg,tone-opus.ogg,long.mp3,long.flac}`
+  `tests/sounds/{README.md,tone.mp3,tone.flac,long.mp3,long.flac}`
 - Change `CMakeLists.txt`, `io/CMakeLists.txt`, `io/src/WavFormat.hpp`, `audio/CMakeLists.txt`, `audio/src/{MiniaudioCaptureSource,MiniaudioOutput}.cpp`, `bridge/CMakeLists.txt`,
   `bridge/include/muffledduck/bridge/EditHost.hpp`, `bridge/src/EditHost.cpp`, `tests/CMakeLists.txt`, `.gitattributes` (the new endings are binary)
 - Delete `audio/src/{MiniaudioConfig.hpp,MiniaudioImplementation.cpp}`
 
-**2 Six tabs in the shell**, tested with six stand-in tools; five tabs do not change by a pixel. Needs nothing.
+**2 Six tabs in the shell**, and `LocalOpenTool`. Tested with six stand-in tools; five tabs do not change by a pixel. Needs nothing.
 - Create `S/ui/RailMetrics.kt` (pure function), `PT/RailMetricsTest.kt`, `PT/ui/SixTabsTest.kt`
-- Change `S/ui/AppShell.kt`
+- Change `S/ui/{AppShell,Tool}.kt`
 
-**3 Editor and takes** (Kotlin, nothing drawn). Needs nothing. Keeps `isOpen` for task 6 to remove.
+**3 Editor and takes** (Kotlin, nothing drawn): blocked, playback, `open` that may ask, `edit`, `canEdit`. Needs nothing. Keeps `isOpen` for task 6 to remove.
 - Create `PT/edit/EditorAndTakesTest.kt`
 - Change `S/edit/{EditController,EditState}.kt`, `S/record/RecordController.kt`, `PT/edit/EditControllerTest.kt`, `AT/record/RecordControllerTest.kt`
 
@@ -347,34 +364,31 @@ Two developers: 1 and 2 beside 3 and 4, then 5 beside 6 and 7. Parallel tasks sh
 - Change `S/record/{RecordController,RecordingStore,RecordingNames}.kt`, `S/RecordWiring.kt`, `F/ui/TestApp.kt`, `AT/record/RecordingStoreTest.kt`,
   `P/pc/PcLoop.kt`, `PT/pc/PcLoopTest.kt`
 
-**5 JNI and the Android decoder.** Both apps get the real engine. Needs 1, 4. Ends with a full manual run.
-- Create `bridge/jni/ImportJni.cpp`, `S/edit/NativeImportEngine.kt`, `android/app/src/main/cpp/MediaCodecSound.{hpp,cpp}`, `PT/edit/NativeImportTest.kt`, `AD/ImportFormatsTest.kt`
-- Change `bridge/jni/JniPlatform.hpp`, `android/app/src/main/cpp/{CMakeLists.txt,JniPlatformAndroid.cpp}` (links `mediandk`), `apps/pc/native/{CMakeLists.txt,JniPlatformPc.cpp}`,
-  `A/MuffledDuckApplication.kt`, `P/pc/PcApp.kt`, `android/app/build.gradle.kts` (`tests/sounds` as test assets)
+**5 Real engine**, in both apps. Needs 1, 4.
+- Create `bridge/jni/ImportJni.cpp`, `S/edit/NativeImportEngine.kt`, `PT/edit/NativeImportTest.kt`
+- Change `android/app/src/main/cpp/CMakeLists.txt`, `apps/pc/native/CMakeLists.txt`, `A/MuffledDuckApplication.kt`, `P/pc/PcApp.kt`
 
-**6 Edit tab.** First screen, menu of the Record tab, editor during a take, texts, screenshots and hashes. Needs 2, 4.
+**6 Edit tab.** First screen, **Edit** in the menu, editor during a take, texts, screenshots and hashes. Needs 2, 4.
 - Create `S/ui/edit/{EditTool,EditHome}.kt`, `AT/ui/EditTabTest.kt`, `PT/ui/EditTabTest.kt`
-- Change `S/ui/{AppShell,ToolRegistry,ToolIcons,Phrases,AppPlatform}.kt`, `S/ui/record/{RecordTool,RecordingList}.kt`, `S/ui/edit/EditorScreen.kt`, `S/edit/EditController.kt` (`isOpen`),
-  `P/pc/PcTexts.kt`, `AT/ui/{AppShellTest,EditorTest,RecordToolTest,RecordingDialogsTest,ScreenshotTest}.kt`, `PT/ui/{ScreensTest,EditorScreenTest}.kt`,
-  `PT/pc/{PcTextsTest,PcWindowTest}.kt`, `PT/edit/{EditControllerTest,EditorAndTakesTest}.kt`, `AD/EditingTest.kt`, `android/app/src/test/screenshots.sha256`
+- Change `S/ui/{AppShell,ToolRegistry,ToolIcons,Phrases}.kt`, `S/ui/record/{RecordTool,RecordingList}.kt`, `S/ui/edit/EditorScreen.kt`, `S/edit/EditController.kt` (`isOpen`),
+  `AT/ui/{AppShellTest,EditorTest,RecordToolTest,RecordingDialogsTest,ScreenshotTest}.kt`, `PT/ui/{ScreensTest,EditorScreenTest}.kt`,
+  `PT/pc/PcWindowTest.kt`, `PT/edit/{EditControllerTest,EditorAndTakesTest}.kt`, `AD/EditingTest.kt`, `android/app/src/test/screenshots.sha256`
 
-**7 Pickers.** Needs 6.
-- Create `A/edit/UriSound.kt`, `P/pc/SoundFileDialog.kt` (with `FileSound`), `AT/edit/UriSoundTest.kt`, `AT/ui/SoundPickerTest.kt`, `PT/pc/SoundFileDialogTest.kt`
-- Change `A/ui/MuffledDuckApp.kt`, `P/pc/PcWindow.kt`
-
-**8 Whole app and documentation.** Needs 5, 7. Ends with a full manual run.
-- Create `AD/ImportTest.kt`, `PT/pc/PcImportTest.kt` (real library: import, edit, take in between, save, close during an import)
-- Change `docs/ARCHITECTURE.md`, `docs/TESTING_ON_PC.md`
+**7 Pickers, whole app and documentation.** Needs 5, 6. Ends with a full manual run.
+- Create `A/edit/UriSound.kt`, `P/pc/SoundFileDialog.kt` (with `FileSound`), `AT/edit/UriSoundTest.kt`, `AT/ui/SoundPickerTest.kt`, `PT/pc/SoundFileDialogTest.kt`,
+  `AD/ImportTest.kt`, `PT/pc/PcImportTest.kt` (real library: import, edit, take in between, save, close during an import)
+- Change `A/ui/MuffledDuckApp.kt`, `P/pc/PcWindow.kt`, `android/app/build.gradle.kts` (`tests/sounds` as test assets), `docs/ARCHITECTURE.md`, `docs/TESTING_ON_PC.md`
 
 | Criterion | Tasks | Criterion | Tasks | Criterion | Tasks |
 |---|---|---|---|---|---|
-| AC1 | 6 | AC10 | 3, 8 | AC19 | 4, 7 |
-| AC2 | 2, 6 | AC11 | 3, 4, 6 | AC20 | 4, 6 |
-| AC3 | 2, 6 | AC12 | 4 | AC21 | 4, 5, 8 |
-| AC4 | 6 | AC13 | 3 | AC22 | 1 |
-| AC5 | 6 | AC14 | 1, 5 | AC23 | by hand |
-| AC6 | 3, 6 | AC15 | 1, 5 | AC24 | 7, by hand |
-| AC7 | 6 | AC16 | 4, 5 | AC25 | 4, 5, 7 |
-| AC8 | 3, 6 | AC17 | 4 | AC26 | 6 |
-| AC9 | 3 | AC18 | 4, 5, 6 | AC27 | 6 |
-| AC28 | 1, 4, 5, 6 | AC29 | 4, 6 | | |
+| AC1 | 6 | AC12 | 4 | AC23 | by hand |
+| AC2 | 2, 6 | AC13 | 3 | AC24 | 7, by hand |
+| AC3 | 2, 6 | AC14 | 1, 5, 7 | AC25 | 4, 5, 7 |
+| AC4 | 6 | AC15 | 1, 5 | AC26 | 6 |
+| AC5 | 6 | AC16 | 4, 5 | AC27 | 6 |
+| AC6 | 3, 6 | AC17 | 4 | AC28 | 1, 4, 5, 6 |
+| AC7 | 2, 3, 6 | AC18 | 4, 5, 6 | AC29 | 4, 6 |
+| AC8 | 3, 6 | AC19 | 4, 7 | AC30 | 3, 6 |
+| AC9 | 3 | AC20 | 4, 6 | AC31 | 3, 6 |
+| AC10 | 3, 7 | AC21 | 4, 5, 7 | AC32 | 3, 4, 6 |
+| AC11 | 3, 4, 6 | AC22 | 1 | | |

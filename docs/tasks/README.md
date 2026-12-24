@@ -34,3 +34,10 @@ Kept by the Production Manager. Status: `Waiting` · `Ready` · `In progress` ·
 | [003-05](003-waveform-editing/05-waveform.md) | 003-waveform-editing | The two waveforms | 003-03 | Merged | [PR 36](https://github.com/jeanguychfal/MuffledDuck/pull/36) |
 | [003-06](003-waveform-editing/06-editor-screen.md) | 003-waveform-editing | Editor screen and the Edit entry | 003-05 | Merged | [PR 37](https://github.com/jeanguychfal/MuffledDuck/pull/37) |
 | [003-07](003-waveform-editing/07-whole-app.md) | 003-waveform-editing | Whole app and documentation | 003-04, 003-06 | Merged | [PR 38](https://github.com/jeanguychfal/MuffledDuck/pull/38) |
+| [004-01](004-edit-tab-import/01-native-import.md) | 004-edit-tab-import | Native import | none | Ready | |
+| [004-02](004-edit-tab-import/02-six-tabs.md) | 004-edit-tab-import | Six tabs in the shell | none | Ready | |
+| [004-03](004-edit-tab-import/03-editor-and-takes.md) | 004-edit-tab-import | Editor and takes | none | Ready | |
+| [004-04](004-edit-tab-import/04-import-logic.md) | 004-edit-tab-import | Import logic | 004-03 | Waiting | |
+| [004-05](004-edit-tab-import/05-real-engine.md) | 004-edit-tab-import | Real engine in both apps | 004-01, 004-04 | Waiting | |
+| [004-06](004-edit-tab-import/06-edit-tab.md) | 004-edit-tab-import | Edit tab | 004-02, 004-04 | Waiting | |
+| [004-07](004-edit-tab-import/07-pickers-whole-app.md) | 004-edit-tab-import | Pickers, whole app and documentation | 004-05, 004-06 | Waiting | |

@@ -124,7 +124,7 @@ class EditController(engine: EditEngine, store: RecordingStore, previewFile: Fil
                      onSaved: (List<Recording>) -> Unit) {
     val state: StateFlow<EditState?>                           // null: the list is shown
     val isOpen: StateFlow<Boolean>                             // (0010: `recording`) apart, so that the shell is not redrawn with the cursor
-    fun open(recording: Recording)                             // closes the playback of the list first (0010: no longer)
+    fun open(recording: Recording)                             // closes the playback of the list first (0010: no longer; may ask to replace the open one)
     fun leave(); fun cancelLeaving(); fun discard()            // leave() asks if there are edits, and does nothing while saving
     fun tap(frame: Long)
     fun select(range: FrameRange)                              // already within the rules of Selections

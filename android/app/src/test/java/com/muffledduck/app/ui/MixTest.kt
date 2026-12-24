@@ -143,8 +143,10 @@ class MixTest {
         click("mix_sounds")
         click("mix_add_take")
         click("mix_later")
-        click("mix_mute")
-        compose.runOnUiThread { mixer.seekTo(1000) }
+        compose.runOnUiThread {
+            mixer.setLevel(sounds[0].id, -6)
+            mixer.seekTo(1000)
+        }
         val before = mixer.state.value
         turn = true
         restoration.emulateSavedInstanceStateRestore()

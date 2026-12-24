@@ -163,6 +163,8 @@ class MixScreenTest {
 
     private fun DesktopComposeUiTest.takeStarts() {
         record.record()
+        // After a playback, the recorder starts a moment later.
+        waitUntil(timeoutMillis = 5000) { app.recorder.taking }
         app.recorder.hear(1000)
         record.pollOnce(0)
         waitForIdle()

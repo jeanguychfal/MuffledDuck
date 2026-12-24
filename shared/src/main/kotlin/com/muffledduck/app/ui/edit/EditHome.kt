@@ -109,7 +109,10 @@ private fun ImportArea(context: ToolContext, modifier: Modifier) {
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (importing.phase == ImportPhase.Idle) {
             // One below the other where the two do not fit side by side.
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
                 Button(onClick = pick, enabled = idle, modifier = Modifier.testTag("import_button")) {
                     Text(phrase(Phrases.importSound))
                 }

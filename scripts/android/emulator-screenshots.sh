@@ -59,6 +59,10 @@ capture() {
 
 # Removes what this script made, however it ends. (Not possible once the device is unplugged.)
 cleanup() {
+    if [[ $(adb shell getprop ro.boot.qemu | tr -d '\r') == 1 ]]; then
+        adb shell wm size reset || true
+        adb shell wm density reset || true
+    fi
     adb shell am force-stop "$pkg" || true
     adb shell run-as "$pkg" rm -f "$recording" || true
     adb shell rm -f "$dump" || true
@@ -101,6 +105,86 @@ tap content-desc "$menu"
 tap text Rename
 capture record_rename_landscape
 adb shell wm user-rotation lock 0
+
+# Does a dialog with a text field draw without end? Under Robolectric one wider than 320 dp is never idle (task 005-15).
+# On the emulator only, at 411 x 731 dp: the frames drawn and the processor time used in 10 s, with and without each
+# dialog. A blinking cursor draws about 20 frames in that time, an endless redraw hundreds.
+frames_drawn() {
+    adb shell dumpsys gfxinfo "$pkg" | tr -d '\r' | awk '/Total frames rendered:/ { print $4; exit }'
+}
+
+cpu_ticks() {
+    local pid
+    pid=$(adb shell pidof "$pkg" | tr -d '\r')
+    adb shell cat "/proc/$pid/stat" | awk '{ print $14 + $15 }'
+}
+
+measure() {
+    sleep 5
+    capture "measure_$1"
+    local frames ticks
+    frames=$(frames_drawn)
+    ticks=$(cpu_ticks)
+    sleep 10
+    local keyboard
+    keyboard=$(adb shell dumpsys input_method | grep -o -m1 'mInputShown=[a-z]*' || true)
+    echo "MEASURE $1: $(($(frames_drawn) - frames)) frames and $(($(cpu_ticks) - ticks)) cpu ticks in 10 s, $keyboard" |
+        tee -a "$out/measure.txt"
+}
+
+# As tap, for a value that only has to start so.
+tap_start() {
+    local xml node
+    adb shell rm -f "$dump"
+    adb shell uiautomator dump "$dump" >/dev/null
+    xml=$(adb exec-out cat "$dump")
+    node=$(grep -m1 -F "$1=\"$2" <<<"${xml//>/$'>\n'}")
+    [[ $node =~ bounds=\"\[([0-9]+),([0-9]+)\]\[([0-9]+),([0-9]+)\]\" ]]
+    adb shell input tap $(((BASH_REMATCH[1] + BASH_REMATCH[3]) / 2)) $(((BASH_REMATCH[2] + BASH_REMATCH[4]) / 2))
+    sleep 2
+}
+
+turn() {
+    adb shell wm user-rotation lock "$1"
+}
+
+if [[ $(adb shell getprop ro.boot.qemu | tr -d '\r') == 1 ]]; then
+    # A step that fails here must not stop the device tests that follow.
+    set +e
+    adb shell wm size 720x1280
+    adb shell wm density 280
+
+    turn 0
+    shot record 0 measure_record
+    measure record_without_dialog
+    tap content-desc "$menu"
+    tap text Rename
+    measure record_rename
+    turn 1
+    measure record_rename_landscape
+    turn 0
+
+    shot edit 0 measure_edit
+    tap_start content-desc "Edit $id"
+    measure tracks_without_dialog
+    tap text Export
+    measure tracks_export
+    tap_start text "$id edited"
+    measure tracks_export_typing
+    turn 1
+    measure tracks_export_landscape
+    turn 0
+    # Back closes the keyboard, then the dialog.
+    adb shell input keyevent KEYCODE_BACK
+    sleep 1
+    tap text Cancel
+    tap_start content-desc "Start of $id"
+    measure tracks_time
+
+    adb shell wm size reset
+    adb shell wm density reset
+    set -e
+fi
 
 # The device tests that follow start without it.
 cleanup

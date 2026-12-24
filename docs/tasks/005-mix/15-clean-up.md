@@ -21,6 +21,7 @@ Only these may change, plus the dev log `docs/devlog/005-15.md`.
 - Change `S/record/{RecordController,RecordingStore}.kt`, `S/RecordWiring.kt`, `S/ui/Phrases.kt`, `F/ui/TestApp.kt`, `A/MuffledDuckApplication.kt`, `P/pc/PcApp.kt`, the four `CMakeLists.txt` of `bridge`, `tests`,
   `apps/pc/native` and `android/app/src/main/cpp`
 - Tests changed: `PT/pc/{Closing,PcTracks}Test.kt`, `AD/{Tracks,AndroidFilePlayer}Test.kt`, `AT/record/{RecordController,RecordingStore}Test.kt`, and the imports or KDoc of any other test that names a deleted class
+- From the review of 005-13: `S/ui/tracks/TrackDialogs.kt`, `S/ui/record/RecordingDialogs.kt`, `scripts/android/emulator-screenshots.sh`
 - Documentation: `docs/ARCHITECTURE.md`, `docs/TESTING_ON_PC.md`
 
 Short names: `S/` = `shared/src/main/kotlin/com/muffledduck/app/`, `F/` = `shared/src/testFixtures/kotlin/com/muffledduck/app/`,
@@ -39,7 +40,12 @@ Short names: `S/` = `shared/src/main/kotlin/com/muffledduck/app/`, `F/` = `share
 1. The deletions. `git grep -E "EditController|MixController|EditHost|EditSession|newEdit|newMix"` finds only `edit::EditSession` in C++ and past documents.
 2. The unused texts and `RecordingStore.newEdit`, `newMix`. The parameter `mixEngine` and `editEngine` of `createRecordController`.
 3. `ARCHITECTURE.md`: "Editing" and "Mixing" become one section. `TESTING_ON_PC.md`: the checks by hand of the editor and of the mix become one list for each device, with AC20, 003 AC15, AC22 and AC25, and 8 tracks with mixed rates.
-4. A full manual run of CI on the task branch, green.
+4. From the review of 005-13: `limited` of `S/ui/tracks/TrackDialogs.kt` and of `S/ui/record/RecordingDialogs.kt` become one.
+5. From the same review: Robolectric never goes idle on a dialog with a text field (Rename, Export) wider than 320 dp. Find out whether a real phone
+   draws without end too, which would drain the battery. On the emulator, set to a width of 360 dp or more, open each dialog and compare the count of
+   `adb shell dumpsys gfxinfo com.muffledduck.app` a few seconds apart (in `scripts/android/emulator-screenshots.sh`, or a device test). If it
+   does, fix both dialogs. If not, say so in the dev log, with the figures.
+6. A full manual run of CI on the task branch, green.
 
 ## Done when
 

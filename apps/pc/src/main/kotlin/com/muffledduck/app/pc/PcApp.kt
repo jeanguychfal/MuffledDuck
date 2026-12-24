@@ -7,6 +7,7 @@ import com.muffledduck.app.audio.IntervalFrameClock
 import com.muffledduck.app.audio.NativeTunerEngine
 import com.muffledduck.app.createRecordController
 import com.muffledduck.app.edit.NativeEditEngine
+import com.muffledduck.app.edit.NativeImportEngine
 import com.muffledduck.app.record.CallMonitor
 import com.muffledduck.app.ui.AppPlatform
 import com.muffledduck.app.ui.ToolContext
@@ -73,6 +74,8 @@ internal class PcApp(private val options: PcOptions, directories: PcDirectories,
             log = log,
             editEngine = NativeEditEngine(),
             previewFile = File(directories.data, "preview.wav"),
+            // No folder for copies: a chosen file is a local one.
+            importEngine = NativeImportEngine(),
         )
         loop = PcLoop(audio, record, scope, frames, PcNative::sleptMs, ::drainNativeLog, keepAwake = PcNative::keepAwake)
         closing = Closing(

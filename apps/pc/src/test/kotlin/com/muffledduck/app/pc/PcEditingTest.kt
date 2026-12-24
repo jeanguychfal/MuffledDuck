@@ -62,6 +62,9 @@ class PcEditingTest {
     private class SilentClips : Clips by NativeClips {
         var canPlay = true
 
+        var plays = 0
+            private set
+
         /** The clip that was played last. */
         var played = 0L
             private set
@@ -70,6 +73,7 @@ class PcEditingTest {
         override fun play(clip: Long): Boolean {
             if (canPlay) {
                 played = clip
+                plays++
                 playing.add(clip)
             }
             return canPlay
@@ -168,8 +172,10 @@ class PcEditingTest {
         /** Waits until the sound is in the player, which plays it. */
         fun play() {
             val before = clips.played
+            val plays = clips.plays
             onMain { editor.play() }
-            waitFor("playback") { clips.played != before && record.playback.state.value.playing }
+            waitFor("playback") { clips.plays != plays && record.playback.state.value.playing }
+            println("PROBE before=$before played=${clips.played} sameAddress=${before == clips.played}")
         }
 
         override fun close() {
@@ -183,7 +189,9 @@ class PcEditingTest {
         }
     }
 
-    private fun folder(): File = File(temporary.newFolder("Musique été 🎷"), "MuffledDuck")
+    private var folders = 0
+
+    private fun folder(): File = File(temporary.newFolder("Musique été 🎷 ${folders++}"), "MuffledDuck")
 
     // AC23, AC24, AC29
 
@@ -246,6 +254,17 @@ class PcEditingTest {
             app.waitFor("the preview deleted") { !app.preview.exists() }
         }
         assertTrue(lines.toString(), lines.none { "été" in it || temporary.root.path in it })
+    }
+
+    @Test
+    fun probe() {
+        repeat(30) {
+            try {
+                aTakeOfTheTestToneIsEditedHeardAndSaved()
+            } catch (e: Throwable) {
+                println("PROBE run $it failed: ${e.message}")
+            }
+        }
     }
 
     // AC26

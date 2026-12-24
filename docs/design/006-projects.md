@@ -111,14 +111,14 @@ Nothing here depends on whether the four edit tools show only with a selection, 
 └─────────────────────────────┘    └──────────────────────────────┘  └──────────────────────────────┘
 ```
 
-The picker is that of 005 with two headings. Before the first save it has no headings, as today.
+The picker is that of 005 with two headings. Before the first save it has no headings, as today. Opened from a damaged project: *In Jam* and *Recordings*.
 
 ## Behavior
 
 ### When a project begins
 
 - **At the first Save, never before.** Opening a recording, trimming it and exporting it creates no project and asks nothing new.
-- **Proposed name:** the first track's name, with "(2)", "(3)" if a project has it. The rules and messages are those of *Rename*, with "Another project has this name."
+- **Proposed name:** the first track's name, with "(2)", "(3)" if a project has it. The rules and messages are those of *Rename*, with "Another project has this name." For the sounds of a damaged or deleted project, that project's name: *Jam (2)*, or *Jam* if it is free.
   Names that Windows reserves (CON, NUL, COM1...) are refused on the phone too, so that a project can go to a PC: "Windows reserves this name. Choose another."
 - **Tap a project:** "Opening…", then the window with everything in view, the first track current, the cursor at 0:00 and nothing to undo.
 
@@ -135,12 +135,12 @@ The picker is that of 005 with two headings. Before the first save it has no hea
 
 ### Closing and opening something else
 
-*Nothing to lose* means: a project without changes, or, before the first save, one track with nothing to undo or exported since its last change (the rule of 005).
+*Nothing to lose* means: a project without changes, or, before the first save, one track with nothing to undo or exported since its last change (the rule of 005); or the sounds of a damaged project just opened, with nothing changed.
 
 | Action | Nothing to lose | Otherwise |
 |---|---|---|
 | **←**, the phone's back, **✕** on the last track | Closes at once | "Save the changes to *Jam*?" or, without a project, "Save the tracks as a project?" **[Save] [Don't save] [Cancel]** |
-| **⋮ > Edit** in the Record tab | One track without a project: replaced, as today. A project: the question of 005, in the next cell | "Tracks are open. Add *name* to them, or close them?" **[Add] [Close them] [Cancel]**. **Close them** then asks the question above, if something would be lost |
+| **⋮ > Edit** in the Record tab | Without a project: replaced, as today. A project: the question of 005, in the next cell | "Tracks are open. Add *name* to them, or close them?" **[Add] [Close them] [Cancel]**. **Close them** then asks the question above, if something would be lost |
 | Closing the app, or the PC window | Asks nothing | Asks nothing: the safety copy has it |
 
 **Save** in a question without a project asks for the name, then closes. If the save fails or the name is cancelled, the window stays open and nothing is lost.
@@ -214,9 +214,9 @@ It does not change. **Takes always go to the recordings**, also while a project 
 | Saving with a sound whose file is missing | The rest is saved: "Saved in *Jam*. *name* can no longer be read. Remove it." The track stays, flat, with its place, level and edits |
 | A sound is there, but fails while it is copied | Nothing is saved: "*name* can no longer be read. Remove it." It may be a passing trouble: try again, or remove the track |
 | A sound of the project is missing or damaged | The project opens. "*name* cannot be opened." The track is there, flat, with its place, level and edits; saving keeps them. **▶** and **Export** say "*name* can no longer be read. Remove it.", as today. If the file comes back, so does the sound |
-| The project file is damaged | In the list it shows only its size, and *Remove unused sounds* is disabled. A tap: "*Jam* is damaged. Open all the sound files of its folder, without their places and edits? They become the sounds of the project." **[Cancel] [Open its sounds]**: the first 8 are tracks at 0:00, the others are in the picker. Nothing is written until **Save** |
+| The project file is damaged | In the list it shows only its size, and *Remove unused sounds* is disabled. A tap: "*Jam* is damaged. Open all the sound files of its folder, without their places and edits? *Jam* does not change. **Save** makes a new project." **[Cancel] [Open its sounds]**: the first 8 are tracks at 0:00, the others are in the picker. **Save** copies all of them, used or not, into a new project; the damaged folder is never changed |
 | The project was saved by a newer version | "*Jam* was saved by a newer version of the app. Update the app to open it." In the list, as a damaged one. Only *Rename*, and *Delete* on the phone, act on it |
-| The project was deleted outside the app (PC) | "*Jam* cannot be opened." If it was open, **Save** says "Could not be saved. Check the free space."; **Save as…** works, and says which sounds are missing. If it had unsaved work, **Continue** opens that without a project, its sounds flat |
+| The project was deleted outside the app (PC) | "*Jam* cannot be opened." If it was open, **Save** says "Could not be saved. Check the free space."; **Save as…** works, and says which sounds are missing. If it had unsaved work, **Continue** opens that without a project, its sounds flat. The same if its project is now damaged or newer, with the sounds that can still be read |
 | **Record** during a save | The save ends first; the button reads **Starting…**, as for an export |
 | A take is running | Projects, **Save**, **Continue** and the menus are disabled: "Stop recording to edit." The safety copy stays |
 | An import from the first screen | Projects are dimmed like the recordings, until it ends |
@@ -229,7 +229,7 @@ Nothing to convert, move or lose. The recordings stay where they are, and the li
 ## New texts
 
 Projects · Show all *n* · *n* tracks · Not saved: *name*, *n* tracks · Continue · Discard · Saving… · Saved in *name*. · *name* · changes not saved · Save as a project · Save as… · Export… · Save this sound… · Save *name* with its edits · Save a copy · Replace it in this project ·
-Another track uses this sound. · Save the project first. · In this project · Recordings · Remove unused sounds · Don't save · Another project has this name. · Windows reserves this name. Choose another. · Saving… *n* % · This sound is too loud to be saved with its edits. Use Export. · Delete its folder in Windows. · the texts, questions and messages quoted above. Spoken only: "Open project *name*, *n* tracks", "More actions for the tracks".
+Another track uses this sound. · Save the project first. · In this project · In *name* · Recordings · Remove unused sounds · Don't save · Another project has this name. · Windows reserves this name. Choose another. · Saving… *n* % · This sound is too loud to be saved with its edits. Use Export. · Delete its folder in Windows. · the texts, questions and messages quoted above. Spoken only: "Open project *name*, *n* tracks", "More actions for the tracks".
 
 Changed: the note of Export is now "Makes one audio file, in your recordings." The two questions lose "What was not exported is lost."
 
@@ -281,9 +281,9 @@ Times on a phone are **assumed, not measured**, from those of ADR 0013: a proces
 - **AC20** (Test)**:** *Save this sound* is disabled without edits and before the first save, and says why in the second case. A sound above the maximum is refused with its message, and nothing changes.
 - **AC21** (Test)**:** The picker shows the project's sounds, used or not, above the recordings, and adds from both at once. Without a project it is that of 005.
 - **AC22** (Test)**:** *Remove unused sounds* names them, says the space freed, and removes only those. The project then opens the same.
-- **AC23** (Test)**:** Rename and Delete work on a project. Delete names the sounds, removes them and no recording, and removes the folder if nothing else is in it. A sound, a text and a folder that the user put there are unchanged after any use of the app, short of *Open its sounds*. Damaged or newer: *Delete* is disabled on the PC, and removes everything on the phone.
+- **AC23** (Test)**:** Rename and Delete work on a project. Delete names the sounds, removes them and no recording, and removes the folder if nothing else is in it. A sound, a text and a folder that the user put there are unchanged after any use of the app. Damaged or newer: *Delete* is disabled on the PC, and removes everything on the phone.
 - **AC24** (Test)**:** With a sound missing or damaged, the project opens with that track flat. **Save** then works and names the sound; after it, and with the file back, the track is complete again.
-- **AC25** (Test)**:** A damaged project file offers its sounds. One from a newer version is refused with its message. Neither file is changed by that. In the list, both show only their size.
+- **AC25** (Test)**:** A damaged project file offers its sounds. One from a newer version is refused with its message. Neither file is changed by that. **Save** then makes a new project with copies of all the sounds, and the damaged folder stays the same, byte for byte. In the list, both show only their size.
 - **AC26** (Test)**:** The list shows the three projects saved last, **Show all** the others, with tracks and size. The size is that of the project's own files, unused sounds included, and not of files that the user added.
 - **AC27** (Test, PC)**:** A project folder copied to another recordings folder opens there. **Show in folder** opens the project's folder.
 - **AC28** (Test)**:** During a take nothing here can be changed. **Record** during a save gives the complete save and the take. A save of more than 300 MB shows its percentage.
@@ -296,7 +296,7 @@ Times on a phone are **assumed, not measured**, from those of ADR 0013: a proces
 | # | Question | Recommended, and drawn here | Alternative |
 |---|---|---|---|
 | A | Where do new takes go? | **Always to the recordings**, one list outside projects. You bring them in with **Add a track**, and may then delete them from the list | Into the open project. The Record tab must then show where each take goes, and that list becomes grouped by project: two or three tasks more |
-| B | You edit a sound that several tracks use, a loop for example, and want to replace it | **Not allowed: save a copy.** No other track changes without you seeing it. To change every repeat, edit each | All its tracks change at once. Fast for loops, and little extra work, but tracks that have edits of their own could not follow |
+| B | You edit a sound that several tracks use, a loop for example, and want to replace it | **Not allowed: save a copy.** No other track changes without you seeing it. To change every repeat, edit each | The tracks without edits of their own follow: the usual loop, one repeat edited and the others not. They then play differently (the cut, the fades, a new length), so the dialog says how many change. Little extra work |
 | C | Backup or sharing of a whole project from the phone | **Later**, as its own small feature. Until then, a lost phone or an uninstall loses the projects | Now: "Share" makes one zip file, and **Browse…** opens it. About two tasks more |
 | D | **Save** is the main button, **Export** goes to **⋮** | **Yes.** To trim one recording and get a file is then one tap longer than today | **Export** stays the button as long as there is no project, and **Save** is in **⋮**: easy to miss, for what protects your work |
 
@@ -315,7 +315,7 @@ Times on a phone are **assumed, not measured**, from those of ADR 0013: a proces
 | 9 | Unused sounds stay until you remove them | Delete them at each save | Nothing disappears by itself; it takes space, which is shown |
 | 10 | Projects and recordings in one list, three projects first | Two tabs or a switch | Recordings stay one tap away |
 | 11 | On the PC, projects are visible folders | Hidden in the app's data | You can copy them as a backup; changing files by hand can break one |
-| 12 | A damaged project offers its sounds | Only a message | On the phone the sounds would be out of reach |
+| 12 | A damaged project offers its sounds | Only a message | On the phone the sounds would be out of reach. They open as new work, without a project |
 
 ## Not in this version
 
@@ -336,5 +336,6 @@ Times on a phone are **assumed, not measured**, from those of ADR 0013: a proces
 | 6 | A text for names reserved by Windows | Accepted, reworded to say what to do: AC6 |
 | 7 | A damaged or newer project shows only its size | Accepted: AC25 |
 | 8 | Save with a missing sound works and says so | Accepted: AC24 |
+| 9 | Opening the sounds of a damaged project must not take over its files (from the PM) | Accepted: they open as new work, and **Save** makes a new project. AC25 |
 
 The tasks are those of the ADR.

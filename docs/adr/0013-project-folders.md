@@ -6,7 +6,7 @@
 - **Design doc:** [006-projects](../design/006-projects.md)
 - **Adds to** [0012](0012-tracks-as-data.md), and replaces nothing in it but the "nothing to lose" and "leave" rows
 
-The [objections to the design](#objections-to-the-design) and the [task list](#tasks) are at the end.
+The [objections to the design](#objections-to-the-design), with their answers, and the [task list](#tasks) are at the end.
 
 ## Context
 
@@ -14,7 +14,7 @@ The [objections to the design](#objections-to-the-design) and the [task list](#t
 - Decided by the PO: a project has its own copy of its sounds; a **Save** button and a safety copy. Choices A to D of the design are not answered: this ADR
   builds the recommended ones, and says [what each alternative changes](#if-the-po-chooses-otherwise).
 - A project folder can come from elsewhere: its file is **untrusted input**.
-- On the PC the folder is the user's: **the app never deletes a file that it did not make.**
+- On the PC the folder is the user's: **the app never deletes a file that it did not make.** No exception.
 
 **Measured in the container** (x86-64, 4 cores, a fast virtual disk, clang `-O2`, Java 21, sounds at 48 kHz, 24-bit, files not in the memory cache unless said).
 **No phone was measured.** The phone column is an assumption: processor 10 times slower (as 0012), copy at 100 to 200 MB/s. UL Benchmarks gives
@@ -30,7 +30,7 @@ of sequential writing for a Galaxy A17; a copy also reads.
 | Replace a small file: synced before the rename; not synced | 0.7 ms; 0.2 ms | | |
 | The same, the worst one while 2 GB are copied | 113 ms; 12 ms | | |
 
-**A progress bar is not needed for the usual case** (8 sounds of 2 minutes: under 3 s on the assumption). It is for long sounds: [objection 5](#objections-to-the-design).
+**A progress bar is not needed for the usual case** (8 sounds of 2 minutes: under 3 s on the assumption). For long sounds, a percentage: [Saving](#saving).
 
 ## Options
 
@@ -146,7 +146,7 @@ All on `audio-control`. `Disk` does each operation, so a test can stop at each o
 
 | Step | What | Killed just after it: at the next start |
 |---|---|---|
-| 0 | Existing project: its project file must be there. Free space for all copies and 1 MB, or it fails at once | As before |
+| 0 | Existing project: its project file must be there and readable, or it fails. Free space for all copies and 1 MB, or it fails at once | As before |
 | 1 | Folder if new, then `save.muffledduck` (the journal), empty | As before. Journal deleted, and a new folder with it. Killed between the two: an empty folder, not listed, used by the next project of that name |
 | 2 | Each new sound is written as `new-1.wav.saving`..., and synced | As before. These files are deleted |
 | 3 | The journal is replaced: final name, size and time of each. Synced | The same |
@@ -155,14 +155,15 @@ All on `audio-control`. `Disk` does each operation, so a test can stop at each o
 | 6 | **It replaces `project.muffledduck`, in one operation.** The folder is synced | **As after.** The files are listed: kept |
 | 7 | The journal is deleted | As after |
 
-- A failure in 1 to 6 runs the same clean-up at once: one code for both, `undoSave`. If the project file cannot be read then, nothing but the journal is deleted.
+- A failure in 1 to 6 runs the same clean-up at once: one code for both, `undoSave`. **In a folder whose project file is damaged or newer, nothing is touched**, the journal included.
 - **The replacement:** `Files.move(ATOMIC_MOVE)`, from API 26, our lowest. On the PC it is `MoveFileEx` with "replace existing" ([JDK 21 source](https://github.com/openjdk/jdk/blob/jdk-21%2B35/src/java.base/windows/classes/sun/nio/fs/WindowsFileCopy.java)), as for the settings today.
   Windows refuses it while another program (antivirus, OneDrive) holds the file: 5 tries, 100 ms apart.
 - **Sync:** `FileChannel.force(true)`; for a folder, the same on a channel opened for reading. Windows cannot do that: skipped there. Order after a power cut on Windows is then left to NTFS: an assumption.
 - **Copy:** pieces of 8 MB, into a file that must not exist. The size must be the source's.
-- **A source that is missing** (a recording deleted outside the app; the sounds of a deleted project, with **Save as…**) does not stop the save: its `[sound]` names a file that is not there, the track stays flat, and "*name* can no longer be read" is shown.
+- **A source that is missing** (a recording deleted outside the app; the sounds of a deleted project, with **Save as…**) does not stop the save: its `[sound]` names a file that is not there, the track stays flat, and both "Saved in" and "*name* can no longer be read" are shown (`savedAs` and `problem` together).
   **A source that is there but fails while being read** stops the save with the same message: it may be a passing trouble, and nothing must be lost in silence.
 - **Record during a save** waits behind it on `audio-control`, as behind an export. A long save keeps the screen on.
+- **Percentage:** `savingPercent`, of the bytes to write, only above 300 MB. It moves with each piece copied, and by a whole sound for one that is worked out.
 
 ### Undo and leftovers
 
@@ -172,7 +173,8 @@ All on `audio-control`. `Disk` does each operation, so a test can stop at each o
 - **Replace** never touches the former file: the new sound has a file of its own, takes its place in the list and its shown name, and the former one becomes a leftover. In general, leftovers are *the files that the project made and that are not among the sounds to save*. So Undo then **Save** lists the former sound again, and the replaced one becomes the leftover.
 - **When leftovers are deleted** (`tidy`): when the window closes, and at the start of the app. Only with the size and time of the list; then the project file is replaced without them. At closing it first waits until the safety copy is deleted, and gives up if it is not. A file that differs is the user's now: it stays, and leaves the list. **Not while a safety copy that names this project waits**: it may need them.
 - **Remove unused sounds** makes them leftovers in one replacement, then calls `tidy`. A crash in between finishes at the next start.
-- **Delete** renames the project file to `project.muffledduck.deleting`, deletes the sounds and leftovers that it lists, then this file, then the folder if it is empty. The next start finishes one that was interrupted. If the file is damaged or newer: every `.wav`, as the question says.
+- **Delete** renames the project file to `project.muffledduck.deleting`, deletes the sounds and leftovers that it lists, then this file, then the folder if it is empty. The next start finishes one that was interrupted. The question names the sounds: `ProjectEntry.sounds`.
+- **Delete of a damaged or newer project:** nobody knows whose the files are. On the PC it is refused (`canDelete` is false). On the phone, whose folder is private (`privateFolder`), everything in the folder goes, after the same rename; a link is deleted, never followed.
 
 ### The safety copy
 
@@ -184,7 +186,7 @@ All on `audio-control`. `Disk` does each operation, so a test can stop at each o
 - **PC:** `Closing` waits for this thread, in its 4.5 s. A save that does not end in time is cut, and undone at the next start; the safety copy was written before it began, as nothing can change during a save.
 - **When it goes:** when nothing is left to lose. A crash between a save and that would offer saved work again. So the project file has the `work` and `revision` of the window: **if a project has the same `work` and the same `revision` or a higher one, the safety copy is out of date**, and is deleted at the start. This also covers a first save, whose project it does not know.
 - **At the start**, on `audio-control`, in this order: recover the takes, read the safety copy, recover the projects, list both, and only then show the lists. So nothing it needs can be touched before it is known. Until it is answered, `used` has its recordings, and `locked` its projects.
-- **Continue** gives the window the same data, `work` and `revision` as before. If its project is gone (PC), the work opens without a project, its sounds flat. A damaged one is deleted, with a log line.
+- **Continue** gives the window the same data, `work` and `revision` as before. If its project is gone, damaged or newer, the work opens without a project, its sounds read where they are, or flat. A damaged safety copy is deleted, with a log line.
 
 ### Save this sound
 
@@ -198,8 +200,20 @@ All on `audio-control`. `Disk` does each operation, so a test can stop at each o
 | Case | What `open` gives |
 |---|---|
 | Sound missing, a link, not a WAV, or of another rate or length than in the file | The track with its data, flat peaks, and its name in `cannotOpen`. **▶** and **Export** meet it as today (`SoundGone`). Saving keeps its lines. The next opening reads it again |
-| Damaged | `Question.Damaged`. *Open its sounds*: every `.wav` of the folder is a sound of the project, in the order of names; the first 8 that can be read are tracks. Nothing saved is known: "changes not saved" |
+| Damaged | `Question.Damaged`, then [its sounds](#the-sounds-of-a-damaged-project) |
 | Newer; or no longer there | `ProjectNewer(name)`; `cannotOpen` |
+
+### The sounds of a damaged project
+
+*Open its sounds* gives **work without a project**, whose sounds are read where they are. The damaged folder is only read. It would otherwise make the user's own `.wav` files sounds of the project, which the app may delete later.
+
+- **Sounds:** the ordinary `.wav` files of the folder that can be read, by name, 1000 at most. The first 8 are tracks at 0:00; all are in `projectSounds`, so in the picker, under "In *Jam*". Those that cannot be read are in `cannotOpen`.
+- **Save** is a first save: a new project, with copies of **all** of them, used or not. So nothing is left behind when the user deletes the damaged one. It is why it needs the space once more. What a former Replace left comes too: *Remove unused sounds* of the new project takes it away, as these copies are the app's.
+- **Proposed name:** the rule for work without a project whose sounds are all in one project's folder: that project's name, so "Jam (2)" here, and "Jam" if the project is gone. It is worked out from the sounds, also after **Continue**.
+- **Safety copy:** nothing new. No `project=`, and `in=project Jam` for each sound: a file name in a folder, which needs no project file. While it waits, *Jam* is locked as any project that it names; on the phone this is what keeps the files.
+- **Nothing to lose** as long as nothing was changed: an empty history, unless the work comes from **Continue**. For one recording this is the rule of today.
+- `touched` never has *Jam*: `tidy` and `recover` do nothing in it. **Save** and *Save this sound* cannot write in it either: the window has no project.
+- **Simpler than adopting them:** no project with an unknown last save, and no replacement of a damaged file.
 
 ### Changes not saved, and waiting
 
@@ -252,7 +266,8 @@ interface Disk {
 
 // projects/ProjectStore.kt. audio-control thread only
 data class ProjectEntry(val name: String, val folder: File, val sizeBytes: Long, val savedAtMs: Long,
-                        val tracks: Int?, val sounds: Int, val unused: List<Recording>)      // tracks null: damaged or newer
+                        val tracks: Int?, val sounds: List<String>, val unused: List<Recording>,      // tracks null: damaged or newer; sounds: shown names
+                        val canDelete: Boolean)
 class ProjectSound(val recording: Recording, val make: Make)                                 // recording: what the track has now
 sealed interface Make { data object Keep : Make; data object Copy : Make; class Write(val bytes: Long, val to: (File) -> Made) : Make }
 enum class Made { Done, SoundGone, NotWritten, TooLoud }
@@ -264,9 +279,9 @@ sealed interface SaveOutcome {
 }
 sealed interface OpenedProject {
     class Read(val document: ProjectDocument, val sounds: List<Recording>) : OpenedProject   // sounds as the document's; durationMs null: unreadable
-    class Damaged(val sounds: List<Recording>) : OpenedProject; data object Newer : OpenedProject; data object Gone : OpenedProject
+    class Damaged(val sounds: List<Recording>, val unreadable: List<String>) : OpenedProject; data object Newer : OpenedProject; data object Gone : OpenedProject
 }
-class ProjectStore(folder: File, recordings: File, durationMs: (File) -> Long?, disk: Disk, now: () -> Long, log: (String) -> Unit) {
+class ProjectStore(folder: File, recordings: File, privateFolder: Boolean, durationMs: (File) -> Long?, disk: Disk, now: () -> Long, log: (String) -> Unit) {
     fun recover(waiting: ProjectDocument?)                    // once, before anything else
     fun list(): List<ProjectEntry>                            // last saved first
     fun open(name: String): OpenedProject
@@ -309,8 +324,9 @@ fun moved(files: Map<File, Recording>)                        // nothing plays; 
 
 // ProjectWork.kt. Main thread, no file. The project of the window
 internal class ProjectWork {
-    val name: String?; val sounds: List<Recording>; val touched: Set<String>     // touched: the projects to tidy at closing
+    val name: String?; val sounds: List<Recording>; val touched: Set<String>     // sounds: also without a project, if it was damaged; touched: the projects to tidy at closing
     fun isUnsaved(tracks: List<Track>): Boolean
+    fun proposedName(tracks: List<Track>, taken: Collection<String>): String
     fun changed()                                             // one more revision
     fun unsavedDocument(tracks: List<Track>): ProjectDocument
     fun request(name: String?, isNew: Boolean, tracks: List<Track>, written: ProjectSound? = null): SaveRequest
@@ -323,7 +339,7 @@ sealed interface Target { data object Close : Target; data class Sound(val recor
 // Answer: Add, Close, Cancel, and Save, DontSave, Continue, Discard, OpenSounds
 // TracksProblem: and TooLoud, ProjectNewer(name)
 data class Naming(val proposed: String, val soundCount: Int, val bytes: Long, val then: Target?)    // the dialog of the first save and of Save as…
-// TracksState: project: String?, projectSounds: List<Recording>, unsaved, saving: Boolean, savingPercent: Int?, savedAs: String?, naming: Naming?
+// TracksState: project: String?, projectSounds: List<Recording>, soundsFrom: String? (a damaged project's name, for the picker), unsaved, saving: Boolean, savingPercent: Int?, savedAs: String?, naming: Naming?
 //   canSave, canSaveAs, canSaveSound: Boolean; soundShared: Boolean (Replace is not allowed)
 
 // TracksController.kt, added
@@ -333,7 +349,7 @@ fun saveAs(); fun saveNamed(name: String); fun cancelNaming()
 fun saveSound(replace: Boolean, copyName: String); fun proposedCopyName(): String
 ```
 
-`createRecordController` gets `projectsFolder: File? = null`, `safetyFile: File? = null`, `safetyThread` and `showFolder`; without a folder there are no projects. `RecordController` has `val projects`, and `awaitSafetyCopy(limitMs)`.
+`createRecordController` gets `projectsFolder: File? = null`, `safetyFile: File? = null`, `safetyThread`, `showFolder` (null on the phone, whose projects' folder is then private); without a folder there are no projects. `RecordController` has `val projects`, and `awaitSafetyCopy(limitMs)`.
 **Log**, one line each, no names: saved with ms, sounds, bytes, tracks; not saved, with the step and the free space; recovered or tidied, with counts; damaged, with `why`; a safety copy not written.
 
 ## Tests
@@ -341,10 +357,10 @@ fun saveSound(replace: Boolean, copyName: String); fun proposedCopyName(): Strin
 | Where | What |
 |---|---|
 | `PT/projects/ProjectTextTest` | The example above, written and read, `==`; every limit of the table at its edge and one past it; each needed key missing, twice, empty; cut after each byte: never *Read*; 10 000 random changes of bytes: an answer, no exception; `../x.wav`, `C:x.wav`, `a\b.wav`, `NUL.wav` |
-| `ProjectStoreTest`, real files | AC4, AC8, AC22, AC23, AC26, names, missing and damaged sounds, a folder copied elsewhere (AC27). **The user's files:** a `.wav`, a text and a folder put in a project are there, unchanged, after a save, a failed save, `tidy`, `recover`, Remove unused and Delete |
+| `ProjectStoreTest`, real files | AC4, AC8, AC22, AC23, AC26, names, missing and damaged sounds, a folder copied elsewhere (AC27). **The user's files:** a `.wav`, a text and a folder put in a project are there, unchanged, after a save, a failed save, `tidy`, `recover`, Remove unused and Delete. **Damaged and newer folders:** every byte, name and time the same after `recover`, a listing, *Open its sounds* and a first save from them; Delete refused on the PC; on the phone it empties the folder, does not follow a link, and goes on after a stop |
 | `ProjectCrashTest`, `FakeDisk` | **AC15:** first save, later save with new sounds, Replace, Save as, Undo then save, `tidy`, Delete, Remove unused: stopped before and after **every** operation, then `recover`: the project opens as before or as after, never otherwise, and no `.saving`, journal or unlisted file of ours is left. The same with `recover` itself stopped. The order of syncs and renames, from the list of operations. **AC16:** each operation fails once ("no space"), then a new try works |
 | `SafetyCopyTest`, virtual time | AC12: 1 s after the first of many changes, with the latest; `flush`; `changed(null)` during a writing leaves no file; **with `audio-control` blocked** |
-| `ProjectWorkTest`, `TracksControllerTest` | AC5 to AC7, AC10, AC11, AC13, AC14, AC18 to AC21, AC24, AC25, AC28. After a save: no call of `read` or `write` for **▶** if the preview was ready. Undo to the first step across two saves and a Replace |
+| `ProjectWorkTest`, `TracksControllerTest` | AC5 to AC7, AC10, AC11, AC13, AC14, AC18 to AC21, AC24, AC25, AC28. After a save: no call of `read` or `write` for **▶** if the preview was ready. Undo to the first step across two saves and a Replace. **Damaged:** 10 sounds give 8 tracks and 10 in the picker; closing at once asks nothing; a change, the end of the app, **Continue** and **Save** give a new project "Jam (2)" with 10 copies, and *Jam* locked meanwhile |
 | `NativeProjectsTest`, real library | **AC3:** export before and after, byte for byte. **AC17:** at 0 dB and one rate `==`; else 4 steps of 24 bits at most, same length. A float file above the maximum is refused. 8 tracks of 2 minutes saved and opened, each in under 3 s |
 | `PcProjectsTest`, Windows CI | A replacement and a rename while another handle is open; closing during a save, then a new start |
 | `AD/ProjectsTest`, emulator | Atomic replacement and folder sync on Android; the process killed after a change, then **Continue**. **The log of the first save of 8 sounds of 2 minutes is the measure to read on the phone** |
@@ -357,28 +373,39 @@ Not covered by a test: a power cut.
 | Choice | What changes |
 |---|---|
 | **A.** Takes go into the open project | The take is written in the project's folder: `.part` recovery there, a save of the project file at the end of each take, the list of the Record tab by project. 2 to 3 tasks. The format does not change |
-| **B.** Replace changes all tracks with this sound | About 20 lines if it is allowed only when these tracks have **the same edits**, which is the case of a loop. With different edits it has no right answer, as the design says |
+| **B.** Replace changes other tracks with this sound | See below. No new task, no change of the format |
 | **C.** Share a project now | A zip with `java.util.zip`, no library; reading one is a second untrusted input (names, sizes, number of files). 2 tasks. The format is ready: names are relative |
 | **D.** Export stays the main button | The bar only |
 
+**Choice B, three ways.** The usual loop is one repeat edited and the others without edits.
+
+| | What it takes | What is heard |
+|---|---|---|
+| Not allowed (recommended) | Built | No other track changes |
+| Tracks with **the same edits** follow | About 20 lines in 06 | The same as before. But it misses the usual loop |
+| Tracks **without edits** follow too | About 40 lines in 06 and its tests; in 09 a sentence that counts them, for example "Also changes 3 other tracks." (estimates). One Undo takes all back | **The other tracks change:** they get the cut, the fades and the new length. Their start moves by what was trimmed before, as for the edited one, so what is kept stays in time; after a trim, repeats that touched have gaps |
+
+A track with other edits cannot follow in any of them: it keeps the former sound, which then stays in the project. If the PO wants B, the third is the one that serves a loop, and it must say in the dialog how many tracks change.
+
 ## Objections to the design
 
-Each with what is built unless the designer or the PO says otherwise.
-
-1. **"After a save, the recordings are free" (AC5):** not one whose track was removed before that save, as **Undo** can bring it back and the project has no copy. It stays locked until the window closes. Copying it would put a sound in the project that the user removed. *Proposal: say "the recordings of the tracks shown".*
-2. **AC17, "at most the rounding to 24 bits":** it is up to 3 steps when a track has a level or is converted, as the rounding is amplified. *Proposal: "at most 4 steps of 24 bits (-126 dB)"; not audible.*
-3. **Save this sound can fail for a third reason:** a 32-bit float file above the maximum, copied by hand into the PC's folder. *Proposal, one more text: "This sound is too loud to be saved with its edits. Use Export."*
-4. **Delete removes "its folder" (AC23):** if the user put files of their own in it, they and the folder stay, and the project leaves the list. The size and the number of sounds count the project's files only. In a damaged project nobody knows whose they are: there, Delete takes every `.wav`, and the question counts them all.
-5. **A long save shows only "Saving…"**, for 10 to 20 s with 8 long sounds. *Proposal: "Saving… 40 %" on the second line when more than 300 MB are copied. No bar; the figure costs a few lines.*
-6. **Names reserved by Windows** need a text: today's message speaks of characters. *Proposal: "Windows does not allow this name."*
-7. **A damaged or newer project in the list** has no known number of tracks. *Proposal: only its size.* Its **Remove unused sounds** is disabled.
-8. **Save with a sound whose file is missing** works, and says so ([Saving](#saving)): the design has this only for **Save as…**.
+| # | Objection | Answer of the designer, and what is built |
+|---|---|---|
+| 1 | AC5: a recording whose track was removed before a save is not free, as **Undo** can bring it back and the project has no copy | Accepted: locked until the window closes |
+| 2 | AC17: up to 3 steps of 24 bits with a level or a conversion, as the rounding is amplified | Accepted: 4 at most (-126 dB) |
+| 3 | *Save this sound* refuses a 32-bit float file above the maximum | Accepted, with the text proposed |
+| 4 | Delete leaves the files that the user added, and then the folder | Accepted. Of a damaged project it took every `.wav`: refused, rightly. Now disabled on the PC, the whole folder on the phone; the question names the sounds |
+| 5 | A long save shows only "Saving…" | Accepted: "Saving… 40 %" above 300 MB |
+| 6 | Names reserved by Windows need a text | Accepted: "Windows reserves this name. Choose another." |
+| 7 | A damaged or newer project shows only its size | Accepted |
+| 8 | Save with a missing sound works and says so | Accepted |
+| 9 | *Open its sounds* made the user's files sounds of the project | New, from the PM: [work without a project](#the-sounds-of-a-damaged-project). For the designer to put in the design doc |
 
 ## Consequences
 
 - No new dependency, no new native code. `tracks` and the first screen grow; `TracksController` (800 lines) keeps to the window, and the rest is in `ProjectWork`, `ProjectStore` and `ProjectsController`.
 - Each later feature that adds something to a track adds a key and raises the version. An older app then refuses the project, by design.
-- **Disk:** as the design's limits. A Replace of a long sound needs its size once more until the window closes.
+- **Disk:** as the design's limits. Saving the sounds of a damaged project copies them all. A Replace of a long sound needs its size once more until the window closes.
 - **Unknown, to check by hand on the phone:** every time of the last column, and the behavior of its storage at a power cut. On Windows: the 5 tries against a real antivirus or OneDrive.
 
 ## Tasks
@@ -398,7 +425,7 @@ Short names as in [0012](0012-tracks-as-data.md#tasks). Each task also has its t
 | 03 | Safety copy | New `S/projects/SafetyCopy.kt` | 01 |
 | 04 | Tracks that can move | `S/tracks/{Track,TrackHistory,TrackEngine,Program,TrackPlayer}.kt`, new `S/tracks/ProjectWork.kt` | 01 |
 | 05 | Window: save, Save as, open, leave, *unsaved* | `S/tracks/{TracksController,TracksState}.kt`, `S/record/RecordController.kt`, `S/RecordWiring.kt`, `S/ui/Phrases.kt` (all texts of 006), `S/ui/tracks/{TrackDialogs,TracksScreen}.kt` (only what the new cases need to compile), `F/fakes/FakeTracks.kt`, `F/ui/TestApp.kt` | 02, 03, 04 |
-| 06 | Window: Save this sound, damaged, waiting work; the list wired in | `S/tracks/{TracksController,TracksState}.kt`, `S/record/RecordController.kt`, `S/RecordWiring.kt`, `F/ui/TestApp.kt` | 05, 07 |
+| 06 | Window: Save this sound, the sounds of a damaged project, waiting work; the list wired in | `S/tracks/{TracksController,TracksState}.kt`, `S/record/RecordController.kt`, `S/RecordWiring.kt`, `F/ui/TestApp.kt` | 05, 07 |
 | 07 | The list's controller | New `S/projects/ProjectsController.kt` | 02, 03 |
 | 08 | First screen | `S/ui/edit/{EditHome,EditTool}.kt`, new `S/ui/edit/{ProjectRows,ProjectDialogs}.kt`, `S/ui/record/{RecordingDialogs,RecordingList}.kt`, `PT/ui/EditTabTest.kt` | 06 |
 | 09 | The window's bar, second line, dialogs, picker | `S/ui/tracks/{TracksScreen,TrackDialogs,TrackPicker}.kt`, new `S/ui/tracks/SaveDialogs.kt`, `PT/ui/{TracksScreen,TrackPicker}Test.kt` | 06 |

@@ -72,7 +72,7 @@ internal class UriSound(private val resolver: ContentResolver, private val uri: 
         }
         thread(isDaemon = true, name = "import-cancel") {
             // Nothing is left to tell: the import has been given up.
-            runCatching { }
+            runCatching { signal.cancel() }
             // Ends a read that waits for bytes.
             runCatching { open?.close() }
         }
@@ -118,6 +118,6 @@ internal class UriSound(private val resolver: ContentResolver, private val uri: 
 private inline fun <T> guarded(work: () -> T): T =
     try {
         work()
-    } catch (e: LinkageError) {
+    } catch (e: Error) {
         throw IOException(e.javaClass.simpleName)
     }

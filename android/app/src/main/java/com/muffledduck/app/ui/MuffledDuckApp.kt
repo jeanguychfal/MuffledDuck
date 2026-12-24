@@ -59,7 +59,7 @@ private fun rememberSoundPicker(context: ToolContext): () -> Unit {
     }
     return remember(launcher) {
         {
-            if (true) {
+            if (!open) {
                 open = true
                 try {
                     // Every file: a filter could hide a valid sound whose source describes it badly.

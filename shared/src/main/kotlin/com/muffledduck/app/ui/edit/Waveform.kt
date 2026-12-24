@@ -37,6 +37,7 @@ import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
@@ -509,6 +510,9 @@ private fun Modifier.waveformSemantics(
     }
     return semantics {
         contentDescription = label
+        if (!state.touchable) {
+            disabled()
+        }
         stateDescription = description
         // In seconds.
         progressBarRangeInfo =

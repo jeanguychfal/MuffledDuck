@@ -5,6 +5,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.toAwtImage
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.DesktopComposeUiTest
@@ -21,8 +22,11 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.runDesktopComposeUiTest
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import com.muffledduck.app.createRecordController
 import com.muffledduck.app.edit.FrameRange
 import com.muffledduck.app.edit.ImportPhase
@@ -111,7 +115,7 @@ class EditTabTest {
     }
 
     /** A recording; the later, the newer. */
-    private fun add(name: String, age: Int = 0, durationMs: Long = 3000) {
+    private fun add(name: String, age: Int = 0, durationMs: Long? = 3000) {
         val file = File(app.folder, "$name.wav")
         FakeRecorderEngine.writeWav(file, durationMs)
         file.setLastModified(1_700_000_000_000 + age * 1000L)
@@ -122,6 +126,7 @@ class EditTabTest {
         windowHeight: Int = 640,
         tool: String = "edit",
         takes: List<String> = listOf("take", "guitar_E2"),
+        fontScale: Float = 1f,
         block: DesktopComposeUiTest.() -> Unit,
     ) = runDesktopComposeUiTest(windowWidth, windowHeight) {
         width = windowWidth
@@ -129,7 +134,8 @@ class EditTabTest {
         takes.forEachIndexed { age, name -> add(name, age) }
         record.start()
         setContent {
-            CompositionLocalProvider(LocalPickSound provides { picks++ }) {
+            val density = Density(LocalDensity.current.density, fontScale)
+            CompositionLocalProvider(LocalPickSound provides { picks++ }, LocalDensity provides density) {
                 AppShell(
                     context, width, height, onRequestMicPermission = {}, initialToolId = tool,
                     onKeepScreenOn = { keptOn.add(it) },
@@ -232,6 +238,14 @@ class EditTabTest {
         assertFalse(SemanticsProperties.Text in onNodeWithTag("edit_row_take").fetchSemanticsNode().config)
     }
 
+    @Test
+    fun aRowWithoutALengthSaysItsNameOnly() = onTheApp(takes = emptyList()) {
+        add("broken", durationMs = null)
+        record.start()
+        waitForIdle()
+        onNodeWithTag("edit_row_broken").assertContentDescriptionEquals("Edit broken")
+    }
+
     // AC6
 
     @Test
@@ -273,6 +287,23 @@ class EditTabTest {
         waitForIdle()
         text("import_name", "Importing…")
         onNodeWithTag("import_progress").assertContentDescriptionEquals("Importing")
+    }
+
+    @Test
+    fun aFileWhoseLengthIsNotKnownHasABarWithItsNameOnly() = onTheApp {
+        app.importing.progressKnown = false
+        app.importing.steps = 10
+        app.importing.onStep = { step ->
+            if (step == 5) {
+                letGo.await(10, TimeUnit.SECONDS)
+            }
+        }
+        importThread = Dispatchers.IO
+        record.importer.start(FakePickedSound())
+        waitUntil(timeoutMillis = 5000) { record.importer.state.value.name != null && app.importing.stepped == 5 }
+        waitForIdle()
+        text("import_name", "Importing sax solo…")
+        onNodeWithTag("import_progress").assertContentDescriptionEquals("Importing sax solo")
     }
 
     @Test
@@ -389,16 +420,93 @@ class EditTabTest {
         assertEquals(TakePhase.Recording, record.state.value.phase)
         text("editor_info", "Stop recording to edit.")
         disabled(
-            "editor_back", "editor_save", "play_take", "zoom_in", "zoom_out", "edit_undo", "edit_trim", "edit_cut",
-            "edit_fade_in", "edit_fade_out",
+            "waveform", "overview", "editor_back", "editor_save", "play_take", "zoom_in", "zoom_out", "edit_undo", "edit_trim",
+            "edit_cut",            "edit_fade_in", "edit_fade_out",
         )
         onNodeWithTag("waveform").assertIsDisplayed()
         val before = editor.state.value
         click("record_strip_stop")
         waitForIdle()
-        enabled("editor_back", "editor_save", "play_take", "zoom_out", "edit_undo", "edit_trim")
+        enabled("waveform", "overview", "editor_back", "editor_save", "play_take", "zoom_out", "edit_undo", "edit_trim")
         text("editor_info", "Selected 0:01.00 to 0:02.00")
         assertEquals(before!!.copy(blocked = false), editor.state.value)
+    }
+
+    @Test
+    fun theWaveformsAreDisabledWhileAnEditIsWorkedOut() = onTheApp {
+        click("edit_row_take")
+        select(96_000, 240_000)
+        enabled("waveform", "overview")
+        held = true
+        click("edit_trim")
+        disabled("waveform", "overview")
+        releaseTheEngine()
+        waitForIdle()
+        enabled("waveform", "overview")
+    }
+
+    @Test
+    fun anEditorThatIsOpeningSaysThatTheTakeMustBeStopped() = onTheApp {
+        // The opening stays where it is; the take, asked for later, does not wait for it.
+        held = true
+        click("edit_row_take")
+        held = false
+        gone("editor_info")
+        record.record()
+        app.recorder.hear(1000)
+        record.pollOnce(0)
+        waitForIdle()
+        onNodeWithTag("editor_opening").assertIsDisplayed()
+        text("editor_info", "Stop recording to edit.")
+    }
+
+    @Test
+    fun anUnavailableEditorSaysThatTheTakeMustBeStopped() = onTheApp {
+        app.editing.canOpen = false
+        click("edit_row_take")
+        onNodeWithTag("editor_unavailable").assertIsDisplayed()
+        gone("editor_info")
+        record.record()
+        app.recorder.hear(1000)
+        record.pollOnce(0)
+        waitForIdle()
+        text("editor_info", "Stop recording to edit.")
+    }
+
+    // Very large text on a small phone: the import takes half of the height at most, and the list keeps the rest.
+
+    private fun partlyReadInLargeText(block: DesktopComposeUiTest.() -> Unit) = onTheApp(360, 640, fontScale = 2f) {
+        app.importing.partlyRead = PartlyRead(11_241_600, 11_520_000, RATE)
+        record.importer.start(FakePickedSound())
+        waitForIdle()
+        block()
+    }
+
+    private fun DesktopComposeUiTest.assertTheListHasHalf() {
+        val tab = onNodeWithTag("edit_home").getBoundsInRoot()
+        val list = onNodeWithTag("edit_list").getBoundsInRoot()
+        assertTrue("$list in $tab", list.bottom - list.top >= 40.dp)
+        // Above the list: the import's half at most, and the list's title, on two lines in this text size.
+        assertTrue("$list in $tab", list.top - tab.top <= (tab.bottom - tab.top) / 2 + 100.dp)
+        onNodeWithTag("edit_row_sax solo").assertIsDisplayed()
+        onNodeWithTag("import_error").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun withVeryLargeTextTheCopyThatWasPartlyReadCanStillBeTapped() = partlyReadInLargeText {
+        assertTheListHasHalf()
+        click("edit_row_sax solo")
+        text("editor_name", "sax solo")
+    }
+
+    @Test
+    fun withVeryLargeTextTheListKeepsItsHalfDuringATake() = partlyReadInLargeText {
+        record.record()
+        app.recorder.hear(1000)
+        record.pollOnce(0)
+        waitForIdle()
+        assertTheListHasHalf()
+        onNodeWithTag("edit_blocked").performScrollTo().assertIsDisplayed()
     }
 
     // AC29

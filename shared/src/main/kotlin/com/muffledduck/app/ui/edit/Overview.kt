@@ -21,6 +21,7 @@ import androidx.compose.ui.input.pointer.isPrimaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.muffledduck.app.edit.EditState
@@ -72,7 +73,12 @@ internal fun Overview(
             .height(HEIGHT)
             .background(color.copy(alpha = BACKGROUND_ALPHA))
             .testTag("overview")
-            .semantics { contentDescription = label }
+            .semantics {
+                contentDescription = label
+                if (!state.touchable) {
+                    disabled()
+                }
+            }
             .pointerInput(Unit) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)

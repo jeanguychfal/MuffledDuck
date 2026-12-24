@@ -66,8 +66,10 @@ internal fun EditorScreen(editor: EditController, landscape: Boolean) {
     Column(Modifier.fillMaxSize().testTag("editor")) {
         TopBar(editor, state)
         when (state.phase) {
-            EditPhase.Opening -> Message(Phrases.editorOpening, "editor_opening", Modifier.weight(1f))
-            EditPhase.Unavailable -> Message(Phrases.editorUnavailable, "editor_unavailable", Modifier.weight(1f))
+            EditPhase.Opening -> Message(Phrases.editorOpening, "editor_opening", state.blocked, Modifier.weight(1f))
+            EditPhase.Unavailable -> Message(
+                Phrases.editorUnavailable, "editor_unavailable", state.blocked, Modifier.weight(1f),
+            )
             EditPhase.Ready, EditPhase.Saving -> {
                 Texts(state, landscape)
                 Waveform(
@@ -114,9 +116,15 @@ private fun TopBar(editor: EditController, state: EditState) {
 }
 
 @Composable
-private fun Message(text: Phrase, tag: String, modifier: Modifier) {
+private fun Message(text: Phrase, tag: String, blocked: Boolean, modifier: Modifier) {
     Box(modifier.fillMaxWidth().padding(EDGE), contentAlignment = Alignment.Center) {
-        Text(phrase(text), modifier = Modifier.testTag(tag), textAlign = TextAlign.Center)
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(phrase(text), modifier = Modifier.testTag(tag), textAlign = TextAlign.Center)
+            if (blocked) {
+                val info = Modifier.testTag("editor_info")
+                Text(phrase(Phrases.stopToEdit), modifier = info, textAlign = TextAlign.Center)
+            }
+        }
     }
 }
 

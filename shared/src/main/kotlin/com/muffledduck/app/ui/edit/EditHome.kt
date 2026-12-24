@@ -3,6 +3,7 @@ package com.muffledduck.app.ui.edit
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -61,8 +62,9 @@ private const val DIMMED_ALPHA = 0.38f
 internal val LocalPickSound = staticCompositionLocalOf<() -> Unit> { {} }
 
 /**
- * The first screen of the Edit tab: Import a sound above the recordings, or beside them in landscape. Only the list
- * scrolls, and in a low landscape window the import's column. During a take, all of it waits.
+ * The first screen of the Edit tab: Import a sound above the recordings, or beside them in landscape. The list scrolls;
+ * the import's column does only where it does not fit: in a low landscape window, or in portrait when it would take more
+ * than half of the height. During a take, all of it waits.
  */
 @Composable
 internal fun EditHome(context: ToolContext, landscape: Boolean) {
@@ -81,10 +83,14 @@ internal fun EditHome(context: ToolContext, landscape: Boolean) {
             Recordings(context, oneLine = true, Modifier.weight(1.2f).fillMaxHeight())
         }
     } else {
-        Column(Modifier.fillMaxSize().testTag("edit_home")) {
-            ImportArea(context, padding)
-            HorizontalDivider()
-            Recordings(context, oneLine = false, Modifier.fillMaxWidth().weight(1f))
+        BoxWithConstraints(Modifier.fillMaxSize().testTag("edit_home")) {
+            // With very large text the import would leave the list nothing.
+            val half = maxHeight / 2
+            Column(Modifier.fillMaxSize()) {
+                ImportArea(context, Modifier.heightIn(max = half).verticalScroll(rememberScrollState()).then(padding))
+                HorizontalDivider()
+                Recordings(context, oneLine = false, Modifier.fillMaxWidth().weight(1f))
+            }
         }
     }
 }

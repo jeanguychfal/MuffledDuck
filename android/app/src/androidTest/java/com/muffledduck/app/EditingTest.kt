@@ -35,6 +35,7 @@ import kotlinx.coroutines.launch
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -294,6 +295,7 @@ class EditingTest {
                 device.currentPackageName == app.packageName && exists("edit_list")
             }
             waitUntil("the saved recording on screen") { exists("edit_row_two minutes edited") }
+            assertFalse("the microphone runs on the Edit tab", audio.status.value.inputRunning)
             tap("nav_record", "the Record tab, with its microphone") {
                 exists("recording_two minutes edited") && audio.status.value.inputRunning
             }

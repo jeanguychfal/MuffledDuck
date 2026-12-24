@@ -302,7 +302,13 @@ class NativeImportTest {
 
         val store = RecordingStore(recordings, tuner::wavDurationMs)
 
+        // Windows may free the files of a killed process a moment after it has ended: the next start is later still.
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
         assertEquals(emptyList<Recording>(), store.recover())
+        while (recordings.list()!!.isNotEmpty() && System.nanoTime() < deadline) {
+            Thread.sleep(50)
+            assertEquals(emptyList<Recording>(), store.recover())
+        }
         assertEquals(emptyList<Recording>(), store.list())
         assertEquals(emptyList<String>(), recordings.list()!!.toList())
     }

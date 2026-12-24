@@ -15,7 +15,7 @@ internal fun Exception.describedWithout(file: File): String =
  * The folder of recordings. Blocking: audio-control thread only. Portable. Never throws.
  *
  * A take is written as "name.wav.part" and renamed "name.wav" when it ends. No rename overwrites a file. An edited
- * copy is written as "name.wav.saving" and an import as "import-N.wav.saving"; neither is ever recovered.
+ * copy or a mix is written as "name.wav.saving" and an import as "import-N.wav.saving"; none is ever recovered.
  * [durationMs] gives the length of a WAV file, or null if it cannot be read. [log] takes one line for each
  * failure, never with a name or a path.
  */
@@ -72,6 +72,13 @@ class RecordingStore(
         makeFolder()
         val edited = RecordingNames.edited(name, takenNames())
         return PendingTake(edited, File(folder, edited + SAVING))
+    }
+
+    /** A free name for a saved mix, "Mix" or "Mix (2)"..., written as "name.wav.saving". */
+    fun newMix(): PendingTake {
+        makeFolder()
+        val name = RecordingNames.firstFree("Mix", takenNames())
+        return PendingTake(name, File(folder, name + SAVING))
     }
 
     /**

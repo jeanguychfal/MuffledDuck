@@ -419,4 +419,23 @@ class RecordingStoreTest {
         assertEquals(listOf("take.wav"), content())
         assertEquals("recovery: 2 unfinished saves", lines.first())
     }
+
+    @Test
+    fun aMixIsWrittenAsMixThenMix2() {
+        val mix = store.newMix()
+        assertEquals("Mix", mix.name)
+        assertEquals("Mix.wav.saving", mix.partFile.name)
+        FakeRecorderEngine.writeWav(mix.partFile, 2000)
+        assertEquals("an unfinished one takes its name", "Mix (2)", store.newMix().name)
+        assertEquals("Mix", store.commit(mix)?.name)
+        file("mix (2).wav", 1000)
+        assertEquals("ignoring case", "Mix (3)", store.newMix().name)
+    }
+
+    @Test
+    fun anUnfinishedMixIsDeletedAtTheStartWithoutANotice() {
+        file("Mix.wav.saving", 2000)
+        assertEquals(emptyList<Recording>(), store.recover())
+        assertEquals(emptyList<String>(), content())
+    }
 }

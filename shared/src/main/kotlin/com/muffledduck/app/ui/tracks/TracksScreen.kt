@@ -20,6 +20,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -84,6 +85,13 @@ internal fun TracksScreen(context: ToolContext, landscape: Boolean) {
     var dragged by remember { mutableStateOf<Long?>(null) }
     var exportAsked by rememberSaveable(key = "tracks_export") { mutableStateOf(false) }
     var timeAsked by rememberSaveable(key = "tracks_time") { mutableStateOf<Int?>(null) }
+    // The tracks are not saved, unlike what was asked for: after Android ended the app, no dialog is left over.
+    if (state.tracks.isEmpty()) {
+        LaunchedEffect(Unit) {
+            exportAsked = false
+            timeAsked = null
+        }
+    }
     val picking = state.picked != null
     if (state.tracks.isNotEmpty() || state.opening) {
         SystemBack(tracks::leave)
@@ -285,7 +293,7 @@ private fun SecondLine(state: TracksState) {
         }
     } else if (state.cannotOpen.isNotEmpty()) {
         color = MaterialTheme.colorScheme.error
-        state.cannotOpen.map { phrase(Phrases.tracksCannotOpen, it) }.joinToString(" ")
+        phrase(Phrases.tracksCannotOpen, state.cannotOpen.joinToString(", "))
     } else if (exported != null) {
         listOfNotNull(phrase(Phrases.tracksExportedAs, exported), turnedDown).joinToString(" ")
     } else if (turnedDown != null) {

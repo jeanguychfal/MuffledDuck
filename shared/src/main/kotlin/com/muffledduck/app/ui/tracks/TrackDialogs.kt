@@ -90,7 +90,10 @@ internal fun Questions(tracks: TracksController, state: TracksState) {
     )
 }
 
-/** Where the track [id] starts, typed. It closes when a time is understood; until then nothing moves. */
+/**
+ * Where the track [id] starts, typed. It closes when a time is understood; until then nothing moves. Confirmed as it was
+ * shown, it only closes: the time shown is rounded.
+ */
 @Composable
 internal fun TypedTimeDialog(tracks: TracksController, state: TracksState, id: Int, onDismiss: () -> Unit) {
     val track = state.tracks.find { it.id == id }
@@ -98,14 +101,17 @@ internal fun TypedTimeDialog(tracks: TracksController, state: TracksState, id: I
         LaunchedEffect(Unit) { onDismiss() }
         return
     }
+    val shown = rememberSaveable(key = "tracks_shown_time") { TimeLine.text(track.start) }
     var typed by rememberSaveable(stateSaver = TextFieldValue.Saver, key = "tracks_typed_time") {
-        val time = TimeLine.text(track.start)
+        val time = shown
         mutableStateOf(TextFieldValue(time, TextRange(0, time.length)))
     }
     var unreadable by rememberSaveable(key = "tracks_unreadable_time") { mutableStateOf(false) }
     val confirm = {
         val ticks = TimeLine.parsed(typed.text)
-        if (ticks == null) {
+        if (typed.text == shown) {
+            onDismiss()
+        } else if (ticks == null) {
             unreadable = true
         } else {
             tracks.moveTo(id, ticks)

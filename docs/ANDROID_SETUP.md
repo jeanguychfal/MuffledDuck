@@ -65,9 +65,8 @@ GitHub.
 > was signed with a different key. Uninstall MuffledDuck first, then install again. This happens on
 > every update until the [signing key](#one-time-create-the-signing-key) is set up.
 
-To test a build from a branch before it is merged: open the workflow run on GitHub (**Actions** tab →
-the run), scroll to **Artifacts**, download **muffledduck-apk** (a zip), unzip it on the phone with
-**My Files**, and tap the APK.
+To test a pull request before it is merged: sign in to GitHub in the phone's browser, open the pull request there, and
+tap **APK (zip)** in the comment **Try MuffledDuck**. Unzip it with **My Files**, and tap the APK.
 
 ---
 

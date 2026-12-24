@@ -37,8 +37,9 @@
 - A push to a branch tests only what changed (next section). Task pull requests go into their feature
   branch and add no CI run.
 - The pull request into `main` runs everything. Merge it once CI is green.
-- The APK of a pull request (or of a branch that changed the app) is downloadable from the run's **Artifacts** section on GitHub
-  (as a zip), for testing before merging. So is the Windows app of a pull request (**muffledduck-pc-zip**).
+- To test before merging, use the comment **Try MuffledDuck** on the pull request: it links to the APK and the Windows app of the last
+  build, as zips. Sign in to GitHub in the browser first. The same files, and the APK of a branch that changed the app, are in the run's
+  **Artifacts** section.
 
 ## 3. GitHub Actions
 
@@ -53,6 +54,7 @@ Workflow: `.github/workflows/ci.yml`.
 | `android-emulator` | same as `core` | Starts an Android 14 emulator, installs the debug app, takes screenshots of every tool in both orientations and checks that the microphone stream opens, then runs the device tests (JNI engine, microphone, rotation/background lifecycle). Artifact **emulator-results**. |
 | `pc-linux` | same as `core`, and branch pushes that changed `apps/pc/`, `shared/`, or a library that the PC app links (`bridge/`, `audio/`, ...) | The PC app's native library, then all its tests, the screens under `xvfb-run`. |
 | `pc-windows` | same as `core`, and manual runs with `scope` = `pc-windows` | The same on Windows, then the package and `scripts/pc/smoke-test.ps1` on it: size, test tone, drawing times (printed only), a take in a moved Music folder, a second copy, closing during the take, restart. Artifacts **muffledduck-pc-windows** (the folder) and **muffledduck-pc-zip**. |
+| `download-links` | PRs into `main` | Writes the links to the APK and the Windows zip in one comment of the pull request (`scripts/ci/download-links.sh`), and updates it at each build. It does not wait for the emulator. |
 | `release` | pushes to `main` | Creates GitHub Release `v0.1.N` with the APK, then adds `MuffledDuck-0.1.N-windows.zip` (needs `core`, both Android jobs and `pc-windows`). |
 
 **A failure of `pc-windows` stops the whole release, the APK included.** Read the `CHECK FAILED` line of its

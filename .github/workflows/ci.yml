@@ -7,6 +7,7 @@
 #   android-emulator  on-device tests on an Android emulator: JNI engine, microphone, app lifecycle
 #   pc-linux          Compose PC app: native library, build + tests
 #   pc-windows        Compose PC app on Windows: native library, build + tests, package, smoke test, zip
+#   download-links    pull requests only: one comment with the links to the APK and the Windows zip
 #   release           on pushes to main only: publish the APK and the Windows zip as a GitHub Release
 #
 # Pull requests into main, pushes to main and manual runs run everything. A push to any other branch
@@ -232,6 +233,8 @@ jobs:
     needs: changes
     if: needs.changes.outputs.full == 'true' || needs.changes.outputs.android == 'true'
     runs-on: ubuntu-24.04
+    outputs:
+      url: ${{ steps.apk.outputs.artifact-url }}
     env:
       MD_VERSION_CODE: ${{ github.run_number }}
       MD_VERSION_NAME: 0.1.${{ github.run_number }}
@@ -297,7 +300,9 @@ jobs:
           mkdir -p dist
           cp android/app/build/outputs/apk/release/app-release.apk "dist/MuffledDuck-${MD_VERSION_NAME}.apk"
 
-      - uses: actions/upload-artifact@v6
+      - name: Upload the APK
+        id: apk
+        uses: actions/upload-artifact@v6
         with:
           name: muffledduck-apk
           path: dist/*.apk
@@ -416,6 +421,8 @@ jobs:
     if: needs.changes.outputs.full == 'true' || inputs.scope == 'pc-windows'
     runs-on: windows-2022
     timeout-minutes: 30
+    outputs:
+      url: ${{ steps.zip.outputs.artifact-url }}
     env:
       MD_VERSION_NAME: 0.1.${{ github.run_number }}
     steps:
@@ -482,11 +489,39 @@ jobs:
 
       # The zip that the smoke test ran, for the release.
       - name: Upload the Windows zip
+        id: zip
         uses: actions/upload-artifact@v6
         with:
           name: muffledduck-pc-zip
           path: MuffledDuck-${{ env.MD_VERSION_NAME }}-windows.zip
           if-no-files-found: error
+
+  download-links:
+    name: Download links on the pull request
+    needs: [android, pc-windows]
+    # A pull request from a fork gets a token that cannot comment. One app that fails does not hide the other.
+    if: >-
+      !cancelled() && github.event_name == 'pull_request'
+      && github.event.pull_request.head.repo.full_name == github.repository
+      && (needs.android.outputs.url != '' || needs.pc-windows.outputs.url != '')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Write the comment
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          COMMIT: ${{ github.event.pull_request.head.sha }}
+          VERSION: 0.1.${{ github.run_number }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          APK_URL: ${{ needs.android.outputs.url }}
+          PC_URL: ${{ needs.pc-windows.outputs.url }}
+        run: scripts/ci/download-links.sh
 
   release:
     name: Publish release

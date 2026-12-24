@@ -11,8 +11,8 @@ The same screens as the phone, with the computer's microphone and speakers. It n
 ### Get it and start it
 
 Download `MuffledDuck-<version>-windows.zip` from the GitHub release page, next to the phone's APK. Before a
-change is merged, take the artifact **muffledduck-pc-zip** of its CI run instead (GitHub wraps it in a zip of
-its own: extract that one first).
+change is merged, take **App (zip)** in the comment **Try MuffledDuck** of the pull request instead, signed in to GitHub (GitHub wraps it
+in a zip of its own: extract that one first).
 
 1. Right-click the zip, **Properties**, tick **Unblock** if it is there, **OK**.
 2. Right-click the zip, **Extract All**. Do not start the app from inside the zip.

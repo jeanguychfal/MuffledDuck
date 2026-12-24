@@ -24,6 +24,8 @@ data class Track(
     val start: Long = 0,
     val levelDb: Int = 0,
     val muted: Boolean = false,
+    /** Null: never had one. */
+    val autotune: Autotune? = null,
 ) {
     /** In ticks. */
     val end: Long get() = start + TimeLine.ticks(numFrames, sampleRate)

@@ -15,7 +15,7 @@ internal fun Exception.describedWithout(file: File): String =
  * The folder of recordings. Blocking: audio-control thread only. Portable. Never throws.
  *
  * A take is written as "name.wav.part" and renamed "name.wav" when it ends. No rename overwrites a file. An edited
- * copy and an import are written as "name.wav.saving", which is never recovered.
+ * copy is written as "name.wav.saving" and an import as "import-N.wav.saving"; neither is ever recovered.
  * [durationMs] gives the length of a WAV file, or null if it cannot be read. [log] takes one line for each
  * failure, never with a name or a path.
  */
@@ -25,6 +25,9 @@ class RecordingStore(
     private val log: (String) -> Unit = {},
 ) {
     class PendingTake(val name: String, val partFile: File)
+
+    /** Imports started since the app's start: each has a partial file of its own. */
+    private var imports = 0
 
     /**
      * Call once, before anything else: the interrupted takes, now in the list. Those without sound are deleted.
@@ -71,11 +74,14 @@ class RecordingStore(
         return PendingTake(edited, File(folder, edited + SAVING))
     }
 
-    /** A free name for an import wanted as [name], written as "name.wav.saving". [commit] and [discard] end it. */
+    /**
+     * An import wanted as [name], written as "import-N.wav.saving": no other has this file, not even a cancelled one
+     * of the same name that is still writing. [commit] finds the free name; it or [discard] ends the import.
+     */
     fun newImport(name: String): PendingTake {
         makeFolder()
-        val free = RecordingNames.firstFree(name, takenNames())
-        return PendingTake(free, File(folder, free + SAVING))
+        imports++
+        return PendingTake(name, File(folder, "import-$imports$SAVING"))
     }
 
     /** Null: the file stays ".part" and is recovered at the next start. */

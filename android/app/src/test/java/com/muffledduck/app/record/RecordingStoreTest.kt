@@ -76,18 +76,20 @@ class RecordingStoreTest {
     }
 
     @Test
-    fun anImportIsWrittenAsSavingUnderAFreeNameUntilItIsCommitted() {
+    fun eachImportIsWrittenAsSavingInAFileOfItsOwnAndCommitFindsTheFreeName() {
         file("Sax.wav", 1000)
         file("sax (2).wav.part", 1000)
 
         val first = store.newImport("sax")
-        assertEquals("sax (3)", first.name)
-        assertEquals("sax (3).wav.saving", first.partFile.name)
+        val second = store.newImport("sax")
+        assertEquals("sax", first.name)
+        assertEquals(listOf("import-1.wav.saving", "import-2.wav.saving"), listOf(first, second).map { it.partFile.name })
         FakeRecorderEngine.writeWav(first.partFile, 2000)
-        assertEquals("sax (4)", store.newImport("sax").name)
+        FakeRecorderEngine.writeWav(second.partFile, 2000)
         assertEquals(listOf("Sax"), store.list().map { it.name })
 
         assertEquals("sax (3)", store.commit(first)?.name)
+        assertEquals("sax (4)", store.commit(second)?.name)
     }
 
     @Test

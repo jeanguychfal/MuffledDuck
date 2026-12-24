@@ -5,6 +5,8 @@ import com.muffledduck.app.record.RecordingNames
 import com.muffledduck.app.record.RecordingStore
 import java.io.File
 import java.io.IOException
+import java.io.InputStream
+import java.io.OutputStream
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -55,6 +57,7 @@ class ImportController(
     private val log: (String) -> Unit,
     private val blocked: () -> Boolean,
     private val usableBytes: (File) -> Long = File::getUsableSpace,
+    private val createCopy: (File) -> OutputStream = File::outputStream,
     private val onImported: (List<Recording>, toOpen: Recording?) -> Unit,
 ) {
     /** One chosen sound. */
@@ -64,12 +67,8 @@ class ImportController(
         val startedAtNanos: Long = System.nanoTime()
     }
 
-    /** How the decoding ended. [started]: the engine had opened the target. */
-    private class Outcome(
-        val problem: ImportProblem? = null,
-        val started: Boolean = false,
-        val partlyRead: PartlyRead? = null,
-    )
+    /** How the decoding ended. */
+    private class Outcome(val problem: ImportProblem? = null, val partlyRead: PartlyRead? = null)
 
     private val _state = MutableStateFlow(ImportState())
     val state: StateFlow<ImportState> = _state.asStateFlow()
@@ -98,7 +97,12 @@ class ImportController(
         mine.cancelled = true
         current = null
         _state.value = ImportState()
-        mine.sound.cancel()
+        try {
+            mine.sound.cancel()
+        } catch (e: Exception) {
+            // A take that stops the import must start all the same. Only the class: the message can hold a name.
+            log("import: the file cannot be cancelled: ${e.javaClass.simpleName}")
+        }
         log("import: cancelled")
     }
 
@@ -171,16 +175,30 @@ class ImportController(
             if (mine.cancelled) {
                 return Outcome()
             }
-            val session = engine.open(source, target) ?: return Outcome(ImportProblem.NotASound)
-            try {
-                return steps(mine, session)
-            } finally {
-                session.close()
-            }
+            return runEngine(mine, source, target)
         } finally {
             copy?.let { delete(it) }
         }
     }
+
+    /** Import thread. */
+    private fun runEngine(mine: Import, source: File, target: File): Outcome =
+        try {
+            val session = engine.open(source, target)
+            if (session == null) {
+                Outcome(ImportProblem.NotASound)
+            } else {
+                try {
+                    steps(mine, session)
+                } finally {
+                    session.close()
+                }
+            }
+        } catch (e: Exception) {
+            // Only the class: the message can hold a path.
+            log("import: the engine failed: ${e.javaClass.simpleName}")
+            Outcome(ImportProblem.NotASound)
+        }
 
     /** Import thread. */
     private fun steps(mine: Import, session: ImportSession): Outcome {
@@ -198,65 +216,90 @@ class ImportController(
             }
             val problem = when (step) {
                 ImportStep.More -> continue
-                ImportStep.Done -> return Outcome(started = true, partlyRead = session.partlyRead)
+                ImportStep.Done -> return Outcome(partlyRead = session.partlyRead)
                 ImportStep.NotASound -> ImportProblem.NotASound
                 ImportStep.TooLong -> ImportProblem.TooLong
                 ImportStep.NotSaved -> ImportProblem.NotSaved
             }
-            return Outcome(problem, started = true)
+            return Outcome(problem)
         }
-        return Outcome(started = true)
+        return Outcome()
     }
 
     /** Import thread. Null: copied, or cancelled. */
     private fun copy(mine: Import, target: File): ImportProblem? {
         val folder = target.parentFile
         folder.mkdirs()
-        try {
-            mine.sound.open().use { input ->
-                val output = try {
-                    target.outputStream()
-                } catch (e: IOException) {
-                    log("import: the copy cannot be created: ${e.javaClass.simpleName}")
-                    return ImportProblem.NotSaved
-                }
-                output.use {
-                    val block = ByteArray(BLOCK_BYTES)
-                    while (!mine.cancelled) {
-                        val length = input.read(block)
-                        if (length < 0) {
-                            break
-                        }
-                        if (usableBytes(folder) - length < MIN_FREE_BYTES) {
-                            log("import: no room for the copy, free: ${usableBytes(folder) / 1_000_000} MB")
-                            return ImportProblem.NotSaved
-                        }
-                        try {
-                            output.write(block, 0, length)
-                        } catch (e: IOException) {
-                            log("import: the copy cannot be written: ${e.javaClass.simpleName}")
-                            return ImportProblem.NotSaved
-                        }
-                    }
-                }
-            }
+        val input = try {
+            mine.sound.open()
         } catch (e: Exception) {
-            // A cancel ends a read with an exception: not a failure.
-            if (!mine.cancelled) {
-                log("import: the file cannot be read: ${e.javaClass.simpleName}")
-                return ImportProblem.NotASound
+            return notReadable(mine, e)
+        }
+        try {
+            val output = try {
+                createCopy(target)
+            } catch (e: IOException) {
+                log("import: the copy cannot be created: ${e.javaClass.simpleName}")
+                return ImportProblem.NotSaved
+            }
+            var problem = transfer(mine, input, output, folder)
+            try {
+                output.close()
+            } catch (e: IOException) {
+                log("import: the copy cannot be closed: ${e.javaClass.simpleName}")
+                problem = problem ?: ImportProblem.NotSaved
+            }
+            return problem
+        } finally {
+            try {
+                input.close()
+            } catch (e: IOException) {
+                // What was read is there: not a failure of the import.
+                log("import: the file cannot be closed: ${e.javaClass.simpleName}")
+            }
+        }
+    }
+
+    /** Import thread. As [copy], between the two open streams. */
+    private fun transfer(mine: Import, input: InputStream, output: OutputStream, folder: File): ImportProblem? {
+        val block = ByteArray(BLOCK_BYTES)
+        while (!mine.cancelled) {
+            val length = try {
+                input.read(block)
+            } catch (e: Exception) {
+                return notReadable(mine, e)
+            }
+            if (length < 0) {
+                break
+            }
+            if (usableBytes(folder) - length < MIN_FREE_BYTES) {
+                log("import: no room for the copy, free: ${usableBytes(folder) / 1_000_000} MB")
+                return ImportProblem.NotSaved
+            }
+            try {
+                output.write(block, 0, length)
+            } catch (e: IOException) {
+                log("import: the copy cannot be written: ${e.javaClass.simpleName}")
+                return ImportProblem.NotSaved
             }
         }
         return null
     }
 
+    /** Import thread. A cancel ends an open or a read with an exception: not a failure. */
+    private fun notReadable(mine: Import, e: Exception): ImportProblem? {
+        if (mine.cancelled) {
+            return null
+        }
+        log("import: the file cannot be read: ${e.javaClass.simpleName}")
+        return ImportProblem.NotASound
+    }
+
     /** Main thread. */
     private fun finish(mine: Import, pending: RecordingStore.PendingTake, outcome: Outcome) {
         if (current !== mine) {
-            // Given up. Without a session it wrote nothing, and a later import may use the same name.
-            if (outcome.started) {
-                scope.launch(engineDispatcher) { store.discard(pending) }
-            }
+            // Given up: its partial file, if it has one, is its own.
+            scope.launch(engineDispatcher) { store.discard(pending) }
             return
         }
         if (outcome.problem != null) {

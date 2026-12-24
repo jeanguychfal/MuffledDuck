@@ -17,6 +17,9 @@ import com.muffledduck.app.record.Recording
 import com.muffledduck.app.record.RecordingStore
 import com.muffledduck.app.record.TakePhase
 import java.io.File
+import java.io.FilterOutputStream
+import java.io.IOException
+import java.io.OutputStream
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
@@ -36,6 +39,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeFalse
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -98,6 +102,15 @@ class ImportControllerTest {
         }
     }
 
+    /** An importer of its own, with what RecordController does not pass on. */
+    private fun direct(
+        usableBytes: (File) -> Long = File::getUsableSpace,
+        createCopy: (File) -> OutputStream = File::outputStream,
+    ) = ImportController(
+        engine, RecordingStore(folder, recorder::wavDurationMs, lines::add), copies, scope, dispatcher, io,
+        postToMain, lines::add, blocked = { false }, usableBytes, createCopy,
+    ) { _, _ -> }
+
     /** Until neither thread has anything to do. */
     private fun settle() {
         do {
@@ -144,7 +157,7 @@ class ImportControllerTest {
         scope.runCurrent()
         io.runNext()
         assertEquals(ImportState(ImportPhase.Adding, name = PICKED, progress = 1f), state)
-        assertEquals("$PICKED.wav.saving", engine.targets.single().name)
+        assertEquals("import-1.wav.saving", engine.targets.single().name)
         assertFalse(record.canEdit())
         scope.runCurrent()
         assertEquals(ImportState(), state)
@@ -272,10 +285,7 @@ class ImportControllerTest {
     fun theCopyStopsWhenLessThan50MegabytesWouldStayFree() {
         val content = "a sound"
         for (spare in listOf(content.length - 1, content.length)) {
-            val direct = ImportController(
-                engine, RecordingStore(folder, recorder::wavDurationMs, lines::add), copies, scope, dispatcher, io,
-                postToMain, lines::add, blocked = { false }, usableBytes = { 50_000_000L + spare },
-            ) { _, _ -> }
+            val direct = direct(usableBytes = { 50_000_000L + spare })
             direct.start(FakePickedSound(content = content))
             settle()
             assertEquals(if (spare < content.length) ImportProblem.NotSaved else null, direct.state.value.problem)
@@ -401,6 +411,39 @@ class ImportControllerTest {
     }
 
     @Test
+    fun aCancelledImportStillOpeningInTheEngineLeavesTheNextOneOfTheSameNameAlone() {
+        val inOpen = CountDownLatch(1)
+        val answer = CountDownLatch(1)
+        engine.onOpen = {
+            if (engine.sources.size == 1) {
+                inOpen.countDown()
+                assertTrue(answer.await(10, TimeUnit.SECONDS))
+            }
+        }
+        importer.start(FakePickedSound())
+        io.runNext()
+        scope.runCurrent()
+        val worker = thread { io.runNext() }
+        assertTrue(inOpen.await(10, TimeUnit.SECONDS))
+        importer.cancel()
+
+        // The same file again, at once. The first one ends while the second one is writing.
+        engine.onStep = {
+            if (it == 2) {
+                answer.countDown()
+                worker.join(10_000)
+                assertFalse(worker.isAlive)
+                scope.runCurrent()
+            }
+        }
+        import()
+        assertEquals(ImportState(), state)
+        assertEquals("not \"sax solo (2)\"", listOf(PICKED, OLD), names())
+        assertEquals(listOf("$OLD.wav", "$PICKED.wav"), files())
+        assertEquals(emptyList<String>(), copied())
+    }
+
+    @Test
     fun theLateNameProgressAndEndDoNotShowInTheNextOne() {
         holdPosts = true
         importer.start(FakePickedSound("first.mp3"))
@@ -449,6 +492,103 @@ class ImportControllerTest {
         assertEquals(listOf("$OLD.wav", "$PICKED.wav"), files())
         assertEquals(emptyList<String>(), copied())
         assertEquals(1, engine.sources.size)
+    }
+
+    @Test
+    fun cancelDuringTheCopyEndsItWithoutAFailureInTheLog() {
+        for (readThrows in listOf(false, true)) {
+            lines.clear()
+            // More than one block.
+            val sound = FakePickedSound(content = "x".repeat(200_000))
+            sound.onRead = {
+                importer.cancel()
+                if (readThrows) {
+                    throw IOException("$PICKED was closed")
+                }
+            }
+            import(sound)
+            assertEquals(ImportState(), state)
+            assertEquals("no further read", 1, sound.reads)
+            assertNothingAdded()
+            assertEquals(listOf("import: cancelled"), lines)
+        }
+        assertEquals(emptyList<File>(), engine.sourceFiles)
+    }
+
+    @Test
+    fun aCancelThatThrowsStillGivesTheImportUpAndTheTakeStarts() {
+        val sound = FakePickedSound().apply { onCancel = { throw IllegalStateException("$PICKED cannot stop") } }
+        engine.onStep = {
+            if (it == 2) {
+                record.record()
+            }
+        }
+        import(sound)
+        assertEquals(ImportState(problem = ImportProblem.RecordingStarted), state)
+        assertEquals(1, recorder.starts)
+        assertNothingAddedButTheTake()
+        assertTrue("import: the file cannot be cancelled: IllegalStateException" in lines)
+    }
+
+    // Failures of the engine and of the files
+
+    @Test
+    fun anExceptionFromTheEngineEndsTheImport() {
+        val boom = { throw IllegalStateException("${folder.path}/$PICKED") }
+        val cases = listOf<Pair<String, () -> Unit>>(
+            "open" to { engine.onOpen = { boom() } },
+            "step" to { engine.onStep = { boom() } },
+            "close" to { engine.onClose = { boom() } },
+        )
+        for ((case, breakIt) in cases) {
+            lines.clear()
+            engine.onOpen = {}
+            engine.onStep = {}
+            engine.onClose = {}
+            breakIt()
+            import()
+            assertEquals(case, ImportState(problem = ImportProblem.NotASound), state)
+            assertNothingAdded()
+            assertTrue(case, "import: the engine failed: IllegalStateException" in lines)
+        }
+        engine.onClose = {}
+        import()
+        assertEquals(listOf(PICKED, OLD), names())
+    }
+
+    @Test
+    fun aCopyThatCannotBeClosedIsNotSaved() {
+        val direct = direct(createCopy = { file ->
+            object : FilterOutputStream(file.outputStream()) {
+                override fun close() {
+                    super.close()
+                    throw IOException("${file.path} is full")
+                }
+            }
+        })
+        direct.start(FakePickedSound())
+        settle()
+        assertEquals(ImportProblem.NotSaved, direct.state.value.problem)
+        assertEquals(emptyList<String>(), copied())
+        assertEquals(emptyList<File>(), engine.sourceFiles)
+    }
+
+    @Test
+    fun thePartialFileIsDiscardedAfterARenameThatFails() {
+        importer.start(FakePickedSound())
+        io.runNext()
+        scope.runCurrent()
+        io.runNext()
+        assertTrue(folder.setWritable(false))
+        try {
+            // Root writes all the same: run under setpriv, see docs/devlog/003-04.md.
+            assumeFalse(folder.canWrite())
+            settle()
+            assertEquals(ImportProblem.NotSaved, state.problem)
+            assertTrue(lines.any { it.startsWith("discard of a take failed") })
+        } finally {
+            folder.setWritable(true)
+        }
     }
 
     // A take during an import

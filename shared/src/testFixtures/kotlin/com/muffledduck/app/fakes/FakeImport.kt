@@ -6,6 +6,7 @@ import com.muffledduck.app.edit.ImportStep
 import com.muffledduck.app.edit.PartlyRead
 import com.muffledduck.app.edit.PickedSound
 import java.io.File
+import java.io.FilterInputStream
 import java.io.IOException
 import java.io.InputStream
 import java.util.concurrent.LinkedBlockingQueue
@@ -25,6 +26,10 @@ class FakeImportEngine : ImportEngine {
     var durationMs = 3000L
     var partlyRead: PartlyRead? = null
 
+    /** Called by [open] before the target is created: may block, or throw. */
+    var onOpen: () -> Unit = {}
+    var onClose: () -> Unit = {}
+
     /** Before each step, with its number from 1. */
     var onStep: (Int) -> Unit = {}
 
@@ -41,6 +46,7 @@ class FakeImportEngine : ImportEngine {
         sources.add(source.readText())
         sourceFiles.add(source)
         targets.add(target)
+        onOpen()
         if (!isSound) {
             return null
         }
@@ -71,6 +77,7 @@ class FakeImportEngine : ImportEngine {
 
         override fun close() {
             closes++
+            onClose()
         }
     }
 }
@@ -86,6 +93,12 @@ class FakePickedSound(
     /** Called by [open]: may block, or throw. */
     var onOpen: () -> Unit = {}
     var readFails = false
+
+    /** Before each read that gives bytes or the end: may throw, as a cancelled read does. */
+    var onRead: () -> Unit = {}
+    var reads = 0
+        private set
+    var onCancel: () -> Unit = {}
     var opens = 0
         private set
     var cancels = 0
@@ -104,11 +117,18 @@ class FakePickedSound(
                 override fun read(): Int = throw IOException("cannot read $fileName")
             }
         }
-        return content.byteInputStream()
+        return object : FilterInputStream(content.byteInputStream()) {
+            override fun read(b: ByteArray, off: Int, len: Int): Int {
+                reads++
+                onRead()
+                return super.read(b, off, len)
+            }
+        }
     }
 
     override fun cancel() {
         cancels++
+        onCancel()
     }
 }
 

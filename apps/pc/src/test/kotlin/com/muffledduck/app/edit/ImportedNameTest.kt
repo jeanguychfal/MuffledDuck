@@ -44,6 +44,22 @@ class ImportedNameTest {
     )
 
     @Test
+    fun everyWhiteSpaceAtTheEndsGoes() = assertNames(
+        // Ideographic, non breaking, en and narrow non breaking spaces, and a line separator.
+        "\u3000sax\u3000.mp3" to "sax",
+        "\u00A0\u2002sax solo\u202F\u2028.mp3" to "sax solo",
+        "\u3000.\u00A0.mp3" to "Imported sound",
+        "a".repeat(59) + "\u3000bcd.mp3" to "a".repeat(59),
+    )
+
+    @Test
+    fun accentsAndEmojiStay() = assertNames(
+        "\u00C9t\u00E9 \u00E0 No\u00EBl.mp3" to "\u00C9t\u00E9 \u00E0 No\u00EBl",
+        "E\u0301te\u0301.flac" to "E\u0301te\u0301",
+        "\uD83C\uDFB7.mp3" to "\uD83C\uDFB7",
+    )
+
+    @Test
     fun aLongNameIsCutTo60WithoutCuttingACharacter() = assertNames(
         "a".repeat(80) + ".mp3" to "a".repeat(60),
         // An emoji of two chars across the limit goes whole.

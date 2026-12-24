@@ -57,16 +57,16 @@ object RecordingNames {
 
     /**
      * The name of a recording imported from a file called [fileName], which may be taken: without the ending, with "-"
-     * for what a name cannot hold, without spaces and dots at its ends, cut to [MAX_LENGTH]. "Imported sound" if
+     * for what a name cannot hold, without white space and dots at its ends, cut to [MAX_LENGTH]. "Imported sound" if
      * nothing is left.
      */
     fun imported(fileName: String?): String {
         val named = withoutEnding(fileName.orEmpty())
             .map { if (it in FORBIDDEN_CHARACTERS || it.isISOControl()) '-' else it }
             .joinToString("")
-            .trim(::isSpaceOrDot)
+            .trim(::isBlankOrDot)
         // The cut can leave a space or a dot at the end.
-        return shortened(named, MAX_LENGTH).trimEnd(::isSpaceOrDot).ifEmpty { IMPORTED }
+        return shortened(named, MAX_LENGTH).trimEnd(::isBlankOrDot).ifEmpty { IMPORTED }
     }
 
     /** An ending has 1 to 5 letters or digits, with a letter: the seconds of "14.30.05" are none. */
@@ -78,7 +78,8 @@ object RecordingNames {
         return if (isEnding) fileName.substring(0, dot) else fileName
     }
 
-    private fun isSpaceOrDot(character: Char): Boolean = character == ' ' || character == '.'
+    /** Every white space of Unicode: Kotlin's isWhitespace has those that do not break a line too, unlike Java's. */
+    private fun isBlankOrDot(character: Char): Boolean = character.isWhitespace() || character == '.'
 
     /** At most [length] characters of [name], without cutting a character in two, an emoji of several included. */
     private fun shortened(name: String, length: Int): String {

@@ -9,11 +9,11 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.UiDevice
 import com.muffledduck.app.audio.NativeTunerEngine
+import com.muffledduck.app.record.AndroidFilePlayer
 import com.muffledduck.app.tracks.MixPart
 import com.muffledduck.app.tracks.MixStep
 import com.muffledduck.app.tracks.NativeTrackEngine
 import com.muffledduck.app.tracks.Program
-import com.muffledduck.app.record.AndroidFilePlayer
 import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit

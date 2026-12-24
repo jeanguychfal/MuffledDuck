@@ -2,7 +2,6 @@ package com.muffledduck.app.ui
 
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.LocalSaveableStateRegistry
 import androidx.compose.runtime.saveable.SaveableStateRegistry
@@ -35,7 +34,7 @@ class KeyDialogTest {
         /** What OK gave, one for each time. */
         val chosen = mutableListOf<MusicalKey?>()
         var dismissals = 0
-        var registry by mutableStateOf(SaveableStateRegistry(null) { true })
+        var registry by mutableStateOf<SaveableStateRegistry?>(SaveableStateRegistry(null) { true })
     }
 
     private fun onTheDialog(
@@ -50,7 +49,7 @@ class KeyDialogTest {
         setContent {
             MuffledDuckTheme(ThemeMode.Dark) {
                 val registry = shown.registry
-                key(registry) {
+                if (registry != null) {
                     CompositionLocalProvider(LocalSaveableStateRegistry provides registry) {
                         KeyDialog(key, a4Hz, instrument, { shown.chosen += it }, { shown.dismissals++ })
                     }
@@ -186,7 +185,11 @@ class KeyDialogTest {
     fun aRotationKeepsWhatIsChosen() = onTheDialog { shown ->
         click("key_minor")
         click("key_note_4")
-        val saved = shown.registry.performSave()
+        // The dialog goes and comes back, with only what was saved.
+        val saved = shown.registry!!.performSave()
+        shown.registry = null
+        waitForIdle()
+        onNodeWithTag("key_dialog").assertDoesNotExist()
         shown.registry = SaveableStateRegistry(saved) { true }
         waitForIdle()
         ok()

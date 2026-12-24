@@ -55,3 +55,4 @@ line here when the task is merged, so parallel tasks do not conflict.
 | [005-12](005-12.md) | shared/ui/tracks | The time line: large view, list of tracks, navigator | Count a drag from where it is recognized, or it leaps by the touch slop. A press gives focus, and focus scrolls a list |
 | [005-10](005-10.md) | bridge/jni, shared/tracks | The tracks on the real library, in both apps | Clean the samples of a file as soon as they are read: after a sum or a conversion, one bad sample has spread. Agents share the scratchpad: use a folder of your own |
 | [005-13](005-13.md) | shared/ui/tracks | The window: tracks, large view, panel, picker, Export, questions | A field that shows a rounded value must not write it back when nothing was typed |
+| [005-14](005-14.md) | shared, both apps | Both apps show the new window, with the real engine; the old screens are gone | A saved dialog flag outlives the tracks when Android ends the app: tie it to what it is about |

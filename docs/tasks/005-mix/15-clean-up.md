@@ -21,7 +21,7 @@ Only these may change, plus the dev log `docs/devlog/005-15.md`.
 - Change `S/record/{RecordController,RecordingStore}.kt`, `S/RecordWiring.kt`, `S/ui/Phrases.kt`, `F/ui/TestApp.kt`, `A/MuffledDuckApplication.kt`, `P/pc/PcApp.kt`, the four `CMakeLists.txt` of `bridge`, `tests`,
   `apps/pc/native` and `android/app/src/main/cpp`
 - Tests changed: `PT/pc/{Closing,PcTracks}Test.kt`, `AD/{Tracks,AndroidFilePlayer}Test.kt`, `AT/record/{RecordController,RecordingStore}Test.kt`, and the imports or KDoc of any other test that names a deleted class
-- From the review of 005-13: `S/ui/tracks/TrackDialogs.kt`, `S/ui/record/RecordingDialogs.kt`, `scripts/android/emulator-screenshots.sh`
+- From the reviews: `S/ui/tracks/{TracksScreen,TrackDialogs}.kt`, `S/edit/ImportController.kt`, `AT/ui/TracksTest.kt`, `S/ui/record/RecordingDialogs.kt`, `scripts/android/emulator-screenshots.sh`
 - Documentation: `docs/ARCHITECTURE.md`, `docs/TESTING_ON_PC.md`
 
 Short names: `S/` = `shared/src/main/kotlin/com/muffledduck/app/`, `F/` = `shared/src/testFixtures/kotlin/com/muffledduck/app/`,
@@ -45,7 +45,9 @@ Short names: `S/` = `shared/src/main/kotlin/com/muffledduck/app/`, `F/` = `share
    draws without end too, which would drain the battery. On the emulator, set to a width of 360 dp or more, open each dialog and compare the count of
    `adb shell dumpsys gfxinfo com.muffledduck.app` a few seconds apart (in `scripts/android/emulator-screenshots.sh`, or a device test). If it
    does, fix both dialogs. If not, say so in the dev log, with the figures.
-6. A full manual run of CI on the task branch, green.
+6. From the review of 005-14: a test that a cancelled touch on the navigator leaves the view (Android `TracksTest`); the text typed in the time and
+   Export dialogs must not come back for another sound after Android has ended the app; the log line of the import that still says "or a sound is open".
+7. A full manual run of CI on the task branch, green.
 
 ## Done when
 

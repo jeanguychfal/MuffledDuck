@@ -2,6 +2,7 @@ package com.muffledduck.app.pc
 
 import androidx.compose.runtime.MonotonicFrameClock
 import com.muffledduck.app.audio.AudioNeed
+import com.muffledduck.app.fakes.FakePickedSound
 import com.muffledduck.app.fakes.FakeRecorderEngine
 import com.muffledduck.app.record.RecordNotice
 import com.muffledduck.app.record.TakePhase
@@ -114,6 +115,16 @@ class PcLoopTest {
         app.record.playback.pause()
         scope.runCurrent()
         assertEquals(listOf(false, true, false, true, false), awake)
+    }
+
+    @Test
+    fun theComputerIsKeptAwakeDuringAnImport() {
+        start()
+        scope.runCurrent()
+        app.importing.onStep = { scope.runCurrent() }
+        app.record.importer.start(FakePickedSound())
+        scope.runCurrent()
+        assertEquals(listOf(false, true, false), awake)
     }
 
     @Test

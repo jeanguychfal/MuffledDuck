@@ -17,6 +17,8 @@ object RecordingNames {
     private val TAGS = 0xE0020..0xE007F
     private val FLAG_LETTERS = 0x1F1E6..0x1F1FF
 
+    private const val IMPORTED = "Imported sound"
+    private const val LONGEST_ENDING = 5
     private const val FORBIDDEN_CHARACTERS = "/\\:*?\"<>|"
     private val editedEnding = Regex(""" edited( \(\d+\))?$""")
     private val defaultFormat: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH.mm.ss", Locale.ROOT)
@@ -52,6 +54,32 @@ object RecordingNames {
             number++
         }
     }
+
+    /**
+     * The name of a recording imported from a file called [fileName], which may be taken: without the ending, with "-"
+     * for what a name cannot hold, without white space and dots at its ends, cut to [MAX_LENGTH]. "Imported sound" if
+     * nothing is left.
+     */
+    fun imported(fileName: String?): String {
+        val named = withoutEnding(fileName.orEmpty())
+            .map { if (it in FORBIDDEN_CHARACTERS || it.isISOControl()) '-' else it }
+            .joinToString("")
+            .trim(::isBlankOrDot)
+        // The cut can leave a space or a dot at the end.
+        return shortened(named, MAX_LENGTH).trimEnd(::isBlankOrDot).ifEmpty { IMPORTED }
+    }
+
+    /** An ending has 1 to 5 letters or digits, with a letter: the seconds of "14.30.05" are none. */
+    private fun withoutEnding(fileName: String): String {
+        val dot = fileName.lastIndexOf('.')
+        val ending = fileName.substring(dot + 1)
+        val isEnding = dot >= 0 && ending.length in 1..LONGEST_ENDING &&
+            ending.all { it.isLetterOrDigit() } && ending.any { it.isLetter() }
+        return if (isEnding) fileName.substring(0, dot) else fileName
+    }
+
+    /** Every white space of Unicode: Kotlin's isWhitespace has those that do not break a line too, unlike Java's. */
+    private fun isBlankOrDot(character: Char): Boolean = character.isWhitespace() || character == '.'
 
     /** At most [length] characters of [name], without cutting a character in two, an emoji of several included. */
     private fun shortened(name: String, length: Int): String {

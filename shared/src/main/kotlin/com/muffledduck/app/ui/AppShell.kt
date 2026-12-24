@@ -32,6 +32,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.muffledduck.app.audio.AudioNeed
@@ -95,10 +97,20 @@ fun AppShell(
                 for (entry in tools) {
                     item(
                         selected = entry.id == selectedId,
-                        onClick = { selectedId = entry.id },
+                        onClick = { println("DIAG click ${entry.id}"); selectedId = entry.id },
                         icon = { Icon(entry.icon, contentDescription = null) },
                         label = { TabLabel(phrase(entry.title), labelScale) },
-                        modifier = Modifier.testTag("nav_${entry.id}"),
+                        modifier = Modifier.testTag("nav_${entry.id}").pointerInput(entry.id) {
+                                    println("DIAG handler ${entry.id}")
+                                    awaitPointerEventScope {
+                                        while (true) {
+                                            for (pass in listOf(PointerEventPass.Initial, PointerEventPass.Final)) {
+                                                val e = awaitPointerEvent(pass)
+                                                println("DIAG ${entry.id} $pass ${e.type} size=$size " + e.changes.joinToString { c -> "${c.type} ${c.pressed} ${c.position} t=${c.uptimeMillis} used=${c.isConsumed}" })
+                                            }
+                                        }
+                                    }
+                                },
                     )
                 }
             },

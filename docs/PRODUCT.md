@@ -15,7 +15,7 @@ Unmix has the most unknowns: its design may start earlier, alongside another fea
 | [002-pc-shared-screens](#002-pc-shared-screens) | Merged into `main` on 2026-12-23 | The phone's five tabs on Windows, in a zip that brings its own Java |
 | [003-waveform-editing](#003-waveform-editing) | Merged into `main` on 2026-12-24 | The editor, phone and PC: waveform, zoom, trim, cut, fades, undo, saved as a new recording |
 | [004-edit-tab-import](#004-edit-tab-import) | Merged into `main` on 2026-12-24 | Edit tab, phone and PC: opens a recording, or imports a WAV, MP3 or FLAC as a mono copy |
-| [005-mix](#005-mix) | First version built; second round after the PO's review, in development | One window in the Edit tab, phone and PC, to edit and mix up to 8 tracks; **Export** builds the audio file |
+| [005-mix](#005-mix) | Second round built, waiting for the PO's review | One window in the Edit tab, phone and PC, to edit and mix up to 8 tracks; **Export** builds the audio file |
 | [006-projects](#006-projects) | Backlog, proposed next | The mix and the editor |
 | Autotune | Not started | Pitch detection. Pitch shifting is missing |
 | Unmix a file into tracks | Not started | [Brainstorm](brainstorm/plan-v2-separation.md) |
@@ -75,8 +75,8 @@ same shared screens.
 - Save without ever losing the original by accident.
 - Not included: several tracks, effects, mixing, importing files from outside the app.
 
-**Checks by hand:** [the PC](TESTING_ON_PC.md#editing-checks-by-hand-on-the-pc) and
-[the phone](TESTING_ON_PC.md#editing-checks-by-hand-on-the-phone). The PO may overrule any of the
+**Checks by hand:** [the PC](TESTING_ON_PC.md#tracks-checks-by-hand-on-the-pc) and
+[the phone](TESTING_ON_PC.md#tracks-checks-by-hand-on-the-phone). The PO may overrule any of the
 [13 choices](design/003-waveform-editing.md#choices-made-for-the-po) made for them.
 
 ### 004-edit-tab-import
@@ -93,21 +93,21 @@ Built on the branch and pull request of 003.
 
 ### 005-mix
 
-Mix several files: put several recordings or imported sounds together, hear the result, and save it as a new recording.
-On the phone and the PC, from the same shared screens.
+One window to edit and mix sounds: up to 8 tracks, each a recording or an imported sound. On the phone and the PC, from the same shared screens.
 
-- Choose several sounds, set when each one starts and how loud it is, mute one, and play them together.
-- Save the mix as a new recording. The original files are never changed.
-- First version, chosen by the PM: a few tracks, mono like the editor and the import.
-- Not included: effects, stereo and panning, recording a track while the others play, automation.
+- The tracks are in a list, the current one in a large view below. Trim, cut and fade it, place it in time, set its level, mute it, and hear it alone or with
+  the others.
+- Recordings are never changed. Edits stay in the window, and one **Undo** covers everything.
+- **Export** builds one audio file, of the whole mix or of one track. Nothing else writes a recording.
+- Not included: effects, stereo and panning, recording a track while the others play, automation, and saving the work: that is [006](#006-projects).
 
-**Checks by hand:** [the PC](TESTING_ON_PC.md#mix-checks-by-hand-on-the-pc) and
-[the phone](TESTING_ON_PC.md#mix-checks-by-hand-on-the-phone). The PO may overrule any of the
+**Checks by hand:** [the PC](TESTING_ON_PC.md#tracks-checks-by-hand-on-the-pc) and
+[the phone](TESTING_ON_PC.md#tracks-checks-by-hand-on-the-phone). The PO may overrule any of the
 [13 choices](design/005-mix.md#choices-made-for-the-po) made for them.
 
 #### Second round, from the PO's review of 2026-12-24
 
-On the same pull request. To be designed before any code. The last column is the PM's reading of the request, for the PO to correct.
+On the same pull request. Built on 2026-12-24. The last column is the PM's reading of the request, for the PO to correct.
 
 | Order | Task | What changes |
 |---|---|---|
@@ -139,6 +139,7 @@ Ideas accepted by the PO for later, not designed yet.
 |---|---|---|
 | "Share to MuffledDuck" from other phone apps | 004 | To settle: what happens when a sound is open or a take is running |
 | Import more formats: M4A, OGG | 004 | Not useful for now. Android can decode both; the PC needs code or a library for each |
+| **Export** starts on **This track only** when that switch is on | 005, review | Today it always starts on **Everything**, as designed |
 | Pause during the silence before a mix or an edit is heard | 005, review | Headphones unplugged, or another app that starts to play, in that short time do not stop it: it then plays on the speaker, or takes the sound back. Same in the editor since 003. The players of both apps must listen from the tap on **▶** |
 | Names that Windows reserves (`CON`, `AUX`, `NUL`...) for a recording | 004, review | An import or a rename with such a name may fail on some versions of Windows. Rare |
 

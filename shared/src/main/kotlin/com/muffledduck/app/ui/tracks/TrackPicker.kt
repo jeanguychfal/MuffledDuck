@@ -162,7 +162,8 @@ private fun Choices(context: ToolContext, onCancel: () -> Unit) {
                     context.record.importer.clearMessage()
                     tracks.addPicked()
                 },
-                enabled = state.ready && picked.isNotEmpty(),
+                // An import would go on unseen, and what it says be cleared by the next opening.
+                enabled = state.ready && idle && picked.isNotEmpty(),
                 modifier = Modifier.testTag("picker_add"),
             ) {
                 Text(phrase(Phrases.tracksAddPicked, picked.size))

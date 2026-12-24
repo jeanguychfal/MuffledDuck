@@ -93,7 +93,10 @@ class TracksController(
             }
 
             override fun onTurnedDown(db: Int) {
-                _state.value = _state.value.copy(turnedDownDb = db)
+                // Beside "Exported as", the figure stays that of the exported file.
+                if (_state.value.exportedAs == null) {
+                    _state.value = _state.value.copy(turnedDownDb = db)
+                }
             }
         },
     )

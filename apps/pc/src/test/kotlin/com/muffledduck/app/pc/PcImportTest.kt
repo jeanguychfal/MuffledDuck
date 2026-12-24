@@ -6,17 +6,18 @@ import com.muffledduck.app.audio.InputSource
 import com.muffledduck.app.audio.NativeTunerEngine
 import com.muffledduck.app.createRecordController
 import com.muffledduck.app.edit.EditKind
-import com.muffledduck.app.edit.EditPhase
 import com.muffledduck.app.edit.FrameRange
 import com.muffledduck.app.edit.ImportPhase
 import com.muffledduck.app.edit.ImportState
-import com.muffledduck.app.edit.NativeEditEngine
 import com.muffledduck.app.edit.NativeImportEngine
 import com.muffledduck.app.fakes.FakeFilePlayer
 import com.muffledduck.app.record.CallMonitor
 import com.muffledduck.app.record.RecordController
 import com.muffledduck.app.record.RecordingSharer
 import com.muffledduck.app.record.TakePhase
+import com.muffledduck.app.tracks.NativeTrackEngine
+import com.muffledduck.app.tracks.Track
+import com.muffledduck.app.tracks.TracksController
 import java.io.File
 import java.io.RandomAccessFile
 import java.nio.ByteBuffer
@@ -96,10 +97,10 @@ class PcImportTest {
         val record: RecordController = createRecordController(
             audio, engine, folder, CallMonitor { false }, FakeFilePlayer(), RecordingSharer {}, scope,
             engineThread.asCoroutineDispatcher(), postToMain, ::log,
-            editEngine = NativeEditEngine(), previewFile = File(temporary.root, "preview.wav"),
+            previewFile = File(temporary.root, "preview.wav"), trackEngine = NativeTrackEngine(),
             importEngine = NativeImportEngine(),
         )
-        val editor = record.editor
+        val tracks: TracksController = record.tracks
 
         fun <T> onMain(work: () -> T): T = main.submit(work).get(10, TimeUnit.SECONDS)
 
@@ -116,28 +117,30 @@ class PcImportTest {
             val end = System.nanoTime() + 20_000_000_000
             while (!onMain(condition)) {
                 assertTrue(
-                    "not within 20 s: $what (${record.importer.state.value}, ${editor.state.value})",
+                    "not within 20 s: $what (${record.importer.state.value}, ${tracks.state.value})",
                     System.nanoTime() < end,
                 )
                 Thread.sleep(5)
             }
         }
 
-        /** Until the editor has opened the copy. */
+        /** Until the window has opened the copy. */
         fun import(source: File) {
             onMain { record.importer.start(FileSound(source)) }
             waitFor("the import of ${source.extension}") {
-                record.importer.state.value == ImportState() && editor.state.value?.phase == EditPhase.Ready
+                record.importer.state.value == ImportState() && tracks.state.value.current != null
             }
         }
 
+        fun track(): Track = onMain { tracks.state.value.current!! }
+
         fun edit(kind: EditKind, range: FrameRange) {
-            val edits = onMain { editor.state.value!!.edits }
+            val edits = track().edits.size
             onMain {
-                editor.select(range)
-                editor.apply(kind)
+                tracks.select(range)
+                tracks.apply(kind)
             }
-            waitFor("the edit") { editor.state.value?.edits == edits + 1 }
+            waitFor("the edit") { tracks.state.value.current?.edits?.size == edits + 1 }
         }
 
         fun take() {
@@ -152,9 +155,13 @@ class PcImportTest {
             waitFor("the take saved") { record.state.value.phase == TakePhase.Idle }
         }
 
-        fun save() {
-            onMain { editor.save() }
-            waitFor("the save") { editor.state.value == null }
+        /** Exports the track, then closes the window, which has nothing left to lose. */
+        fun exportAndClose() {
+            val name = onMain { tracks.proposedName(only = false) }
+            onMain { tracks.export(name, only = false) }
+            waitFor("the export") { tracks.state.value.exportedAs == name }
+            onMain { tracks.leave() }
+            assertTrue(onMain { tracks.state.value.tracks.isEmpty() })
         }
 
         fun names(): List<String> = onMain { record.recordings.value!!.map { it.name } }
@@ -164,7 +171,7 @@ class PcImportTest {
         override fun close() {
             onMain {
                 record.importer.cancel()
-                editor.discard()
+                tracks.pause()
             }
             scope.cancel()
             engineThread.shutdown()
@@ -180,7 +187,7 @@ class PcImportTest {
     // AC10, AC14, AC25
 
     @Test
-    fun eachFormatIsImportedEditedAndSavedAndATakeInBetweenKeepsTheEdits() {
+    fun eachFormatIsImportedEditedAndExportedAndATakeInBetweenKeepsTheEdits() {
         val chosen = temporary.newFolder("Téléchargements 🎷")
         val wav = File(chosen, "été.wav").apply { silentStereo(this, SOURCE_RATE.toLong()) }
         val mp3 = File(sounds, "tone.mp3").copyTo(File(chosen, "été mp3.mp3"))
@@ -190,27 +197,27 @@ class PcImportTest {
         Run(folder()).use { app ->
             app.start()
             app.import(mp3)
-            val length = app.onMain { app.editor.state.value!!.numFrames }
+            val length = app.track().numFrames
             app.edit(EditKind.Cut, FrameRange(0, length / 4))
-            app.onMain { app.editor.select(FrameRange(0, length / 4)) }
-            val before = app.onMain { app.editor.state.value!! }
+            app.onMain { app.tracks.select(FrameRange(0, length / 4)) }
+            val before = app.onMain { app.tracks.state.value }
 
             app.take()
 
-            assertEquals(before, app.onMain { app.editor.state.value })
+            assertEquals(before, app.onMain { app.tracks.state.value })
             assertEquals(2, app.names().size)
-            app.onMain { app.editor.undo() }
-            app.waitFor("the undo") { app.editor.state.value?.edits == 0 }
-            assertEquals(length, app.onMain { app.editor.state.value!!.numFrames })
+            app.onMain { app.tracks.undo() }
+            app.waitFor("the undo") { app.tracks.state.value.current?.edits?.isEmpty() == true }
+            assertEquals(length, app.track().numFrames)
             app.edit(EditKind.Trim, FrameRange(length / 4, length / 2))
-            app.save()
+            app.exportAndClose()
             assertEquals("été mp3 edited", app.names().first())
 
             for (source in listOf(flac, wav)) {
                 app.import(source)
-                val frames = app.onMain { app.editor.state.value!!.numFrames }
+                val frames = app.track().numFrames
                 app.edit(EditKind.FadeIn, FrameRange(0, frames / 2))
-                app.save()
+                app.exportAndClose()
                 assertEquals("${source.nameWithoutExtension} edited", app.names().first())
             }
 

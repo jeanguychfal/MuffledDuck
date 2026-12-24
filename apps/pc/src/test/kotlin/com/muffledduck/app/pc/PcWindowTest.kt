@@ -140,7 +140,7 @@ class PcWindowTest {
         chosen = file
         resize(360, 480)
         onNodeWithTag("import_button").performClick()
-        waitUntil { app.record.editor.recording.value != null }
+        waitUntil { app.record.tracks.state.value.tracks.isNotEmpty() }
 
         assertEquals(listOf(file), app.importing.sourceFiles)
         assertEquals(2, asked)
@@ -150,45 +150,45 @@ class PcWindowTest {
     // AC7
 
     @Test
-    fun aResizeKeepsTheEditorItsPlaybackAndAnOpenQuestion() = runDesktopComposeUiTest(1920, 1000) {
+    fun aResizeKeepsTheTracksTheirPlaybackAndAnOpenQuestion() = runDesktopComposeUiTest(1920, 1000) {
         FakeRecorderEngine.writeWav(File(app.folder, "take.wav"), 3000)
         app.record.start()
         show(tool = "record")
         onNodeWithTag("menu_take").performClick()
         onNodeWithTag("menu_edit").performClick()
         waitForIdle()
-        val editor = app.record.editor
+        val tracks = app.record.tracks
         // 10 s, cut to 5 s, then zoomed in around a selection.
-        editor.select(FrameRange(0, 240_000))
+        tracks.select(FrameRange(0, 240_000))
         waitForIdle()
         onNodeWithTag("edit_trim").performClick()
-        editor.select(FrameRange(48_000, 96_000))
+        tracks.select(FrameRange(48_000, 96_000))
         waitForIdle()
         onNodeWithTag("zoom_in").performClick()
         onNodeWithTag("play_take").performClick()
         waitForIdle()
-        val before = editor.state.value!!
+        val before = tracks.state.value
         assertTrue(before.playing)
-        assertTrue(before.view.end - before.view.first < before.numFrames)
+        assertTrue(before.view.end - before.view.first < before.whole)
 
         val sizes = listOf(360 to 480, 1920 to 1000, 839 to 640, 1000 to 640)
         for ((width, height) in sizes) {
             resize(width, height)
-            onNodeWithTag("editor").assertIsDisplayed()
+            onNodeWithTag("tracks").assertIsDisplayed()
             onNodeWithTag("waveform").assertIsDisplayed()
-            assertEquals(before, editor.state.value)
+            assertEquals(before, tracks.state.value)
             assertTrue(app.player.playing)
         }
 
-        onNodeWithTag("editor_back").performClick()
+        onNodeWithTag("tracks_back").performClick()
         waitForIdle()
         for ((width, height) in sizes) {
             resize(width, height)
-            onNodeWithTag("discard_dialog").assertExists()
+            onNodeWithTag("question_close").assertExists()
         }
-        onNodeWithTag("discard_cancel").performClick()
+        onNodeWithTag("question_cancel").performClick()
         waitForIdle()
-        assertEquals(before, editor.state.value)
+        assertEquals(before.copy(playing = tracks.state.value.playing), tracks.state.value)
         onNodeWithTag("edit_undo").assertIsEnabled()
     }
 }

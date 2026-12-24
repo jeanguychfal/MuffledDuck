@@ -359,11 +359,13 @@ class TrackLanesTest {
         onTheLanes(EIGHT_SECONDS, FOUR_SECONDS, EIGHT_SECONDS, height = 72) {
             // Half of the second lane is seen.
             val before = top(1)
+            println("DEBUG before $before ${top(0)} ${onNodeWithTag(lane(1)).fetchSemanticsNode().boundsInRoot}")
             onNodeWithTag(lane(1)).performTouchInput {
                 down(Offset(100f, 10f))
                 moveTo(Offset(300f, 10f))
             }
             waitForIdle()
+            println("DEBUG during ${top(1)} ${top(0)} ${window.state.currentId} ${window.calls} $dragged")
             assertEquals(2, window.state.currentId)
             assertEquals(before, top(1), 0f)
             onNodeWithTag(lane(1)).performTouchInput { up() }
@@ -571,7 +573,7 @@ class TrackLanesTest {
             waitForIdle()
             // It starts at 3.2 s now, and fills the view.
             assertEquals(MARGIN until MARGIN + 1000, shape(0))
-            onNodeWithTag(lane(0)).performTouchInput { moveTo(Offset(1030f + 700f + slop, 30f)) }
+            onNodeWithTag(lane(0)).performTouchInput { moveTo(Offset(1030f + 700f - slop, 30f)) }
             waitForIdle()
             assertEquals(MARGIN + 900 until MARGIN + 1000, shape(0))
             assertEquals(before, computed)

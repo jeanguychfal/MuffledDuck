@@ -264,7 +264,9 @@ private fun Lane(
     val requester = remember { BringIntoViewRequester() }
     LaunchedEffect(selected, track) {
         if (selected) {
+            println("DEBUG effect ${track.id} ${touches.count}")
             snapshotFlow { touches.count }.first { it == 0 }
+            println("DEBUG bring ${track.id} ${touches.count}")
             // A track just added is not laid out yet.
             withFrameNanos {}
             requester.bringIntoView()
@@ -290,6 +292,7 @@ private fun Lane(
                     var from = down.position.x
                     // The slop, on the side the drag went to, once it is one.
                     var recognized = 0f
+                    println("DEBUG down ${down.position}")
                     touches.count++
                     try {
                         while (true) {
@@ -313,6 +316,7 @@ private fun Lane(
                             }
                         }
                     } finally {
+                        println("DEBUG up")
                         touches.count--
                     }
                 }

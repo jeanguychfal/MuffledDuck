@@ -208,6 +208,18 @@ class EditTabTest {
         assertFalse(compose.activity.isFinishing)
     }
 
+    // The mix: Mix sounds is a button of the first screen.
+
+    @Test
+    @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
+    fun mixSoundsIsBesideImportOnASmallPhone() {
+        show("edit")
+        val import = compose.onNodeWithTag("import_button").getBoundsInRoot()
+        val mix = compose.onNodeWithTag("mix_sounds").getBoundsInRoot()
+        assertEquals(import.top, mix.top)
+        assertTrue("$mix after $import", mix.left >= import.right)
+    }
+
     // AC31
 
     @Test

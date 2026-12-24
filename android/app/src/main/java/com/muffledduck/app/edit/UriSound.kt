@@ -94,10 +94,9 @@ internal class UriSound(private val resolver: ContentResolver, private val uri: 
         private val descriptor: AssetFileDescriptor,
         private val input: InputStream,
     ) : InputStream() {
-        override fun read(): Int = guarded { input.read().also { if (it < 0) checkEnd() } }
+        override fun read(): Int = guarded { toEnd { input.read() } }
 
-        override fun read(b: ByteArray, off: Int, len: Int): Int =
-            guarded { input.read(b, off, len).also { if (it < 0) checkEnd() } }
+        override fun read(b: ByteArray, off: Int, len: Int): Int = guarded { toEnd { input.read(b, off, len) } }
 
         override fun close() = guarded {
             try {
@@ -109,18 +108,23 @@ internal class UriSound(private val resolver: ContentResolver, private val uri: 
 
         /**
          * A pipe that can tell throws if it was closed with an error, or if its writer's process died. Such a process
-         * can close the end that gives the bytes before the one that says so: hence the wait. A writer that detached
-         * its descriptor can tell nothing more: that pipe has ended as any other.
+         * can close the end that gives the bytes before the one that says so: hence the wait.
+         *
+         * A writer that detached its descriptor can tell nothing more: that pipe has ended as any other. [read] is
+         * covered too, as the platform's stream of a pipe asks the same question at its end.
          */
+        private inline fun toEnd(read: () -> Int): Int =
+            try {
+                read().also { if (it < 0) checkEnd() }
+            } catch (e: ParcelFileDescriptor.FileDescriptorDetachedException) {
+                -1
+            }
+
         private fun checkEnd() {
             val pipe = descriptor.parcelFileDescriptor
             if (pipe.canDetectErrors()) {
                 SystemClock.sleep(END_SETTLE_MS)
-                try {
-                    pipe.checkError()
-                } catch (e: ParcelFileDescriptor.FileDescriptorDetachedException) {
-                    // Not an error: the other app writes to the descriptor itself, and has written all it had.
-                }
+                pipe.checkError()
             }
         }
     }

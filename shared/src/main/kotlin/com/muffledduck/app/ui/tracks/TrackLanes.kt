@@ -42,6 +42,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.isPrimaryPressed
@@ -264,9 +265,7 @@ private fun Lane(
     val requester = remember { BringIntoViewRequester() }
     LaunchedEffect(selected, track) {
         if (selected) {
-            println("DEBUG effect ${track.id} ${touches.count}")
             snapshotFlow { touches.count }.first { it == 0 }
-            println("DEBUG bring ${track.id} ${touches.count}")
             // A track just added is not laid out yet.
             withFrameNanos {}
             requester.bringIntoView()
@@ -292,7 +291,6 @@ private fun Lane(
                     var from = down.position.x
                     // The slop, on the side the drag went to, once it is one.
                     var recognized = 0f
-                    println("DEBUG down ${down.position}")
                     touches.count++
                     try {
                         while (true) {
@@ -316,11 +314,13 @@ private fun Lane(
                             }
                         }
                     } finally {
-                        println("DEBUG up")
                         touches.count--
                     }
                 }
             }
+            // On the PC a press gives the focus, and the list then scrolls to the lane, under the pointer. No focus
+            // while pressed; the keyboard still reaches the lanes.
+            .focusProperties { canFocus = touches.count == 0 }
             .selectable(selected = selected, enabled = enabled, onClick = onChoose)
             // Sideways only: a drag up or down is left to the column that scrolls.
             .draggable(

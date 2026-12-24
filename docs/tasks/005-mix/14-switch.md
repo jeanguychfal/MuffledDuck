@@ -43,6 +43,12 @@ Short names: `S/` = `shared/src/main/kotlin/com/muffledduck/app/`, `F/` = `share
 4. The screenshots: `editor_*`, `mix_*` and `record_menu_used_*` go; `edit_*` are made again. **The `tracks_*` pictures of task 13 must not change.**
 5. A manual run of CI with everything, on the task branch: the device tests are compiled only there.
 
+From the reviews of 005-11 and 005-13:
+
+- `AppShell` pauses `tracks` when the tab is left, as it does the editor and the mix today. The end of an import calls `tracks.imported`.
+- The flags of the Export and time dialogs are reset only if `TracksScreen` is drawn once without tracks. When Android has killed the app with a dialog
+  open, opening a recording must not bring the dialog back: reset them where the Edit tab has no tracks, or make them not outlive the process.
+
 ## Done when
 
 - [ ] AC1: the 47 other screenshots are identical

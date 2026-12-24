@@ -40,3 +40,4 @@ line here when the task is merged, so parallel tasks do not conflict.
 | [004-04](004-04.md) | shared, apps/pc | `ImportController`: one import at a time, cancel, stop for a take, names, messages | A file name chosen before the file exists is not reserved: give each import a partial file of its own |
 | [004-05](004-05.md) | bridge, android, apps/pc | `ImportJni` and `NativeImportEngine`: both apps import real files | Windows frees the files of a killed process late, and does not make a folder read-only: hold a file open instead |
 | [004-06](004-06.md) | shared | The Edit tab: import, list, editor; **⋮ > Edit** goes there | `gh run view --log` cuts long lines and loses the pictures: take the log of the job with `gh api` |
+| [004-07](004-07.md) | android, apps/pc | File pickers of both apps, whole-app import tests, checks by hand | A native handle is an address and comes again: count events in a test. Open the files of other apps with an unstable client |

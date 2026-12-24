@@ -40,4 +40,4 @@ Kept by the Production Manager. Status: `Waiting` · `Ready` · `In progress` ·
 | [004-04](004-edit-tab-import/04-import-logic.md) | 004-edit-tab-import | Import logic | 004-03 | Merged | [PR 43](https://github.com/jeanguychfal/MuffledDuck/pull/43) |
 | [004-05](004-edit-tab-import/05-real-engine.md) | 004-edit-tab-import | Real engine in both apps | 004-01, 004-04 | Merged | [PR 44](https://github.com/jeanguychfal/MuffledDuck/pull/44) |
 | [004-06](004-edit-tab-import/06-edit-tab.md) | 004-edit-tab-import | Edit tab | 004-02, 004-04 | Merged | [PR 45](https://github.com/jeanguychfal/MuffledDuck/pull/45) |
-| [004-07](004-edit-tab-import/07-pickers-whole-app.md) | 004-edit-tab-import | Pickers, whole app and documentation | 004-05, 004-06 | In progress | [PR 46](https://github.com/jeanguychfal/MuffledDuck/pull/46) |
+| [004-07](004-edit-tab-import/07-pickers-whole-app.md) | 004-edit-tab-import | Pickers, whole app and documentation | 004-05, 004-06 | Merged | [PR 46](https://github.com/jeanguychfal/MuffledDuck/pull/46) |

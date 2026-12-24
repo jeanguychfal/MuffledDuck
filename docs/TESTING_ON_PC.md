@@ -94,7 +94,8 @@ Have a stereo MP3 of 4 minutes, a WAV, a FLAC and a USB key with a sound on it.
 
 Have a stereo MP3 of 4 minutes stored on the phone, a USB key with a sound, and three large sounds (a file of about
 30 minutes) in Google Drive that were never opened on the phone: once downloaded, a file is kept on the phone and
-imports in a few seconds, so each check below takes a new one.
+imports in a few seconds, so each check below takes a new one. To get them: record about 30 minutes in the Windows app,
+then upload three copies of the file to Drive from the PC, under different names.
 
 - [ ] **Edit** tab, **Import a sound:** the system's picker opens and shows WAV, MP3 and FLAC files, among all
       others. Closing it changes nothing.
@@ -104,7 +105,7 @@ imports in a few seconds, so each check below takes a new one.
 - [ ] Choose another large file of Google Drive that was never opened, then **Cancel** at once: the first screen is
       back and nothing is added.
 - [ ] In airplane mode, choose a third large file that was never opened: an error says that the file cannot be
-      imported, and the app goes on.
+      imported, and the app goes on. If Drive does not let you choose it, that is fine too.
 - [ ] Choose a picture: the error names the three formats.
 - [ ] With **Don't keep activities** (developer options) on, import a file: it arrives all the same. Turn the
       option off again.

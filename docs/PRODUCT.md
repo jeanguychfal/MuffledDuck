@@ -13,8 +13,8 @@ Unmix has the most unknowns: its design may start earlier, alongside another fea
 | Pitch detection for several instruments | Available | Guitar and tenor sax, phone and PC |
 | [001-record-audio](#001-record-audio) | Merged into `main` on 2026-12-23 | Record tab: takes saved as 24-bit WAV while recording, level meter, list to play, rename, share and delete |
 | [002-pc-shared-screens](#002-pc-shared-screens) | Merged into `main` on 2026-12-23 | The phone's five tabs on Windows, in a zip that brings its own Java |
-| [003-waveform-editing](#003-waveform-editing) | Built, waiting for the PO's review | **⋮ > Edit** in the Record tab, phone and PC: waveform, zoom, trim, cut, fades, undo, saved as a new recording |
-| [004-edit-tab-import](#004-edit-tab-import) | In development | [Design](design/004-edit-tab-import.md), [ADR 0010](adr/0010-edit-tab-import.md) |
+| [003-waveform-editing](#003-waveform-editing) | Built, waiting for the PO's review | The editor, phone and PC: waveform, zoom, trim, cut, fades, undo, saved as a new recording |
+| [004-edit-tab-import](#004-edit-tab-import) | Built, waiting for the PO's review | Edit tab, phone and PC: opens a recording, or imports a WAV, MP3 or FLAC as a mono copy |
 | Autotune | Not started | Pitch detection. Pitch shifting is missing |
 | Unmix a file into tracks | Not started | [Brainstorm](brainstorm/plan-v2-separation.md) |
 | Mix several files together | Not started | WAV read and write, gain |
@@ -69,7 +69,7 @@ overrule any of the [14 choices](design/002-pc-shared-screens.md#choices-made-fo
 See a recording as a waveform, and do simple edits on it: trim, cut, fade in and fade out. On the phone and the PC, from the
 same shared screens.
 
-- Open a recording from the list of the Record tab, see its waveform, zoom, scroll, select a part, and play from any point.
+- Open a recording (since 004, in the Edit tab), see its waveform, zoom, scroll, select a part, and play from any point.
 - Trim to the selection, cut the selection, fade in, fade out, undo.
 - Save without ever losing the original by accident.
 - Not included: several tracks, effects, mixing, importing files from outside the app.
@@ -85,6 +85,10 @@ Built on the branch and pull request of 003, before that one is merged.
 
 - The same formats on the phone and the PC, common ones only: WAV, MP3 and FLAC. The import is built so that others can be added.
 - **⋮ > Edit** in the Record tab goes to the Edit tab and opens the recording there.
+
+**Checks by hand:** [the PC](TESTING_ON_PC.md#import-checks-by-hand-on-the-pc) and
+[the phone](TESTING_ON_PC.md#import-checks-by-hand-on-the-phone). The PO may overrule any of the
+[choices](design/004-edit-tab-import.md#choices) made for them.
 
 ## Backlog
 

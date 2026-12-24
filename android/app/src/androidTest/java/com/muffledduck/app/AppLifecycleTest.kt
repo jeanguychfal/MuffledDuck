@@ -2,10 +2,8 @@ package com.muffledduck.app
 
 import android.Manifest
 import android.content.pm.ActivityInfo
-import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -29,19 +27,19 @@ class AppLifecycleTest {
     val permission: GrantPermissionRule = GrantPermissionRule.grant(Manifest.permission.RECORD_AUDIO)
 
     @get:Rule
-    val compose = createEmptyComposeRule()
+    val compose = deviceComposeRule()
 
     private val audio: AudioController
         get() = ApplicationProvider.getApplicationContext<MuffledDuckApplication>().toolContext.audio
 
     /**
      * Waits for the app to reach a state. Compose tests drive the UI with a test clock: let it run
-     * (waitForIdle) on every check, or a click's recomposition would never happen while we wait.
+     * (settle) on every check, or a click's recomposition would never happen while we wait.
      */
     private fun waitUntil(what: String, timeoutMs: Long = 10_000, condition: () -> Boolean) {
         val deadline = System.currentTimeMillis() + timeoutMs
         while (true) {
-            compose.waitForIdle()
+            compose.settle()
             if (condition()) {
                 return
             }
@@ -56,7 +54,7 @@ class AppLifecycleTest {
 
     /** Taps, and waits until the tap has worked: [done] tells what it should change. */
     private fun tap(tag: String, what: String, done: () -> Boolean) {
-        compose.onNodeWithTag(tag).performClick()
+        compose.tapOn(tag)
         waitUntil("$what, after a tap on $tag", condition = done)
     }
 
@@ -84,11 +82,11 @@ class AppLifecycleTest {
 
             // Rotate: the Activity is recreated, the audio is not.
             scenario.onActivity { it.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE }
-            compose.waitForIdle()
+            compose.settle()
             Thread.sleep(1500)
             compose.onNodeWithTag("layout_landscape").assertExists()
             scenario.onActivity { it.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT }
-            compose.waitForIdle()
+            compose.settle()
             Thread.sleep(1500)
             compose.onNodeWithTag("layout_portrait").assertExists()
             assertEquals("rotation restarted the microphone", starts, audio.status.value.startCount)

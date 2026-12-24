@@ -7,10 +7,7 @@ import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.net.Uri
 import android.view.WindowManager
-import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
-import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -47,7 +44,7 @@ class ImportTest {
     val permission: GrantPermissionRule = GrantPermissionRule.grant(Manifest.permission.RECORD_AUDIO)
 
     @get:Rule
-    val compose = createEmptyComposeRule()
+    val compose = deviceComposeRule()
 
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val app: MuffledDuckApplication = ApplicationProvider.getApplicationContext()
@@ -118,7 +115,7 @@ class ImportTest {
 
     private fun waitUntil(what: String, condition: () -> Boolean) {
         poll(what) {
-            compose.waitForIdle()
+            compose.settle()
             condition()
         }
     }
@@ -128,7 +125,7 @@ class ImportTest {
         compose.onAllNodesWithTag(tag).fetchSemanticsNodes(atLeastOneRootRequired = false).isNotEmpty()
 
     private fun tap(tag: String, what: String, done: () -> Boolean) {
-        compose.onNodeWithTag(tag).performClick()
+        compose.tapOn(tag)
         waitUntil("$what, after a tap on $tag", done)
     }
 
@@ -149,7 +146,7 @@ class ImportTest {
         chosen = Uri.parse("$CLOUD/$behaviour/$sound")
         // The message of an earlier import would pass for this one's.
         onMain { importer.clearMessage() }
-        compose.onNodeWithTag("import_button").performClick()
+        compose.tapOn("import_button")
         poll("the answer of the picker") { importer.state.value != ImportState() || editor.recording.value != null }
     }
 
@@ -242,7 +239,7 @@ class ImportTest {
             cloud("release")
             poll("the import over") { editor.state.value?.phase == EditPhase.Ready }
 
-            compose.waitForIdle()
+            compose.settle()
             assertTrue("the user was taken to another tab", exists("tool_record"))
             tap("nav_edit", "the editor in its tab") { exists("waveform") }
             assertEquals("long", editor.recording.value?.name)
@@ -320,7 +317,7 @@ class ImportTest {
             poll("the end of the import") {
                 importer.state.value.problem == ImportProblem.NotASound || editor.state.value?.phase == EditPhase.Ready
             }
-            compose.waitForIdle()
+            compose.settle()
             assertEquals(app.packageName, device.currentPackageName)
         }
     }
@@ -333,7 +330,7 @@ class ImportTest {
         openEditTab().use {
             val before = record.recordings.value
             repeat(2) {
-                compose.onNodeWithTag("import_button").performClick()
+                compose.tapOn("import_button")
                 poll("the system's picker") {
                     device.currentPackageName.let { front -> front != null && front != app.packageName }
                 }

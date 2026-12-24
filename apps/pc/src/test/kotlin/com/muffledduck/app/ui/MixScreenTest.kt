@@ -18,11 +18,14 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.runDesktopComposeUiTest
@@ -96,11 +99,12 @@ class MixScreenTest {
         windowWidth: Int = 1000,
         windowHeight: Int = 640,
         tool: String = "edit",
+        recordings: List<String> = listOf("voice", "drums", "sax solo", "guitar_E2"),
         block: DesktopComposeUiTest.() -> Unit,
     ) = runDesktopComposeUiTest(windowWidth, windowHeight) {
         width = windowWidth
         height = windowHeight
-        listOf("voice", "drums", "sax solo", "guitar_E2").forEachIndexed { age, name -> write(name, age, 8000) }
+        recordings.forEachIndexed { age, name -> write(name, age, 8000) }
         record.start()
         app.player.durationMs = 60_000
         setContent {
@@ -224,6 +228,15 @@ class MixScreenTest {
         onNodeWithTag("edit_home").assertIsDisplayed()
     }
 
+    @Test
+    fun withoutRecordingsTheListSaysSo() = onTheApp(recordings = emptyList()) {
+        click("mix_sounds")
+        onNodeWithTag("mix_list").assertIsDisplayed()
+        onNodeWithTag("mix_list").performScrollToNode(hasText("No recordings yet."))
+        click("mix_back")
+        onNodeWithTag("edit_home").assertIsDisplayed()
+    }
+
     // AC4
 
     @Test
@@ -336,6 +349,74 @@ class MixScreenTest {
         mainClock.autoAdvance = true
         click("mix_later")
         assertEquals(released + 1, sounds[0].startCs)
+    }
+
+    @Test
+    fun aTakeThatStartsWhilePlusIsHeldStopsTheStepsAndTheReleaseAddsNone() = onTheApp {
+        mixOf("guitar_E2")
+        mainClock.autoAdvance = false
+        onNodeWithTag("mix_later").performMouseInput {
+            moveTo(center)
+            press()
+        }
+        mainClock.advanceTimeBy(1000)
+        val before = sounds[0].startCs
+        assertTrue("$before steps", before > 0)
+        record.record()
+        mainClock.advanceTimeBy(1000)
+        assertTrue(app.recorder.taking)
+        assertEquals(before, sounds[0].startCs)
+        onNodeWithTag("mix_later").performMouseInput { release() }
+        mainClock.advanceTimeBy(500)
+        assertEquals(before, sounds[0].startCs)
+        mainClock.autoAdvance = true
+        app.recorder.hear(1000)
+        record.pollOnce(0)
+        record.stop()
+        waitForIdle()
+        assertEquals("nor after the take", before, sounds[0].startCs)
+        click("mix_later")
+        assertEquals(before + 1, sounds[0].startCs)
+    }
+
+    @Test
+    fun aTakeThatStartsWhileTheLevelSliderIsHeldSetsNothing() = onTheApp {
+        mixOf("guitar_E2")
+        onNodeWithTag("mix_level").performMouseInput {
+            moveTo(center)
+            press()
+            moveTo(centerRight)
+        }
+        waitForIdle()
+        text("mix_level_value", "12 dB")
+        takeStarts()
+        text("mix_level_value", "0 dB")
+        onNodeWithTag("mix_level").performMouseInput { release() }
+        waitForIdle()
+        assertEquals(0, sounds[0].levelDb)
+        click("record_strip_stop")
+        assertEquals(0, sounds[0].levelDb)
+        text("mix_level_value", "0 dB")
+    }
+
+    @Test
+    fun theLevelAndThePositionWorkAgainAfterASave() = onTheApp {
+        mixOf("guitar_E2")
+        click("mix_later")
+        click("mix_save")
+        text("mix_info", "Saved as Mix.")
+        onNodeWithTag("mix_level").performMouseInput {
+            moveTo(center)
+            press()
+            moveTo(centerRight)
+            release()
+        }
+        waitForIdle()
+        assertEquals(12, sounds[0].levelDb)
+        enabled("mix_save")
+        onNodeWithTag("mix_position").performSemanticsAction(SemanticsActions.SetProgress) { it(2000f) }
+        waitForIdle()
+        text("mix_time", "0:02.00 / 0:08.01")
     }
 
     @Test
@@ -641,6 +722,25 @@ class MixScreenTest {
 
     @Test
     fun allControlsAreReachedInTheSmallestWindow() = allReachedAt(360, 480)
+
+    @Test
+    fun inALowLandscapeWindowSaveStaysWhileTheRowsScroll() = onTheApp(640, 250) {
+        mixOf("guitar_E2")
+        fun assertStays() {
+            for (tag in listOf("mix_save", "mix_back", "play_Mix")) {
+                onNodeWithTag(tag).assertIsDisplayed()
+                val node = onNodeWithTag(tag).fetchSemanticsNode()
+                assertEquals("$tag is cut off", node.size.height.toFloat(), node.boundsInRoot.height, 1f)
+            }
+        }
+        onNodeWithTag("layout_landscape").assertExists()
+        assertStays()
+        val top = onNodeWithTag("mix_save").getBoundsInRoot().top
+        onNodeWithTag("mix_level").performScrollTo().assertIsDisplayed()
+        waitForIdle()
+        assertStays()
+        assertEquals(top, onNodeWithTag("mix_save").getBoundsInRoot().top)
+    }
 
     // Pictures
 

@@ -64,9 +64,9 @@ private const val DIMMED_ALPHA = 0.38f
 internal val LocalPickSound = staticCompositionLocalOf<() -> Unit> { {} }
 
 /**
- * The first screen of the Edit tab: Import a sound and Mix sounds above the recordings, or beside them in landscape. The list scrolls;
- * the import's column does only where it does not fit: in a low landscape window, or in portrait when it would take more
- * than half of the height. During a take, all of it waits.
+ * The first screen of the Edit tab: Import a sound and Mix sounds above the recordings, or beside them in landscape.
+ * The list scrolls; the import's column does only where it does not fit: in a low landscape window, or in portrait when
+ * it would take more than half of the height. During a take, all of it waits.
  */
 @Composable
 internal fun EditHome(context: ToolContext, landscape: Boolean) {

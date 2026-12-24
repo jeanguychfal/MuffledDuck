@@ -196,13 +196,13 @@ private fun Mix(mixer: MixController, state: MixState, landscape: Boolean) {
                 PlayRow(mixer, state)
             }
             VerticalDivider()
-            Column(
-                Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState())
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
-            ) {
-                SaveButton(mixer, state, Modifier.align(Alignment.End))
-                key(selected.id) {
-                    SoundRows(mixer, state, selected, startCs, landscape = true)
+            Column(Modifier.weight(1f).fillMaxHeight().padding(horizontal = 8.dp)) {
+                // Above what scrolls: in a low window, Save stays.
+                SaveButton(mixer, state, Modifier.align(Alignment.End).padding(top = 4.dp))
+                Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 4.dp)) {
+                    key(selected.id) {
+                        SoundRows(mixer, state, selected, startCs, landscape = true)
+                    }
                 }
             }
         }
@@ -401,7 +401,7 @@ private fun ColumnScope.SoundRows(
             stepper()
         }
     }
-    LevelRow(mixer, state, sound)
+    LevelRow(mixer, state, sound, landscape)
 }
 
 /** Filled while the sound is muted. */
@@ -417,9 +417,12 @@ private fun MuteButton(mixer: MixController, state: MixState, sound: MixSound) {
     }
 }
 
-/** The level changes when the finger or the mouse is released: until then, only what is shown follows. */
+/**
+ * The level changes when the finger or the mouse is released: until then, only what is shown follows. In [landscape]
+ * the column is narrow: the slider has a line of its own, below the name and the value.
+ */
 @Composable
-private fun LevelRow(mixer: MixController, state: MixState, sound: MixSound) {
+private fun LevelRow(mixer: MixController, state: MixState, sound: MixSound, landscape: Boolean) {
     var held by remember(state.ready) { mutableStateOf<Float?>(null) }
     val db = held?.roundToInt() ?: sound.levelDb
     val label = phrase(Phrases.mixLevelOf, sound.recording.name, db)
@@ -429,8 +432,8 @@ private fun LevelRow(mixer: MixController, state: MixState, sound: MixSound) {
         disabledActiveTickColor = Color.Transparent,
         disabledInactiveTickColor = Color.Transparent,
     )
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(phrase(Phrases.mixLevel), style = MaterialTheme.typography.bodyMedium)
+    val name = @Composable { Text(phrase(Phrases.mixLevel), style = MaterialTheme.typography.bodyMedium) }
+    val slider = @Composable { modifier: Modifier ->
         Slider(
             value = held ?: sound.levelDb.toFloat(),
             onValueChange = { held = it },
@@ -443,14 +446,28 @@ private fun LevelRow(mixer: MixController, state: MixState, sound: MixSound) {
             // One step for each dB.
             steps = (LEVELS.endInclusive - LEVELS.start).toInt() - 1,
             colors = noTicks,
-            modifier = Modifier.weight(1f).padding(horizontal = 8.dp).semantics { contentDescription = label }
-                .testTag("mix_level"),
+            modifier = modifier.semantics { contentDescription = label }.testTag("mix_level"),
         )
+    }
+    val value = @Composable {
         Text(
             phrase(Phrases.recordLevelDb, db),
             modifier = Modifier.testTag("mix_level_value"),
             style = MaterialTheme.typography.bodyMedium,
         )
+    }
+    if (landscape) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            name()
+            value()
+        }
+        slider(Modifier.fillMaxWidth())
+    } else {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            name()
+            slider(Modifier.weight(1f).padding(horizontal = 8.dp))
+            value()
+        }
     }
 }
 

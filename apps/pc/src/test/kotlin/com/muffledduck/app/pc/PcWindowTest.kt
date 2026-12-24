@@ -161,7 +161,7 @@ class PcWindowTest {
         // 10 s, cut to 5 s, then zoomed in around a selection.
         tracks.select(FrameRange(0, 240_000))
         waitForIdle()
-        onNodeWithTag("edit_trim").performClick()
+        onNodeWithTag("tracks_trim").performClick()
         tracks.select(FrameRange(48_000, 96_000))
         waitForIdle()
         onNodeWithTag("zoom_in").performClick()
@@ -189,6 +189,6 @@ class PcWindowTest {
         onNodeWithTag("question_cancel").performClick()
         waitForIdle()
         assertEquals(before.copy(playing = tracks.state.value.playing), tracks.state.value)
-        onNodeWithTag("edit_undo").assertIsEnabled()
+        onNodeWithTag("tracks_undo").assertIsEnabled()
     }
 }

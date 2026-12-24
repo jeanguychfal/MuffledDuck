@@ -1,0 +1,472 @@
+package com.muffledduck.app
+
+import android.Manifest
+import android.content.pm.ActivityInfo
+import android.util.Log
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
+import androidx.test.core.app.ActivityScenario
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.rule.GrantPermissionRule
+import androidx.test.uiautomator.UiDevice
+import com.muffledduck.app.audio.InputSource
+import com.muffledduck.app.edit.FrameRange
+import com.muffledduck.app.record.Recording
+import com.muffledduck.app.record.TakePhase
+import com.muffledduck.app.tracks.Answer
+import com.muffledduck.app.tracks.TICKS_PER_SECOND
+import com.muffledduck.app.tracks.Track
+import com.muffledduck.app.tracks.TracksState
+import java.io.File
+import java.io.RandomAccessFile
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.util.Collections
+import java.util.concurrent.atomic.AtomicLong
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import org.junit.After
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+private const val RATE = 48_000
+
+/**
+ * The window of the tracks through the whole app, on a device: the real library, files, player and microphone. The
+ * takes are of the built-in test tone, so that their sound does not depend on the emulator's microphone; the other
+ * sounds are files written by the test.
+ */
+@RunWith(AndroidJUnit4::class)
+class TracksTest {
+    @get:Rule
+    val permission: GrantPermissionRule = GrantPermissionRule.grant(Manifest.permission.RECORD_AUDIO)
+
+    @get:Rule
+    val compose = deviceComposeRule()
+
+    private val instrumentation = InstrumentationRegistry.getInstrumentation()
+    private val app: MuffledDuckApplication = ApplicationProvider.getApplicationContext()
+    private val audio get() = app.toolContext.audio
+    private val record get() = app.toolContext.record
+    private val tracks get() = record.tracks
+    private val device: UiDevice = UiDevice.getInstance(instrumentation)
+    private val folder = File(app.filesDir, "recordings")
+
+    /** What is heard. */
+    private val preview = File(app.cacheDir, "preview.wav")
+
+    /** What was in the folder before the test: the app is one for all the tests, and so are its files. */
+    private var filesBefore = emptySet<String>()
+
+    private fun onMain(work: () -> Unit) = instrumentation.runOnMainSync(work)
+
+    private fun files(): Set<String> = folder.list().orEmpty().toSet()
+
+    private fun newFiles(): Set<String> = files() - filesBefore
+
+    @Before
+    fun setUp() {
+        onMain { record.dismissNotice() }
+        closeTheWindow()
+        folder.mkdirs()
+        filesBefore = files()
+    }
+
+    @After
+    fun tearDown() {
+        onMain {
+            record.stop()
+            audio.setInput(InputSource.Microphone)
+        }
+        // After a failure the test tone may still be the input: no waiting for Compose here.
+        poll("the take is over") { record.state.value.phase == TakePhase.Idle }
+        closeTheWindow()
+        onMain {
+            record.recordings.value.orEmpty().filter { it.file.name !in filesBefore }.forEach { record.delete(it) }
+            record.dismissNotice()
+        }
+        poll("the added recordings deleted") { newFiles().none { it.endsWith(".wav") } }
+    }
+
+    /** The window lasts as long as the app, which is one for all the tests. */
+    private fun closeTheWindow() {
+        poll("the window at rest") { !state().exporting && !state().busy && !state().opening }
+        onMain {
+            tracks.closePicker()
+            tracks.pause()
+            tracks.leave()
+            tracks.answer(Answer.Close)
+        }
+    }
+
+    /** Without waiting for Compose: while the sound plays, the cursor moves and a slow emulator is never idle. */
+    private fun poll(what: String, timeoutMs: Long = 20_000, condition: () -> Boolean) {
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (!condition()) {
+            check(System.currentTimeMillis() < deadline) {
+                "timed out waiting for: $what (window ${state()} at ${tracks.cursor.value}, " +
+                    "take ${record.state.value}, playback ${record.playback.state.value}, " +
+                    "audio ${audio.status.value}, files ${newFiles()}, in front ${device.currentPackageName})"
+            }
+            compose.drawFrame()
+            Thread.sleep(50)
+        }
+    }
+
+    /** As [poll], with the screen at rest before each look. */
+    private fun waitUntil(what: String, timeoutMs: Long = 20_000, condition: () -> Boolean) {
+        poll(what, timeoutMs) {
+            compose.settle()
+            condition()
+        }
+    }
+
+    private fun state(): TracksState = tracks.state.value
+
+    private fun current(): Track = state().current!!
+
+    private fun edits(): Int = state().current?.edits?.size ?: 0
+
+    /** False too while the screen is being recreated. */
+    private fun exists(tag: String): Boolean =
+        compose.onAllNodesWithTag(tag).fetchSemanticsNodes(atLeastOneRootRequired = false).isNotEmpty()
+
+    private fun tap(tag: String, what: String, done: () -> Boolean) {
+        compose.tapOn(tag)
+        waitUntil("$what, after a tap on $tag", done)
+    }
+
+    /** A mono 24-bit recording of a square wave of about 200 Hz, or of silence, with the header of the library. */
+    private fun recording(name: String, frames: Int, level: Int) {
+        val dataSize = frames * 3
+        val header = ByteBuffer.allocate(44).order(ByteOrder.LITTLE_ENDIAN)
+        header.put("RIFF".toByteArray()).putInt(36 + dataSize).put("WAVE".toByteArray())
+        header.put("fmt ".toByteArray()).putInt(16).putShort(1).putShort(1).putInt(RATE)
+        header.putInt(RATE * 3).putShort(3).putShort(24)
+        header.put("data".toByteArray()).putInt(dataSize)
+        RandomAccessFile(File(folder, "$name.wav"), "rw").use {
+            it.write(header.array())
+            if (level == 0) {
+                it.setLength(44L + dataSize)
+            } else {
+                val samples = ByteArray(dataSize)
+                for (i in 0 until frames) {
+                    val value = if (i / 120 % 2 == 0) level else -level
+                    samples[3 * i] = value.toByte()
+                    samples[3 * i + 1] = (value shr 8).toByte()
+                    samples[3 * i + 2] = (value shr 16).toByte()
+                }
+                it.write(samples)
+            }
+        }
+    }
+
+    private fun openRecordTab(): ActivityScenario<MainActivity> {
+        val scenario = ActivityScenario.launch(MainActivity::class.java)
+        waitUntil("the window in front") {
+            var focused = false
+            scenario.onActivity { focused = it.hasWindowFocus() }
+            focused
+        }
+        waitUntil("the input") { audio.status.value.inputRunning }
+        tap("nav_record", "the Record tab") { exists("tool_record") }
+        return scenario
+    }
+
+    /**
+     * A take of the test tone, of at least [seconds], made by the app. The tone moves the level meter at every frame,
+     * so that Compose is never idle while it is the input of the Record tab: the take is made without the screen, and
+     * the microphone, silent on the emulator, is the input again before Compose is asked anything.
+     */
+    private fun recordTheTestTone(seconds: Int): Recording {
+        val startsBefore = audio.status.value.startCount
+        onMain { audio.setInput(InputSource.TestTone(440f)) }
+        poll("the test tone") { audio.status.value.inputRunning && audio.status.value.startCount > startsBefore }
+        onMain { record.record() }
+        poll("$seconds s of sound", timeoutMs = seconds * 1000L + 20_000) {
+            record.state.value.elapsedSeconds >= seconds
+        }
+        onMain { record.stop() }
+        poll("the take saved") { record.state.value.phase == TakePhase.Idle }
+        onMain { audio.setInput(InputSource.Microphone) }
+        val added = files() - filesBefore
+        assertEquals("one new file: $added", 1, added.size)
+        return record.recordings.value!!.first { it.file.name == added.single() }
+    }
+
+    private fun openEditTab(): ActivityScenario<MainActivity> {
+        val scenario = ActivityScenario.launch(MainActivity::class.java)
+        waitUntil("the window in front") {
+            var focused = false
+            scenario.onActivity { focused = it.hasWindowFocus() }
+            focused
+        }
+        // The list is read again, with the files of the test, as at the start of the app.
+        onMain { record.start() }
+        waitUntil("the files in the list") {
+            val names = record.recordings.value.orEmpty().map { it.file.name }
+            (files() - filesBefore).all { it in names }
+        }
+        tap("nav_edit", "the Edit tab") { exists("edit_home") }
+        return scenario
+    }
+
+    /** From the menu of the Record tab. */
+    private fun openWindow(recording: Recording) {
+        waitUntil("the recording in the list") { exists("menu_${recording.name}") }
+        tap("menu_${recording.name}", "the menu") { exists("menu_edit") }
+        tap("menu_edit", "the Edit tab with the window and its waveform") {
+            exists("tool_edit") && state().current?.recording?.name == recording.name && exists("waveform")
+        }
+    }
+
+    /** A drag with a finger across the middle of the waveform, from one quarter of its width to three. */
+    private fun selectByDragging() {
+        compose.onNodeWithTag("waveform").performTouchInput {
+            swipe(Offset(width * 0.25f, height / 2f), Offset(width * 0.75f, height / 2f), 300)
+        }
+        waitUntil("a selection") { state().selection != null }
+    }
+
+    private fun rotate(scenario: ActivityScenario<MainActivity>, orientation: Int, layout: String) {
+        scenario.onActivity { it.requestedOrientation = orientation }
+        waitUntil("$layout with the window") { exists(layout) && exists("tracks") }
+    }
+
+    private fun export() {
+        tap("tracks_export", "the export dialog") { exists("export_dialog") }
+        compose.tapOn("export_confirm")
+    }
+
+    /** The frames of a mono 24-bit file written by the app. */
+    private fun framesOf(file: File): Long = (file.length() - 44) / 3
+
+    @Test
+    fun aTakeIsEditedHeardAndExportedAsANewRecording() {
+        openRecordTab().use { scenario ->
+            val take = recordTheTestTone(seconds = 4)
+            val original = take.file.readBytes()
+
+            openWindow(take)
+            waitUntil("the microphone off in the window") { !audio.status.value.inputRunning }
+            val length = current().numFrames
+            val rate = current().sampleRate
+
+            selectByDragging()
+            val dragged = state().selection!!
+            val selected = dragged.end - dragged.first
+            assertTrue("$selected of $length frames", selected > length / 4 && selected < length * 3 / 4)
+            tap("tracks_trim", "the trim") { edits() == 1 && !state().busy }
+            assertEquals(selected, current().numFrames)
+
+            // Back asks, and the question and the edits survive a rotation.
+            device.pressBack()
+            waitUntil("the question") { exists("question_leave") }
+            val asking = state()
+            rotate(scenario, ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE, "layout_landscape")
+            waitUntil("the question in landscape") { exists("question_leave") }
+            assertEquals(asking, state())
+            tap("question_cancel", "no question") { !exists("question_leave") }
+            rotate(scenario, ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, "layout_portrait")
+
+            onMain { tracks.select(FrameRange(0, current().numFrames / 4)) }
+            tap("tracks_fade_in", "the fade") { edits() == 2 && !state().busy }
+            tap("tracks_undo", "the undo") { edits() == 1 && !state().busy }
+
+            // Only the selection is heard, the cursor follows, and it ends where it started.
+            val part = FrameRange(selected / 4, selected)
+            onMain { tracks.select(part) }
+            val from = tracks.cursor.value
+            // What happens while it plays is collected, as it may be over when Compose lets the test go on.
+            val cursors = Collections.synchronizedSet(mutableSetOf<Long>())
+            val heardMs = AtomicLong()
+            val watching = CoroutineScope(Dispatchers.Unconfined)
+            watching.launch { tracks.cursor.collect { cursors.add(it) } }
+            watching.launch { record.playback.state.collect { if (it.playing) heardMs.set(it.durationMs) } }
+            compose.tapOn("play_${take.name}")
+            poll("the selection heard to its end") { heardMs.get() > 0 && !state().playing }
+            watching.cancel()
+            val expectedMs = (part.end - part.first) * 1000 / rate
+            assertEquals(expectedMs.toDouble(), heardMs.get().toDouble(), 50.0)
+            assertNull(state().problem)
+            assertEquals(from, tracks.cursor.value)
+            Log.i("MuffledDuck", "${cursors.size} positions of the cursor in $expectedMs ms")
+            assertTrue("the cursor did not follow: $cursors", cursors.size > 3)
+
+            onMain { tracks.removeSelection() }
+            export()
+            waitUntil("the new recording") { state().exportedAs != null }
+            val saved = record.recordings.value!!.first()
+            assertEquals("${take.name} edited", saved.name)
+            assertEquals(File(folder, "${take.name} edited.wav"), saved.file)
+            assertEquals(selected, framesOf(saved.file))
+            assertArrayEquals("the original has changed", original, take.file.readBytes())
+            assertTrue(files().toString(), files().none { it.endsWith(".saving") })
+
+            // Nothing would be lost: the window closes at once, and takes what it played with it.
+            tap("tracks_back", "the first screen") { exists("edit_list") }
+            waitUntil("the preview deleted") { !preview.exists() }
+            waitUntil("the saved recording on the first screen") { exists("edit_row_${saved.name}") }
+            tap("nav_record", "the Record tab") { exists("tool_record") }
+            waitUntil("the saved recording in the list") { exists("recording_${saved.name}") }
+            waitUntil("the meter's microphone") { audio.status.value.inputRunning }
+        }
+    }
+
+    @Test
+    fun leavingTheAppDuringTheExportOfTwoMinutesLeavesACompleteRecording() {
+        val frames = 120 * RATE
+        recording("two minutes", frames, 0)
+        openRecordTab().use {
+            // The list is read again, as at the start of the app.
+            onMain { record.start() }
+            waitUntil("the file in the list") { record.recordings.value.orEmpty().any { it.name == "two minutes" } }
+            openWindow(record.recordings.value!!.first { it.name == "two minutes" })
+            onMain { tracks.select(FrameRange(0, frames.toLong())) }
+            tap("tracks_fade_out", "the fade") { edits() == 1 && !state().busy }
+
+            export()
+            device.pressHome()
+            poll("the app left") { device.currentPackageName != app.packageName }
+            waitUntil("the export over", timeoutMs = 30_000) { state().exportedAs != null }
+
+            val saved = File(folder, "two minutes edited.wav")
+            assertEquals(frames.toLong(), framesOf(saved))
+            assertNotNull(record.recordings.value!!.firstOrNull { it.file == saved })
+            assertTrue(files().toString(), files().none { it.endsWith(".saving") })
+
+            device.executeShellCommand(
+                "am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n ${app.packageName}/.MainActivity",
+            )
+            // The Edit tab, where the export was made, uses no microphone.
+            waitUntil("the app in front again") {
+                device.currentPackageName == app.packageName && exists("tracks")
+            }
+            assertFalse("the microphone runs on the Edit tab", audio.status.value.inputRunning)
+            tap("nav_record", "the Record tab, with its microphone") {
+                exists("recording_two minutes edited") && audio.status.value.inputRunning
+            }
+        }
+    }
+
+    @Test
+    fun tracksAreAddedHeardAndExportedAndStayAcrossARotationTheTabsAndATake() {
+        recording("mix low", 3 * RATE, 1_000_000)
+        recording("mix high", RATE, 2_000_000)
+        val sources = listOf("mix low", "mix high").map { File(folder, "$it.wav") }
+        val originals = sources.map { it.readBytes() }
+        filesBefore = files() - sources.map { it.name }.toSet()
+
+        openEditTab().use { scenario ->
+            tap("edit_row_mix low", "the window") { state().tracks.size == 1 && exists("waveform") }
+            tap("tracks_add", "the picker") { exists("pick_mix high") }
+            tap("pick_mix high", "a tick") { state().picked?.size == 1 }
+            tap("picker_add", "the second track") { state().tracks.size == 2 && !state().busy && exists("tracks") }
+            tap("tracks_start_plus", "a start 0.01 s later") { current().start == TICKS_PER_SECOND / 100L }
+            onMain { tracks.setLevel(current().id, -6) }
+
+            val made = state()
+            rotate(scenario, ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE, "layout_landscape")
+            assertEquals(made, state())
+            rotate(scenario, ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, "layout_portrait")
+            tap("nav_record", "the Record tab") { exists("tool_record") }
+            tap("nav_edit", "the window in its tab") { exists("tracks") }
+            assertEquals(made, state())
+
+            // What happens while it plays is collected, as it may be over when Compose lets the test go on.
+            onMain { tracks.tap(0) }
+            val positions = Collections.synchronizedSet(mutableSetOf<Long>())
+            val watching = CoroutineScope(Dispatchers.Unconfined)
+            watching.launch { tracks.cursor.collect { positions.add(it) } }
+            compose.tapOn("play_Mix")
+            poll("the tracks heard to their end") { positions.any { it > 0 } && !state().playing }
+            watching.cancel()
+            assertNull(state().problem)
+            assertEquals(0L, tracks.cursor.value)
+            assertTrue("the cursor did not follow: $positions", positions.size > 3)
+            val heard = preview.readBytes()
+
+            export()
+            waitUntil("the new recording") { state().exportedAs != null }
+            val saved = record.recordings.value!!.first()
+            assertEquals(state().exportedAs, saved.name)
+            assertArrayEquals("what was heard is what is exported", heard, saved.file.readBytes())
+            sources.zip(originals).forEach { (file, bytes) -> assertArrayEquals(bytes, file.readBytes()) }
+
+            onMain { tracks.tap(TICKS_PER_SECOND.toLong()) }
+            val before = state()
+            onMain { record.record() }
+            poll("1 s of the take") {
+                record.state.value.phase == TakePhase.Recording && record.state.value.elapsedSeconds >= 1
+            }
+            waitUntil("the strip of the take") { exists("record_strip") }
+            compose.onNodeWithTag("tracks_info").assertTextEquals("Stop recording to edit.")
+            assertEquals(before.copy(blocked = true), state())
+            tap("record_strip_stop", "the take saved") { record.state.value.phase == TakePhase.Idle }
+
+            assertEquals(before, state())
+            assertEquals(TICKS_PER_SECOND.toLong(), tracks.cursor.value)
+            assertEquals("the export and the take: ${newFiles()}", 4, newFiles().size)
+        }
+    }
+
+    @Test
+    fun leavingTheAppPausesTheTracksAndRecordDuringAnExportGivesBoth() {
+        recording("mix long", 120 * RATE, 0)
+        filesBefore = files() - "mix long.wav"
+
+        openEditTab().use {
+            tap("edit_row_mix long", "the window") { state().tracks.size == 1 && exists("waveform") }
+            onMain {
+                tracks.setLevel(current().id, -3)
+                tracks.play()
+            }
+            poll("the sound playing", timeoutMs = 60_000) {
+                state().playing && tracks.cursor.value > TICKS_PER_SECOND / 2
+            }
+            device.pressHome()
+            poll("the pause") { device.currentPackageName != app.packageName && !state().playing }
+            val position = tracks.cursor.value
+
+            device.executeShellCommand(
+                "am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n ${app.packageName}/.MainActivity",
+            )
+            waitUntil("the window in front again") {
+                device.currentPackageName == app.packageName && exists("tracks")
+            }
+            compose.letRun(1000)
+            assertFalse("playing again by itself", state().playing)
+            assertEquals(position, tracks.cursor.value)
+
+            onMain {
+                tracks.export("mix exported", only = false)
+                record.record()
+            }
+            poll("the export and 1 s of the take", timeoutMs = 60_000) {
+                !state().exporting && record.state.value.elapsedSeconds >= 1
+            }
+            assertNull(state().problem)
+            assertEquals("mix exported", state().exportedAs)
+            tap("record_strip_stop", "the take saved") { record.state.value.phase == TakePhase.Idle }
+
+            assertEquals("the sound, the export and the take: ${newFiles()}", 3, newFiles().size)
+            assertTrue(newFiles().toString(), newFiles().all { it.endsWith(".wav") })
+            assertEquals(44 + 120L * RATE * 3, File(folder, "mix exported.wav").length())
+        }
+    }
+}

@@ -10,6 +10,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PixelMap
 import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.DesktopComposeUiTest
@@ -17,6 +18,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.MouseButton
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
@@ -62,6 +64,9 @@ class TrackLanesTest {
     /** How often the columns of a shape were computed. */
     private var computed = 0
 
+    /** How far a finger goes before its drag is recognized: the drag counts from there. */
+    private var slop = 0f
+
     private fun tracksOf(vararg lengths: Long): List<Track> {
         val names = listOf("guitar_E2", "sax solo", "drums", "voice")
         return lengths.indices.map { track(it + 1, names[it], lengths[it]) }
@@ -75,6 +80,7 @@ class TrackLanesTest {
     ) = runDesktopComposeUiTest(TRACK_WIDTH, HEIGHT) {
         window = FakeWindow(tracksOf(*lengths), view)
         setContent {
+            slop = LocalViewConfiguration.current.touchSlop
             MuffledDuckTheme(ThemeMode.Dark) {
                 secondary = MaterialTheme.colorScheme.secondary
                 onSurface = MaterialTheme.colorScheme.onSurface
@@ -107,7 +113,7 @@ class TrackLanesTest {
 
     private fun DesktopComposeUiTest.drag(index: Int, by: Int) {
         val from = if (by < 0) 1000f else 30f
-        drag(index, from, from + by)
+        drag(index, from, from + by + if (by < 0) -slop else slop)
     }
 
     private fun DesktopComposeUiTest.tap(index: Int) {
@@ -138,6 +144,36 @@ class TrackLanesTest {
     }
 
     @Test
+    fun theTrackDoesNotLeapWhenItsDragStarts() = onTheLanes(EIGHT_SECONDS) {
+        move(0, 100)
+        onNodeWithTag(lane(0)).performTouchInput {
+            down(Offset(500f, 30f))
+            moveTo(Offset(500f + slop + 1, 30f))
+        }
+        waitForIdle()
+        assertEquals(101L, dragged.last())
+        // Back to where the finger went down: as far the other way.
+        onNodeWithTag(lane(0)).performTouchInput {
+            moveTo(Offset(500f, 30f))
+            up()
+        }
+        waitForIdle()
+        assertEquals(listOf(100 - slop.toLong()), starts)
+    }
+
+    @Test
+    fun theSameRecordingTwiceSticksToItsTwin() = onTheLanes(EIGHT_SECONDS) {
+        val first = window.state.tracks.first()
+        window.state = window.state.copy(
+            tracks = listOf(first, first.copy(id = 2)),
+            shapes = window.state.shapes + (2 to window.state.shapes.getValue(1)),
+        )
+        waitForIdle()
+        drag(1, 795)
+        assertEquals(listOf(0L, 800L), starts)
+    }
+
+    @Test
     fun aDragInALaneSelectsNothing() = onTheLanes(EIGHT_SECONDS) {
         drag(0, 200)
         assertEquals(listOf("choose", "moveTo"), window.calls)
@@ -158,7 +194,7 @@ class TrackLanesTest {
         mouseDrag(MouseButton.Secondary)
         assertEquals(listOf(0L), starts)
         mouseDrag(MouseButton.Primary)
-        assertEquals(listOf(150L), starts)
+        assertEquals(listOf(148L), starts)
     }
 
     @Test
@@ -189,7 +225,7 @@ class TrackLanesTest {
         onNodeWithTag(lane(0)).performTouchInput {
             down(Offset(100f, 30f))
             moveTo(Offset(200f, 30f))
-            moveTo(Offset(300f, 200f))
+            moveTo(Offset(300f + slop, 200f))
             up()
         }
         waitForIdle()
@@ -201,7 +237,7 @@ class TrackLanesTest {
     fun theSecondFingerGoesOnWithTheDragOfTheFirst() = onTheLanes(EIGHT_SECONDS) {
         onNodeWithTag(lane(0)).performTouchInput {
             down(0, Offset(100f, 30f))
-            moveTo(0, Offset(200f, 30f))
+            moveTo(0, Offset(200f + slop, 30f))
             down(1, Offset(600f, 30f))
             up(0)
             moveTo(1, Offset(650f, 30f))
@@ -219,7 +255,7 @@ class TrackLanesTest {
         // The root: the two lanes are 48 dp high, one below the other.
         onRoot().performTouchInput {
             down(0, Offset(100f, 30f))
-            moveTo(0, Offset(200f, 30f))
+            moveTo(0, Offset(200f + slop, 30f))
             down(1, Offset(500f, 78f))
             up(1)
         }
@@ -265,7 +301,7 @@ class TrackLanesTest {
     fun whatIsShownDuringADragSticksToo() = onTheLanes(EIGHT_SECONDS, FOUR_SECONDS) {
         onNodeWithTag(lane(1)).performTouchInput {
             down(Offset(100f, 30f))
-            moveTo(Offset(895f, 30f))
+            moveTo(Offset(895f + slop, 30f))
         }
         waitForIdle()
         assertEquals(800L, dragged.last())
@@ -313,6 +349,57 @@ class TrackLanesTest {
             window.choose(1)
             waitForIdle()
             onNodeWithTag(lane(0)).assertIsDisplayed()
+        }
+
+    private fun DesktopComposeUiTest.top(index: Int): Float =
+        onNodeWithTag(lane(index)).fetchSemanticsNode().positionInRoot.y
+
+    @Test
+    fun theListDoesNotScrollUnderAFingerThatDrags() =
+        onTheLanes(EIGHT_SECONDS, FOUR_SECONDS, EIGHT_SECONDS, height = 72) {
+            // Half of the second lane is seen.
+            val before = top(1)
+            onNodeWithTag(lane(1)).performTouchInput {
+                down(Offset(100f, 10f))
+                moveTo(Offset(300f, 10f))
+            }
+            waitForIdle()
+            assertEquals(2, window.state.currentId)
+            assertEquals(before, top(1), 0f)
+            onNodeWithTag(lane(1)).performTouchInput { up() }
+            waitForIdle()
+            assertTrue("then it is brought into view", top(1) < before)
+        }
+
+    /** A finger that goes down the list, away from the lanes' times. */
+    private fun DesktopComposeUiTest.scrollBy(index: Int, y: Float) {
+        onNodeWithTag(lane(index)).performTouchInput {
+            down(Offset(100f, 20f))
+            moveTo(Offset(100f, 20f + y / 2))
+            moveTo(Offset(100f, 20f + y))
+            up()
+        }
+        waitForIdle()
+    }
+
+    @Test
+    fun aChangeOfTheCurrentTrackBringsItsLaneBack() =
+        onTheLanes(EIGHT_SECONDS, FOUR_SECONDS, EIGHT_SECONDS, FOUR_SECONDS, height = 96) {
+            window.choose(4)
+            waitForIdle()
+            scrollBy(2, 300f)
+            onNodeWithTag(lane(3)).assertIsNotDisplayed()
+            // As Undo of a move, a level or an edit does.
+            window.change(4) { it.copy(levelDb = -3) }
+            waitForIdle()
+            onNodeWithTag(lane(3)).assertIsDisplayed()
+        }
+
+    @Test
+    fun scrollingAwayFromTheCurrentTrackStays() =
+        onTheLanes(EIGHT_SECONDS, FOUR_SECONDS, EIGHT_SECONDS, FOUR_SECONDS, height = 96) {
+            scrollBy(0, -300f)
+            onNodeWithTag(lane(0)).assertIsNotDisplayed()
         }
 
     @Test
@@ -458,14 +545,15 @@ class TrackLanesTest {
         for (x in listOf(130f, 180f, 250f, 300f)) {
             onNodeWithTag(lane(1)).performTouchInput { moveTo(Offset(x, 30f)) }
             waitForIdle()
-            val by = x.toInt() - 100
+            val by = (x - 100 - slop).toInt()
             assertEquals(MARGIN + by until MARGIN + by + 800, shape(1))
             assertEquals("the other lane stays", MARGIN until MARGIN + 800, shape(0))
         }
         assertEquals(before, computed)
         onNodeWithTag(lane(1)).performTouchInput { up() }
         waitForIdle()
-        assertEquals(MARGIN + 200 until MARGIN + 1000, shape(1))
+        val last = (200 - slop).toInt()
+        assertEquals(MARGIN + last until MARGIN + last + 800, shape(1))
     }
 
     @Test
@@ -478,16 +566,44 @@ class TrackLanesTest {
             assertEquals(MARGIN + 200 until MARGIN + 1000, shape(0))
             onNodeWithTag(lane(0)).performTouchInput {
                 down(Offset(1030f, 30f))
-                moveTo(Offset(30f, 30f))
+                moveTo(Offset(30f - slop, 30f))
             }
             waitForIdle()
             // It starts at 3.2 s now, and fills the view.
             assertEquals(MARGIN until MARGIN + 1000, shape(0))
-            onNodeWithTag(lane(0)).performTouchInput { moveTo(Offset(1030f + 700f, 30f)) }
+            onNodeWithTag(lane(0)).performTouchInput { moveTo(Offset(1030f + 700f + slop, 30f)) }
             waitForIdle()
             assertEquals(MARGIN + 900 until MARGIN + 1000, shape(0))
             assertEquals(before, computed)
         }
+
+    @Test
+    fun aDragOverMoreThanAViewLeavesNothingBlank() =
+        onTheLanes(EIGHT_SECONDS, view = FrameRange(cs(400), cs(500))) {
+            move(0, 420)
+            onRoot().captureToImage()
+            val before = computed
+            onNodeWithTag(lane(0)).performTouchInput {
+                down(Offset(1030f, 30f))
+                moveTo(Offset(1030f - 1500f - slop, 30f))
+            }
+            waitForIdle()
+            // It starts at 2.7 s now, and fills the view.
+            assertEquals(MARGIN until MARGIN + 1000, shape(0))
+            assertEquals(before + 1, computed)
+        }
+
+    @Test
+    fun movingTheCursorComputesNoColumns() = onTheLanes(EIGHT_SECONDS, FOUR_SECONDS) {
+        onRoot().captureToImage()
+        val before = computed
+        for (at in listOf(100L, 400L, 900L)) {
+            window.cursor.value = cs(at)
+            waitForIdle()
+            onRoot().captureToImage()
+        }
+        assertEquals(before, computed)
+    }
 
     @Test
     fun aLineShowsTheCursorAcrossTheLanes() = onTheLanes(EIGHT_SECONDS, EIGHT_SECONDS) {

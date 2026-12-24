@@ -16,6 +16,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PixelMap
 import androidx.compose.ui.graphics.toAwtImage
 import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -161,6 +162,9 @@ internal class FakeWindow(
 class TrackWaveformTest {
     private val window = FakeWindow(listOf(track(1, "take")))
 
+    /** How far a finger goes before its drag is recognized: a grip counts from there. */
+    private var slop = 0f
+
     private val state: TracksState get() = window.state
     private val cursor: Long get() = window.cursor.value
 
@@ -171,6 +175,7 @@ class TrackWaveformTest {
 
     private fun onTheLargeView(block: DesktopComposeUiTest.() -> Unit) = runDesktopComposeUiTest(TRACK_WIDTH, HEIGHT) {
         setContent {
+            slop = LocalViewConfiguration.current.touchSlop
             MuffledDuckTheme(ThemeMode.Dark) {
                 Surface(Modifier.fillMaxSize()) {
                     TrackWaveform(
@@ -301,11 +306,28 @@ class TrackWaveformTest {
     fun aGripAdjustsTheSelectionWithoutJumpingToTheFinger() = onTheLargeView {
         select(96_000, 240_000)
         val start = grip(96_000, start = true)
-        drag(start, start + Offset(100f, 0f))
+        drag(start, start + Offset(100f + slop, 0f))
         assertEquals(FrameRange(144_000, 240_000), state.selection)
         val end = grip(240_000, start = false)
-        drag(end, end + Offset(50f, 0f))
+        drag(end, end + Offset(50f + slop, 0f))
         assertEquals(FrameRange(144_000, 264_000), state.selection)
+    }
+
+    @Test
+    fun aGripDoesNotLeapWhenItsDragStarts() = onTheLargeView {
+        select(96_000, 240_000)
+        val start = grip(96_000, start = true)
+        drag(start, start + Offset(slop + 1, 0f))
+        assertEquals(FrameRange(96_480, 240_000), state.selection)
+    }
+
+    @Test
+    fun aClickOrATapThatSlipsByOnePixelSelectsNothing() = onTheLargeView {
+        mouseDrag(low(x(96_000)), low(x(96_000) + 1f))
+        drag(low(x(144_000)), low(x(144_000) + 1f))
+        assertNull(state.selection)
+        assertEquals(listOf("tap", "tap"), window.calls)
+        assertEquals(ticks(144_000), cursor)
     }
 
     @Test
@@ -323,11 +345,11 @@ class TrackWaveformTest {
     fun betweenTwoGripsTheNearerIsCaught() = onTheLargeView {
         select(96_000, 98_400)
         val end = grip(98_400, start = false)
-        drag(end, end + Offset(100f, 0f))
+        drag(end, end + Offset(100f + slop, 0f))
         assertEquals(FrameRange(96_000, 146_400), state.selection)
         select(96_000, 98_400)
         val start = grip(96_000, start = true)
-        drag(start, start - Offset(100f, 0f))
+        drag(start, start - Offset(100f + slop, 0f))
         assertEquals(FrameRange(48_000, 98_400), state.selection)
     }
 
@@ -366,7 +388,7 @@ class TrackWaveformTest {
     fun aGripSnapsOnlyTheEdgeItMoves() = onTheLargeView {
         select(2400, 240_000)
         val end = grip(240_000, start = false)
-        drag(end, end + Offset(495f, 0f))
+        drag(end, end + Offset(495f + slop, 0f))
         assertEquals(FrameRange(2400, TRACK_FRAMES), state.selection)
     }
 
@@ -439,7 +461,7 @@ class TrackWaveformTest {
         select(48_000, 144_000)
         // At 3 s and 5 s of the time line.
         val start = grip(144_000, start = true)
-        drag(start, start + Offset(50f, 0f))
+        drag(start, start + Offset(50f + slop, 0f))
         assertEquals(FrameRange(72_000, 144_000), state.selection)
     }
 
@@ -450,7 +472,7 @@ class TrackWaveformTest {
         mouseDrag(low(x(96_000)), low(x(240_000)))
         assertEquals(FrameRange(96_000, 240_000), state.selection)
         val start = grip(96_000, start = true)
-        mouseDrag(start, start - Offset(100f, 0f))
+        mouseDrag(start, start - Offset(102f, 0f))
         assertEquals(FrameRange(48_000, 240_000), state.selection)
         click(low(x(144_000)))
         assertEquals(ticks(144_000), cursor)
@@ -743,6 +765,33 @@ class TrackWaveformTest {
                 assertTrue("at $x", pixels.count(x, shape) in 1..3)
             }
         }
+    }
+
+    @Test
+    fun theSelectionAndItsGripsAreDrawn() = runDesktopComposeUiTest(TRACK_WIDTH, HEIGHT) {
+        val shown = FakeWindow(listOf(track(1)), peaks = mapOf(1 to FloatArray((TRACK_FRAMES / 64).toInt())))
+        shown.select(FrameRange(96_000, 240_000))
+        shown.cursor.value = ticks(TRACK_FRAMES) + 1
+        var primary = Color.Unspecified
+        setContent {
+            MuffledDuckTheme(ThemeMode.Dark) {
+                primary = MaterialTheme.colorScheme.primary
+                Surface(Modifier.fillMaxSize()) {
+                    TrackWaveform(shown.state, shown.cursor, {}, {}, {}, {})
+                }
+            }
+        }
+        waitForIdle()
+        val pixels = onNodeWithTag("waveform").captureToImage().toPixelMap()
+        // From x = 224 to x = 524, above the flat line of the silence.
+        assertTrue("the part is shaded", !close(pixels[374, 20], pixels[100, 20]))
+        assertTrue(close(pixels[100, 20], pixels[700, 20]))
+        for (x in listOf(223, 524)) {
+            assertTrue("a border at $x", close(pixels[x, 20], primary))
+        }
+        val grips = pixels.height - 16
+        assertTrue("the start's grip", close(pixels[216, grips], primary))
+        assertTrue("the end's grip", close(pixels[532, grips], primary))
     }
 
     // Pictures

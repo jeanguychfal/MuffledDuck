@@ -33,11 +33,13 @@ class NavigatorTest {
     private val window = FakeWindow(listOf(track(1)))
 
     private var primary = Color.Unspecified
+    private var onSurface = Color.Unspecified
 
     private fun onTheNavigator(block: DesktopComposeUiTest.() -> Unit) = runDesktopComposeUiTest(TRACK_WIDTH, HEIGHT) {
         setContent {
             MuffledDuckTheme(ThemeMode.Dark) {
                 primary = MaterialTheme.colorScheme.primary
+                onSurface = MaterialTheme.colorScheme.onSurface
                 Surface(Modifier.fillMaxSize()) {
                     // The column lets it take its own height: the surface would stretch it.
                     Column {
@@ -103,6 +105,29 @@ class NavigatorTest {
         assertView(240_000, 336_000)
         drag(at(288_000), at(479_000))
         assertView(384_000, TRACK_FRAMES)
+    }
+
+    @Test
+    fun aClickThatSlipsByOnePixelIsATap() = onTheNavigator {
+        window.show(FrameRange(0, ticks(96_000)))
+        waitForIdle()
+        // On the frame: a drag would move it by the pixel, a tap centers it there.
+        mouse(at(72_000), at(72_000) + Offset(1f, 0f))
+        assertView(24_000, 120_000)
+    }
+
+    @Test
+    fun theFrameIsDrawnAroundTheVisiblePart() = onTheNavigator {
+        window.show(FrameRange(ticks(96_000), ticks(192_000)))
+        waitForIdle()
+        val pixels = pixels()
+        // From x = 210.8 to x = 419.6: its sides, over the whole height, and its top.
+        for (x in listOf(211, 419)) {
+            assertTrue("a side at $x", close(pixels[x, 8], onSurface))
+        }
+        assertTrue("the top", close(pixels[300, 0], onSurface))
+        assertTrue("nothing outside", !close(pixels[600, 0], onSurface))
+        assertTrue("shaded inside", !close(pixels[300, 8], pixels[600, 8]))
     }
 
     @Test

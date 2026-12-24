@@ -82,12 +82,10 @@ class AppLifecycleTest {
 
             // Rotate: the Activity is recreated, the audio is not.
             scenario.onActivity { it.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE }
-            compose.settle()
-            Thread.sleep(1500)
+            compose.letRun(1500)
             compose.onNodeWithTag("layout_landscape").assertExists()
             scenario.onActivity { it.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT }
-            compose.settle()
-            Thread.sleep(1500)
+            compose.letRun(1500)
             compose.onNodeWithTag("layout_portrait").assertExists()
             assertEquals("rotation restarted the microphone", starts, audio.status.value.startCount)
             assertTrue(audio.status.value.inputRunning)

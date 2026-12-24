@@ -109,6 +109,7 @@ class ImportTest {
                 "timed out waiting for: $what (import ${importer.state.value}, editor ${editor.state.value}, " +
                     "files ${added()}, copies ${copies.list()?.toList()}, in front ${device.currentPackageName})"
             }
+            compose.drawFrame()
             Thread.sleep(50)
         }
     }

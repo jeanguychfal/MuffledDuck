@@ -111,6 +111,7 @@ class EditingTest {
                 "timed out waiting for: $what (editor ${editor.state.value}, playback ${record.playback.state.value}, " +
                     "audio ${audio.status.value}, in front ${device.currentPackageName})"
             }
+            compose.drawFrame()
             Thread.sleep(50)
         }
     }

@@ -27,6 +27,9 @@ endif()
 # IDEs (Visual Studio, ...) group projects into these solution folders.
 set_property(GLOBAL PROPERTY USE_FOLDERS ON)
 
+# Third party, used by io (decoding) and audio (devices).
+add_subdirectory(cmake/miniaudio)
+
 set(CMAKE_FOLDER libs)
 add_subdirectory(core)
 add_subdirectory(dsp)

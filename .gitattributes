@@ -3,3 +3,6 @@
 gradlew text eol=lf
 *.jar binary
 *.wav binary
+*.mp3 binary
+*.flac binary
+*.oga binary

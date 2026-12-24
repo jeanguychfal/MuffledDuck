@@ -66,13 +66,15 @@ md_add_module_tests(engine
 target_compile_definitions(md_tests_engine PRIVATE MD_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/golden")
 
 md_add_module_tests(bridge
-  SOURCES ClipRendererTest.cpp EditHostTest.cpp ToneRendererTest.cpp TunerHostTest.cpp
+  SOURCES ClipRendererTest.cpp EditHostTest.cpp SoundImportTest.cpp ToneRendererTest.cpp TunerHostTest.cpp
   LINK muffledduck::bridge)
+target_compile_definitions(md_tests_bridge PRIVATE MD_SOUNDS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/sounds")
 
 md_add_module_tests(plugins
   SOURCES GainTest.cpp
   LINK muffledduck::plugin_gain)
 
 md_add_module_tests(io
-  SOURCES WavAppenderTest.cpp WavFileTest.cpp WavReaderTest.cpp
-  LINK muffledduck::io)
+  SOURCES SoundFileTest.cpp WavAppenderTest.cpp WavFileTest.cpp WavReaderTest.cpp
+  LINK muffledduck::io muffledduck::io_sound)
+target_compile_definitions(md_tests_io PRIVATE MD_SOUNDS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/sounds")

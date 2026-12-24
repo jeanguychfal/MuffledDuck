@@ -29,8 +29,9 @@ The import, the sixth tab, and a take while the editor is open. The editor stays
 
 - Mono 16 and 24-bit WAV: all samples identical. Stereo: at most 0.5 step of 24-bit from the exact average.
 - The length is known before decoding, also for an MP3 that does not state it (3 ms for 4 minutes: the frames are counted).
-- Files that are not sound (pictures, text, an archive, random bytes, an M4A, an OGG) are refused. 2 programs of 4 were taken for MP3, but gave under 9% of the length
-  they seemed to have: the [90% rule](#a-part-is-missing) refuses both.
+- Files that are not sound (pictures, text, an archive, random bytes, an M4A, an OGG) are refused.
+  miniaudio alone takes some programs and data files for MP3, and the [90% rule](#a-part-is-missing) does not refuse them all (20 of 1502 system files were imported as
+  noise). So a file is only decoded as MP3 if, after any zero bytes, it starts with "ID3", or with a layer III frame header that the next frame follows.
 - Files with a missing part: an MP3 and a FLAC cut to 93% still state their whole length, so what is missing is known. For a WAV cut to 95%, miniaudio gives the corrected length
   (9.5 s) and our own `readLayout` finds the one in the header (10 s).
 - Size in a library with only the decoders: 0.23 MB per processor type.

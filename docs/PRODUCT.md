@@ -129,7 +129,8 @@ Organize sounds by project, and save the work without building an audio file. Fr
 | 2 | Project folders | Sounds are organized by project (a folder). Base sounds are shared by projects and never changed |
 | 3 | Save a sound back | In a project, an edited sound can be saved back. The user chooses each time: replace it, or save a copy |
 
-To settle in its design: whether a project copies its base sounds or points to them, what happens when one is missing, and what becomes of the recordings that exist today.
+Decided by the PO: each project has its own copy of its sounds, and saving is a button with a safety copy behind it. To settle in the design: what happens
+when a file is missing or damaged, and what becomes of the recordings that exist today.
 
 ## Backlog
 
@@ -149,6 +150,7 @@ Newest first. The PM adds a line for each decision.
 
 | Date | Decision | Details |
 |---|---|---|
+| 2026-12-24 | 006: a project keeps its own copy of each sound, so "replace" changes only that copy and base sounds stay intact. A **Save** button, plus a safety copy: work not saved is offered back after a crash or a closing. The weekly usage limit is ignored for this feature; design and approval come first | [006](#006-projects) |
 | 2026-12-24 | 005, second round: the split into five tasks goes ahead without the PO's approval of the design. The PO is away and reviews the final result on the same pull request. The weekly usage limit is ignored for this work; the 5-hour limit still applies | [second round](#second-round-from-the-pos-review-of-2026-12-24) |
 | 2026-12-24 | 005, after the first version: the mix and the editor become one window; sounds are chosen with a picker; a start time must be faster to set. Saving a mix (a small file that refers to its sounds) is not the same as building the final audio file | [second round](#second-round-from-the-pos-review-of-2026-12-24) |
 | 2026-12-24 | Sounds are organized by folder or project. Base sounds are never changed. In a project, a sound is edited and saved back, and the user chooses to replace it or to save a copy. This will replace "every save makes a new recording" of 003 | [006](#006-projects) |

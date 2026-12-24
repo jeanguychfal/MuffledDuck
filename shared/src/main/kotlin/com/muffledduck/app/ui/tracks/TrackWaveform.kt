@@ -1,0 +1,557 @@
+package com.muffledduck.app.ui.tracks
+
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.input.pointer.AwaitPointerEventScope
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.PointerId
+import androidx.compose.ui.input.pointer.PointerInputChange
+import androidx.compose.ui.input.pointer.PointerType
+import androidx.compose.ui.input.pointer.isPrimaryPressed
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.muffledduck.app.edit.FrameRange
+import com.muffledduck.app.edit.Selections
+import com.muffledduck.app.edit.Viewport
+import com.muffledduck.app.edit.WaveformGeometry
+import com.muffledduck.app.tracks.TICKS_PER_SECOND
+import com.muffledduck.app.tracks.TimeLine
+import com.muffledduck.app.tracks.Track
+import com.muffledduck.app.tracks.TracksState
+import com.muffledduck.app.ui.Phrases
+import com.muffledduck.app.ui.phrase
+import com.muffledduck.app.ui.tuner.dimColor
+import kotlin.math.abs
+import kotlin.math.pow
+import kotlin.math.roundToLong
+import kotlinx.coroutines.flow.StateFlow
+
+/**
+ * On both sides of the large view and of the lanes, so that a moment is at the same place in both, and so that the two
+ * ends can be reached without the phone's back gesture.
+ */
+internal val TIME_MARGIN = 24.dp
+internal val CURSOR_WIDTH = 2.dp
+private val GRIP_RADIUS = 16.dp
+private val GRIP_REACH = 24.dp
+private val SNAP = 8.dp
+private val BORDER = 2.dp
+private const val NOTCH_ZOOM = 1.25
+private const val SELECTION_ALPHA = 0.25f
+
+private enum class Edge { Start, End }
+
+private class Actions(
+    val tap: (Long) -> Unit,
+    val select: (FrameRange) -> Unit,
+    val removeSelection: () -> Unit,
+    val show: (FrameRange) -> Unit,
+)
+
+/** Whether touches do anything. */
+private val TracksState.touchable: Boolean get() = ready && current != null
+
+/** The time of [frame] of the sound of this track, on the time line. */
+private fun Track.ticksAt(frame: Long): Long = start + TimeLine.ticks(frame, sampleRate)
+
+/** The frame of the sound of this track at [ticks] of the time line: below 0 or past the end where it has no sound. */
+private fun Track.frameAt(ticks: Long): Long = TimeLine.frames(ticks - start, sampleRate)
+
+/**
+ * The current track at its place in time, under the times of the two ends of the view, with the selection, its grips and
+ * the cursor. The view and [onTap] are in ticks, the selection and [onSelect] in frames of the track. [onColumns] is
+ * called each time the columns of the shape are computed.
+ */
+@Composable
+internal fun TrackWaveform(
+    state: TracksState,
+    cursor: StateFlow<Long>,
+    onTap: (Long) -> Unit,
+    onSelect: (FrameRange) -> Unit,
+    onRemoveSelection: () -> Unit,
+    onShow: (FrameRange) -> Unit,
+    modifier: Modifier = Modifier,
+    onColumns: () -> Unit = {},
+) {
+    val current = rememberUpdatedState(state)
+    val actions = rememberUpdatedState(Actions(onTap, onSelect, onRemoveSelection, onShow))
+    val primary = MaterialTheme.colorScheme.primary
+    val cursorColor = MaterialTheme.colorScheme.onSurface
+    val at = cursor.collectAsState()
+    val track = state.current
+    Column(modifier) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = TIME_MARGIN),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            ViewTime(state.view.first, "view_start")
+            Text(
+                track?.recording?.name ?: "",
+                modifier = Modifier.weight(1f).testTag("current_name"),
+                style = MaterialTheme.typography.bodySmall,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            ViewTime(state.view.end, "view_end")
+        }
+        Box(
+            Modifier.fillMaxWidth().weight(1f)
+                .gestures(current, cursor, actions)
+                .wheel(current, actions),
+        ) {
+            if (track != null) {
+                Spacer(
+                    Modifier.fillMaxSize().drawBehind {
+                        drawSelection(state, track, primary.copy(alpha = SELECTION_ALPHA))
+                    },
+                )
+                val shown = FrameRange(track.frameAt(state.view.first), track.frameAt(state.view.end))
+                WaveShape(
+                    state.shapes[track.id] ?: NO_PEAKS, track.numFrames, shown, track.scale, TIME_MARGIN, onColumns,
+                    Modifier.onlySound(shown, track.numFrames, TIME_MARGIN),
+                )
+                Spacer(
+                    Modifier.fillMaxSize().drawBehind {
+                        drawCursor(state.view, at.value, cursorColor)
+                        drawGrips(state, track, primary)
+                    },
+                )
+            }
+            Spoken(state, cursor, actions)
+        }
+    }
+}
+
+internal val NO_PEAKS = FloatArray(0)
+
+@Composable
+private fun ViewTime(ticks: Long, tag: String) {
+    Text(
+        TimeLine.text(ticks),
+        modifier = Modifier.testTag(tag),
+        style = MaterialTheme.typography.bodySmall,
+        color = dimColor(),
+    )
+}
+
+private fun DrawScope.geometry(view: FrameRange): WaveformGeometry =
+    WaveformGeometry(view, size.width, TIME_MARGIN.toPx())
+
+/** The selected part of the view. */
+private fun DrawScope.drawSelection(state: TracksState, track: Track, color: Color) {
+    val selection = state.selection ?: return
+    val first = maxOf(track.ticksAt(selection.first), state.view.first)
+    val end = minOf(track.ticksAt(selection.end), state.view.end)
+    if (end <= first) {
+        return
+    }
+    val geometry = geometry(state.view)
+    val left = geometry.xOf(first)
+    drawRect(color, Offset(left, 0f), Size(geometry.xOf(end) - left, size.height))
+}
+
+/** The cursor's line, if it is in the view. The large view and the lanes draw it at the same place. */
+internal fun DrawScope.drawCursor(view: FrameRange, ticks: Long, color: Color) {
+    if (ticks !in view.first..view.end) {
+        return
+    }
+    val x = geometry(view).xOf(ticks)
+    drawRect(color, Offset(x - CURSOR_WIDTH.toPx() / 2, 0f), Size(CURSOR_WIDTH.toPx(), size.height))
+}
+
+/** The borders of the selection and their grips, each only if it is in the view. */
+private fun DrawScope.drawGrips(state: TracksState, track: Track, color: Color) {
+    val selection = state.selection ?: return
+    val geometry = geometry(state.view)
+    val radius = GRIP_RADIUS.toPx()
+    for (edge in Edge.entries) {
+        val ticks = track.ticksAt(if (edge == Edge.Start) selection.first else selection.end)
+        if (ticks !in state.view.first..state.view.end) {
+            continue
+        }
+        // Border and grip are outside the selection, so that the two stay apart when it is short.
+        val x = geometry.xOf(ticks)
+        val border = BORDER.toPx()
+        drawRect(color, Offset(if (edge == Edge.Start) x - border else x, 0f), Size(border, size.height))
+        drawArc(
+            color,
+            startAngle = if (edge == Edge.Start) 90f else 270f,
+            sweepAngle = 180f,
+            useCenter = true,
+            topLeft = Offset(x - radius, size.height - 2 * radius),
+            size = Size(2 * radius, 2 * radius),
+        )
+    }
+}
+
+/** The grip to move from [position]: one within reach, the nearer of two. */
+private fun AwaitPointerEventScope.gripAt(state: TracksState, position: Offset): Edge? {
+    val selection = state.selection ?: return null
+    val track = state.current ?: return null
+    val geometry = WaveformGeometry(state.view, size.width.toFloat(), TIME_MARGIN.toPx())
+    val radius = GRIP_RADIUS.toPx()
+    var nearest: Edge? = null
+    var best = GRIP_REACH.toPx()
+    for (edge in Edge.entries) {
+        val ticks = track.ticksAt(if (edge == Edge.Start) selection.first else selection.end)
+        if (ticks !in state.view.first..state.view.end) {
+            continue
+        }
+        // The middle of the half disc.
+        val side = if (edge == Edge.Start) -radius / 2 else radius / 2
+        val distance = (position - Offset(geometry.xOf(ticks) + side, size.height - radius)).getDistance()
+        if (distance <= best) {
+            best = distance
+            nearest = edge
+        }
+    }
+    return nearest
+}
+
+/** The sound that a gesture started on is still there, at the same place. */
+private fun Track.isStill(now: Track?): Boolean =
+    now != null && now.id == id && now.numFrames == numFrames && now.start == start
+
+/** Tap, drag to select or to move a grip, and two fingers to zoom and scroll. */
+private fun Modifier.gestures(
+    state: State<TracksState>,
+    cursor: StateFlow<Long>,
+    actions: State<Actions>,
+): Modifier = pointerInput(cursor) {
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false)
+        val start = state.value
+        val track = start.current
+        val mouse = down.type == PointerType.Mouse
+        if (track == null || !start.touchable || (mouse && !currentEvent.buttons.isPrimaryPressed)) {
+            return@awaitEachGesture
+        }
+        val drag = Drag(start, track, cursor.value, down, gripAt(start, down.position))
+        var pinch: Pinch? = null
+        var event = currentEvent
+        while (true) {
+            val fingers = event.changes.filter { it.pressed }
+            val now = state.value
+            if (pinch != null || fingers.size >= 2) {
+                if (pinch == null) {
+                    drag.putBack(now, actions.value)
+                }
+                if (fingers.size >= 2 && now.touchable) {
+                    if (pinch == null || !pinch.isOf(fingers)) {
+                        pinch = Pinch(this, fingers[0], fingers[1], now)
+                    } else {
+                        pinch.move(this, fingers[0], fingers[1], now, actions.value)
+                    }
+                }
+            } else {
+                val change = event.changes.firstOrNull { it.id == down.id }
+                val released = change == null || !change.pressed || (mouse && !event.buttons.isPrimaryPressed)
+                if (change != null && change.takenAway) {
+                    drag.putBack(now, actions.value)
+                } else if (change != null && now.touchable && track.isStill(now.current)) {
+                    drag.move(this, change.position, now, actions.value)
+                    if (released) {
+                        drag.release(this, change.position, now, actions.value)
+                    }
+                }
+                if (released) {
+                    event.changes.forEach { it.consume() }
+                    break
+                }
+            }
+            event.changes.forEach { it.consume() }
+            if (fingers.isEmpty()) {
+                break
+            }
+            event = awaitPointerEvent()
+        }
+    }
+}
+
+/**
+ * What one finger, or the mouse, does from [down] on: [start] is the window at that moment, [track] its current track
+ * and [cursor] the cursor.
+ */
+private class Drag(
+    private val start: TracksState,
+    private val track: Track,
+    private val cursor: Long,
+    private val down: PointerInputChange,
+    private val grip: Edge?,
+) {
+    private var moved = false
+    private var selecting = false
+
+    /** The selection last asked for. */
+    private var sent: FrameRange? = if (grip == null) null else start.selection
+    private var changed = false
+    private var from = 0L
+    private var offset: Float? = null
+
+    fun move(scope: AwaitPointerEventScope, position: Offset, state: TracksState, actions: Actions) {
+        val slop = scope.slop(down.type)
+        if ((position - down.position).getDistance() > slop) {
+            moved = true
+        }
+        if (!selecting && abs(position.x - down.position.x) > slop) {
+            selecting = true
+            // Where the finger went down, on the view of that moment.
+            val geometry = geometry(scope, start.view)
+            from = geometry.frameAt(down.position.x)
+            val selection = start.selection
+            if (grip != null && selection != null) {
+                // A grip does not jump to the finger: it moves by what the finger does from here, past the slop.
+                val recognized = down.position.x + if (position.x > down.position.x) slop else -slop
+                val edge = if (grip == Edge.Start) selection.first else selection.end
+                offset = recognized - geometry.xOf(track.ticksAt(edge))
+            }
+        }
+        if (selecting) {
+            val range = range(scope, position.x, state)
+            if (range == null) {
+                putBack(state, actions)
+            } else {
+                send(range, actions)
+            }
+        }
+    }
+
+    /** A drag ends near an end of the sound: it goes there. Without a drag, this is a tap, unless on a grip. */
+    fun release(scope: AwaitPointerEventScope, position: Offset, state: TracksState, actions: Actions) {
+        if (!selecting) {
+            // A tap on a grip does nothing.
+            if (!moved && grip == null) {
+                actions.tap(geometry(scope, state.view).frameAt(down.position.x))
+            }
+            return
+        }
+        val range = range(scope, position.x, state) ?: return
+        val drawn = maxOf(1f, scope.size.width - 2 * with(scope) { TIME_MARGIN.toPx() })
+        val near = with(scope) { SNAP.toPx() } / drawn * (state.view.end - state.view.first)
+        val within = TimeLine.frames(near.toLong(), track.sampleRate)
+        val snapped = Selections.snapped(range, within, track.numFrames, track.minFrames)
+        send(
+            when (grip) {
+                Edge.Start -> FrameRange(snapped.first, range.end)
+                Edge.End -> FrameRange(range.first, snapped.end)
+                null -> snapped
+            },
+            actions,
+        )
+    }
+
+    /** A second finger, or a touch taken away: the selection and the cursor of before the drag come back. */
+    fun putBack(state: TracksState, actions: Actions) {
+        if (!changed || !track.isStill(state.current)) {
+            return
+        }
+        changed = false
+        val old = start.selection
+        sent = if (grip == null) null else old
+        if (old != null) {
+            actions.select(old)
+        } else {
+            actions.removeSelection()
+        }
+        if (old == null || (cursor >= track.ticksAt(old.first) && cursor < track.ticksAt(old.end))) {
+            actions.tap(cursor)
+        }
+    }
+
+    /** The selection for a finger at [x]; null: the drag covers no sound. */
+    private fun range(scope: AwaitPointerEventScope, x: Float, state: TracksState): FrameRange? {
+        val geometry = geometry(scope, state.view)
+        val old = start.selection
+        val shift = offset
+        if (grip == null || old == null || shift == null) {
+            val to = geometry.frameAt(x)
+            if (maxOf(from, to) <= track.start || minOf(from, to) >= track.end) {
+                return null
+            }
+            return Selections.dragged(track.frameAt(from), track.frameAt(to), track.numFrames, track.minFrames)
+        }
+        val to = track.frameAt(geometry.frameAt(x - shift))
+        return if (grip == Edge.Start) {
+            Selections.startMoved(old, to, track.minFrames)
+        } else {
+            Selections.endMoved(old, to, track.numFrames, track.minFrames)
+        }
+    }
+
+    private fun send(range: FrameRange, actions: Actions) {
+        if (range != sent) {
+            sent = range
+            changed = true
+            actions.select(range)
+        }
+    }
+
+    private fun geometry(scope: AwaitPointerEventScope, view: FrameRange) =
+        WaveformGeometry(view, scope.size.width.toFloat(), with(scope) { TIME_MARGIN.toPx() })
+}
+
+/** Two fingers: the time between them follows them, further apart is closer in. All from where they started. */
+private class Pinch(
+    scope: AwaitPointerEventScope,
+    first: PointerInputChange,
+    second: PointerInputChange,
+    state: TracksState,
+) {
+    private val ids: Pair<PointerId, PointerId> = first.id to second.id
+    private val view = state.view
+    private val distance = apart(scope, first, second)
+
+    /** The time between the two fingers. */
+    private val anchor = view.first + place(scope, first, second) * (view.end - view.first)
+
+    fun isOf(fingers: List<PointerInputChange>): Boolean = ids == fingers[0].id to fingers[1].id
+
+    fun move(
+        scope: AwaitPointerEventScope,
+        first: PointerInputChange,
+        second: PointerInputChange,
+        state: TracksState,
+        actions: Actions,
+    ) {
+        val factor = (apart(scope, first, second) / distance).toDouble()
+        val zoomed = Viewport.zoom(view, factor, anchor.roundToLong(), state.whole, TICKS_PER_SECOND)
+        val length = zoomed.end - zoomed.first
+        val start = (anchor - place(scope, first, second) * length).roundToLong()
+        actions.show(Viewport.moveTo(FrameRange(0, length), start, state.whole))
+    }
+
+    private fun apart(scope: AwaitPointerEventScope, first: PointerInputChange, second: PointerInputChange): Float =
+        maxOf(with(scope) { MOUSE_SLOP.toPx() }, (first.position - second.position).getDistance())
+
+    /** Of the middle between the fingers, in the drawn width: 0 at its left, 1 at its right. */
+    private fun place(scope: AwaitPointerEventScope, first: PointerInputChange, second: PointerInputChange): Double {
+        val margin = with(scope) { TIME_MARGIN.toPx() }
+        val middle = (first.position.x + second.position.x) / 2
+        return (middle - margin).toDouble() / maxOf(1f, scope.size.width - 2 * margin)
+    }
+}
+
+/** The wheel zooms around the pointer. */
+private fun Modifier.wheel(state: State<TracksState>, actions: State<Actions>): Modifier = pointerInput(Unit) {
+    awaitPointerEventScope {
+        // Two notches may come before the screen is redrawn: the second goes on from the first.
+        var seen: TracksState? = null
+        var asked = FrameRange(0, 0)
+        while (true) {
+            val event = awaitPointerEvent()
+            if (event.type != PointerEventType.Scroll) {
+                continue
+            }
+            val change = event.changes.first()
+            val now = state.value
+            val notches = change.scrollDelta.y
+            if (!now.touchable || notches == 0f) {
+                continue
+            }
+            val view = if (now === seen) asked else now.view
+            val anchor = WaveformGeometry(view, size.width.toFloat(), TIME_MARGIN.toPx()).frameAt(change.position.x)
+            val factor = NOTCH_ZOOM.pow(-notches.toDouble())
+            asked = Viewport.zoom(view, factor, anchor, now.whole, TICKS_PER_SECOND)
+            seen = now
+            actions.value.show(asked)
+            change.consume()
+        }
+    }
+}
+
+/**
+ * Dragging is not possible with a screen reader: the waveform is also a slider that moves the cursor, with actions
+ * that make the selection. A node of its own over the drawing: only it follows the cursor, which moves while playing.
+ */
+@Composable
+private fun Spoken(state: TracksState, cursor: StateFlow<Long>, actions: State<Actions>) {
+    val ticks by cursor.collectAsState()
+    val track = state.current
+    val touchable = state.touchable
+    val label = phrase(Phrases.waveformLabel, TimeLine.text(track?.let { it.end - it.start } ?: 0))
+    val selection = state.selection
+    val description = if (track == null || selection == null) {
+        phrase(Phrases.waveformPosition, TimeLine.text(ticks))
+    } else {
+        phrase(
+            Phrases.waveformPositionSelected, TimeLine.text(ticks),
+            TimeLine.text(track.ticksAt(selection.first)), TimeLine.text(track.ticksAt(selection.end)),
+        )
+    }
+    val startHere = phrase(Phrases.selectionStartHere)
+    val endHere = phrase(Phrases.selectionEndHere)
+    val remove = phrase(Phrases.selectionRemove)
+    fun action(name: String, act: (Track) -> Unit) = CustomAccessibilityAction(name) {
+        if (touchable && track != null) {
+            act(track)
+        }
+        touchable
+    }
+    Spacer(
+        Modifier.fillMaxSize().testTag("waveform").semantics {
+            contentDescription = label
+            if (!touchable) {
+                disabled()
+            }
+            stateDescription = description
+            // In seconds.
+            progressBarRangeInfo = ProgressBarRangeInfo(seconds(ticks), 0f..seconds(state.whole))
+            setProgress { wanted ->
+                if (touchable) {
+                    val to = (wanted.toDouble() * TICKS_PER_SECOND).roundToLong().coerceIn(0, state.whole)
+                    actions.value.tap(to)
+                }
+                touchable
+            }
+            customActions = listOf(
+                action(startHere) {
+                    actions.value.select(
+                        Selections.startHere(state.selection, it.frameAt(cursor.value), it.numFrames, it.minFrames),
+                    )
+                },
+                action(endHere) {
+                    actions.value.select(
+                        Selections.endHere(state.selection, it.frameAt(cursor.value), it.numFrames, it.minFrames),
+                    )
+                },
+                action(remove) { actions.value.removeSelection() },
+            )
+        },
+    )
+}
+
+private fun seconds(ticks: Long): Float = (ticks.toDouble() / TICKS_PER_SECOND).toFloat()

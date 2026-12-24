@@ -1,6 +1,6 @@
 # Task board
 
-Kept by the Production Manager. Status: `Waiting` · `Ready` · `In progress` · `In review` · `Merged` ·
+Kept by the Production Manager. Status: `Waiting` · `Todo` · `Ready` · `In progress` · `In review` · `Merged` ·
 `Blocked` · `Paused` (usage limit). Task files start from [TEMPLATE.md](TEMPLATE.md).
 
 | Task | Feature | Title | Needs | Status | Branch or PR |
@@ -42,3 +42,18 @@ Kept by the Production Manager. Status: `Waiting` · `Ready` · `In progress` ·
 | [004-06](004-edit-tab-import/06-edit-tab.md) | 004-edit-tab-import | Edit tab | 004-02, 004-04 | Merged | [PR 45](https://github.com/jeanguychfal/MuffledDuck/pull/45) |
 | [004-07](004-edit-tab-import/07-pickers-whole-app.md) | 004-edit-tab-import | Pickers, whole app and documentation | 004-05, 004-06 | Merged | [PR 46](https://github.com/jeanguychfal/MuffledDuck/pull/46) |
 | [004-08](004-edit-tab-import/08-device-test-clock.md) | 004-edit-tab-import | Device tests that redraw on one thread only | 004-07 | Merged | [PR 47](https://github.com/jeanguychfal/MuffledDuck/pull/47) |
+| [005-01](005-mix/01-mix-library.md) | 005-mix | Mix library | none | Merged | [PR 49](https://github.com/jeanguychfal/MuffledDuck/pull/49) |
+| [005-02](005-mix/02-mix-logic.md) | 005-mix | Mix logic in Kotlin | none | Merged | [PR 50](https://github.com/jeanguychfal/MuffledDuck/pull/50) |
+| [005-03](005-mix/03-real-engine.md) | 005-mix | Real engine in both apps | 005-01, 005-02 | Merged | [PR 52](https://github.com/jeanguychfal/MuffledDuck/pull/52), [PR 54](https://github.com/jeanguychfal/MuffledDuck/pull/54) |
+| [005-04](005-mix/04-lanes.md) | 005-mix | Lanes and texts | 005-02 | Merged | [PR 51](https://github.com/jeanguychfal/MuffledDuck/pull/51) |
+| [005-05](005-mix/05-screens.md) | 005-mix | Screens | 005-04 | Merged | [PR 53](https://github.com/jeanguychfal/MuffledDuck/pull/53) |
+| [005-06](005-mix/06-whole-app.md) | 005-mix | Whole app and documentation | 005-03, 005-05 | Merged | [PR 55](https://github.com/jeanguychfal/MuffledDuck/pull/55) |
+| [005-07](005-mix/07-screen-on.md) | 005-mix | Screen on while a mix is prepared (found by the last review) | 005-06 | Merged | [PR 56](https://github.com/jeanguychfal/MuffledDuck/pull/56) |
+| [005-08](005-mix/08-native-edited-sounds.md) | 005-mix | Edited sounds in the native libraries | none | Merged | [PR 59](https://github.com/jeanguychfal/MuffledDuck/pull/59) |
+| [005-09](005-mix/09-track-data.md) | 005-mix | Tracks, time and history: data and rules in Kotlin | none | Merged | [PR 58](https://github.com/jeanguychfal/MuffledDuck/pull/58) |
+| [005-10](005-mix/10-real-engine.md) | 005-mix | Real engine for the tracks | 005-08, 005-09 | Merged | [PR 62](https://github.com/jeanguychfal/MuffledDuck/pull/62) |
+| [005-11](005-mix/11-tracks-controller.md) | 005-mix | The controller of the window, and its playback | 005-09 | Merged | [PR 61](https://github.com/jeanguychfal/MuffledDuck/pull/61) |
+| [005-12](005-mix/12-time-line.md) | 005-mix | The time line: large view, list of tracks, navigator | 005-09 | Merged | [PR 60](https://github.com/jeanguychfal/MuffledDuck/pull/60) |
+| [005-13](005-mix/13-tracks-window.md) | 005-mix | The window, the picker and the dialogs | 005-11, 005-12 | Merged | [PR 63](https://github.com/jeanguychfal/MuffledDuck/pull/63) |
+| [005-14](005-mix/14-switch.md) | 005-mix | The app shows the new window | 005-10, 005-13 | Merged | [PR 64](https://github.com/jeanguychfal/MuffledDuck/pull/64) |
+| [005-15](005-mix/15-clean-up.md) | 005-mix | Remove the first round, whole-app tests and documentation | 005-14 | Merged | [PR 65](https://github.com/jeanguychfal/MuffledDuck/pull/65) |

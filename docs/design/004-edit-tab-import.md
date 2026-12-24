@@ -2,6 +2,8 @@
 
 - **Status:** Approved by the PO on 2026-12-24, with their changes. Same pull request as 003
 - **ADRs:** [0010: the tab and the import](../adr/0010-edit-tab-import.md)
+- **Partly replaced by [005](005-mix.md), second round:** several sounds can be open, as tracks. Replaced here: *The tab*, *Edit in the Record tab* when tracks are open, the name *Import a sound* (now **Browse…**, also in the
+  picker of **Add a track**), and what opens after an import. Still right: the six tabs, the takes, and the import with its formats, limits and messages. [Which criteria still hold](005-mix.md#acceptance-criteria)
 
 ## Goal
 

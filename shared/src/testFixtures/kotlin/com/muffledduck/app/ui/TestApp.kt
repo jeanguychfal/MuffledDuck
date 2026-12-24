@@ -3,12 +3,12 @@ package com.muffledduck.app.ui
 import com.muffledduck.app.audio.AudioController
 import com.muffledduck.app.createRecordController
 import com.muffledduck.app.fakes.FakeCallMonitor
-import com.muffledduck.app.fakes.FakeEditEngine
 import com.muffledduck.app.fakes.FakeFilePlayer
 import com.muffledduck.app.fakes.FakeImportEngine
 import com.muffledduck.app.fakes.FakeRecorderEngine
 import com.muffledduck.app.fakes.FakeRecordingSharer
 import com.muffledduck.app.fakes.FakeToneEngine
+import com.muffledduck.app.fakes.FakeTrackEngine
 import com.muffledduck.app.fakes.FakeTunerEngine
 import com.muffledduck.app.model.Instrument
 import com.muffledduck.app.model.TunerReading
@@ -29,15 +29,16 @@ class TestApp(settings: Settings = Settings()) {
     val calls = FakeCallMonitor()
     val player = FakeFilePlayer()
     val folder: File = Files.createTempDirectory("recordings").toFile()
-    val editing = FakeEditEngine()
     val preview = File(Files.createTempDirectory("preview").toFile(), "preview.wav")
+    val tracking = FakeTrackEngine()
     val importing = FakeImportEngine()
     val importCopies: File = Files.createTempDirectory("import").toFile()
     val record = createRecordController(
         audio, recorder, folder, calls, player, FakeRecordingSharer(), CoroutineScope(Dispatchers.Unconfined),
         engineDispatcher = Dispatchers.Unconfined, postToMain = { it() },
-        editEngine = editing, previewFile = preview,
+        previewFile = preview,
         importEngine = importing, importCopies = importCopies, importDispatcher = Dispatchers.Unconfined,
+        trackEngine = tracking,
     )
     val context = ToolContext(audio, store, record)
 

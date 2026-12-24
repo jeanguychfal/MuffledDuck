@@ -1,7 +1,7 @@
 # Testing on a PC
 
 Two parts: [the MuffledDuck app on Windows](#the-muffledduck-app-on-windows), with the checks by hand on the
-PC and on the phone (those of the editor and of the import apart, for each), then [the developer programs](#developer-programs) (tuner and spectrum).
+PC and on the phone (those of the tracks and of the import apart, for each), then [the developer programs](#developer-programs) (tuner and spectrum).
 
 ## The MuffledDuck app on Windows
 
@@ -58,29 +58,45 @@ CI has no microphone, no speakers, no graphics card and cannot sleep. In this or
       1 second recorded after waking.
 - [ ] Change the computer's clock during a take: the take goes on.
 
-### Editing: checks by hand on the PC
+### Tracks: checks by hand on the PC
 
-Have a take of 2 minutes ready.
+Have four takes of 2 minutes made on this PC (their sample rate is then the same), a sound at another rate (a WAV or
+MP3 at 44.1 kHz if the takes are at 48 kHz, through **Browse…**), and four more sounds for the eight tracks.
 
-- [ ] **Record** tab, **⋮**, **Edit:** the **Edit** tab opens, and the waveform shows within about 1 second.
-- [ ] Drag to select, move both grips, use **−**, **+**, and click and drag on the small waveform: from the whole
-      take down to 1 second across. The selection stays on the same sound.
-- [ ] The wheel zooms around the pointer: the sound under it stays there, except at the two ends of the take.
+One track:
+
+- [ ] **Record** tab, **⋮**, **Edit** on a take of 2 minutes: the **Edit** tab opens, and the waveform shows within
+      about 1 second.
+- [ ] Drag to select, move both grips, use **−**, **+**, and click and drag on the navigator: from the whole take down
+      to 1 second across. The selection stays on the same sound. The wheel zooms around the pointer.
 - [ ] Dragging, zooming and scrolling follow the mouse without visible jerks.
 - [ ] **Trim**, **Cut**, **Fade in**, **Fade out** and each **Undo** show their result within 1 second.
-- [ ] **▶** plays through the speakers what you see. Only the selection if there is one. No click at a cut.
-- [ ] While it plays, open another tab, then come back: it is paused and the edits are there. It does not start
+- [ ] **▶** plays through the speakers what you see, only the selection if there is one. No click at a cut.
+
+Several tracks:
+
+- [ ] **Add a track** until there are four takes of 2 minutes, then **▶:** the sound starts within 2 seconds. Press **+**
+      of the start while it plays: it starts again within 2 seconds, from the same place.
+- [ ] Add up to 8 tracks, then **▶:** the sound starts within 4 seconds. Replace one by the sound at the other rate,
+      **▶** again, and write down the wait (there is no limit for this case).
+- [ ] Drag tracks with the mouse, also to the start or the end of another one, where they stick: they follow the mouse
+      without visible jerks, with 8 tracks too. A click without moving only chooses the track.
+- [ ] While it plays, open another tab, then come back: it is paused, everything is as it was, and it does not start
       again by itself. Unplug the headphones while it plays: **▶** still works.
-- [ ] **Save:** the first screen of the **Edit** tab comes back with "*name* edited" at the top. It is in the
-      **Record** tab too, plays in another program, and the original is as before.
+- [ ] **Export**, then listen to the new recording in the **Record** tab and in another program: it is what **▶** played.
+      The originals are as before.
+- [ ] Delete the file of one track in File Explorer, then **▶:** the line names it, and **✕** removes it.
+- [ ] Make the window narrow and low: every control is still reached, by scrolling where needed.
+- [ ] With tracks of 30 minutes if you have them, **Export**, and close the window at once: at the next start, the
+      export is either complete or absent, and no message shows.
 
 ### Import: checks by hand on the PC
 
 Have a stereo MP3 of 4 minutes, a WAV, a FLAC and a USB key with a sound on it.
 
-- [ ] **Edit** tab, **Import a sound:** the Windows file window opens and shows the .wav, .mp3 and .flac files.
+- [ ] **Edit** tab, **Browse…:** the Windows file window opens and shows the .wav, .mp3 and .flac files.
       Typing `*` as the name shows every file. Closing it changes nothing.
-- [ ] Import the 4-minute MP3 from the PC's disk: the editor opens within 10 seconds, and **▶** plays the song.
+- [ ] Import the 4-minute MP3 from the PC's disk: the window opens within 10 seconds, and **▶** plays the song.
 - [ ] Import the WAV and the FLAC, then a file from the USB key. Each is in the **Record** tab too, and the file
       it comes from is as before.
 - [ ] A file from a synchronised cloud folder that is not downloaded yet (OneDrive) is imported, or an error says
@@ -97,9 +113,9 @@ Have a stereo MP3 of 4 minutes stored on the phone, a USB key with a sound, and 
 imports in a few seconds, so each check below takes a new one. To get them: record about 30 minutes in the Windows app,
 then upload three copies of the file to Drive from the PC, under different names.
 
-- [ ] **Edit** tab, **Import a sound:** the system's picker opens and shows WAV, MP3 and FLAC files, among all
+- [ ] **Edit** tab, **Browse…:** the system's picker opens and shows WAV, MP3 and FLAC files, among all
       others. Closing it changes nothing.
-- [ ] Import the 4-minute MP3 from the phone: the editor opens within 10 seconds, and **▶** plays the song.
+- [ ] Import the 4-minute MP3 from the phone: the window opens within 10 seconds, and **▶** plays the song.
 - [ ] Import from the USB key, and one of the large files from Google Drive: the bar moves while the file comes. The
       copy has the file's name.
 - [ ] Choose another large file of Google Drive that was never opened, then **Cancel** at once: the first screen is
@@ -119,26 +135,44 @@ The developer options, on the Samsung Galaxy A17: **Settings**, **About phone**,
 **Build number** 7 times. They are then at the bottom of **Settings**. When the checks are done, put back what you
 changed, then turn **Developer options** off with the switch at the top of that screen.
 
-### Editing: checks by hand on the phone
+### Tracks: checks by hand on the phone
 
-Have a take of 2 minutes and one of 30 minutes ready.
+Have four takes of 2 minutes made on this phone (their sample rate is then the same), one of 30 minutes, a sound at
+another rate (a WAV or MP3 at 44.1 kHz if the takes are at 48 kHz, through **Browse…**), and four more sounds for the
+eight tracks.
 
-- [ ] **Record** tab, **⋮**, **Edit** on the 2-minute take: the **Edit** tab opens, and the waveform shows within
-      1 second.
-- [ ] Drag to select, move both grips, pinch, scroll with two fingers, **−**, **+** and the small waveform: from
-      the whole take down to 1 second across. The selection stays on the same sound.
+One track:
+
+- [ ] **Record** tab, **⋮**, **Edit** on a 2-minute take: the **Edit** tab opens, and the waveform shows within 1 second.
+- [ ] Drag to select, move both grips, pinch, scroll with two fingers, **−**, **+** and the navigator: from the whole
+      take down to 1 second across. The selection stays on the same sound.
 - [ ] Dragging, pinching and scrolling follow the finger without visible jerks.
 - [ ] **Trim**, **Cut**, **Fade in**, **Fade out** and each **Undo** show their result within 1 second.
-- [ ] The 30-minute take opens, can be edited, undone, heard and saved. It may take several seconds; the app
+- [ ] The 30-minute take opens, can be edited, undone, heard and exported. It may take several seconds; the app
       does not crash.
-- [ ] Play a selection, then each of these in turn: change tab, press Home, receive a call, start music in
-      another app, unplug the headphones. Each pauses it, it never starts again by itself, and the edits are there.
-- [ ] The back gesture: without edits it returns to the first screen of the **Edit** tab; with edits it asks first. A drag that starts near
-      the edge of the waveform selects and does not go back.
-- [ ] Start playing a take in the **Record** tab, then choose **Edit** on it: the microphone indicator of Android does not
-      show, while the editor opens or after.
-- [ ] With TalkBack: every control is spoken, the waveform says its length, position and selection, its slider
-      moves the cursor, and the three actions of its menu make and remove a selection.
+- [ ] Start playing a take in the **Record** tab, then choose **Edit** on it: the microphone indicator of Android does
+      not show.
+
+Several tracks:
+
+- [ ] **Add a track** until there are four takes of 2 minutes, then **▶:** the sound starts within 2 seconds. Press **+**
+      of the start or **Mute** while it plays: it starts again within 2 seconds, from the same place.
+- [ ] Add up to 8 tracks, then **▶:** the sound starts within 4 seconds. Replace one by the sound at the other rate,
+      **▶** again, and write down the wait (there is no limit for this case).
+- [ ] Drag tracks with a finger, also to the start or the end of another one, where they stick: they follow the finger
+      without visible jerks, with 8 tracks too. A tap only chooses the track. With large text, the list still scrolls.
+- [ ] Turn the phone sideways. Set **Level** with a finger: the slider follows it, the value is right, and the sound has
+      it when the finger is lifted.
+- [ ] Play a selection, then each of these in turn: change tab, press Home, receive a call, start music in another app,
+      unplug the headphones. Each pauses it, it never starts again by itself, and everything is as it was.
+- [ ] The back gesture: with nothing to lose it returns to the first screen of the **Edit** tab, otherwise it asks first.
+      A drag that starts near the edge of the waveform selects and does not go back.
+- [ ] **Export**, and press Home at once. Come back: "Exported as Mix. It is in the Record tab.", and the recording plays
+      in full there and is what **▶** played.
+- [ ] Open the **Export** dialog and the typed start time, with the keyboard: both fields and their buttons can be used.
+- [ ] With TalkBack: every control is spoken, the waveform says its length, position and selection, its slider moves
+      the cursor, the three actions of its menu make and remove a selection, and the slider of a track moves it by
+      1 second.
 
 ### Checks by hand on the phone
 

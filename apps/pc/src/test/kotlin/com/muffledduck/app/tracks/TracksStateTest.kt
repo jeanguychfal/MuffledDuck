@@ -1,0 +1,89 @@
+package com.muffledduck.app.tracks
+
+import com.muffledduck.app.edit.FrameRange
+import com.muffledduck.app.record.Recording
+import java.io.File
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+private const val SECOND = TICKS_PER_SECOND.toLong()
+
+class TracksStateTest {
+    private fun track(id: Int, muted: Boolean = false) = Track(
+        id, Recording("s$id", File("s$id.wav"), 1, 1000), 48_000, 48_000, 2_400, 1f, muted = muted,
+    )
+
+    private val state = TracksState(
+        listOf(track(1), track(2)), currentId = 2, selection = FrameRange(100, 9_000), undoable = true,
+    )
+
+    /** Trim, cut, fade, undo, play, export, add. */
+    private fun can(state: TracksState): List<Boolean> = with(state) {
+        listOf(canTrim, canCut, canFade, canUndo, canPlay, canExport, canAdd)
+    }
+
+    private val nothing = List(7) { false }
+
+    @Test
+    fun theCurrentTrackAndTheWhole() {
+        assertEquals(track(2), state.current)
+        assertNull(state.copy(currentId = null).current)
+        assertEquals(SECOND * 5 / 4, state.whole)
+        assertEquals(8, MAX_TRACKS)
+    }
+
+    @Test
+    fun allIsPossibleWithAPartSelected() {
+        assertEquals(true, state.ready)
+        assertEquals(List(7) { true }, can(state))
+    }
+
+    @Test
+    fun withoutTracksOrWhileBusyExportingBlockedOrAskingNothingIsPossible() {
+        val off = listOf(
+            state.copy(tracks = emptyList(), currentId = null),
+            state.copy(busy = true),
+            state.copy(opening = true),
+            state.copy(exporting = true),
+            state.copy(blocked = true),
+            state.copy(question = Question.Leave),
+        )
+        for (other in off) {
+            assertEquals(false, other.ready)
+            assertEquals(nothing, can(other))
+        }
+        assertEquals(true, state.copy(playing = true).ready)
+    }
+
+    @Test
+    fun theEditsNeedASelectionAndTheRulesOfTheEditor() {
+        assertEquals(listOf(false, false, false), can(state.copy(selection = null)).take(3))
+        assertEquals("all of it", listOf(false, false, true), can(state.copy(selection = FrameRange(0, 48_000))).take(3))
+        assertEquals("too little left", false, state.copy(selection = FrameRange(0, 45_601)).canCut)
+        assertEquals("just enough left", true, state.copy(selection = FrameRange(0, 45_600)).canCut)
+        assertEquals(listOf(false, false, false), can(state.copy(currentId = null)).take(3))
+    }
+
+    @Test
+    fun undoNeedsAStep() {
+        assertEquals(false, state.copy(undoable = false).canUndo)
+    }
+
+    @Test
+    fun playAndExportNeedATrackThatIsHeard() {
+        val muted = state.copy(tracks = listOf(track(1, muted = true), track(2, muted = true)), selection = null)
+        assertEquals(false, muted.canPlay)
+        assertEquals(false, muted.canExport)
+        assertEquals("this track only is heard", true, muted.copy(only = true).canPlay)
+        assertEquals(false, muted.copy(only = true).canExport)
+        val one = muted.copy(tracks = listOf(track(2, muted = true)), only = true)
+        assertEquals("the switch is absent", false, one.canPlay)
+    }
+
+    @Test
+    fun atEightTracksNoneCanBeAdded() {
+        assertEquals(false, state.copy(tracks = List(MAX_TRACKS) { track(it) }).canAdd)
+        assertEquals(true, state.copy(tracks = List(MAX_TRACKS - 1) { track(it) }).canAdd)
+    }
+}

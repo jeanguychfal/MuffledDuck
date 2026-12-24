@@ -14,8 +14,8 @@ internal fun Exception.describedWithout(file: File): String =
 /**
  * The folder of recordings. Blocking: audio-control thread only. Portable. Never throws.
  *
- * A take is written as "name.wav.part" and renamed "name.wav" when it ends. No rename overwrites a file. An edited
- * copy is written as "name.wav.saving" and an import as "import-N.wav.saving"; neither is ever recovered.
+ * A take is written as "name.wav.part" and renamed "name.wav" when it ends. No rename overwrites a file. An export
+ * is written as "name.wav.saving" and an import as "import-N.wav.saving"; neither is ever recovered.
  * [durationMs] gives the length of a WAV file, or null if it cannot be read. [log] takes one line for each
  * failure, never with a name or a path.
  */
@@ -31,8 +31,8 @@ class RecordingStore(
 
     /**
      * Call once, before anything else: the interrupted takes, now in the list. Those without sound are deleted.
-     * One that cannot be read is returned too, with a null length: it gets no notice. Unfinished saves of the editor
-     * and imports are deleted first.
+     * One that cannot be read is returned too, with a null length: it gets no notice. Unfinished exports and
+     * imports are deleted first.
      */
     fun recover(): List<Recording> {
         val saves = files(SAVING)
@@ -67,11 +67,11 @@ class RecordingStore(
         return PendingTake(name, File(folder, name + PART))
     }
 
-    /** A free name for an edited copy of [name], written as "name.wav.saving". [commit] and [discard] end it. */
-    fun newEdit(name: String): PendingTake {
+    /** The export wanted as [name], or the first free name from it, written as "name.wav.saving". [commit] and [discard] end it. */
+    fun newExport(name: String): PendingTake {
         makeFolder()
-        val edited = RecordingNames.edited(name, takenNames())
-        return PendingTake(edited, File(folder, edited + SAVING))
+        val free = RecordingNames.firstFree(name, takenNames())
+        return PendingTake(free, File(folder, free + SAVING))
     }
 
     /**

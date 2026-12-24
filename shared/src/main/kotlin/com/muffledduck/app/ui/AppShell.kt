@@ -101,9 +101,9 @@ fun AppShell(
         }
 
         LaunchedEffect(tool) {
-            // The editor is heard in its own tab only.
+            // The tracks are heard in their own tab only.
             if (tool.id != EditTool.id) {
-                context.record.editor.pause()
+                context.record.tracks.pause()
             }
             // In this order, the microphone is not opened only to be changed or closed again at once.
             if (onRecordTab) {
@@ -221,8 +221,11 @@ private fun KeepScreenOn(context: ToolContext, onKeepScreenOn: (Boolean) -> Unit
     val record by context.record.state.collectAsState()
     val playback by context.record.playback.state.collectAsState()
     val importing by context.record.importer.state.collectAsState()
-    // A phone that locks itself could stop a long import.
-    val keepOn = record.phase != TakePhase.Idle || playback.playing || importing.phase != ImportPhase.Idle
+    val tracks by context.record.tracks.state.collectAsState()
+    // A phone that locks itself could stop a long import, or pause the tracks before they are heard: they are "playing"
+    // while the preview is written, before the playback is.
+    val keepOn = record.phase != TakePhase.Idle || playback.playing || tracks.playing ||
+        importing.phase != ImportPhase.Idle
     LaunchedEffect(keepOn) { onKeepScreenOn(keepOn) }
 }
 

@@ -22,7 +22,7 @@ private const val SLEEP_MS = 500L
  * The phone's AppForeground for the PC: runs from start to closing, whatever the window does. Each turn of [frames]
  * polls the recording, off the main thread; each second the microphone is checked, on the main thread ([scope]), and
  * the native log collected. A sleep of the computer, seen in [sleptMs], ends the take. [keepAwake] is told whether a
- * take, a playback or an import runs.
+ * take, a playback or an import runs, or the tracks are written to be heard.
  */
 class PcLoop(
     private val audio: AudioController,
@@ -39,8 +39,10 @@ class PcLoop(
         record.start()
         audio.setForeground(true)
         scope.launch {
-            combine(record.state, record.playback.state, record.importer.state) { take, playback, import ->
-                take.phase != TakePhase.Idle || playback.playing || import.phase != ImportPhase.Idle
+            combine(
+                record.state, record.playback.state, record.importer.state, record.tracks.state,
+            ) { take, playback, import, tracks ->
+                take.phase != TakePhase.Idle || playback.playing || tracks.playing || import.phase != ImportPhase.Idle
             }.distinctUntilChanged().collect { keepAwake(it) }
         }
         var slept = sleptMs()

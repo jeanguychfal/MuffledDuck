@@ -14,11 +14,12 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.rule.GrantPermissionRule
 import androidx.test.uiautomator.UiDevice
-import com.muffledduck.app.edit.EditPhase
 import com.muffledduck.app.edit.FrameRange
 import com.muffledduck.app.edit.ImportPhase
 import com.muffledduck.app.edit.ImportProblem
 import com.muffledduck.app.edit.ImportState
+import com.muffledduck.app.tracks.Answer
+import com.muffledduck.app.tracks.Track
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -35,7 +36,7 @@ import org.junit.runner.RunWith
 private const val CLOUD = "content://com.muffledduck.app.test.cloud"
 
 /**
- * The import through the whole app, on a device: the real launcher, resolver, library and editor. The system's picker
+ * The import through the whole app, on a device: the real launcher, resolver, library and window. The system's picker
  * is answered in its place (but for the test that closes it), with a file of [CloudProvider], another app.
  */
 @RunWith(AndroidJUnit4::class)
@@ -49,7 +50,10 @@ class ImportTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val app: MuffledDuckApplication = ApplicationProvider.getApplicationContext()
     private val record get() = app.toolContext.record
-    private val editor get() = record.editor
+    private val tracks get() = record.tracks
+
+    /** The track of the window; null: no window. */
+    private fun track(): Track? = tracks.state.value.current
     private val importer get() = record.importer
     private val device: UiDevice = UiDevice.getInstance(instrumentation)
     private val folder = File(app.filesDir, "recordings")
@@ -93,7 +97,8 @@ class ImportTest {
         instrumentation.removeMonitor(picker)
         onMain {
             importer.cancel()
-            editor.discard()
+            tracks.leave()
+            tracks.answer(Answer.Close)
             importer.clearMessage()
         }
         onMain {
@@ -106,7 +111,7 @@ class ImportTest {
         val deadline = System.currentTimeMillis() + timeoutMs
         while (!condition()) {
             check(System.currentTimeMillis() < deadline) {
-                "timed out waiting for: $what (import ${importer.state.value}, editor ${editor.state.value}, " +
+                "timed out waiting for: $what (import ${importer.state.value}, window ${tracks.state.value}, " +
                     "files ${added()}, copies ${copies.list()?.toList()}, in front ${device.currentPackageName})"
             }
             compose.drawFrame()
@@ -142,24 +147,22 @@ class ImportTest {
         return scenario
     }
 
-    /** Taps Import a sound; the picker answers with [sound], which behaves as [behaviour] says. */
+    /** Taps Browse; the picker answers with [sound], which behaves as [behaviour] says. */
     private fun choose(behaviour: String, sound: String = "long.flac") {
         chosen = Uri.parse("$CLOUD/$behaviour/$sound")
         // The message of an earlier import would pass for this one's.
         onMain { importer.clearMessage() }
         compose.tapOn("import_button")
-        poll("the answer of the picker") { importer.state.value != ImportState() || editor.recording.value != null }
+        poll("the answer of the picker") { importer.state.value != ImportState() || track() != null }
     }
 
-    private fun waitForTheEditor(name: String) {
-        waitUntil("the editor on $name") {
-            editor.state.value?.phase == EditPhase.Ready && editor.recording.value?.name == name && exists("waveform")
-        }
+    private fun waitForTheWindow(name: String) {
+        waitUntil("the window on $name") { track()?.recording?.name == name && exists("waveform") }
         assertEquals(ImportState(), importer.state.value)
     }
 
-    private fun closeTheEditor() {
-        tap("editor_back", "the first screen") { exists("edit_home") }
+    private fun closeTheWindow() {
+        tap("tracks_back", "the first screen") { exists("edit_home") }
     }
 
     private fun screenStaysOn(scenario: ActivityScenario<MainActivity>): Boolean {
@@ -196,22 +199,24 @@ class ImportTest {
     // AC14, AC16, AC24
 
     @Test
-    fun anMp3AndAFlacOfAnotherAppAreImportedEditedAndSaved() {
+    fun anMp3AndAFlacOfAnotherAppAreImportedEditedAndExported() {
         openEditTab().use {
             for (ending in listOf("mp3", "flac")) {
                 choose("slow", "tone.$ending")
-                waitForTheEditor(if (ending == "mp3") "tone" else "tone (2)")
+                waitForTheWindow(if (ending == "mp3") "tone" else "tone (2)")
                 // Every type of file: the picker hides nothing.
                 assertEquals("*/*", asked!!.type)
-                val copy = editor.recording.value!!
+                val copy = track()!!.recording
                 assertTone(copy.file)
                 assertEquals(copy.file, record.recordings.value!!.first().file)
                 assertTrue(copies.list().orEmpty().isEmpty())
 
-                val frames = editor.state.value!!.numFrames
-                onMain { editor.select(FrameRange(0, frames / 2)) }
-                tap("edit_trim", "the trim") { editor.state.value?.edits == 1 }
-                tap("editor_save", "the first screen") { editor.state.value == null && exists("edit_list") }
+                val frames = track()!!.numFrames
+                onMain { tracks.select(FrameRange(0, frames / 2)) }
+                tap("tracks_trim", "the trim") { track()?.edits?.size == 1 }
+                tap("tracks_export", "the export dialog") { exists("export_dialog") }
+                tap("export_confirm", "the new recording") { tracks.state.value.exportedAs != null }
+                closeTheWindow()
                 assertEquals("${copy.name} edited", record.recordings.value!!.first().name)
                 assertEquals(frames / 2, (record.recordings.value!!.first().file.length() - 44) / 3)
             }
@@ -238,12 +243,12 @@ class ImportTest {
             assertEquals(ImportPhase.Importing, importer.state.value.phase)
 
             cloud("release")
-            poll("the import over") { editor.state.value?.phase == EditPhase.Ready }
+            poll("the import over") { track() != null }
 
             compose.settle()
             assertTrue("the user was taken to another tab", exists("tool_record"))
-            tap("nav_edit", "the editor in its tab") { exists("waveform") }
-            assertEquals("long", editor.recording.value?.name)
+            tap("nav_edit", "the window in its tab") { exists("waveform") }
+            assertEquals("long", track()?.recording?.name)
             waitUntil("the screen free to time out") { !screenStaysOn(scenario) }
             scenario.onActivity { it.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT }
         }
@@ -271,7 +276,7 @@ class ImportTest {
             }
             // While the other app still says nothing to the last one.
             choose("slow", "tone.mp3")
-            waitForTheEditor("tone")
+            waitForTheWindow("tone")
             assertEquals(setOf("tone.wav"), added())
         }
     }
@@ -290,7 +295,7 @@ class ImportTest {
                 poll("nothing left of $behaviour") { copies.list().orEmpty().isEmpty() && added().isEmpty() }
             }
             choose("slow", "tone.flac")
-            waitForTheEditor("tone")
+            waitForTheWindow("tone")
         }
     }
 
@@ -301,8 +306,8 @@ class ImportTest {
         openEditTab().use {
             choose("detached", "tone.flac")
 
-            waitForTheEditor("tone")
-            assertTone(editor.recording.value!!.file)
+            waitForTheWindow("tone")
+            assertTone(track()!!.recording.file)
         }
     }
 
@@ -310,13 +315,13 @@ class ImportTest {
     fun aNameThatCannotBeHadDoesNotStopTheImportNorTheDeathOfTheOtherAppTheApp() {
         openEditTab().use {
             choose("no-name", "tone.mp3")
-            waitForTheEditor("Imported sound")
-            closeTheEditor()
+            waitForTheWindow("Imported sound")
+            closeTheWindow()
 
             choose("dies-on-name", "tone.flac")
             // The other app is started again to give the file, if the system does it in time.
             poll("the end of the import") {
-                importer.state.value.problem == ImportProblem.NotASound || editor.state.value?.phase == EditPhase.Ready
+                importer.state.value.problem == ImportProblem.NotASound || track() != null
             }
             compose.settle()
             assertEquals(app.packageName, device.currentPackageName)

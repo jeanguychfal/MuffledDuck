@@ -3,13 +3,13 @@ package com.muffledduck.app.edit
 import com.muffledduck.app.audio.AudioController
 import com.muffledduck.app.createRecordController
 import com.muffledduck.app.fakes.FakeCallMonitor
-import com.muffledduck.app.fakes.FakeEditEngine
 import com.muffledduck.app.fakes.FakeFilePlayer
 import com.muffledduck.app.fakes.FakeImportEngine
 import com.muffledduck.app.fakes.FakePickedSound
 import com.muffledduck.app.fakes.FakeRecorderEngine
 import com.muffledduck.app.fakes.FakeRecordingSharer
 import com.muffledduck.app.fakes.FakeToneEngine
+import com.muffledduck.app.fakes.FakeTrackEngine
 import com.muffledduck.app.fakes.FakeTunerEngine
 import com.muffledduck.app.fakes.HandDispatcher
 import com.muffledduck.app.record.RecordController
@@ -89,7 +89,7 @@ class ImportControllerTest {
         assertTrue(old.setLastModified(1_700_000_000_000L))
         record = createRecordController(
             audio, recorder, folder, FakeCallMonitor(), FakeFilePlayer(), FakeRecordingSharer(), scope, dispatcher,
-            postToMain, log = lines::add, editEngine = FakeEditEngine(), importEngine = engine, importCopies = copies,
+            postToMain, log = lines::add, trackEngine = FakeTrackEngine(), importEngine = engine, importCopies = copies,
             importDispatcher = io,
         )
         importer = record.importer
@@ -137,8 +137,11 @@ class ImportControllerTest {
         assertEquals(listOf("$OLD.wav"), files())
         assertEquals(emptyList<String>(), copied())
         assertEquals(listOf(OLD), names())
-        assertNull(record.editor.recording.value)
+        assertNull(opened())
     }
+
+    /** The recording in the window. */
+    private fun opened(): Recording? = record.tracks.state.value.current?.recording
 
     private fun release(number: Int = posted.size) {
         repeat(number) { posted.removeAt(0).invoke() }
@@ -148,7 +151,7 @@ class ImportControllerTest {
     // The table "One import"
 
     @Test
-    fun theImportGoesThroughItsStepsAndTheEditorOpensOnTheCopy() {
+    fun theImportGoesThroughItsStepsAndTheWindowOpensOnTheCopy() {
         val sound = FakePickedSound(content = "the bytes")
         engine.onStep = { assertEquals(ImportPhase.Importing, state.phase) }
         importer.start(sound)
@@ -166,7 +169,7 @@ class ImportControllerTest {
         assertEquals(listOf(PICKED, OLD), names())
         assertEquals(3000L, recording(PICKED).durationMs)
         assertEquals(listOf("$OLD.wav", "$PICKED.wav"), files())
-        assertEquals(recording(PICKED).file, record.editor.recording.value?.file)
+        assertEquals(recording(PICKED).file, opened()?.file)
         assertEquals(listOf("the bytes"), engine.sources)
         assertEquals(copies, engine.sourceFiles.single().parentFile)
         assertEquals("the copy is deleted", emptyList<String>(), copied())
@@ -210,25 +213,27 @@ class ImportControllerTest {
     }
 
     @Test
-    fun nothingStartsWhileOneRunsDuringATakeOrWithASoundOpen() {
+    fun nothingStartsWhileOneRunsOrDuringATakeButDoesWithASoundOpen() {
         val second = FakePickedSound("other.mp3")
         importer.start(FakePickedSound())
         importer.start(second)
         settle()
         assertEquals(listOf(PICKED, OLD), names())
-        assertNotNull(record.editor.recording.value)
+        assertEquals(PICKED, opened()?.name)
+        importer.start(second)
+        settle()
+        assertEquals("imported with a sound open, which stays", PICKED, opened()?.name)
+        assertEquals(3, names().size)
         lines.clear()
-        importer.start(second)
-        assertEquals(ImportState(), state)
-        // Said in the log, without the name of the file.
-        assertEquals(listOf("import: not started: a take is running or a sound is open"), lines)
-        record.editor.leave()
         record.record()
-        importer.start(second)
+        val third = FakePickedSound("third.mp3")
+        importer.start(third)
         assertEquals(ImportState(), state)
         settle()
-        assertEquals(0, second.opens)
-        assertEquals(1, engine.sources.size)
+        assertEquals(0, third.opens)
+        assertEquals(2, engine.sources.size)
+        // Said in the log, without the name of the file.
+        assertTrue("import: not started: a take is running" in lines)
     }
 
     // Problems
@@ -317,13 +322,13 @@ class ImportControllerTest {
     // A part is missing
 
     @Test
-    fun aPartlyReadSoundIsKeptAndTheEditorStaysClosed() {
+    fun aPartlyReadSoundIsKeptAndNothingOpens() {
         val partly = PartlyRead(framesRead = 95, framesStated = 100, sampleRate = 48_000)
         engine.partlyRead = partly
         import()
         assertEquals(ImportState(partlyRead = partly), state)
         assertEquals(listOf(PICKED, OLD), names())
-        assertNull(record.editor.recording.value)
+        assertNull(opened())
         assertTrue(lines.any { it.startsWith("import: done in ") && it.endsWith("a part is missing") })
         // Gone with the next import, or with the opening of a recording.
         importer.start(FakePickedSound())
@@ -333,7 +338,7 @@ class ImportControllerTest {
         record.edit(recording(PICKED))
         settle()
         assertNull(state.partlyRead)
-        assertEquals(recording(PICKED).file, record.editor.recording.value?.file)
+        assertEquals(recording(PICKED).file, opened()?.file)
     }
 
     // Cancel
@@ -409,7 +414,7 @@ class ImportControllerTest {
             val expected = if (end == ImportStep.Done) listOf("second", OLD) else listOf(OLD)
             assertEquals(expected, names())
             assertEquals(expected.map { "$it.wav" }.sorted(), files())
-            record.editor.leave()
+            record.tracks.leave()
             names().filter { it != OLD }.forEach { record.delete(recording(it)) }
             settle()
         }
@@ -590,10 +595,10 @@ class ImportControllerTest {
             importer.start(sound)
             settle()
             assertEquals(ImportState(), state)
-            assertEquals(PICKED, record.editor.recording.value?.name)
+            assertEquals(PICKED, opened()?.name)
             assertEquals(emptyList<String>(), copied())
             assertTrue("import: the file cannot be closed: ${failure.javaClass.simpleName}" in lines)
-            record.editor.leave()
+            record.tracks.leave()
             record.delete(recording(PICKED))
             settle()
         }
@@ -667,7 +672,7 @@ class ImportControllerTest {
         assertTrue(keptBeforeTheTake)
         assertEquals(ImportState(), state)
         assertEquals(listOf(PICKED, OLD), names())
-        assertNull("not opened during the take", record.editor.recording.value)
+        assertNull("not opened during the take", opened())
         assertEquals(TakePhase.Starting, record.state.value.phase)
         recorder.hear(1000)
         record.pollOnce(0)
@@ -692,7 +697,7 @@ class ImportControllerTest {
         importer.start(FakePickedSound())
         assertFalse(record.canEdit())
         record.edit(recording(OLD))
-        assertNull(record.editor.recording.value)
+        assertNull(opened())
         settle()
         assertTrue(record.canEdit())
     }
@@ -719,8 +724,8 @@ class ImportControllerTest {
         )
         for ((sound, name) in cases) {
             import(sound)
-            assertEquals(name, record.editor.recording.value?.name)
-            record.editor.leave()
+            assertEquals(name, opened()?.name)
+            record.tracks.leave()
         }
         assertTrue("import: name not known: SecurityException" in lines)
     }

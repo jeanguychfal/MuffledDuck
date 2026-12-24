@@ -4,6 +4,8 @@
 - **ADRs:** [0008: the edits](../adr/0008-edit-library.md), [0009: the editor in the app](../adr/0009-editor-in-the-app.md)
 - **Partly replaced by [004](004-edit-tab-import.md):** the PO wants editing in a tab of its own, with import. The editor stays as described here,
   but it opens in the **Edit** tab, and "the list" it returns to is that tab's first screen. Parts marked *(004)* are no longer right.
+- **Partly replaced by [005](005-mix.md), second round:** the editor is now one window with several tracks. Replaced here: the screens, *The editor's place*, *Listening*, *Undo* (now for the
+  whole window), *Save* (now **Export**) and *Leaving*. *Trim* no longer moves the sound to 0:00. Still right: the waveform, touch and mouse, the selection, and what each edit computes. [Which criteria still hold](005-mix.md#acceptance-criteria)
 
 ## Goal
 

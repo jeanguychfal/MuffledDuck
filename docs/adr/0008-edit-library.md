@@ -4,6 +4,7 @@
 - **Date:** 2026-12-23
 - **Feature:** 003-waveform-editing
 - **Design doc:** [003-waveform-editing](../design/003-waveform-editing.md)
+- **Partly replaced by [0012](0012-tracks-as-data.md#what-changes-in-earlier-adrs):** `EditHost` is gone and no file stays open. What each edit computes, the layers and the peaks are still right
 
 The C++ side. [ADR 0009](0009-editor-in-the-app.md) covers playback, saving, the screens, and holds the task list.
 

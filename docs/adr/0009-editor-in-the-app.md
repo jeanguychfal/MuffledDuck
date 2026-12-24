@@ -5,6 +5,7 @@
 - **Feature:** 003-waveform-editing
 - **Design doc:** [003-waveform-editing](../design/003-waveform-editing.md)
 - **Partly replaced by [0010](0010-edit-tab-import.md#what-changes-in-adr-0009):** the editor has its own tab, and a take can run while it is open. Lines marked *(0010)* are no longer right
+- **Partly replaced by [0012](0012-tracks-as-data.md#what-changes-in-earlier-adrs):** one controller and one window for the edits and the mix; saving becomes Export. The preview through the existing player, the drawing and the [screenshot hashes](#screenshot-hashes) are still right
 
 Playback, saving, state and screens, for the phone and the PC. [ADR 0008](0008-edit-library.md) covers the edits themselves.
 The [task list](#tasks) at the end is for both.

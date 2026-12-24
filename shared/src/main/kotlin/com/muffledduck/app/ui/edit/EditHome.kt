@@ -62,9 +62,9 @@ private const val DIMMED_ALPHA = 0.38f
 internal val LocalPickSound = staticCompositionLocalOf<() -> Unit> { {} }
 
 /**
- * The first screen of the Edit tab: Import a sound above the recordings, or beside them in landscape. The list scrolls;
- * the import's column does only where it does not fit: in a low landscape window, or in portrait when it would take more
- * than half of the height. During a take, all of it waits.
+ * The first screen of the Edit tab: Browse… above the recordings, or beside them in landscape.
+ * The list scrolls; the import's column does only where it does not fit: in a low landscape window, or in portrait when
+ * it would take more than half of the height. During a take, all of it waits.
  */
 @Composable
 internal fun EditHome(context: ToolContext, landscape: Boolean) {
@@ -95,18 +95,22 @@ internal fun EditHome(context: ToolContext, landscape: Boolean) {
     }
 }
 
-/** The button and what it takes, or the import in progress; under them, why nothing was added, or what waits. */
+/**
+ * Browse… and what the import takes, or the import in progress; under them, why nothing was added or opened, and what
+ * waits.
+ */
 @Composable
 private fun ImportArea(context: ToolContext, modifier: Modifier) {
     val take by context.record.state.collectAsState()
     val importing by context.record.importer.state.collectAsState()
+    val window by context.record.tracks.state.collectAsState()
     val idle = take.phase == TakePhase.Idle
     val pick = LocalPickSound.current
     val style = MaterialTheme.typography.bodyMedium
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (importing.phase == ImportPhase.Idle) {
             Button(onClick = pick, enabled = idle, modifier = Modifier.testTag("import_button")) {
-                Text(phrase(Phrases.importSound))
+                Text(phrase(Phrases.tracksBrowse))
             }
             Text(
                 phrase(Phrases.importHint),
@@ -128,6 +132,16 @@ private fun ImportArea(context: ToolContext, modifier: Modifier) {
                 textAlign = TextAlign.Center,
             )
         }
+        val cannotOpen = window.cannotOpen
+        if (cannotOpen.isNotEmpty()) {
+            Text(
+                phrase(Phrases.tracksCannotOpen, cannotOpen.joinToString(", ")),
+                modifier = Modifier.testTag("edit_cannot_open"),
+                style = style,
+                color = MaterialTheme.colorScheme.error,
+                textAlign = TextAlign.Center,
+            )
+        }
         if (!idle) {
             Text(
                 phrase(Phrases.stopToEdit),
@@ -140,7 +154,7 @@ private fun ImportArea(context: ToolContext, modifier: Modifier) {
 }
 
 /** Why the last import added nothing, or what is missing from what it added. */
-private fun importError(importing: ImportState): String? {
+internal fun importError(importing: ImportState): String? {
     val partly = importing.partlyRead
     if (partly != null) {
         return phrase(
@@ -160,7 +174,7 @@ private fun importError(importing: ImportState): String? {
 }
 
 @Composable
-private fun Importing(importing: ImportState, onCancel: () -> Unit) {
+internal fun Importing(importing: ImportState, onCancel: () -> Unit) {
     val name = importing.name
     val progress = importing.progress
     Text(
@@ -208,7 +222,15 @@ private fun Recordings(context: ToolContext, oneLine: Boolean, modifier: Modifie
                 }
             }
             items(list, key = { it.name }) { recording ->
-                RecordingToEdit(recording, enabled, oneLine) { context.record.edit(recording) }
+                val duration = recording.durationMs?.let { takeTime((it / 1000).toInt()) }
+                val label = if (duration == null) {
+                    phrase(Phrases.editRow, recording.name)
+                } else {
+                    phrase(Phrases.editRowWithLength, recording.name, duration)
+                }
+                RecordingChoice(recording, label, "edit_row_${recording.name}", enabled, oneLine) {
+                    context.record.edit(recording)
+                }
             }
         }
         Text(
@@ -220,17 +242,20 @@ private fun Recordings(context: ToolContext, oneLine: Boolean, modifier: Modifie
     }
 }
 
+/** A recording to tap. [label] says what a tap does. */
 @Composable
-private fun RecordingToEdit(recording: Recording, enabled: Boolean, oneLine: Boolean, onClick: () -> Unit) {
+private fun RecordingChoice(
+    recording: Recording,
+    label: String,
+    tag: String,
+    enabled: Boolean,
+    oneLine: Boolean,
+    onClick: () -> Unit,
+) {
     val duration = recording.durationMs?.let { takeTime((it / 1000).toInt()) }
-    val label = if (duration == null) {
-        phrase(Phrases.editRow, recording.name)
-    } else {
-        phrase(Phrases.editRowWithLength, recording.name, duration)
-    }
     Box(
         Modifier.fillMaxWidth()
-            .testTag("edit_row_${recording.name}")
+            .testTag(tag)
             .clickable(enabled = enabled, onClick = onClick)
             .semantics { contentDescription = label }
             .heightIn(min = 48.dp),

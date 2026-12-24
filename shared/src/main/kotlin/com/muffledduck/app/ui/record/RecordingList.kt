@@ -271,8 +271,8 @@ internal fun PlayButton(name: String, playing: Boolean, enabled: Boolean, onPlay
 }
 
 /**
- * The ⋮ of a row: edit, rename, share, delete. The recording that is open in the editor keeps its file: it cannot be
- * renamed or deleted, and the menu says why.
+ * The ⋮ of a row: edit, rename, share, delete. A recording of the tracks keeps its
+ * file: it cannot be renamed or deleted, and the menu says why.
  */
 @Composable
 private fun RowMenu(
@@ -301,10 +301,12 @@ private fun RowMenu(
             // Read here, so that the items follow an import or a save that starts or ends while the menu is open.
             val take by record.state.collectAsState()
             val importing by record.importer.state.collectAsState()
-            val edited by record.editor.state.collectAsState()
-            val inEditor by record.editor.recording.collectAsState()
-            val canEdit = remember(take.phase, importing.phase, edited?.phase) { record.canEdit() }
-            val free = inEditor?.file != recording.file
+            val window by record.tracks.state.collectAsState()
+            val used by record.tracks.used.collectAsState()
+            val canEdit = remember(take.phase, importing.phase, window.exporting, window.opening, window.busy) {
+                record.canEdit()
+            }
+            val free = recording.file !in used
             DropdownMenuItem(
                 text = { Text(phrase(Phrases.recordingEdit)) },
                 onClick = {

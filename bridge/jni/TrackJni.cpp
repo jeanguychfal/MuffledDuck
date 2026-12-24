@@ -1,0 +1,202 @@
+// JNI glue: NativeTrackEngine.kt <-> readTrack and MixWriter (the tracks). Keep it thin: no logic here.
+// Compiled into each app's JNI library, as JniBridge.cpp is.
+//
+// The message of a failure can hold a path, so only the class of an exception is logged.
+
+#include "JniSupport.hpp"
+
+#include "muffledduck/bridge/MixWriter.hpp"
+#include "muffledduck/bridge/TrackSound.hpp"
+#include "muffledduck/io/WavFile.hpp"
+
+#include <jni.h>
+
+#include <cstdint>
+#include <memory>
+#include <new>
+#include <optional>
+#include <stdexcept>
+#include <system_error>
+#include <utility>
+#include <vector>
+
+using muffledduck::bridge::logFailure;
+using muffledduck::bridge::MixWriter;
+using muffledduck::bridge::readTrack;
+using muffledduck::bridge::TrackShape;
+using muffledduck::bridge::jni::pathFromUtf8;
+namespace edit = muffledduck::edit;
+namespace io = muffledduck::io;
+namespace mix = muffledduck::mix;
+namespace platform = muffledduck::bridge::jni;
+
+namespace {
+
+// As MixStep in Kotlin; a sound that cannot be read is kSoundGone plus its index.
+constexpr jint kMore = 0;
+constexpr jint kDone = 1;
+constexpr jint kNotWritten = 2;
+constexpr jint kSoundGone = 3;
+
+MixWriter& writerFromHandle(jlong handle) {
+    return *reinterpret_cast<MixWriter*>(handle);  // NOLINT(performance-no-int-to-ptr)
+}
+
+jint failedStep(const char* errorClass, jint code) noexcept {
+    logFailure(platform::log(), "mix failed", errorClass);
+    return code;
+}
+
+/// Three numbers for each edit: kind, first, end. Nothing: not in threes, a negative number or an unknown kind.
+std::optional<std::vector<edit::Edit>> editsFrom(JNIEnv* env, jlongArray numbers) {
+    const jsize count = env->GetArrayLength(numbers);
+    if (count % 3 != 0) {
+        return std::nullopt;
+    }
+    std::vector<edit::Edit> edits;
+    for (jsize i = 0; i < count; i += 3) {
+        jlong values[3] = {};
+        env->GetLongArrayRegion(numbers, i, 3, values);
+        if (values[0] < 0 || values[0] > static_cast<jlong>(edit::EditKind::FadeOut) || values[1] < 0 ||
+            values[2] < 0) {
+            return std::nullopt;
+        }
+        edits.push_back({static_cast<edit::EditKind>(values[0]),
+                         {static_cast<std::uint64_t>(values[1]), static_cast<std::uint64_t>(values[2])}});
+    }
+    return edits;
+}
+
+/// Empty: the arrays do not say the same number of sounds, a number is negative or the edits of a sound are refused.
+std::vector<MixWriter::Sound> soundsFrom(JNIEnv* env, jobjectArray paths, jintArray sampleRates,
+                                         jlongArray recordedFrames, jobjectArray edits, jlongArray starts,
+                                         jfloatArray levelsDb) {
+    const jsize count = env->GetArrayLength(paths);
+    if (env->GetArrayLength(sampleRates) != count || env->GetArrayLength(recordedFrames) != count ||
+        env->GetArrayLength(edits) != count || env->GetArrayLength(starts) != count ||
+        env->GetArrayLength(levelsDb) != count) {
+        return {};
+    }
+    std::vector<MixWriter::Sound> sounds(static_cast<std::size_t>(count));
+    for (jsize i = 0; i < count; ++i) {
+        jint sampleRate = 0;
+        jlong frames = 0;
+        jlong start = 0;
+        jfloat levelDb = 0.0f;
+        env->GetIntArrayRegion(sampleRates, i, 1, &sampleRate);
+        env->GetLongArrayRegion(recordedFrames, i, 1, &frames);
+        env->GetLongArrayRegion(starts, i, 1, &start);
+        env->GetFloatArrayRegion(levelsDb, i, 1, &levelDb);
+        const jlongArray numbers = static_cast<jlongArray>(env->GetObjectArrayElement(edits, i));
+        std::optional<std::vector<edit::Edit>> soundEdits = editsFrom(env, numbers);
+        env->DeleteLocalRef(numbers);
+        if (sampleRate < 0 || frames < 0 || start < 0 || !soundEdits) {
+            return {};
+        }
+        const jbyteArray path = static_cast<jbyteArray>(env->GetObjectArrayElement(paths, i));
+        sounds[static_cast<std::size_t>(i)] = {pathFromUtf8(env, path),
+                                               static_cast<std::uint32_t>(sampleRate),
+                                               static_cast<std::uint64_t>(frames),
+                                               static_cast<std::uint64_t>(start),
+                                               levelDb,
+                                               std::move(*soundEdits)};
+        env->DeleteLocalRef(path);
+    }
+    return sounds;
+}
+
+/// Null for the Java side: refused.
+jfloatArray shapeOf(JNIEnv* env, jbyteArray path, jlongArray edits, jlongArray facts) {
+    const std::optional<std::vector<edit::Edit>> list = editsFrom(env, edits);
+    if (!list) {
+        throw std::invalid_argument("edits refused");
+    }
+    const TrackShape shape = readTrack(pathFromUtf8(env, path), *list);
+    const jlong values[4] = {static_cast<jlong>(shape.sampleRate), static_cast<jlong>(shape.recordedFrames),
+                             static_cast<jlong>(shape.numFrames), static_cast<jlong>(shape.minFrames)};
+    env->SetLongArrayRegion(facts, 0, 4, values);
+    const jsize length = static_cast<jsize>(shape.peaks.size());
+    jfloatArray peaks = env->NewFloatArray(length);
+    if (peaks != nullptr) {
+        env->SetFloatArrayRegion(peaks, 0, length, shape.peaks.data());
+    }
+    return peaks;
+}
+
+}  // namespace
+
+extern "C" {
+
+JNIEXPORT jfloatArray JNICALL Java_com_muffledduck_app_tracks_NativeTrackEngine_nativeRead(JNIEnv* env, jclass,
+                                                                                           jbyteArray path,
+                                                                                           jlongArray edits,
+                                                                                           jlongArray facts) {
+    try {
+        return shapeOf(env, path, edits, facts);
+    } catch (const std::invalid_argument&) {
+        logFailure(platform::log(), "track cannot be read", "std::invalid_argument");
+    } catch (const io::WavError&) {
+        logFailure(platform::log(), "track cannot be read", "WavError");
+    } catch (const std::system_error&) {
+        logFailure(platform::log(), "track cannot be read", "std::system_error");
+    } catch (const std::bad_alloc&) {
+        logFailure(platform::log(), "track cannot be read", "std::bad_alloc");
+    } catch (...) {
+        logFailure(platform::log(), "track cannot be read", "unknown exception");
+    }
+    return nullptr;
+}
+
+JNIEXPORT jlong JNICALL Java_com_muffledduck_app_tracks_NativeTrackEngine_nativeOpen(
+    JNIEnv* env, jclass, jobjectArray paths, jintArray sampleRates, jlongArray recordedFrames, jobjectArray edits,
+    jlongArray starts, jfloatArray levelsDb, jint sampleRate, jlong first, jlong end, jbyteArray target,
+    jboolean durable) {
+    try {
+        if (sampleRate < 0 || first < 0 || end < 0) {
+            throw std::invalid_argument("a negative number");
+        }
+        std::unique_ptr<MixWriter> writer = std::make_unique<MixWriter>(
+            soundsFrom(env, paths, sampleRates, recordedFrames, edits, starts, levelsDb),
+            static_cast<std::uint32_t>(sampleRate), pathFromUtf8(env, target), durable == JNI_TRUE,
+            MixWriter::Range{static_cast<std::uint64_t>(first), static_cast<std::uint64_t>(end)});
+        return reinterpret_cast<jlong>(writer.release());
+    } catch (const std::invalid_argument&) {
+        logFailure(platform::log(), "mix refused", "std::invalid_argument");
+    } catch (const std::bad_alloc&) {
+        logFailure(platform::log(), "mix not opened", "std::bad_alloc");
+    } catch (const std::system_error&) {
+        logFailure(platform::log(), "mix not opened", "std::system_error");
+    } catch (...) {
+        logFailure(platform::log(), "mix not opened", "unknown exception");
+    }
+    return 0;
+}
+
+JNIEXPORT jint JNICALL Java_com_muffledduck_app_tracks_NativeTrackEngine_nativeStep(JNIEnv*, jclass, jlong handle) {
+    try {
+        return writerFromHandle(handle).step() == MixWriter::Step::Done ? kDone : kMore;
+    } catch (const mix::SoundReadError& error) {
+        return failedStep("SoundReadError", kSoundGone + static_cast<jint>(error.index()));
+    } catch (const std::invalid_argument&) {
+        return failedStep("std::invalid_argument", kNotWritten);  // nothing in the range
+    } catch (const io::WavError&) {
+        return failedStep("WavError", kNotWritten);
+    } catch (const std::system_error&) {
+        return failedStep("std::system_error", kNotWritten);
+    } catch (const std::bad_alloc&) {
+        return failedStep("std::bad_alloc", kNotWritten);
+    } catch (...) {
+        return failedStep("unknown exception", kNotWritten);
+    }
+}
+
+JNIEXPORT jfloat JNICALL Java_com_muffledduck_app_tracks_NativeTrackEngine_nativeTurnedDownDb(JNIEnv*, jclass,
+                                                                                              jlong handle) {
+    return writerFromHandle(handle).turnedDownDb();
+}
+
+JNIEXPORT void JNICALL Java_com_muffledduck_app_tracks_NativeTrackEngine_nativeClose(JNIEnv*, jclass, jlong handle) {
+    delete &writerFromHandle(handle);
+}
+
+}  // extern "C"

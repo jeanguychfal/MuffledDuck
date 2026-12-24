@@ -3,12 +3,15 @@ package com.muffledduck.app.record
 import com.muffledduck.app.audio.AudioController
 import com.muffledduck.app.audio.InputHold
 import com.muffledduck.app.audio.InputSource
-import com.muffledduck.app.edit.EditController
-import com.muffledduck.app.edit.EditEngine
-import com.muffledduck.app.edit.EditPhase
 import com.muffledduck.app.edit.ImportController
 import com.muffledduck.app.edit.ImportEngine
 import com.muffledduck.app.edit.ImportPhase
+import com.muffledduck.app.tracks.Edit
+import com.muffledduck.app.tracks.MixWriting
+import com.muffledduck.app.tracks.Program
+import com.muffledduck.app.tracks.SoundShape
+import com.muffledduck.app.tracks.TrackEngine
+import com.muffledduck.app.tracks.TracksController
 import java.io.File
 import java.time.Clock
 import java.time.LocalDateTime
@@ -41,9 +44,16 @@ data class RecordState(
 /** Apart from RecordState, so that 60 updates per second only redraw the meter. Null level = microphone off. */
 data class LevelState(val levelDb: Float? = null, val tooLoud: Boolean = false)
 
+/** No sound can be read or written: until the app gives a real engine. */
+internal object NoTrackEngine : TrackEngine {
+    override fun read(file: File, edits: List<Edit>): SoundShape? = null
+
+    override fun write(program: Program, target: File, durable: Boolean): MixWriting? = null
+}
+
 /**
- * The take, the level meter, the list of recordings, the notice, the [editor] and the [importer]. Created once for the
- * whole app, and given to the screens as `context.record`.
+ * The take, the level meter, the list of recordings, the notice, the window of the [tracks] and the [importer].
+ * Created once for the whole app, and given to the screens as `context.record`.
  *
  * Called on the main thread, except [pollOnce]. Every blocking call runs on [engineDispatcher] (the audio-control
  * thread, the same instance as [AudioController], so that its order replaces locks) and the outcome is posted back
@@ -66,13 +76,13 @@ class RecordController(
     private val log: (String) -> Unit = {},
     val playback: PlaybackController,
     val sharer: RecordingSharer,
-    editEngine: EditEngine = EditEngine { null },
-    /** What the editor plays when it is not the recording itself. Deleted at the start. */
+    /** What the tracks play when it is not a recording itself. Deleted at the start. */
     private val previewFile: File? = null,
     importEngine: ImportEngine = ImportEngine { _, _ -> null },
     /** Where a chosen file that is not a local one is copied. Emptied at the start. */
     importCopies: File? = null,
     importDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    trackEngine: TrackEngine = NoTrackEngine,
 ) {
     /** Why a take ends, or was never started. [words] is what its log line says. */
     private enum class End(val words: String) {
@@ -112,18 +122,20 @@ class RecordController(
     val recordings: StateFlow<List<Recording>?> = _recordings.asStateFlow()
 
     /** Blocked while a take runs. */
-    val editor: EditController = EditController(
-        editEngine, store, previewFile, playback, scope, engineDispatcher, postToMain, log,
+    val tracks: TracksController = TracksController(
+        trackEngine, store, previewFile, playback, scope, engineDispatcher, postToMain, log,
+        names = { _recordings.value.orEmpty().map { it.name } },
+        cancelImport = { importer.cancel() },
         onSaved = { _recordings.value = it },
     )
 
-    /** Stopped by a take; nothing is imported during one, or while a sound is open. */
+    /** Stopped by a take, and nothing is imported during one. */
     val importer: ImportController = ImportController(
         importEngine, store, importCopies, scope, engineDispatcher, importDispatcher, postToMain, log,
-        blocked = { _state.value.phase != TakePhase.Idle || editor.recording.value != null },
+        blocked = { _state.value.phase != TakePhase.Idle },
     ) { list, toOpen ->
         _recordings.value = list
-        toOpen?.let(editor::open)
+        toOpen?.let { tracks.imported(it) }
     }
 
     /** The take in progress, if any. Written on the main thread. */
@@ -138,14 +150,15 @@ class RecordController(
     private var loudInTake = false
     private var loudUntilNanos: Long? = null
 
-    /** At app start: deletes the editor's preview and the imports' copies, recovers the takes, then reads the list. */
+    /** At app start: deletes the previews and the imports' copies, recovers the takes, then reads the list. */
     fun start() {
         scope.launch(engineDispatcher) {
             previewFile?.let {
                 if (!it.delete() && it.exists()) {
-                    log("editor: the preview cannot be deleted")
+                    log("the preview cannot be deleted")
                 }
             }
+            tracks.deletePreview()
             importer.deleteCopies()
             val recovered = store.recover()
             val list = store.list()
@@ -171,7 +184,7 @@ class RecordController(
         // An import ends here, and says why.
         importer.stopForTake()
         // Before the hold too: its pause gives up its hold on the microphone, before the take takes its own.
-        editor.setBlocked(true)
+        tracks.setBlocked(true)
         val mine = Take()
         take = mine
         _state.value = RecordState(TakePhase.Starting)
@@ -201,16 +214,18 @@ class RecordController(
         heldNotice = null
     }
 
-    /** False during a take, an import or a save of the editor: nothing can then be opened in it. */
-    fun canEdit(): Boolean =
-        _state.value.phase == TakePhase.Idle && importer.state.value.phase == ImportPhase.Idle &&
-            editor.state.value?.phase != EditPhase.Saving
+    /** False during a take, an import or an export, and while a sound is opened or an edit worked out. */
+    fun canEdit(): Boolean {
+        val window = tracks.state.value
+        return _state.value.phase == TakePhase.Idle && importer.state.value.phase == ImportPhase.Idle &&
+            !window.exporting && !window.opening && !window.busy
+    }
 
-    /** Opens [recording] in the editor, which may ask first: see [EditController.open]. Nothing if not [canEdit]. */
+    /** Opens [recording] in the window of the tracks, which may ask first: see [TracksController.open]. Nothing if not [canEdit]. */
     fun edit(recording: Recording) {
         if (canEdit()) {
             importer.clearMessage()
-            editor.open(recording)
+            tracks.open(recording)
         }
     }
 
@@ -231,19 +246,18 @@ class RecordController(
         if (visible) {
             audio.setInput(InputSource.Microphone)
         } else {
-            editor.pause()
             playback.pause()
         }
     }
 
-    /** False: ends the take and pauses playback, the editor's too. Call it before [AudioController.setForeground]. */
+    /** False: ends the take and pauses playback, the tracks' too. Call it before [AudioController.setForeground]. */
     fun setForeground(value: Boolean) {
         if (value) {
             return
         }
         // A take that is already ending keeps its notice: the user did not leave first.
         take?.takeUnless { it.ending }?.let { end(it, End.LeftApp) }
-        editor.pause()
+        tracks.pause()
         playback.pause()
     }
 
@@ -349,7 +363,7 @@ class RecordController(
             _recordings.value = list
             take = null
             _state.value = RecordState(notice = notice)
-            editor.setBlocked(false)
+            tracks.setBlocked(false)
             audio.setInputHold(InputHold.None)
         }
     }
@@ -365,8 +379,8 @@ class RecordController(
     }
 
     private fun changeFile(recording: Recording, change: () -> Unit) {
-        // The recording open in the editor keeps its file.
-        if (_state.value.phase != TakePhase.Idle || editor.recording.value?.file == recording.file) {
+        // The recordings of the tracks keep their files.
+        if (_state.value.phase != TakePhase.Idle || recording.file in tracks.used.value) {
             return
         }
         if (playback.state.value.recording?.file == recording.file) {

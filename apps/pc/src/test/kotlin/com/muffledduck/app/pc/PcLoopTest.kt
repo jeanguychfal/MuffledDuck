@@ -128,6 +128,38 @@ class PcLoopTest {
     }
 
     @Test
+    fun theComputerIsKeptAwakeFromPlayingTheTracksUntilItIsPausedOrEnds() {
+        FakeRecorderEngine.writeWav(File(app.folder, "old.wav"), 3000)
+        start()
+        val tracks = app.record.tracks
+        tracks.open(app.record.recordings.value!!.first { it.name == "old" })
+        scope.runCurrent()
+        // A sound at another level is written before it is heard; one as recorded is heard from its own file.
+        tracks.setLevel(tracks.state.value.currentId!!, -3)
+        assertEquals(listOf(false), awake)
+        // While the sound is written, before anything is heard.
+        var whileWritten = emptyList<Boolean>()
+        app.tracking.onStep = {
+            scope.runCurrent()
+            whileWritten = awake.toList()
+        }
+        tracks.play()
+        scope.runCurrent()
+        assertEquals(listOf(false, true), whileWritten)
+        assertTrue(app.player.playing)
+        assertEquals("on all along", listOf(false, true), awake)
+        tracks.pause()
+        scope.runCurrent()
+        assertEquals(listOf(false, true, false), awake)
+        tracks.play()
+        scope.runCurrent()
+        app.player.callbacks.last().invoke(false)
+        scope.runCurrent()
+        assertFalse(tracks.state.value.playing)
+        assertEquals(listOf(false, true, false, true, false), awake)
+    }
+
+    @Test
     fun eachTurnPollsTheRecording() {
         start()
         app.recorder.peak = 0.5f

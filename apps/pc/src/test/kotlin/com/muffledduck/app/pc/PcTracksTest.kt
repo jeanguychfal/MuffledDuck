@@ -1,0 +1,848 @@
+package com.muffledduck.app.pc
+
+import com.muffledduck.app.NativeAudioEngine
+import com.muffledduck.app.audio.AudioController
+import com.muffledduck.app.audio.InputSource
+import com.muffledduck.app.audio.NativeTunerEngine
+import com.muffledduck.app.createRecordController
+import com.muffledduck.app.edit.EditKind
+import com.muffledduck.app.edit.FrameRange
+import com.muffledduck.app.edit.ImportState
+import com.muffledduck.app.edit.NativeImportEngine
+import com.muffledduck.app.record.CallMonitor
+import com.muffledduck.app.record.RecordController
+import com.muffledduck.app.record.Recording
+import com.muffledduck.app.record.RecordingSharer
+import com.muffledduck.app.record.TakePhase
+import com.muffledduck.app.tracks.NativeTrackEngine
+import com.muffledduck.app.tracks.TICKS_PER_SECOND
+import com.muffledduck.app.tracks.TracksController
+import com.muffledduck.app.tracks.TracksProblem
+import com.muffledduck.app.tracks.TracksState
+import java.io.File
+import java.io.RandomAccessFile
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import javax.swing.SwingUtilities
+import kotlin.math.PI
+import kotlin.math.roundToInt
+import kotlin.math.sin
+import kotlin.system.exitProcess
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.cancel
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+
+private const val RATE = 48_000
+
+/** The length of the blend of a cut's joint, in frames: 5 ms. */
+private const val BLEND = RATE / 200
+
+/** The clip state "at the end" of [Clips.state]. */
+private const val AT_THE_END = 2
+
+/** 20 minutes: its export takes long enough to be interrupted. */
+private const val LONG_FRAMES = 20L * 60 * RATE
+
+private const val TWO_MINUTES = 2L * 60 * RATE
+
+/** A time of the line, in ticks. */
+private fun ms(ms: Long): Long = ms * TICKS_PER_SECOND / 1000
+
+/** The status of a child that ends itself in the middle of an export, as a killed process would. */
+private const val KILLED = 3
+
+/**
+ * The child of the tests of an export cut short: the app as PcApp wires it, the one recording opened and exported, then
+ * either closed at once ("close", which ends as the app does, with Closing) or killed with the file half written
+ * ("kill"). Its arguments are that word, the data folder and the folder of recordings.
+ */
+internal object EndedDuringExport {
+    @JvmStatic
+    fun main(args: Array<String>) {
+        val data = File(args[1])
+        val recordings = File(args[2])
+        val app = PcApp(PcOptions(), PcDirectories(data, recordings), LogFile(data))
+        val record = app.context.record
+        fun waitFor(condition: () -> Boolean) {
+            var met = false
+            while (!met) {
+                SwingUtilities.invokeAndWait { met = condition() }
+                Thread.sleep(5)
+            }
+        }
+        SwingUtilities.invokeAndWait { record.start() }
+        waitFor { record.recordings.value != null }
+        SwingUtilities.invokeAndWait { record.edit(record.recordings.value!!.single()) }
+        waitFor { record.tracks.state.value.tracks.size == 1 }
+        println("exporting")
+        System.out.flush()
+        if (args[0] == "close") {
+            // In one turn of the main thread: the export is queued before what the closing waits for.
+            SwingUtilities.invokeLater {
+                record.tracks.export("Mix", only = false)
+                app.close()
+            }
+        } else {
+            SwingUtilities.invokeLater { record.tracks.export("Mix", only = false) }
+            while (recordings.listFiles().orEmpty().none { it.name.endsWith(".saving") && it.length() > 100_000 }) {
+                Thread.sleep(2)
+            }
+            Runtime.getRuntime().halt(KILLED)
+        }
+        Thread.sleep(60_000)
+        exitProcess(1)
+    }
+}
+
+/**
+ * The window of the tracks through the controllers, the store, the player and the real library, as the PC app wires
+ * them: what a user edits, mixes, hears and exports.
+ */
+class PcTracksTest {
+    @get:Rule
+    val temporary = TemporaryFolder()
+
+    private val lines = mutableListOf<String>()
+
+    private fun log(line: String) {
+        synchronized(lines) { lines.add(line) }
+    }
+
+    /**
+     * The native clips, which load the file, without their output: playing changes only what [state] says, and the test
+     * moves the position. Used by the player, under its lock, and by the test on the main thread.
+     */
+    private class SilentClips : Clips by NativeClips {
+        var canPlay = true
+
+        /** A clip is an address, which a later one can get again: the plays are counted, not the clips compared. */
+        var plays = 0
+            private set
+
+        /** The clip that was played last. */
+        var played = 0L
+            private set
+        private val playing = mutableSetOf<Long>()
+
+        override fun play(clip: Long): Boolean {
+            if (canPlay) {
+                played = clip
+                plays++
+                playing.add(clip)
+            }
+            return canPlay
+        }
+
+        override fun pause(clip: Long) {
+            playing.remove(clip)
+            NativeClips.pause(clip)
+        }
+
+        override fun state(clip: Long): Int {
+            val native = NativeClips.state(clip)
+            return if (native == AT_THE_END) native else if (clip in playing) 1 else 0
+        }
+
+        override fun close(clip: Long) {
+            playing.remove(clip)
+            NativeClips.close(clip)
+        }
+    }
+
+    /** One run of the app. Its main thread is a thread of its own, as Swing's is. */
+    private inner class Run(val folder: File) : AutoCloseable {
+        private val main = Executors.newSingleThreadExecutor()
+        val engineThread = Executors.newSingleThreadExecutor()
+        private val scope = CoroutineScope(main.asCoroutineDispatcher())
+        private val engine = NativeTunerEngine()
+        private val tone = NativeAudioEngine()
+        private val postToMain: (() -> Unit) -> Unit = { main.execute(it) }
+        val clips = SilentClips()
+        val preview = File(temporary.root, "preview.wav")
+        val audio = AudioController(
+            engine, tone, scope, log = ::log, engineDispatcher = engineThread.asCoroutineDispatcher(),
+            postToMain = postToMain,
+        )
+        val record: RecordController = createRecordController(
+            audio, engine, folder, CallMonitor { false }, PcFilePlayer(scope, ::log, clips), RecordingSharer {}, scope,
+            engineThread.asCoroutineDispatcher(), postToMain, ::log,
+            previewFile = preview, importEngine = NativeImportEngine(), trackEngine = NativeTrackEngine(),
+        )
+        val tracks: TracksController = record.tracks
+
+        fun <T> onMain(work: () -> T): T = main.submit(work).get(10, TimeUnit.SECONDS)
+
+        fun start() {
+            onMain {
+                audio.setInput(InputSource.TestTone(440f))
+                audio.setForeground(true)
+                record.start()
+            }
+            waitFor("the list") { record.recordings.value != null }
+        }
+
+        fun waitFor(what: String, limitMs: Long = 20_000, condition: () -> Boolean) {
+            val end = System.nanoTime() + limitMs * 1_000_000
+            while (!onMain(condition)) {
+                assertTrue(
+                    "not within $limitMs ms: $what (${tracks.state.value}, ${record.state.value})",
+                    System.nanoTime() < end,
+                )
+                Thread.sleep(5)
+            }
+        }
+
+        fun state(): TracksState = onMain { tracks.state.value }
+
+        fun cursor(): Long = onMain { tracks.cursor.value }
+
+        /** A flow can be read from any thread, the main one included. */
+        fun list(): List<Recording> = record.recordings.value!!
+
+        fun files(): List<String> = folder.list().orEmpty().sorted()
+
+        fun recording(name: String): Recording = list().single { it.name == name }
+
+        /** As a tap on its row: the window opens on it. */
+        fun open(name: String, limitMs: Long = 20_000): TracksState {
+            onMain { record.edit(recording(name)) }
+            waitFor("$name opened", limitMs) { tracks.state.value.current?.recording?.name == name }
+            return state()
+        }
+
+        /** As Add track, a tick on each and Add. */
+        fun add(vararg names: String) {
+            val before = state().tracks.size
+            onMain {
+                tracks.openPicker()
+                names.forEach { tracks.toggle(recording(it)) }
+                tracks.addPicked()
+            }
+            waitFor("$names added") { tracks.state.value.tracks.size == before + names.size }
+        }
+
+        fun edit(kind: EditKind, range: FrameRange, limitMs: Long = 20_000) {
+            val edits = state().current!!.edits.size
+            onMain {
+                tracks.select(range)
+                tracks.apply(kind)
+            }
+            waitFor("the edit", limitMs) { tracks.state.value.current?.edits?.size == edits + 1 }
+        }
+
+        /** Waits until the sound is in the player, which plays it. */
+        fun play() {
+            val before = clips.plays
+            onMain { tracks.play() }
+            waitFor("playback") { clips.plays != before && record.playback.state.value.playing }
+        }
+
+        /** Exports under the proposed name, which it gives back. */
+        fun export(limitMs: Long = 20_000): String {
+            val name = onMain { tracks.proposedName(only = false) }
+            onMain { tracks.export(name, only = false) }
+            waitFor("the export", limitMs) { !tracks.state.value.exporting }
+            assertNull(state().problem)
+            assertEquals(name, state().exportedAs)
+            return name
+        }
+
+        fun takeStarted() {
+            val end = System.nanoTime() + 20_000_000_000
+            while (onMain { record.state.value.elapsedSeconds } < 1) {
+                assertTrue("no sound in the take", System.nanoTime() < end)
+                record.pollOnce(System.nanoTime())
+                Thread.sleep(8)
+            }
+        }
+
+        fun stopTake() {
+            onMain { record.stop() }
+            waitFor("the take saved") { record.state.value.phase == TakePhase.Idle }
+        }
+
+        override fun close() {
+            onMain {
+                record.importer.cancel()
+                tracks.pause()
+            }
+            scope.cancel()
+            engineThread.shutdown()
+            engineThread.awaitTermination(30, TimeUnit.SECONDS)
+            main.shutdown()
+            engine.close()
+            tone.close()
+        }
+    }
+
+    private fun folder(): File = File(temporary.newFolder("Musique été 🎷"), "MuffledDuck").apply { mkdirs() }
+
+    /** Two recordings of a tone, 2 s at 44.1 kHz and 1 s at 48 kHz. */
+    private fun twoRecordings(): File {
+        val folder = folder()
+        tone(File(folder, "guitare été.wav"), 44_100, 2 * 44_100, 440.0)
+        tone(File(folder, "sax.wav"), RATE, RATE, 660.0)
+        return folder
+    }
+
+    // One sound
+
+    @Test
+    fun aTakeOfTheTestToneIsEditedHeardAndExported() {
+        Run(folder()).use { app ->
+            app.start()
+            app.onMain { app.record.record() }
+            val end = System.nanoTime() + 2_500_000_000
+            while (System.nanoTime() < end) {
+                app.record.pollOnce(System.nanoTime())
+                Thread.sleep(8)
+            }
+            app.stopTake()
+            app.waitFor("the take in the list") { app.record.recordings.value?.size == 1 }
+            val take = app.list().single()
+            val originalBytes = take.file.readBytes()
+            val original = samplesOf(take.file)
+
+            val opened = app.open(take.name).current!!
+            assertEquals(RATE, opened.sampleRate)
+            assertEquals(original.size.toLong(), opened.numFrames)
+            val second = RATE.toLong()
+            app.edit(EditKind.Trim, FrameRange(second / 2, second * 3 / 2))
+            app.edit(EditKind.FadeIn, FrameRange(0, second / 4))
+            app.edit(EditKind.Cut, FrameRange(second / 2, second * 3 / 4))
+            app.onMain { app.tracks.undo() }
+            app.waitFor("the undo") { app.tracks.state.value.current?.edits?.size == 2 }
+            assertEquals(second, app.state().current!!.numFrames)
+
+            // A selection: only its sound is given to the player, and it ends where it started.
+            val part = FrameRange(second / 4, second / 2)
+            app.onMain { app.tracks.select(part) }
+            // The trim left the kept part where it was on the time line.
+            val start = app.state().current!!.start
+            app.play()
+            assertEquals(part.end - part.first, samplesOf(app.preview).size.toLong())
+            assertEquals(250L, app.onMain { app.clips.durationMs(app.clips.played) })
+            app.onMain { app.clips.seekMs(app.clips.played, 100) }
+            app.waitFor("the cursor with the sound") { app.tracks.cursor.value == start + ms(350) }
+            app.onMain { app.clips.seekMs(app.clips.played, 250) }
+            app.waitFor("the end of the selection") { !app.tracks.state.value.playing }
+            assertEquals(start + ms(250), app.cursor())
+            assertNull(app.state().problem)
+
+            // Without a selection: the whole edited sound, which is what is exported.
+            app.onMain { app.tracks.removeSelection() }
+            app.onMain { app.tracks.tap(0) }
+            app.play()
+            val heard = app.preview.readBytes()
+            app.onMain { app.tracks.pause() }
+            val name = app.export()
+
+            val saved = app.recording(name)
+            assertEquals(name, app.list().first().name)
+            assertArrayEquals(heard, saved.file.readBytes())
+            assertArrayEquals(originalBytes, take.file.readBytes())
+            val edited = samplesOf(saved.file)
+            assertEquals(RATE, edited.size)
+            // Between the fade and the new end, the samples of the take, half a second on.
+            val untouched = RATE / 4 + BLEND until RATE - BLEND
+            assertArrayEquals(
+                original.copyOfRange(untouched.first + RATE / 2, untouched.last + 1 + RATE / 2),
+                edited.copyOfRange(untouched.first, untouched.last + 1),
+            )
+            assertTrue("the tone", untouched.any { edited[it] != 0 })
+        }
+        assertTrue(lines.toString(), lines.none { "été" in it || temporary.root.path in it })
+    }
+
+    @Test
+    fun withoutSpeakersItSaysSoAndStillEditsAndExports() {
+        val folder = folder()
+        silence(File(folder, "old.wav"), 2L * RATE)
+        Run(folder).use { app ->
+            app.clips.canPlay = false
+            app.start()
+            app.open("old")
+            app.onMain {
+                app.tracks.select(FrameRange(0, RATE.toLong()))
+                app.tracks.play()
+            }
+            app.waitFor("the refusal") { app.tracks.state.value.problem == TracksProblem.CannotPlay }
+            assertFalse(app.state().playing)
+
+            app.edit(EditKind.Cut, FrameRange(0, RATE.toLong()))
+            val name = app.export()
+
+            assertEquals(listOf(name, "old"), app.list().map { it.name })
+        }
+    }
+
+    @Test
+    fun aTakeOf30MinutesIsOpenedEditedAndExported() {
+        val folder = folder()
+        val frames = 30L * 60 * RATE
+        silence(File(folder, "long.wav"), frames)
+        Run(folder).use { app ->
+            app.start()
+            assertEquals(frames, app.open("long", limitMs = 60_000).current!!.numFrames)
+            app.edit(EditKind.Cut, FrameRange(0, RATE.toLong()), limitMs = 60_000)
+            val name = app.export(limitMs = 60_000)
+
+            assertEquals(44 + (frames - RATE) * 3, app.recording(name).file.length())
+        }
+    }
+
+    // Several sounds
+
+    @Test
+    fun soundsAreAddedMovedHeardAndExportedAsNewRecordings() {
+        val folder = twoRecordings()
+        val sources = folder.listFiles()!!.associateWith { it.readBytes() }
+        Run(folder).use { app ->
+            app.start()
+            app.open("guitare été")
+            app.add("sax")
+            val sax = app.state().tracks[1].id
+            app.onMain {
+                app.tracks.moveTo(sax, ms(1_500))
+                app.tracks.nudge(sax, ms(10), goesOn = false)
+                app.tracks.setLevel(sax, -6)
+                app.tracks.tap(0)
+            }
+            // With more than one track, the line has a quarter more than the sounds.
+            assertEquals(ms(2_510) * 5 / 4, app.state().whole)
+
+            app.play()
+            assertEquals(2_510L, app.onMain { app.clips.durationMs(app.clips.played) })
+            app.onMain { app.clips.seekMs(app.clips.played, 1_000) }
+            app.waitFor("the cursor with the sound") { app.tracks.cursor.value == ms(1_000) }
+
+            // Moved while playing: worked out again, and heard from the same position.
+            val plays = app.clips.plays
+            val before = app.preview.readBytes()
+            app.onMain { app.tracks.nudge(sax, ms(1_000), goesOn = false) }
+            app.waitFor("the sound again") { app.clips.plays == plays + 1 && app.record.playback.state.value.playing }
+            assertTrue(app.state().playing)
+            assertEquals(ms(1_000), app.cursor())
+            assertEquals(3_510L, app.onMain { app.clips.durationMs(app.clips.played) })
+            assertFalse("the same sound", before.contentEquals(app.preview.readBytes()))
+            val heard = app.preview.readBytes()
+
+            app.onMain { app.tracks.pause() }
+            assertEquals("Mix", app.export())
+
+            assertArrayEquals(heard, File(folder, "Mix.wav").readBytes())
+            assertEquals("Mix", app.list().first().name)
+            assertEquals(2, app.state().tracks.size)
+            app.onMain { app.tracks.setMuted(sax, true) }
+            assertEquals("Mix (2)", app.export())
+            assertEquals("Mix (2)", app.list().first().name)
+
+            // Nothing would be lost: the window closes at once, and the export opens as any recording.
+            app.onMain { app.tracks.remove(sax) }
+            app.onMain { app.tracks.leave() }
+            app.onMain { app.tracks.answer(com.muffledduck.app.tracks.Answer.Close) }
+            val mix = app.open("Mix").current!!
+            assertEquals(RATE, mix.sampleRate)
+            assertEquals(3_510L * RATE / 1000, mix.numFrames)
+            assertTrue(app.files().toString(), app.files().all { it.endsWith(".wav") })
+        }
+        sources.forEach { (file, bytes) -> assertArrayEquals(bytes, file.readBytes()) }
+        assertEquals(2, lines.count { it.startsWith("tracks: exported") })
+        assertTrue(lines.toString(), lines.none { "été" in it || "sax" in it || temporary.root.path in it })
+    }
+
+    @Test
+    fun threeTracksEditedMovedAndLeveledAreExportedAsHeardThenUndoneToTheFirstAsOpened() {
+        val folder = twoRecordings()
+        tone(File(folder, "drums.wav"), RATE, 3 * RATE / 2, 110.0)
+        val sources = folder.listFiles()!!.associateWith { it.readBytes() }
+        Run(folder).use { app ->
+            app.start()
+            val opened = app.open("guitare été").tracks
+            // The tracks before each step.
+            val before = mutableListOf(opened)
+            fun step(what: () -> Unit) {
+                what()
+                val tracks = app.state().tracks
+                assertTrue("nothing changed", tracks != before.last())
+                before.add(tracks)
+            }
+            step { app.add("sax", "drums") }
+            val (guitar, sax, drums) = app.state().tracks.map { it.id }
+            fun choose(id: Int) = app.onMain { app.tracks.choose(id) }
+            step {
+                choose(guitar)
+                app.edit(EditKind.Trim, FrameRange(22_050, 66_150))
+            }
+            step { app.onMain { app.tracks.moveTo(sax, ms(1_250)) } }
+            step { app.onMain { app.tracks.setLevel(drums, -9) } }
+            step {
+                choose(sax)
+                app.edit(EditKind.FadeOut, FrameRange(RATE / 2L, RATE.toLong()))
+            }
+            step { app.onMain { app.tracks.setMuted(drums, true) } }
+            step { app.onMain { app.tracks.remove(sax) } }
+            assertEquals(listOf(guitar, drums), app.state().tracks.map { it.id })
+            app.onMain { app.tracks.undo() }
+            app.waitFor("the removed track, with its edit") {
+                !app.tracks.state.value.busy && app.tracks.state.value.tracks == before[before.size - 2]
+            }
+            before.removeAt(before.lastIndex)
+
+            app.onMain { app.tracks.tap(0) }
+            app.play()
+            val heard = app.preview.readBytes()
+            app.onMain { app.tracks.pause() }
+            assertArrayEquals(heard, File(folder, "${app.export()}.wav").readBytes())
+            assertEquals("the edits add nothing", sources.size + 1, app.files().size)
+
+            while (before.size > 1) {
+                before.removeAt(before.lastIndex)
+                app.onMain { app.tracks.undo() }
+                app.waitFor("the undo to step ${before.size}") {
+                    !app.tracks.state.value.busy && app.tracks.state.value.tracks == before.last()
+                }
+            }
+            assertEquals(opened, app.state().tracks)
+            assertFalse(app.state().canUndo)
+        }
+        sources.forEach { (file, bytes) -> assertArrayEquals(bytes, file.readBytes()) }
+    }
+
+    @Test
+    fun aTrackWhoseFileIsDeletedOutsideTheAppSaysSoAndCanBeRemoved() {
+        val folder = twoRecordings()
+        Run(folder).use { app ->
+            app.start()
+            app.open("guitare été")
+            app.add("sax")
+            val sax = app.state().tracks[1].id
+            assertTrue(File(folder, "sax.wav").delete())
+
+            app.onMain {
+                app.tracks.tap(0)
+                app.tracks.play()
+            }
+            app.waitFor("the message") { app.tracks.state.value.problem == TracksProblem.SoundGone("sax") }
+            assertFalse(app.state().playing)
+            app.onMain { app.tracks.export("Mix", only = false) }
+            app.waitFor("the export refused") {
+                !app.tracks.state.value.exporting && app.tracks.state.value.problem == TracksProblem.SoundGone("sax")
+            }
+            assertEquals(listOf("guitare été.wav"), app.files())
+
+            app.onMain { app.tracks.remove(sax) }
+            assertEquals(1, app.state().tracks.size)
+            app.play()
+            app.onMain { app.tracks.pause() }
+            assertEquals("guitare été edited", app.export())
+        }
+        assertTrue(lines.toString(), lines.none { "été" in it || "sax" in it || temporary.root.path in it })
+    }
+
+    @Test
+    fun aTakeAnImportAndAnExportLeaveTheTracksAndTheirUndoAsTheyWere() {
+        val chosen = temporary.newFile("imported.wav")
+        tone(chosen, RATE, RATE / 2, 220.0)
+        Run(twoRecordings()).use { app ->
+            app.start()
+            app.open("guitare été")
+            app.add("sax")
+            val (guitar, sax) = app.state().tracks.map { it.id }
+            app.onMain {
+                app.tracks.moveTo(sax, ms(750))
+                app.tracks.setLevel(guitar, -3)
+                app.tracks.setMuted(sax, true)
+                app.tracks.tap(ms(500))
+            }
+            val before = app.state()
+            fun assertUnchanged() {
+                assertEquals(before, app.state())
+                assertEquals(ms(500), app.cursor())
+            }
+
+            app.onMain {
+                app.record.record()
+                // From the tap on, nothing works in the window.
+                app.tracks.nudge(sax, ms(10), goesOn = false)
+                app.tracks.setLevel(guitar, 6)
+                app.tracks.setMuted(sax, false)
+                app.tracks.remove(guitar)
+                app.tracks.choose(guitar)
+                app.tracks.openPicker()
+                app.tracks.open(app.recording("sax"))
+                app.tracks.tap(0)
+                app.tracks.play()
+                app.tracks.export("Mix", only = false)
+                app.tracks.leave()
+                assertEquals(before.copy(blocked = true), app.tracks.state.value)
+            }
+            app.takeStarted()
+            assertEquals(before.copy(blocked = true), app.state())
+            app.stopTake()
+            assertUnchanged()
+            val take = app.list().first().name
+            assertEquals(3, app.list().size)
+
+            // Without the picker, an import only adds to the recordings.
+            app.onMain { app.record.importer.start(FileSound(chosen)) }
+            app.waitFor("the import") {
+                app.record.importer.state.value == ImportState() && app.record.recordings.value!!.size == 4
+            }
+            assertUnchanged()
+
+            // Nor does an export: the same tracks, and the last step, the mute, is still there to undo.
+            assertEquals("Mix", app.export())
+            assertEquals(before.copy(exportedAs = "Mix"), app.state())
+            app.onMain { app.tracks.undo() }
+            app.waitFor("the mute undone") { app.tracks.state.value.tracks.none { it.muted } }
+            app.onMain { app.tracks.setMuted(sax, true) }
+            assertEquals(before.tracks, app.state().tracks)
+
+            app.add(take, "imported")
+            app.onMain { app.tracks.tap(0) }
+            app.play()
+            assertNull(app.state().problem)
+            assertEquals(4, app.state().tracks.size)
+
+            // With the picker open, what is imported is ticked, and added with the rest.
+            app.onMain {
+                app.tracks.openPicker()
+                app.record.importer.start(FileSound(chosen))
+            }
+            app.waitFor("the import is ticked") { app.tracks.state.value.picked?.size == 1 }
+            app.onMain { app.tracks.addPicked() }
+            app.waitFor("the fifth track") { app.tracks.state.value.tracks.size == 5 }
+        }
+    }
+
+    // Export cut short
+
+    @Test
+    fun recordDuringAnExportGivesBothTheExportAndTheTake() {
+        val folder = folder()
+        silence(File(folder, "old.wav"), TWO_MINUTES)
+        Run(folder).use { app ->
+            app.start()
+            app.open("old")
+            app.onMain {
+                app.tracks.export("Mix", only = false)
+                app.record.record()
+                assertTrue(app.tracks.state.value.exporting)
+                assertEquals(TakePhase.Starting, app.record.state.value.phase)
+            }
+            app.takeStarted()
+            app.waitFor("the export written") { !app.tracks.state.value.exporting }
+            assertEquals("Mix", app.state().exportedAs)
+            app.stopTake()
+
+            assertEquals(3, app.list().size)
+            assertEquals(44 + TWO_MINUTES * 3, File(folder, "Mix.wav").length())
+            assertTrue(app.files().toString(), app.files().all { it.endsWith(".wav") })
+        }
+    }
+
+    @Test
+    fun anExportThatFailsKeepsTheTracksAndExportWorksAfter() {
+        val folder = twoRecordings()
+        Run(folder).use { app ->
+            app.start()
+            app.open("guitare été")
+            app.add("sax")
+            val files = app.files()
+            // Windows and root write all the same.
+            val refused = folder.setWritable(false) && !canWriteIn(folder)
+            try {
+                assumeTrue("the folder cannot be made read-only", refused)
+                val tracks = app.state().tracks
+
+                app.onMain { app.tracks.export("Mix", only = false) }
+                app.waitFor("the failure") { app.tracks.state.value.problem == TracksProblem.NotSaved }
+
+                assertEquals(tracks, app.state().tracks)
+                assertNull(app.state().exportedAs)
+                assertTrue(app.state().canExport)
+                assertEquals(files, app.files())
+                assertEquals(2, app.list().size)
+            } finally {
+                folder.setWritable(true)
+            }
+            assertEquals("Mix", app.export())
+        }
+        assertTrue(lines.toString(), lines.none { "été" in it || temporary.root.path in it })
+    }
+
+    private fun canWriteIn(folder: File): Boolean {
+        val probe = File(folder, "probe")
+        val written = runCatching { probe.createNewFile() }.getOrDefault(false)
+        probe.delete()
+        return written
+    }
+
+    @Test
+    fun closedDuringAnExportTheRecordingIsComplete() {
+        // Plain names: the Windows launcher reads the command line in the ANSI code page.
+        val data = temporary.newFolder("data")
+        val recordings = temporary.newFolder("recordings")
+        silence(File(recordings, "private.wav"), TWO_MINUTES)
+
+        endDuringExport("close", data, recordings, expectedStatus = 0)
+
+        assertEquals(listOf("Mix.wav", "private.wav"), recordings.list()!!.sorted())
+        assertEquals(44 + TWO_MINUTES * 3, File(recordings, "Mix.wav").length())
+        val logged = logged(data)
+        assertTrue(logged, "closed" in logged && "tracks: exported" in logged)
+        assertTrue(logged, "gave up" !in logged && "private" !in logged && recordings.path !in logged)
+    }
+
+    // AC20
+
+    @Test
+    fun killedDuringAnExportTheNextStartShowsNothingOfIt() {
+        val data = temporary.newFolder("data")
+        val recordings = temporary.newFolder("recordings")
+        silence(File(recordings, "private.wav"), LONG_FRAMES)
+
+        endDuringExport("kill", data, recordings, expectedStatus = KILLED)
+
+        assertEquals(listOf("Mix.wav.saving", "private.wav"), recordings.list()!!.sorted())
+        Run(recordings).use { app ->
+            app.start()
+            // Windows may free the files of an ended process a moment late: a later start is later still.
+            val waitSeconds = if (System.getProperty("os.name").startsWith("Windows")) 10L else 0L
+            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(waitSeconds)
+            while (app.files() != listOf("private.wav") && System.nanoTime() < deadline) {
+                Thread.sleep(50)
+                app.onMain { app.record.start() }
+            }
+
+            assertEquals(listOf("private.wav"), app.files())
+            assertEquals(listOf("private"), app.list().map { it.name })
+            assertNull(app.onMain { app.record.state.value.notice })
+        }
+    }
+
+    /** Runs [EndedDuringExport] to its end. */
+    private fun endDuringExport(how: String, data: File, recordings: File, expectedStatus: Int) {
+        val output = File(temporary.root, "child.txt")
+        val child = ProcessBuilder(
+            File(System.getProperty("java.home"), "bin/java").path,
+            "-Dmd.native.dir=" + System.getProperty("md.native.dir"),
+            "-cp",
+            System.getProperty("java.class.path"),
+            EndedDuringExport::class.java.name,
+            how,
+            data.path,
+            recordings.path,
+        ).redirectErrorStream(true).redirectOutput(output).start()
+        try {
+            assertTrue("the app did not end: ${output.readText()}", child.waitFor(60, TimeUnit.SECONDS))
+        } finally {
+            child.destroyForcibly()
+        }
+        val said = output.readText()
+        assertEquals(said, expectedStatus, child.exitValue())
+        assertTrue(said, "exporting" in said)
+    }
+
+    /** The app's own wiring, not started: no window, no microphone and no sound. */
+    @Test
+    fun thePcAppEditsWithTheRealLibrary() {
+        val data = temporary.newFolder("data")
+        val recordings = File(data, "recordings").apply { mkdirs() }
+        silence(File(recordings, "old.wav"), 2L * RATE)
+        val app = PcApp(PcOptions(), PcDirectories(data, recordings), LogFile(data))
+        val record = app.context.record
+        fun waitFor(what: String, condition: () -> Boolean) {
+            val end = System.nanoTime() + 5_000_000_000
+            var met = false
+            while (!met) {
+                assertTrue("not within 5 s: $what (${record.tracks.state.value})", System.nanoTime() < end)
+                Thread.sleep(10)
+                SwingUtilities.invokeAndWait { met = condition() }
+            }
+        }
+
+        SwingUtilities.invokeAndWait { record.start() }
+        waitFor("the list") { record.recordings.value != null }
+        SwingUtilities.invokeAndWait { record.edit(record.recordings.value!!.single()) }
+        waitFor("the track") { record.tracks.state.value.tracks.size == 1 }
+        SwingUtilities.invokeAndWait {
+            record.tracks.select(FrameRange(0, RATE.toLong()))
+            record.tracks.apply(EditKind.Cut)
+        }
+        waitFor("the cut") { record.tracks.state.value.current?.edits?.size == 1 }
+        SwingUtilities.invokeAndWait { record.tracks.export("cut", only = false) }
+        waitFor("the export") { record.tracks.state.value.exportedAs == "cut" }
+
+        assertEquals(44 + RATE * 3L, File(recordings, "cut.wav").length())
+    }
+
+    /** The samples of a mono 24-bit file. */
+    private fun samplesOf(file: File): IntArray {
+        val bytes = file.readBytes()
+        val buffer = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
+        var chunk = 12
+        while (String(bytes, chunk, 4, Charsets.US_ASCII) != "data") {
+            val size = buffer.getInt(chunk + 4)
+            chunk += 8 + size + size % 2
+        }
+        val start = chunk + 8
+        return IntArray(buffer.getInt(chunk + 4) / 3) { i ->
+            val at = start + 3 * i
+            (bytes[at].toInt() and 0xff) or ((bytes[at + 1].toInt() and 0xff) shl 8) or (bytes[at + 2].toInt() shl 16)
+        }
+    }
+
+    private fun logged(data: File): String =
+        data.walk().filter { it.isFile && it.name.endsWith(".log") }.joinToString { it.readText() }
+
+    /** The header that the library writes, for a mono 24-bit file of [frames]. */
+    private fun header(sampleRate: Int, frames: Long): ByteArray {
+        val dataSize = (frames * 3).toInt()
+        val header = ByteBuffer.allocate(44).order(ByteOrder.LITTLE_ENDIAN)
+        header.put("RIFF".toByteArray()).putInt(36 + dataSize + dataSize % 2).put("WAVE".toByteArray())
+        header.put("fmt ".toByteArray()).putInt(16).putShort(1).putShort(1).putInt(sampleRate)
+        header.putInt(sampleRate * 3).putShort(3).putShort(24)
+        header.put("data".toByteArray()).putInt(dataSize)
+        return header.array()
+    }
+
+    /** A recording of silence, written without its samples: the file is extended to its length. */
+    private fun silence(file: File, frames: Long) {
+        RandomAccessFile(file, "rw").use {
+            it.write(header(RATE, frames))
+            it.setLength(44 + frames * 3 + frames * 3 % 2)
+        }
+        older(file)
+    }
+
+    /** A recording of a tone at a quarter of the maximum, with an even number of [frames]. */
+    private fun tone(file: File, sampleRate: Int, frames: Int, hz: Double) {
+        val samples = ByteArray(frames * 3)
+        for (i in 0 until frames) {
+            val value = (2_000_000 * sin(2 * PI * hz * i / sampleRate)).roundToInt()
+            samples[3 * i] = value.toByte()
+            samples[3 * i + 1] = (value shr 8).toByte()
+            samples[3 * i + 2] = (value shr 16).toByte()
+        }
+        file.writeBytes(header(sampleRate, frames.toLong()) + samples)
+        older(file)
+    }
+
+    /** Older than what is saved during the test: the list shows the newest first. */
+    private fun older(file: File) {
+        assertTrue(file.setLastModified(1_700_000_000_000L))
+    }
+}

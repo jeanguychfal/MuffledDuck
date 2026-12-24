@@ -7,9 +7,12 @@ import com.muffledduck.app.ui.Phrases
 import com.muffledduck.app.ui.Tool
 import com.muffledduck.app.ui.ToolContext
 import com.muffledduck.app.ui.ToolIcons
+import com.muffledduck.app.ui.tracks.ForgetDialogs
+import com.muffledduck.app.ui.tracks.TracksScreen
 
 /**
- * Where sounds are edited: the first screen, to import a sound or choose a recording, or the editor while one is open.
+ * Where sounds are edited: the first screen, to import a sound or choose a recording, or the window of the tracks
+ * while there is one, or one being opened.
  * It needs no audio input, so the microphone is off here and its banner does not show.
  */
 val EditTool = Tool(
@@ -24,10 +27,11 @@ val EditTool = Tool(
 
 @Composable
 private fun EditScreen(context: ToolContext, landscape: Boolean) {
-    val open by context.record.editor.recording.collectAsState()
-    if (open != null) {
-        EditorScreen(context.record.editor, landscape)
+    val window by context.record.tracks.state.collectAsState()
+    if (window.tracks.isNotEmpty() || window.opening) {
+        TracksScreen(context, landscape)
     } else {
+        ForgetDialogs()
         EditHome(context, landscape)
     }
 }

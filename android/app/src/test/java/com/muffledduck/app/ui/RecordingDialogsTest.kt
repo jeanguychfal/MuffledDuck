@@ -29,6 +29,7 @@ import com.muffledduck.app.createRecordController
 import com.muffledduck.app.fakes.FakeRecorderEngine
 import com.muffledduck.app.fakes.FakeRecordingSharer
 import com.muffledduck.app.record.TakePhase
+import com.muffledduck.app.tracks.Answer
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -145,15 +146,43 @@ class RecordingDialogsTest {
     // AC8
 
     @Test
-    fun theRecordingOpenInTheEditorIsNeitherRenamedNorDeleted() {
+    fun theRecordingOfATrackIsNeitherRenamedNorDeleted() {
         showWith("old", "other")
-        compose.runOnUiThread { app.record.editor.open(app.record.recordings.value!!.first { it.name == "old" }) }
+        compose.runOnUiThread { app.record.edit(app.record.recordings.value!!.first { it.name == "old" }) }
         click("menu_old")
         compose.onNodeWithText("Open in the Edit tab").assertIsDisplayed()
         compose.onNodeWithTag("menu_edit").assertIsEnabled()
         compose.onNodeWithTag("menu_share").assertIsEnabled()
         compose.onNodeWithTag("menu_rename").assertIsNotEnabled()
         compose.onNodeWithTag("menu_delete").assertIsNotEnabled()
+    }
+
+    // AC29 of the window of the tracks
+
+    @Test
+    fun aRemovedTrackThatUndoCanBringBackKeepsItsFileUntilTheWindowCloses() {
+        showWith("old", "other")
+        val tracks = app.record.tracks
+        compose.runOnUiThread {
+            val recordings = app.record.recordings.value!!
+            app.record.edit(recordings.first { it.name == "other" })
+            tracks.openPicker()
+            tracks.toggle(recordings.first { it.name == "old" })
+            tracks.addPicked()
+        }
+        compose.runOnUiThread { tracks.remove(tracks.state.value.tracks.last().id) }
+        click("menu_old")
+        compose.onNodeWithText("Open in the Edit tab").assertIsDisplayed()
+        compose.onNodeWithTag("menu_rename").assertIsNotEnabled()
+        compose.onNodeWithTag("menu_delete").assertIsNotEnabled()
+        compose.runOnUiThread {
+            tracks.leave()
+            tracks.answer(Answer.Close)
+        }
+        compose.waitForIdle()
+        compose.onNodeWithText("Open in the Edit tab").assertDoesNotExist()
+        compose.onNodeWithTag("menu_rename").assertIsEnabled()
+        compose.onNodeWithTag("menu_delete").assertIsEnabled()
     }
 
     private fun assertMenuDisabled() {

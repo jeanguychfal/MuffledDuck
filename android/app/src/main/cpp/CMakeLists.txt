@@ -9,9 +9,9 @@ add_subdirectory(${MD_ROOT} muffledduck)
 find_package(oboe REQUIRED CONFIG)
 
 add_library(muffledduck_jni SHARED
-  ${MD_ROOT}/bridge/jni/EditJni.cpp
   ${MD_ROOT}/bridge/jni/ImportJni.cpp
   ${MD_ROOT}/bridge/jni/JniBridge.cpp
+  ${MD_ROOT}/bridge/jni/TrackJni.cpp
   AudioEngine.cpp
   JniPlatformAndroid.cpp
   OboeInputSource.cpp)

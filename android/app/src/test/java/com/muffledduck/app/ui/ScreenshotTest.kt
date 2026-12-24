@@ -30,11 +30,6 @@ import com.muffledduck.app.Note
 import com.muffledduck.app.PianoLayout
 import com.muffledduck.app.audio.InputSource
 import com.muffledduck.app.createRecordController
-import com.muffledduck.app.edit.EditController
-import com.muffledduck.app.edit.EditEngine
-import com.muffledduck.app.edit.EditKind
-import com.muffledduck.app.edit.EditPhase
-import com.muffledduck.app.edit.EditSession
 import com.muffledduck.app.edit.FrameRange
 import com.muffledduck.app.edit.ImportPhase
 import com.muffledduck.app.edit.PartlyRead
@@ -43,14 +38,17 @@ import com.muffledduck.app.fakes.FakeRecorderEngine
 import com.muffledduck.app.fakes.FakeRecordingSharer
 import com.muffledduck.app.record.RecordController
 import com.muffledduck.app.model.Instrument
+import com.muffledduck.app.tracks.TrackEngine
+import com.muffledduck.app.tracks.TICKS_PER_SECOND
+import com.muffledduck.app.tracks.SoundShape
+import com.muffledduck.app.tracks.Edit
+import com.muffledduck.app.fakes.FakeTrackEngine
 import com.muffledduck.app.settings.Settings
 import com.muffledduck.app.settings.ThemeMode
 import java.io.File
-import kotlin.coroutines.CoroutineContext
 import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.sin
-import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import java.util.concurrent.CountDownLatch
@@ -393,198 +391,6 @@ class ScreenshotTest {
     @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
     fun recordDeleteSmallPortrait() = captureDialog("record_delete_portrait", "delete")
 
-    // The editor. The times of a take of 0:42.10, as in the sketches of the design.
-
-    /** The work of the editor waits while true, so that the states in between can be captured. */
-    private var held = false
-
-    private val engineThread = object : CoroutineDispatcher() {
-        override fun dispatch(context: CoroutineContext, block: Runnable) {
-            if (!held) {
-                block.run()
-            }
-        }
-    }
-
-    /** Like the fake, but with a shape that looks like a take: notes that die away. */
-    private fun shaped(peaks: FloatArray?): FloatArray? = peaks?.let {
-        FloatArray(it.size) { i ->
-            val seconds = i * 64f / 48_000
-            val inNote = (seconds + 1.6f) % 2.3f
-            val level = if (seconds < 1.5f || seconds > 40f) 0f else 0.6f * exp(-inNote * 1.8f)
-            maxOf(0.006f, level * (0.75f + 0.25f * abs(sin(i / 5f))))
-        }
-    }
-
-    private fun editingApp(theme: ThemeMode, name: String): Pair<TestApp, RecordController> {
-        val app = TestApp(Settings(theme = theme))
-        app.editing.numFrames = 2_020_800
-        val engine = EditEngine { file ->
-            app.editing.open(file)?.let { session ->
-                object : EditSession by session {
-                    override fun peaks(): FloatArray? = shaped(session.peaks())
-                    override fun apply(kind: EditKind, range: FrameRange): FloatArray? = shaped(session.apply(kind, range))
-                }
-            }
-        }
-        FakeRecorderEngine.writeWav(File(app.folder, "$name.wav"), 42_100)
-        val record = createRecordController(
-            app.audio, app.recorder, app.folder, app.calls, app.player, FakeRecordingSharer(),
-            CoroutineScope(Dispatchers.Unconfined), engineThread, postToMain = { it() },
-            editEngine = engine, previewFile = app.preview,
-        )
-        record.start()
-        return app to record
-    }
-
-    /**
-     * Opens the editor on a recording and captures it after [prepare]. At the normal text size the waveform keeps
-     * 120 dp of height.
-     */
-    @OptIn(ExperimentalRoborazziApi::class)
-    private fun captureEditor(
-        file: String,
-        theme: ThemeMode = ThemeMode.Dark,
-        name: String = "guitar_E2",
-        largeText: Boolean = false,
-        wholeScreen: Boolean = false,
-        writeFails: Boolean = false,
-        prepare: EditController.() -> Unit = {},
-    ) {
-        val (app, record) = editingApp(theme, name)
-        app.editing.writeSucceeds = !writeFails
-        compose.setContent {
-            val screen = @Composable {
-                MuffledDuckApp(ToolContext(app.audio, app.store, record), onRequestMicPermission = {}, initialToolId = "edit")
-            }
-            if (largeText) {
-                LargeText(screen)
-            } else {
-                screen()
-            }
-        }
-        compose.waitForIdle()
-        compose.runOnUiThread { record.editor.open(record.recordings.value!!.first()) }
-        compose.waitForIdle()
-        compose.runOnUiThread { record.editor.prepare() }
-        compose.waitForIdle()
-        compose.onNodeWithTag("editor_back").assertIsDisplayed()
-        val phase = record.editor.state.value!!.phase
-        if (phase == EditPhase.Ready || phase == EditPhase.Saving) {
-            for (tag in listOf("editor_save", "editor_info", "waveform", "overview", "zoom_in", "edit_undo", "edit_fade_out")) {
-                compose.onNodeWithTag(tag).assertIsDisplayed()
-            }
-            if (!largeText) {
-                val waveform = compose.onNodeWithTag("waveform").fetchSemanticsNode()
-                val height = waveform.boundsInRoot.height / waveform.layoutInfo.density.density
-                assertTrue("waveform only $height dp high", height >= 120f)
-            }
-        }
-        if (wholeScreen) {
-            // The question is a window of its own.
-            captureScreenRoboImage("build/outputs/roborazzi/$file.png")
-        } else {
-            captureRoot(file)
-        }
-    }
-
-    /** 0:12.34 to 0:15.10, zoomed in to 0:11.00 to 0:17.00. */
-    private fun EditController.selectAPart() {
-        select(FrameRange(592_320, 724_800))
-        show(FrameRange(528_000, 816_000))
-    }
-
-    @Test @Config(qualifiers = AppShellTest.PORTRAIT)
-    fun editorPortrait() = captureEditor("editor_portrait")
-    @Test @Config(qualifiers = AppShellTest.LANDSCAPE)
-    fun editorLandscape() = captureEditor("editor_landscape")
-    @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
-    fun editorSmallPortrait() = captureEditor("editor_small_portrait")
-    @Test @Config(qualifiers = RecordToolTest.SMALL_LANDSCAPE)
-    fun editorSmallLandscape() = captureEditor("editor_small_landscape")
-    @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
-    fun editorSelectionSmallPortrait() = captureEditor("editor_selection_small_portrait") { selectAPart() }
-    @Test @Config(qualifiers = RecordToolTest.SMALL_LANDSCAPE)
-    fun editorSelectionSmallLandscape() = captureEditor("editor_selection_small_landscape") { selectAPart() }
-    @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
-    fun editorLongNameSmallPortrait() =
-        captureEditor("editor_long_name_small_portrait", name = RecordToolTest.LONG_NAME) { selectAPart() }
-    @Test @Config(qualifiers = RecordToolTest.SMALL_LANDSCAPE)
-    fun editorLongNameSmallLandscape() =
-        captureEditor("editor_long_name_small_landscape", name = RecordToolTest.LONG_NAME) { selectAPart() }
-    @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
-    fun editorLargeTextSmallPortrait() =
-        captureEditor("editor_large_text_small_portrait", largeText = true) { selectAPart() }
-    @Test @Config(qualifiers = RecordToolTest.SMALL_LANDSCAPE)
-    fun editorLargeTextSmallLandscape() =
-        captureEditor("editor_large_text_small_landscape", largeText = true) { selectAPart() }
-    @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
-    fun editorLightSmallPortrait() =
-        captureEditor("editor_light_small_portrait", ThemeMode.Light) { selectAPart() }
-    @Test @Config(qualifiers = RecordToolTest.SMALL_LANDSCAPE)
-    fun editorLightSmallLandscape() = captureEditor("editor_light_small_landscape", ThemeMode.Light)
-
-    @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
-    fun editorOpeningSmallPortrait() {
-        // Before the editor opens: nothing of it is worked out.
-        val (app, record) = editingApp(ThemeMode.Dark, "guitar_E2")
-        show(ToolContext(app.audio, app.store, record))
-        held = true
-        compose.runOnUiThread { record.editor.open(record.recordings.value!!.first()) }
-        compose.onNodeWithTag("editor_opening").assertIsDisplayed()
-        captureRoot("editor_opening_small_portrait")
-    }
-
-    private fun show(context: ToolContext) {
-        compose.setContent { MuffledDuckApp(context, onRequestMicPermission = {}, initialToolId = "edit") }
-        compose.waitForIdle()
-    }
-
-    @Test @Config(qualifiers = RecordToolTest.SMALL_LANDSCAPE)
-    fun editorUnavailableSmallLandscape() {
-        val (app, record) = editingApp(ThemeMode.Dark, "guitar_E2")
-        app.editing.canOpen = false
-        show(ToolContext(app.audio, app.store, record))
-        compose.runOnUiThread { record.editor.open(record.recordings.value!!.first()) }
-        compose.onNodeWithTag("editor_unavailable").assertIsDisplayed()
-        captureRoot("editor_unavailable_small_landscape")
-    }
-
-    private fun EditController.askToDiscard() {
-        selectAPart()
-        apply(EditKind.FadeOut)
-        leave()
-    }
-
-    @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
-    fun editorDiscardSmallPortrait() =
-        captureEditor("editor_discard_small_portrait", wholeScreen = true) { askToDiscard() }
-    @Test @Config(qualifiers = RecordToolTest.SMALL_LANDSCAPE)
-    fun editorDiscardSmallLandscape() = captureEditor(
-        "editor_discard_small_landscape", name = RecordToolTest.LONG_NAME, wholeScreen = true,
-    ) { askToDiscard() }
-
-    @Test @Config(qualifiers = RecordToolTest.SMALL_LANDSCAPE)
-    fun editorSavingSmallLandscape() = captureEditor("editor_saving_small_landscape") {
-        selectAPart()
-        apply(EditKind.FadeOut)
-        held = true
-        save()
-    }
-
-    private fun EditController.failToSave() {
-        selectAPart()
-        apply(EditKind.FadeOut)
-        save()
-    }
-
-    @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
-    fun editorNotSavedSmallPortrait() =
-        captureEditor("editor_not_saved_small_portrait", writeFails = true) { failToSave() }
-    @Test @Config(qualifiers = RecordToolTest.SMALL_LANDSCAPE)
-    fun editorNotSavedSmallLandscape() =
-        captureEditor("editor_not_saved_small_landscape", writeFails = true) { failToSave() }
-
     // The first screen of the Edit tab in its states, and the menu of the Record tab with its new cases.
 
     private enum class Home { Ready, Empty, Importing, Failed, PartlyRead, Take }
@@ -611,8 +417,9 @@ class ScreenshotTest {
         val record = createRecordController(
             app.audio, app.recorder, app.folder, app.calls, app.player, FakeRecordingSharer(),
             CoroutineScope(Dispatchers.Unconfined), Dispatchers.Unconfined, postToMain = { it() },
-            editEngine = app.editing, previewFile = app.preview,
+            previewFile = app.preview,
             importEngine = app.importing, importCopies = app.importCopies, importDispatcher = Dispatchers.IO,
+            trackEngine = app.tracking,
         )
         record.start()
         return app to record
@@ -742,40 +549,14 @@ class ScreenshotTest {
     }
 
     @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
-    fun recordMenuOpenInEditorSmallPortrait() = captureMenu("record_menu_open_portrait") { _, record ->
-        record.editor.open(record.recordings.value!!.first { it.name == "guitar_E2" })
+    fun recordMenuOpenInTheEditTabSmallPortrait() = captureMenu("record_menu_open_portrait") { _, record ->
+        record.edit(record.recordings.value!!.first { it.name == "guitar_E2" })
     }
 
     @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
     fun recordMenuDuringImportSmallPortrait() = captureMenu("record_menu_importing_portrait") { app, record ->
         importToTheMiddle(app, record)
     }
-
-    // The editor while a take runs.
-
-    private fun captureEditorDuringATake(file: String) {
-        val (app, record) = editingApp(ThemeMode.Dark, "guitar_E2")
-        show(ToolContext(app.audio, app.store, record))
-        compose.runOnUiThread { record.editor.open(record.recordings.value!!.first()) }
-        compose.waitForIdle()
-        compose.runOnUiThread {
-            record.editor.selectAPart()
-            record.record()
-            app.recorder.hear(42_000)
-            record.pollOnce(0)
-        }
-        compose.waitForIdle()
-        compose.onNodeWithTag("editor_info").assertTextEquals("Stop recording to edit.")
-        for (tag in listOf("record_strip", "editor_info", "waveform", "edit_fade_out")) {
-            assertWhole(tag)
-        }
-        captureRoot(file)
-    }
-
-    @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
-    fun editorTakeSmallPortrait() = captureEditorDuringATake("editor_take_small_portrait")
-    @Test @Config(qualifiers = RecordToolTest.SMALL_LANDSCAPE)
-    fun editorTakeSmallLandscape() = captureEditorDuringATake("editor_take_small_landscape")
 
     // The names of the tabs: one line each, and not cut.
 
@@ -843,4 +624,267 @@ class ScreenshotTest {
             .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(results) }
         assertEquals(12f, results.single().layoutInput.style.fontSize.value, 0.01f)
     }
+
+    // The window of the tracks (005). The first screen is not part of it: see the edit_* pictures.
+
+    private val tracksNames = listOf("guitar_E2", "sax solo", "drums", "voice")
+
+    /** Like the fake, but with shapes that look like takes: notes that die away, each sound at its own pace. */
+    private fun tracksApp(): Pair<TestApp, RecordController> {
+        val app = TestApp(Settings(theme = ThemeMode.Dark))
+        tracksNames.forEachIndexed { age, name ->
+            val file = File(app.folder, "$name.wav")
+            FakeRecorderEngine.writeWav(file, 10_000)
+            file.setLastModified(1_700_000_000_000L - age * 100_000L)
+            app.tracking.formats[file] = FakeTrackEngine.Format(48_000, 48_000L * listOf(42, 30, 36, 12)[age])
+        }
+        val engine = object : TrackEngine by app.tracking {
+            override fun read(file: File, edits: List<Edit>): SoundShape? = app.tracking.read(file, edits)?.let { shape ->
+                val pace = 1.4f + tracksNames.indexOf(file.nameWithoutExtension) * 0.7f
+                val peaks = FloatArray(shape.peaks.size) { i ->
+                    val inNote = (i * 64f / 48_000 + 0.4f) % pace
+                    maxOf(0.006f, 0.6f * exp(-inNote * 1.8f) * (0.75f + 0.25f * abs(sin(i / 5f))))
+                }
+                SoundShape(shape.sampleRate, shape.recordedFrames, shape.numFrames, shape.minFrames, peaks)
+            }
+        }
+        val record = createRecordController(
+            app.audio, app.recorder, app.folder, app.calls, app.player, FakeRecordingSharer(),
+            CoroutineScope(Dispatchers.Unconfined), Dispatchers.Unconfined, postToMain = { it() },
+            previewFile = app.preview,
+            importEngine = app.importing, importCopies = app.importCopies, importDispatcher = Dispatchers.IO,
+            trackEngine = engine,
+        )
+        record.start()
+        return app to record
+    }
+
+    private fun RecordController.named(name: String) = recordings.value!!.single { it.name == name }
+
+    /** The guitar, and then [others], each placed a little later than the one before. */
+    private fun RecordController.openTracks(vararg others: String) {
+        tracks.open(named("guitar_E2"))
+        if (others.isEmpty()) {
+            return
+        }
+        tracks.openPicker()
+        others.forEach { tracks.toggle(named(it)) }
+        tracks.addPicked()
+        tracks.state.value.tracks.drop(1).forEachIndexed { index, track ->
+            tracks.moveTo(track.id, (index + 1) * 4L * TICKS_PER_SECOND)
+        }
+        tracks.choose(tracks.state.value.tracks[1].id)
+        tracks.tap(9L * TICKS_PER_SECOND)
+    }
+
+    /**
+     * Shows the window, does [prepare], and captures it. Nothing of [whole] is cut off, and at the normal text size the
+     * waveform keeps [waveform] dp.
+     */
+    @OptIn(ExperimentalRoborazziApi::class)
+    private fun captureTracks(
+        file: String,
+        waveform: Float? = 120f,
+        largeText: Boolean = false,
+        dialog: Boolean = false,
+        whole: List<String> = listOf("tracks_back", "tracks_add", "tracks_export", "tracks_info", "navigator"),
+        prepare: (TestApp, RecordController) -> Unit,
+    ) {
+        val (app, record) = tracksApp()
+        compose.setContent {
+            val screen = @Composable {
+                MuffledDuckApp(
+                    ToolContext(app.audio, app.store, record), onRequestMicPermission = {}, initialToolId = "edit",
+                    tools = TRACKS_TOOLS,
+                )
+            }
+            if (largeText) {
+                LargeText(screen)
+            } else {
+                screen()
+            }
+        }
+        compose.waitForIdle()
+        compose.runOnUiThread { prepare(app, record) }
+        compose.waitForIdle()
+        for (tag in whole) {
+            assertWhole(tag)
+        }
+        if (waveform != null) {
+            val node = compose.onNodeWithTag("waveform").fetchSemanticsNode()
+            val height = node.boundsInRoot.height / node.layoutInfo.density.density
+            assertTrue("waveform only $height dp high", height >= waveform)
+        }
+        if (dialog) {
+            captureScreenRoboImage("build/outputs/roborazzi/$file.png")
+        } else {
+            captureRoot(file)
+        }
+    }
+
+    private fun tracksOne(size: String) = captureTracks(
+        "tracks_one_$size", waveform = if (size == "small_portrait") 200f else 120f,
+    ) { _, record -> record.openTracks() }
+
+    private fun tracksSelection(size: String) = captureTracks("tracks_selection_$size") { _, record ->
+        record.openTracks("sax solo")
+        record.tracks.select(FrameRange(4L * 48_000, 9L * 48_000))
+    }
+
+    private fun tracksEight(size: String) =
+        captureTracks("tracks_eight_$size", waveform = if (size == "small_portrait") 140f else 120f) { _, record ->
+            record.openTracks("sax solo", "drums", "voice")
+            record.tracks.openPicker()
+            tracksNames.forEach { record.tracks.toggle(record.named(it)) }
+            record.tracks.addPicked()
+            assertEquals(8, record.tracks.state.value.tracks.size)
+        }
+
+    private fun tracksMuted(size: String) = captureTracks("tracks_muted_$size") { _, record ->
+        record.openTracks("sax solo", "drums")
+        record.tracks.setMuted(record.tracks.state.value.currentId!!, true)
+        record.tracks.setLevel(record.tracks.state.value.currentId!!, -3)
+    }
+
+    private fun tracksOnly(size: String) = captureTracks("tracks_only_$size") { _, record ->
+        record.openTracks("sax solo", "drums")
+        record.tracks.setOnly(true)
+    }
+
+    private fun tracksTooLoud(size: String) = captureTracks("tracks_tooloud_$size") { app, record ->
+        record.openTracks("sax solo", "drums")
+        app.tracking.turnedDownDb = 4f
+        app.player.durationMs = 60_000
+        record.tracks.play()
+    }
+
+    private fun tracksTake(size: String) =
+        captureTracks("tracks_take_$size", waveform = null, whole = listOf("tracks_back", "tracks_info", "record_strip")) {
+                app, record ->
+            record.openTracks("sax solo", "drums")
+            record.record()
+            app.recorder.hear(42_000)
+            record.pollOnce(0)
+        }
+
+    private fun tracksLargeText(size: String) =
+        captureTracks("tracks_large_text_$size", waveform = null, largeText = true) { _, record ->
+            record.openTracks("sax solo", "drums")
+        }
+
+    private fun tracksPicker(size: String) = captureTracks(
+        "tracks_picker_$size", waveform = null, whole = listOf("picker_browse", "picker_cancel", "picker_add"),
+    ) { _, record ->
+        record.openTracks()
+        record.tracks.openPicker()
+        record.tracks.toggle(record.named("sax solo"))
+        record.tracks.toggle(record.named("drums"))
+    }
+
+    private fun tracksImporting(size: String) {
+        val (app, record) = tracksApp()
+        compose.setContent {
+            MuffledDuckApp(
+                ToolContext(app.audio, app.store, record), onRequestMicPermission = {}, initialToolId = "edit",
+                tools = TRACKS_TOOLS,
+            )
+        }
+        compose.waitForIdle()
+        compose.runOnUiThread {
+            record.openTracks()
+            record.tracks.openPicker()
+            record.tracks.toggle(record.named("sax solo"))
+        }
+        importToTheMiddle(app, record)
+        compose.waitForIdle()
+        for (tag in listOf("import_progress", "import_cancel", "picker_cancel", "picker_add")) {
+            assertWhole(tag)
+        }
+        captureRoot("tracks_importing_$size")
+    }
+
+    /**
+     * The dialog is a window of its own: it is opened by a tap, and captured with the screen. It has a text field, so
+     * only at 320 dp: under Robolectric it never becomes idle on a wider screen (RecordingDialogsTest).
+     */
+    @OptIn(ExperimentalRoborazziApi::class)
+    private fun captureExport(size: String) {
+        val (app, record) = tracksApp()
+        compose.setContent {
+            MuffledDuckApp(
+                ToolContext(app.audio, app.store, record), onRequestMicPermission = {}, initialToolId = "edit",
+                tools = TRACKS_TOOLS,
+            )
+        }
+        compose.waitForIdle()
+        compose.runOnUiThread { record.openTracks("sax solo", "drums") }
+        compose.waitForIdle()
+        compose.onNodeWithTag("tracks_export").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("export_confirm").assertIsDisplayed()
+        captureScreenRoboImage("build/outputs/roborazzi/tracks_export_$size.png")
+    }
+
+    private fun tracksLeave(size: String) =
+        captureTracks("tracks_leave_$size", waveform = null, dialog = true, whole = emptyList()) { _, record ->
+            record.openTracks("sax solo", "drums")
+            record.tracks.leave()
+        }
+
+    private fun tracksOpen(size: String) =
+        captureTracks("tracks_open_$size", waveform = null, dialog = true, whole = emptyList()) { _, record ->
+            record.openTracks("sax solo", "drums")
+            record.tracks.open(record.named("voice"))
+        }
+
+    @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
+    fun tracksOneSmallPortrait() = tracksOne("small_portrait")
+    @Test @Config(qualifiers = RecordToolTest.SMALL_LANDSCAPE)
+    fun tracksOneSmallLandscape() = tracksOne("small_landscape")
+    @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
+    fun tracksSelectionSmallPortrait() = tracksSelection("small_portrait")
+    @Test @Config(qualifiers = RecordToolTest.SMALL_LANDSCAPE)
+    fun tracksSelectionSmallLandscape() = tracksSelection("small_landscape")
+    @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
+    fun tracksEightSmallPortrait() = tracksEight("small_portrait")
+    @Test @Config(qualifiers = RecordToolTest.SMALL_LANDSCAPE)
+    fun tracksEightSmallLandscape() = tracksEight("small_landscape")
+    @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
+    fun tracksMutedSmallPortrait() = tracksMuted("small_portrait")
+    @Test @Config(qualifiers = RecordToolTest.SMALL_LANDSCAPE)
+    fun tracksMutedSmallLandscape() = tracksMuted("small_landscape")
+    @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
+    fun tracksOnlySmallPortrait() = tracksOnly("small_portrait")
+    @Test @Config(qualifiers = RecordToolTest.SMALL_LANDSCAPE)
+    fun tracksOnlySmallLandscape() = tracksOnly("small_landscape")
+    @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
+    fun tracksTooLoudSmallPortrait() = tracksTooLoud("small_portrait")
+    @Test @Config(qualifiers = RecordToolTest.SMALL_LANDSCAPE)
+    fun tracksTooLoudSmallLandscape() = tracksTooLoud("small_landscape")
+    @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
+    fun tracksTakeSmallPortrait() = tracksTake("small_portrait")
+    @Test @Config(qualifiers = RecordToolTest.SMALL_LANDSCAPE)
+    fun tracksTakeSmallLandscape() = tracksTake("small_landscape")
+    @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
+    fun tracksLargeTextSmallPortrait() = tracksLargeText("small_portrait")
+    @Test @Config(qualifiers = RecordToolTest.SMALL_LANDSCAPE)
+    fun tracksLargeTextSmallLandscape() = tracksLargeText("small_landscape")
+    @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
+    fun tracksPickerSmallPortrait() = tracksPicker("small_portrait")
+    @Test @Config(qualifiers = RecordToolTest.SMALL_LANDSCAPE)
+    fun tracksPickerSmallLandscape() = tracksPicker("small_landscape")
+    @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
+    fun tracksImportingSmallPortrait() = tracksImporting("small_portrait")
+    @Test @Config(qualifiers = RecordToolTest.SMALL_LANDSCAPE)
+    fun tracksImportingSmallLandscape() = tracksImporting("small_landscape")
+    @Test @Config(qualifiers = RecordingDialogsTest.NARROW)
+    fun tracksExportNarrowPortrait() = captureExport("narrow_portrait")
+    @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
+    fun tracksLeaveSmallPortrait() = tracksLeave("small_portrait")
+    @Test @Config(qualifiers = RecordToolTest.SMALL_LANDSCAPE)
+    fun tracksLeaveSmallLandscape() = tracksLeave("small_landscape")
+    @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
+    fun tracksOpenSmallPortrait() = tracksOpen("small_portrait")
+    @Test @Config(qualifiers = RecordToolTest.SMALL_LANDSCAPE)
+    fun tracksOpenSmallLandscape() = tracksOpen("small_landscape")
 }

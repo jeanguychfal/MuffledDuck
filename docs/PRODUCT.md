@@ -13,11 +13,12 @@ Unmix has the most unknowns: its design may start earlier, alongside another fea
 | Pitch detection for several instruments | Available | Guitar and tenor sax, phone and PC |
 | [001-record-audio](#001-record-audio) | Merged into `main` on 2026-12-23 | Record tab: takes saved as 24-bit WAV while recording, level meter, list to play, rename, share and delete |
 | [002-pc-shared-screens](#002-pc-shared-screens) | Merged into `main` on 2026-12-23 | The phone's five tabs on Windows, in a zip that brings its own Java |
-| [003-waveform-editing](#003-waveform-editing) | Built, waiting for the PO's review | The editor, phone and PC: waveform, zoom, trim, cut, fades, undo, saved as a new recording |
-| [004-edit-tab-import](#004-edit-tab-import) | Built, waiting for the PO's review | Edit tab, phone and PC: opens a recording, or imports a WAV, MP3 or FLAC as a mono copy |
+| [003-waveform-editing](#003-waveform-editing) | Merged into `main` on 2026-12-24 | The editor, phone and PC: waveform, zoom, trim, cut, fades, undo, saved as a new recording |
+| [004-edit-tab-import](#004-edit-tab-import) | Merged into `main` on 2026-12-24 | Edit tab, phone and PC: opens a recording, or imports a WAV, MP3 or FLAC as a mono copy |
+| [005-mix](#005-mix) | Second round built, waiting for the PO's review | One window in the Edit tab, phone and PC, to edit and mix up to 8 tracks; **Export** builds the audio file |
+| [006-projects](#006-projects) | Backlog, proposed next | The mix and the editor |
 | Autotune | Not started | Pitch detection. Pitch shifting is missing |
 | Unmix a file into tracks | Not started | [Brainstorm](brainstorm/plan-v2-separation.md) |
-| Mix several files together | Not started | WAV read and write, gain |
 
 ### 001-record-audio
 
@@ -74,14 +75,14 @@ same shared screens.
 - Save without ever losing the original by accident.
 - Not included: several tracks, effects, mixing, importing files from outside the app.
 
-**Checks by hand:** [the PC](TESTING_ON_PC.md#editing-checks-by-hand-on-the-pc) and
-[the phone](TESTING_ON_PC.md#editing-checks-by-hand-on-the-phone). The PO may overrule any of the
-[12 choices](design/003-waveform-editing.md#choices-made-for-the-po) made for them.
+**Checks by hand:** [the PC](TESTING_ON_PC.md#tracks-checks-by-hand-on-the-pc) and
+[the phone](TESTING_ON_PC.md#tracks-checks-by-hand-on-the-phone). The PO may overrule any of the
+[13 choices](design/003-waveform-editing.md#choices-made-for-the-po) made for them.
 
 ### 004-edit-tab-import
 
 Editing gets its own tab. There, the user opens one of their recordings, or imports a sound from outside the app.
-Built on the branch and pull request of 003, before that one is merged.
+Built on the branch and pull request of 003.
 
 - The same formats on the phone and the PC, common ones only: WAV, MP3 and FLAC. The import is built so that others can be added.
 - **⋮ > Edit** in the Record tab goes to the Edit tab and opens the recording there.
@@ -89,6 +90,46 @@ Built on the branch and pull request of 003, before that one is merged.
 **Checks by hand:** [the PC](TESTING_ON_PC.md#import-checks-by-hand-on-the-pc) and
 [the phone](TESTING_ON_PC.md#import-checks-by-hand-on-the-phone). The PO may overrule any of the
 [choices](design/004-edit-tab-import.md#choices) made for them.
+
+### 005-mix
+
+One window to edit and mix sounds: up to 8 tracks, each a recording or an imported sound. On the phone and the PC, from the same shared screens.
+
+- The tracks are in a list, the current one in a large view below. Trim, cut and fade it, place it in time, set its level, mute it, and hear it alone or with
+  the others.
+- Recordings are never changed. Edits stay in the window, and one **Undo** covers everything.
+- **Export** builds one audio file, of the whole mix or of one track. Nothing else writes a recording.
+- Not included: effects, stereo and panning, recording a track while the others play, automation, and saving the work: that is [006](#006-projects).
+
+**Checks by hand:** [the PC](TESTING_ON_PC.md#tracks-checks-by-hand-on-the-pc) and
+[the phone](TESTING_ON_PC.md#tracks-checks-by-hand-on-the-phone). The PO may overrule any of the
+[13 choices](design/005-mix.md#choices-made-for-the-po) made for them.
+
+#### Second round, from the PO's review of 2026-12-24
+
+On the same pull request. Built on 2026-12-24. The last column is the PM's reading of the request, for the PO to correct.
+
+| Order | Task | What changes |
+|---|---|---|
+| 1 | One window | "Mix" and "Edit" become one: the tracks in a list that scrolls, and a larger view to edit the current track. A single sound is a window with one track |
+| 2 | Edits stay in the track | Trim, cut and fades of a track are heard in the mix at once, and write no new file. Base sounds are never changed |
+| 3 | Place a track faster | **−** and **+** are no longer the main way: zoom and scroll the time line, drag, type the start time, or bring the track to the play position |
+| 4 | Choose sounds with a picker | **Add a track** opens a picker with the recordings, and a way to the phone's or the PC's own files. The list is no longer a screen of its own |
+| 5 | Export | Building the final audio file is called **Export**, so that **Save** is free for the project (006) |
+
+Until 006 exists, tracks and edits are lost when the app is closed, unless they are exported.
+
+### 006-projects
+
+Organize sounds by project, and save the work without building an audio file. From the PO's review of 005.
+
+| Order | Part | What it is |
+|---|---|---|
+| 1 | Project file | A small file that lists the sounds of a mix, with their start, level, mute and edits. **Save** writes it, and it can be opened again. It holds no audio. **Export** stays apart |
+| 2 | Project folders | Sounds are organized by project (a folder). Base sounds are shared by projects and never changed |
+| 3 | Save a sound back | In a project, an edited sound can be saved back. The user chooses each time: replace it, or save a copy |
+
+To settle in its design: whether a project copies its base sounds or points to them, what happens when one is missing, and what becomes of the recordings that exist today.
 
 ## Backlog
 
@@ -98,6 +139,8 @@ Ideas accepted by the PO for later, not designed yet.
 |---|---|---|
 | "Share to MuffledDuck" from other phone apps | 004 | To settle: what happens when a sound is open or a take is running |
 | Import more formats: M4A, OGG | 004 | Not useful for now. Android can decode both; the PC needs code or a library for each |
+| **Export** starts on **This track only** when that switch is on | 005, review | Today it always starts on **Everything**, as designed |
+| Pause during the silence before a mix or an edit is heard | 005, review | Headphones unplugged, or another app that starts to play, in that short time do not stop it: it then plays on the speaker, or takes the sound back. Same in the editor since 003. The players of both apps must listen from the tap on **▶** |
 | Names that Windows reserves (`CON`, `AUX`, `NUL`...) for a recording | 004, review | An import or a rename with such a name may fail on some versions of Windows. Rare |
 
 ## Product Owner decisions
@@ -106,6 +149,10 @@ Newest first. The PM adds a line for each decision.
 
 | Date | Decision | Details |
 |---|---|---|
+| 2026-12-24 | 005, second round: the split into five tasks goes ahead without the PO's approval of the design. The PO is away and reviews the final result on the same pull request. The weekly usage limit is ignored for this work; the 5-hour limit still applies | [second round](#second-round-from-the-pos-review-of-2026-12-24) |
+| 2026-12-24 | 005, after the first version: the mix and the editor become one window; sounds are chosen with a picker; a start time must be faster to set. Saving a mix (a small file that refers to its sounds) is not the same as building the final audio file | [second round](#second-round-from-the-pos-review-of-2026-12-24) |
+| 2026-12-24 | Sounds are organized by folder or project. Base sounds are never changed. In a project, a sound is edited and saved back, and the user chooses to replace it or to save a copy. This will replace "every save makes a new recording" of 003 | [006](#006-projects) |
+| 2026-12-24 | 005: development starts without the PO's approval of the design (night time). The pull request into `main` is opened when the work is complete; the PO reviews it once its checks pass. The PM settles open points with the simplest choice and lists them there | [005](#005-mix) |
 | 2026-12-24 | 004: development starts, with these changes. Import takes a file wherever it comes from, on the phone and the PC, in common formats only; the import must be able to support more later; no M4A for now. "Share to MuffledDuck" goes to the backlog. **⋮ > Edit** stays in the Record tab: it switches to the Edit tab and opens the recording | [004](#004-edit-tab-import) |
 | 2026-12-24 | Navigation: when a new tool no longer fits in the bar, a hamburger menu that selects a group of features may be used | [design of 004](design/004-edit-tab-import.md) |
 | 2026-12-23 | 004: editing is a tab of its own, where recordings are opened and sounds from other sources are imported. This replaces choice 1 of 003 (editor inside the Record tab). Same branch and pull request as 003 | [004](#004-edit-tab-import) |

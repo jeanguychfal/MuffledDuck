@@ -31,10 +31,12 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -70,6 +72,7 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 
 private val LANE_HEIGHT = 48.dp
 
@@ -97,6 +100,7 @@ private data class LaneDrag(val id: Int, val from: Long, val length: Long, val s
 
 /** The finger or the mouse on one lane, from where it first touched. */
 private class Finger {
+    /** Sideways, from where the drag was recognized: the track does not leap by the slop. */
     var travel = 0f
     var takenAway = false
 
@@ -110,10 +114,15 @@ private class Finger {
     var waiting = false
 }
 
+/** How many fingers are on the lanes. The list does not scroll by itself under one. */
+private class Touches {
+    var count by mutableIntStateOf(0)
+}
+
 /**
  * The list of tracks, one lane for each, on the same time line as the large view, and the cursor's line across them. It
- * scrolls up and down, and to the current track when that changes. A drag sideways moves a track: its start is held here
- * until the release, when [onMove] gets it. [onDragged] gets what to show meanwhile, and null when the drag ends. A
+ * scrolls up and down, and to the current lane when another track is current or the current one is changed, as by Undo,
+ * once no finger is on the lanes. A drag sideways moves a track: its start is held here until the release, when [onMove] gets it. [onDragged] gets what to show meanwhile, and null when the drag ends. A
  * screen reader moves a track by 1 s with [onNudge]. Times are ticks. [onColumns] is called each time the columns of a
  * shape are computed.
  */
@@ -129,6 +138,7 @@ internal fun TrackLanes(
     onColumns: () -> Unit = {},
 ) {
     var drag by remember { mutableStateOf<LaneDrag?>(null) }
+    val touches = remember { Touches() }
     val current = rememberUpdatedState(state)
     val dragged = rememberUpdatedState(onDragged)
     val choose = rememberUpdatedState(onChoose)
@@ -187,6 +197,7 @@ internal fun TrackLanes(
                             selected = track.id == state.currentId,
                             enabled = state.ready,
                             finger = finger,
+                            touches = touches,
                             // During a drag, what is shown stays that of the lane that is dragged.
                             onChoose = {
                                 if (drag == null) {
@@ -232,6 +243,7 @@ private fun Lane(
     selected: Boolean,
     enabled: Boolean,
     finger: Finger,
+    touches: Touches,
     onChoose: () -> Unit,
     onDragStart: () -> Unit,
     onDrag: () -> Unit,
@@ -250,8 +262,9 @@ private fun Lane(
         Modifier
     }
     val requester = remember { BringIntoViewRequester() }
-    LaunchedEffect(selected) {
+    LaunchedEffect(selected, track) {
         if (selected) {
+            snapshotFlow { touches.count }.first { it == 0 }
             // A track just added is not laid out yet.
             withFrameNanos {}
             requester.bringIntoView()
@@ -275,23 +288,32 @@ private fun Lane(
                     val slop = slop(down.type)
                     var id = down.id
                     var from = down.position.x
-                    while (true) {
-                        val event = awaitPointerEvent(PointerEventPass.Initial)
-                        val change = event.changes.firstOrNull { it.id == id } ?: break
-                        if (change.takenAway) {
-                            finger.takenAway = true
-                            break
+                    // The slop, on the side the drag went to, once it is one.
+                    var recognized = 0f
+                    touches.count++
+                    try {
+                        while (true) {
+                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                            val change = event.changes.firstOrNull { it.id == id } ?: break
+                            if (change.takenAway) {
+                                finger.takenAway = true
+                                break
+                            }
+                            val gone = change.position.x - from
+                            if (!finger.moved && abs(gone) > slop) {
+                                finger.moved = true
+                                recognized = if (gone > 0) slop else -slop
+                            }
+                            finger.travel = gone - recognized
+                            if (!change.pressed) {
+                                // As draggable does, the drag goes on with another finger of the lane.
+                                val other = event.changes.firstOrNull { it.pressed } ?: break
+                                id = other.id
+                                from = other.position.x - gone
+                            }
                         }
-                        finger.travel = change.position.x - from
-                        if (abs(finger.travel) > slop) {
-                            finger.moved = true
-                        }
-                        if (!change.pressed) {
-                            // As draggable does, the drag goes on with another finger of the lane.
-                            val other = event.changes.firstOrNull { it.pressed } ?: break
-                            id = other.id
-                            from = other.position.x - finger.travel
-                        }
+                    } finally {
+                        touches.count--
                     }
                 }
             }
@@ -350,20 +372,23 @@ private fun Lane(
 
 /**
  * The shape of [track] for [view] and one view more on each side, at the track's own start. A drag to [start] only moves
- * it sideways: its columns are not computed again.
+ * it sideways: its columns are not computed again, until it has gone further than a view. They are then computed around
+ * where it is, so that nothing is blank.
  */
 @Composable
 private fun LaneShape(track: Track, peaks: FloatArray, view: FrameRange, start: Long, onColumns: () -> Unit) {
-    val first = TimeLine.frames(view.first - track.start, track.sampleRate)
-    val length = TimeLine.frames(view.end - track.start, track.sampleRate) - first
+    val span = maxOf(1, view.end - view.first)
+    // Where the shape is computed: the track's start, moved by the whole views that the drag has passed.
+    val anchor = track.start + (start - track.start) / (span + 1) * span
+    val first = TimeLine.frames(view.first - anchor, track.sampleRate)
+    val length = TimeLine.frames(view.end - anchor, track.sampleRate) - first
     val around = FrameRange(first - length, first + 2 * length)
-    val views = maxOf(1.0, (view.end - view.first).toDouble())
     Box(
         Modifier.fillMaxSize()
             .layout { measurable, constraints ->
                 val width = constraints.maxWidth
                 val placeable = measurable.measure(Constraints.fixed(3 * width, constraints.maxHeight))
-                val shift = ((start - track.start) / views * width).roundToInt()
+                val shift = ((start - anchor).toDouble() / span * width).roundToInt()
                 layout(width, placeable.height) { placeable.place(shift - width, 0) }
             }
             .alpha(if (track.muted) MUTED_ALPHA else 1f),

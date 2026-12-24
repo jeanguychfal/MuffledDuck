@@ -121,8 +121,8 @@ class NavigatorTest {
         window.show(FrameRange(ticks(96_000), ticks(192_000)))
         waitForIdle()
         val pixels = pixels()
-        // From x = 210.8 to x = 419.6: its sides, over the whole height, and its top.
-        for (x in listOf(211, 419)) {
+        // From x = 210.8 to x = 419.6: its sides, 2 px on each, over the whole height, and its top.
+        for (x in listOf(210, 419)) {
             assertTrue("a side at $x", close(pixels[x, 8], onSurface))
         }
         assertTrue("the top", close(pixels[300, 0], onSurface))

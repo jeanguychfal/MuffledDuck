@@ -334,9 +334,10 @@ private class Drag(
             from = geometry.frameAt(down.position.x)
             val selection = start.selection
             if (grip != null && selection != null) {
-                // A grip does not jump to the finger.
+                // A grip does not jump to the finger: it moves by what the finger does from here, past the slop.
+                val recognized = down.position.x + if (position.x > down.position.x) slop else -slop
                 val edge = if (grip == Edge.Start) selection.first else selection.end
-                offset = down.position.x - geometry.xOf(track.ticksAt(edge))
+                offset = recognized - geometry.xOf(track.ticksAt(edge))
             }
         }
         if (selecting) {

@@ -602,14 +602,21 @@ class ImportControllerTest {
         io.runNext()
         scope.runCurrent()
         io.runNext()
-        assertTrue(folder.setWritable(false))
+        // The partial file can be neither renamed nor deleted. Windows: because it is open; a folder cannot be made
+        // read-only there. Elsewhere: because its folder is read-only.
+        val windows = System.getProperty("os.name").startsWith("Windows")
+        val held = if (windows) engine.targets.single().inputStream() else null
+        if (!windows) {
+            assertTrue(folder.setWritable(false))
+        }
         try {
             // Root writes all the same: run under setpriv, see docs/devlog/003-04.md.
-            assumeFalse(folder.canWrite())
+            assumeFalse(!windows && folder.canWrite())
             settle()
             assertEquals(ImportProblem.NotSaved, state.problem)
             assertTrue(lines.any { it.startsWith("discard of a take failed") })
         } finally {
+            held?.close()
             folder.setWritable(true)
         }
     }

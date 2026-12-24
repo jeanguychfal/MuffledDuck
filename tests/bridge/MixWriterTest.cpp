@@ -26,12 +26,14 @@
 namespace {
 
 // The largest allocation while g_watched: what is read from a file or worked out is allocated before it is used.
-std::atomic<bool> g_watched{false};
-std::atomic<std::size_t> g_largestAllocation{0};
+constinit std::atomic<bool> g_watched{false};
+constinit std::atomic<std::size_t> g_largestAllocation{0};
 /// The next allocation of this size throws std::bad_alloc. 0: none.
-std::atomic<std::size_t> g_failingSize{0};
-// Called through a pointer so that GCC does not pair it with the replaced operator new and warn.
-void (*const volatile g_free)(void*) = std::free;
+constinit std::atomic<std::size_t> g_failingSize{0};
+void freeMemory(void* memory) noexcept { std::free(memory); }
+// As in PeaksTest: a volatile pointer so that GCC does not take free() for a mismatch, and constinit because other
+// files delete memory before this one's variables are initialized at run time (MSVC, where std::free comes from a DLL).
+constinit void (*volatile g_free)(void*) noexcept = &freeMemory;
 
 void note(std::size_t size) noexcept {
     if (g_watched.load() && size > g_largestAllocation.load()) {

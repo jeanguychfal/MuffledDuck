@@ -108,6 +108,7 @@ Ideas accepted by the PO for later, not designed yet.
 |---|---|---|
 | "Share to MuffledDuck" from other phone apps | 004 | To settle: what happens when a sound is open or a take is running |
 | Import more formats: M4A, OGG | 004 | Not useful for now. Android can decode both; the PC needs code or a library for each |
+| Pause during the silence before a mix or an edit is heard | 005, review | Headphones unplugged, or another app that starts to play, in that short time do not stop it: it then plays on the speaker, or takes the sound back. Same in the editor since 003. The players of both apps must listen from the tap on **▶** |
 | Names that Windows reserves (`CON`, `AUX`, `NUL`...) for a recording | 004, review | An import or a rename with such a name may fail on some versions of Windows. Rare |
 
 ## Product Owner decisions

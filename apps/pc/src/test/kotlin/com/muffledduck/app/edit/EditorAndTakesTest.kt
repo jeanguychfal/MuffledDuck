@@ -39,6 +39,12 @@ private const val OTHER = "sax solo"
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class EditorAndTakesTest {
+    /** A folder whose free space the test sets. */
+    private class Folder(path: String) : File(path) {
+        var usableBytes = 1_000_000_000L
+        override fun getUsableSpace(): Long = usableBytes
+    }
+
     @get:Rule
     val temporary = TemporaryFolder()
 
@@ -46,6 +52,7 @@ class EditorAndTakesTest {
     private val player = FakeFilePlayer()
     private val tuner = FakeTunerEngine()
     private val recorder = FakeRecorderEngine()
+    private val calls = FakeCallMonitor()
     private val scope = TestScope(StandardTestDispatcher())
     private val dispatcher = StandardTestDispatcher(scope.testScheduler)
     private val audio = AudioController(tuner, FakeToneEngine(), scope, autoPoll = false, engineDispatcher = dispatcher)
@@ -54,7 +61,7 @@ class EditorAndTakesTest {
     private val posted = mutableListOf<() -> Unit>()
     private var holdPosts = false
 
-    private lateinit var folder: File
+    private lateinit var folder: Folder
     private lateinit var preview: File
     private lateinit var record: RecordController
     private lateinit var editor: EditController
@@ -65,7 +72,7 @@ class EditorAndTakesTest {
 
     @Before
     fun setUp() {
-        folder = temporary.newFolder("recordings")
+        folder = Folder(temporary.newFolder("recordings").path)
         preview = File(temporary.newFolder("cache"), "preview.wav")
         for ((name, ageSeconds) in listOf(NAME to 0, OTHER to 100)) {
             val file = File(folder, "$name.wav")
@@ -73,7 +80,7 @@ class EditorAndTakesTest {
             assertTrue(file.setLastModified(1_700_000_000_000L - ageSeconds * 1000L))
         }
         record = createRecordController(
-            audio, recorder, folder, FakeCallMonitor(), player, FakeRecordingSharer(), scope, dispatcher,
+            audio, recorder, folder, calls, player, FakeRecordingSharer(), scope, dispatcher,
             postToMain = { work -> if (holdPosts) posted.add(work) else work() }, editEngine = engine,
             previewFile = preview,
         )
@@ -344,6 +351,49 @@ class EditorAndTakesTest {
         assertTrue(state.blocked)
         stopTake()
         assertTrue(state.canSave)
+    }
+
+    @Test
+    fun aTakeThatDoesNotStartGivesTheEditorBack() {
+        openWithAnEdit()
+        val before = state
+        val refusals = listOf<Pair<String, (Boolean) -> Unit>>(
+            "a call" to { calls.active = it },
+            "no free space" to { folder.usableBytes = if (it) 0 else 1_000_000_000L },
+            "the engine" to { recorder.startSucceeds = !it },
+        )
+        for ((case, refuse) in refusals) {
+            refuse(true)
+            record.record()
+            assertTrue(case, state.blocked)
+            run()
+            assertEquals(case, TakePhase.Idle, record.state.value.phase)
+            assertEquals(case, before, state)
+            refuse(false)
+        }
+        assertEquals(0, recorder.starts)
+        editor.undo()
+        run()
+        assertEquals(0, state.edits)
+    }
+
+    @Test
+    fun aTakeEndedByLeavingTheAppGivesTheEditorBack() {
+        openWithAnEdit()
+        val before = state
+        for (heard in listOf(true, false)) {
+            record.record()
+            if (heard) {
+                hear()
+            }
+            record.setForeground(false)
+            run()
+            assertEquals(TakePhase.Idle, record.state.value.phase)
+            assertEquals(before, state)
+        }
+        editor.undo()
+        run()
+        assertEquals(0, state.edits)
     }
 
     // The list beside the editor

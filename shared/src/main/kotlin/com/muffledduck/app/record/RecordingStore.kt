@@ -15,7 +15,7 @@ internal fun Exception.describedWithout(file: File): String =
  * The folder of recordings. Blocking: audio-control thread only. Portable. Never throws.
  *
  * A take is written as "name.wav.part" and renamed "name.wav" when it ends. No rename overwrites a file. An edited
- * copy is written as "name.wav.saving", which is never recovered.
+ * copy and an import are written as "name.wav.saving", which is never recovered.
  * [durationMs] gives the length of a WAV file, or null if it cannot be read. [log] takes one line for each
  * failure, never with a name or a path.
  */
@@ -29,7 +29,7 @@ class RecordingStore(
     /**
      * Call once, before anything else: the interrupted takes, now in the list. Those without sound are deleted.
      * One that cannot be read is returned too, with a null length: it gets no notice. Unfinished saves of the editor
-     * are deleted first.
+     * and imports are deleted first.
      */
     fun recover(): List<Recording> {
         val saves = files(SAVING)
@@ -69,6 +69,13 @@ class RecordingStore(
         makeFolder()
         val edited = RecordingNames.edited(name, takenNames())
         return PendingTake(edited, File(folder, edited + SAVING))
+    }
+
+    /** A free name for an import wanted as [name], written as "name.wav.saving". [commit] and [discard] end it. */
+    fun newImport(name: String): PendingTake {
+        makeFolder()
+        val free = RecordingNames.firstFree(name, takenNames())
+        return PendingTake(free, File(folder, free + SAVING))
     }
 
     /** Null: the file stays ".part" and is recovered at the next start. */

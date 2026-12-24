@@ -76,6 +76,33 @@ class RecordingStoreTest {
     }
 
     @Test
+    fun anImportIsWrittenAsSavingUnderAFreeNameUntilItIsCommitted() {
+        file("Sax.wav", 1000)
+        file("sax (2).wav.part", 1000)
+
+        val first = store.newImport("sax")
+        assertEquals("sax (3)", first.name)
+        assertEquals("sax (3).wav.saving", first.partFile.name)
+        FakeRecorderEngine.writeWav(first.partFile, 2000)
+        assertEquals("sax (4)", store.newImport("sax").name)
+        assertEquals(listOf("Sax"), store.list().map { it.name })
+
+        assertEquals("sax (3)", store.commit(first)?.name)
+    }
+
+    @Test
+    fun aDiscardedImportAndOneInterruptedByTheEndOfTheAppLeaveNothing() {
+        val discarded = store.newImport("one")
+        FakeRecorderEngine.writeWav(discarded.partFile, 2000)
+        store.discard(discarded)
+        assertEquals(emptyList<String>(), content())
+
+        FakeRecorderEngine.writeWav(store.newImport("two").partFile, 2000)
+        assertEquals(emptyList<Recording>(), store.recover())
+        assertEquals(emptyList<String>(), content())
+    }
+
+    @Test
     fun aNewTakeIsAPartFileThatCommitRenames() {
         val take = store.newTake(start)
         assertEquals(startName, take.name)

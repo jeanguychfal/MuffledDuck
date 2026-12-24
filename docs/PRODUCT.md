@@ -14,7 +14,7 @@ Unmix has the most unknowns: its design may start earlier, alongside another fea
 | [001-record-audio](#001-record-audio) | Merged into `main` on 2026-12-23 | Record tab: takes saved as 24-bit WAV while recording, level meter, list to play, rename, share and delete |
 | [002-pc-shared-screens](#002-pc-shared-screens) | Merged into `main` on 2026-12-23 | The phone's five tabs on Windows, in a zip that brings its own Java |
 | [003-waveform-editing](#003-waveform-editing) | Built, waiting for the PO's review | **⋮ > Edit** in the Record tab, phone and PC: waveform, zoom, trim, cut, fades, undo, saved as a new recording |
-| [004-edit-tab-import](#004-edit-tab-import) | Waiting for the PO's approval | [Design](design/004-edit-tab-import.md), [ADR 0010](adr/0010-edit-tab-import.md) |
+| [004-edit-tab-import](#004-edit-tab-import) | In development | [Design](design/004-edit-tab-import.md), [ADR 0010](adr/0010-edit-tab-import.md) |
 | Autotune | Not started | Pitch detection. Pitch shifting is missing |
 | Unmix a file into tracks | Not started | [Brainstorm](brainstorm/plan-v2-separation.md) |
 | Mix several files together | Not started | WAV read and write, gain |
@@ -83,12 +83,26 @@ same shared screens.
 Editing gets its own tab. There, the user opens one of their recordings, or imports a sound from outside the app.
 Built on the branch and pull request of 003, before that one is merged.
 
+- The same formats on the phone and the PC, common ones only: WAV, MP3 and FLAC. The import is built so that others can be added.
+- **⋮ > Edit** in the Record tab goes to the Edit tab and opens the recording there.
+
+## Backlog
+
+Ideas accepted by the PO for later, not designed yet.
+
+| Idea | From | Note |
+|---|---|---|
+| "Share to MuffledDuck" from other phone apps | 004 | To settle: what happens when a sound is open or a take is running |
+| Import more formats: M4A, OGG | 004 | Not useful for now. Android can decode both; the PC needs code or a library for each |
+
 ## Product Owner decisions
 
 Newest first. The PM adds a line for each decision.
 
 | Date | Decision | Details |
 |---|---|---|
+| 2026-12-24 | 004: development starts, with these changes. Import takes a file wherever it comes from, on the phone and the PC, in common formats only; the import must be able to support more later; no M4A for now. "Share to MuffledDuck" goes to the backlog. **⋮ > Edit** stays in the Record tab: it switches to the Edit tab and opens the recording | [004](#004-edit-tab-import) |
+| 2026-12-24 | Navigation: when a new tool no longer fits in the bar, a hamburger menu that selects a group of features may be used | [design of 004](design/004-edit-tab-import.md) |
 | 2026-12-23 | 004: editing is a tab of its own, where recordings are opened and sounds from other sources are imported. This replaces choice 1 of 003 (editor inside the Record tab). Same branch and pull request as 003 | [004](#004-edit-tab-import) |
 | 2026-12-23 | 003: no approval is asked during the work, neither for the design nor for the pull request into `main`. The PO reviews everything once that pull request is open; the PM settles open points with the simplest choice and lists them there | [003](#003-waveform-editing) |
 | 2026-12-23 | 002: the PO is away for the night and reviews everything at the end. Development starts without their approval of the design; the PM settles open points with the simplest choice and lists them at delivery | [002](#002-pc-shared-screens) |

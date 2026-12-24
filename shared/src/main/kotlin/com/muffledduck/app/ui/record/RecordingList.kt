@@ -271,8 +271,8 @@ internal fun PlayButton(name: String, playing: Boolean, enabled: Boolean, onPlay
 }
 
 /**
- * The ⋮ of a row: edit, rename, share, delete. The recording that is open in the editor keeps its file: it cannot be
- * renamed or deleted, and the menu says why.
+ * The ⋮ of a row: edit, rename, share, delete. The recording that is open in the editor, or used in the mix, keeps its
+ * file: it cannot be renamed or deleted, and the menu says why.
  */
 @Composable
 private fun RowMenu(
@@ -303,8 +303,11 @@ private fun RowMenu(
             val importing by record.importer.state.collectAsState()
             val edited by record.editor.state.collectAsState()
             val inEditor by record.editor.recording.collectAsState()
-            val canEdit = remember(take.phase, importing.phase, edited?.phase) { record.canEdit() }
-            val free = inEditor?.file != recording.file
+            val mix by record.mixer.state.collectAsState()
+            val used by record.mixer.used.collectAsState()
+            val canEdit = remember(take.phase, importing.phase, edited?.phase, mix.saving) { record.canEdit() }
+            val edits = inEditor?.file == recording.file
+            val free = !edits && recording.file !in used
             DropdownMenuItem(
                 text = { Text(phrase(Phrases.recordingEdit)) },
                 onClick = {
@@ -316,7 +319,7 @@ private fun RowMenu(
             )
             if (!free) {
                 Text(
-                    phrase(Phrases.openInEditTab),
+                    phrase(if (edits) Phrases.openInEditTab else Phrases.usedInMix),
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp).testTag("menu_open_note"),
                     style = MaterialTheme.typography.labelMedium,
                     color = dimColor(),

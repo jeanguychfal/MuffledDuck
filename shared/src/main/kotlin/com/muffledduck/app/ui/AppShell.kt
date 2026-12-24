@@ -101,9 +101,10 @@ fun AppShell(
         }
 
         LaunchedEffect(tool) {
-            // The editor is heard in its own tab only.
+            // The editor and the mix are heard in their own tab only.
             if (tool.id != EditTool.id) {
                 context.record.editor.pause()
+                context.record.mixer.pause()
             }
             // In this order, the microphone is not opened only to be changed or closed again at once.
             if (onRecordTab) {

@@ -777,6 +777,189 @@ class ScreenshotTest {
     @Test @Config(qualifiers = RecordToolTest.SMALL_LANDSCAPE)
     fun editorTakeSmallLandscape() = captureEditorDuringATake("editor_take_small_landscape")
 
+    // The mix: the list, the sounds in their states and the menu of a recording that is used in it (AC27).
+
+    private enum class Mix { List, One, Four, Muted, TooLoud, Take }
+
+    /** Four takes of these lengths, the newest last, with a shape that looks like a take. */
+    private val mixTakes = listOf("voice" to 12_000L, "drums" to 20_000L, "sax solo" to 38_000L, "guitar_E2" to 42_000L)
+
+    private fun mixApp(): Pair<TestApp, RecordController> {
+        val app = TestApp(Settings(theme = ThemeMode.Dark))
+        val engine = EditEngine { file ->
+            app.editing.open(file)?.let { session ->
+                object : EditSession by session {
+                    override fun peaks(): FloatArray? = shaped(session.peaks())
+                }
+            }
+        }
+        mixTakes.forEachIndexed { age, (name, durationMs) ->
+            val file = File(app.folder, "$name.wav")
+            file.writeText(durationMs.toString().padStart((durationMs * 144).toInt(), '0'))
+            file.setLastModified(1_700_000_000_000 + age * 1000L)
+        }
+        val record = createRecordController(
+            app.audio, app.recorder, app.folder, app.calls, app.player, FakeRecordingSharer(),
+            CoroutineScope(Dispatchers.Unconfined), Dispatchers.Unconfined, postToMain = { it() },
+            editEngine = engine, previewFile = app.preview, mixEngine = app.mixing,
+        )
+        record.start()
+        // Longer than any mix here.
+        app.player.durationMs = 120_000
+        return app to record
+    }
+
+    private fun addToMix(app: TestApp, record: RecordController, vararg names: String) {
+        for (name in names) {
+            app.editing.numFrames = mixTakes.first { it.first == name }.second * 48
+            record.mixer.add(record.recordings.value!!.first { it.name == name })
+        }
+    }
+
+    /** Four sounds, placed as in the sketches, the sax chosen. */
+    private fun addFour(app: TestApp, record: RecordController) {
+        addToMix(app, record, "guitar_E2", "sax solo", "drums", "voice")
+        val mixer = record.mixer
+        val ids = mixer.state.value.sounds.map { it.id }
+        mixer.moveTo(ids[1], 1235)
+        mixer.moveTo(ids[2], 400)
+        mixer.moveTo(ids[3], 2500)
+        mixer.setLevel(ids[1], -3)
+        mixer.select(ids[1])
+    }
+
+    /**
+     * The mix in [state]. At the normal text size, everything is visible without scrolling, but for the lanes during a
+     * take; with large text, everything is reached by scrolling.
+     */
+    private fun captureMix(state: Mix, size: String, largeText: Boolean = false) {
+        val (app, record) = mixApp()
+        compose.setContent {
+            val screen = @Composable {
+                MuffledDuckApp(ToolContext(app.audio, app.store, record), onRequestMicPermission = {}, initialToolId = "edit")
+            }
+            if (largeText) {
+                LargeText(screen)
+            } else {
+                screen()
+            }
+        }
+        compose.waitForIdle()
+        val mixer = record.mixer
+        compose.runOnUiThread {
+            mixer.show()
+            when (state) {
+                Mix.List -> Unit
+                Mix.One -> addToMix(app, record, "guitar_E2")
+                Mix.Four -> addFour(app, record)
+                Mix.Muted -> {
+                    addToMix(app, record, "guitar_E2", "drums")
+                    mixer.setMuted(mixer.state.value.sounds[1].id, true)
+                }
+                Mix.TooLoud -> {
+                    addFour(app, record)
+                    app.mixing.turnedDownDb = 4f
+                    mixer.seekTo(12_340)
+                    mixer.play()
+                }
+                Mix.Take -> {
+                    addFour(app, record)
+                    record.record()
+                    app.recorder.hear(42_000)
+                    record.pollOnce(0)
+                }
+            }
+        }
+        compose.waitForIdle()
+        val name = if (largeText) "large_text" else state.name.lowercase()
+        if (state != Mix.List) {
+            val lanes = mixer.state.value.sounds.map { "mix_lane_${it.id}" }
+            val fixed = listOf("mix_back", "mix_save", "play_Mix", "mix_position")
+            val rows = listOf("mix_name", "mix_mute", "mix_remove", "mix_earlier", "mix_start", "mix_later", "mix_level")
+            val add = if (lanes.size < 4) listOf("mix_add") else emptyList()
+            for (tag in fixed) {
+                assertWhole(tag)
+            }
+            if (largeText) {
+                for (tag in rows + lanes + "mix_info" + add) {
+                    compose.onNodeWithTag(tag).performScrollTo()
+                    compose.waitForIdle()
+                    assertWhole(tag)
+                }
+                // The picture shows the screen as it opens.
+                compose.onNodeWithTag("mix_info").performScrollTo()
+                compose.onNodeWithTag("mix_name").performScrollTo()
+            } else {
+                val visible = if (state == Mix.Take) emptyList() else lanes + add
+                for (tag in rows + visible + "mix_info") {
+                    assertWhole(tag)
+                }
+            }
+        } else {
+            for (tag in listOf("mix_back", "mix_add_guitar_E2", "mix_import_first")) {
+                assertWhole(tag)
+            }
+        }
+        captureRoot("mix_${name}_$size")
+    }
+
+    @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
+    fun mixListSmallPortrait() = captureMix(Mix.List, "small_portrait")
+    @Test @Config(qualifiers = RecordToolTest.SMALL_LANDSCAPE)
+    fun mixListSmallLandscape() = captureMix(Mix.List, "small_landscape")
+    @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
+    fun mixOneSmallPortrait() = captureMix(Mix.One, "small_portrait")
+    @Test @Config(qualifiers = RecordToolTest.SMALL_LANDSCAPE)
+    fun mixOneSmallLandscape() = captureMix(Mix.One, "small_landscape")
+    @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
+    fun mixFourSmallPortrait() = captureMix(Mix.Four, "small_portrait")
+    @Test @Config(qualifiers = RecordToolTest.SMALL_LANDSCAPE)
+    fun mixFourSmallLandscape() = captureMix(Mix.Four, "small_landscape")
+    @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
+    fun mixMutedSmallPortrait() = captureMix(Mix.Muted, "small_portrait")
+    @Test @Config(qualifiers = RecordToolTest.SMALL_LANDSCAPE)
+    fun mixMutedSmallLandscape() = captureMix(Mix.Muted, "small_landscape")
+    @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
+    fun mixTooLoudSmallPortrait() = captureMix(Mix.TooLoud, "small_portrait")
+    @Test @Config(qualifiers = RecordToolTest.SMALL_LANDSCAPE)
+    fun mixTooLoudSmallLandscape() = captureMix(Mix.TooLoud, "small_landscape")
+    @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
+    fun mixTakeSmallPortrait() = captureMix(Mix.Take, "small_portrait")
+    @Test @Config(qualifiers = RecordToolTest.SMALL_LANDSCAPE)
+    fun mixTakeSmallLandscape() = captureMix(Mix.Take, "small_landscape")
+    @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
+    fun mixLargeTextSmallPortrait() = captureMix(Mix.Four, "small_portrait", largeText = true)
+    @Test @Config(qualifiers = RecordToolTest.SMALL_LANDSCAPE)
+    fun mixLargeTextSmallLandscape() = captureMix(Mix.Four, "small_landscape", largeText = true)
+
+    private fun captureUsedMenu(file: String) {
+        val (app, record) = mixApp()
+        compose.setContent {
+            MuffledDuckApp(ToolContext(app.audio, app.store, record), onRequestMicPermission = {}, initialToolId = "record")
+        }
+        compose.waitForIdle()
+        compose.runOnUiThread {
+            record.mixer.show()
+            addToMix(app, record, "guitar_E2")
+        }
+        compose.waitForIdle()
+        openMenuAndCapture(file)
+    }
+
+    @OptIn(ExperimentalRoborazziApi::class)
+    private fun openMenuAndCapture(file: String) {
+        compose.onNodeWithTag("menu_guitar_E2").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("menu_delete").assertIsDisplayed()
+        compose.onNodeWithText("Used in the mix").assertIsDisplayed()
+        captureScreenRoboImage("build/outputs/roborazzi/$file.png")
+    }
+
+    @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
+    fun recordMenuUsedInMixSmallPortrait() = captureUsedMenu("record_menu_used_portrait")
+    @Test @Config(qualifiers = RecordToolTest.SMALL_LANDSCAPE)
+    fun recordMenuUsedInMixSmallLandscape() = captureUsedMenu("record_menu_used_landscape")
+
     // The names of the tabs: one line each, and not cut.
 
     private fun assertTabLabels(fontScale: Float) {

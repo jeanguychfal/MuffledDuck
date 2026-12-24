@@ -216,7 +216,8 @@ class EditTabTest {
         onNodeWithTag("import_button").assertTextEquals("Import a sound")
         text("import_hint", "WAV, MP3 or FLAC, up to 31 minutes. A mono copy is added to your recordings.")
         text("edit_footer", "Play, rename or delete them in the Record tab.")
-        enabled("import_button", "edit_row_take", "edit_row_guitar_E2")
+        onNodeWithTag("mix_sounds").assertTextEquals("Mix sounds")
+        enabled("import_button", "mix_sounds", "edit_row_take", "edit_row_guitar_E2")
         gone("editor", "import_error", "edit_blocked", "import_progress")
         assertEquals(listOf("guitar_E2", "take"), names())
         assertTrue(top("edit_row_guitar_E2") < top("edit_row_take"))
@@ -273,9 +274,9 @@ class EditTabTest {
         onNodeWithTag("import_progress").assertContentDescriptionEquals("Importing sax solo, 40 percent")
         enabled("import_cancel")
         disabled("edit_row_take", "edit_row_guitar_E2")
-        gone("import_button", "import_hint", "import_error")
+        gone("import_button", "mix_sounds", "import_hint", "import_error")
         click("import_cancel")
-        enabled("import_button", "edit_row_take")
+        enabled("import_button", "mix_sounds", "edit_row_take")
         gone("import_name", "import_progress", "import_cancel", "import_error")
         assertEquals(listOf("guitar_E2", "take"), names())
     }
@@ -397,7 +398,7 @@ class EditTabTest {
         click("nav_edit")
         text("import_error", "The import stopped because a recording started.")
         text("edit_blocked", "Stop recording to edit.")
-        disabled("import_button", "edit_row_take", "edit_row_guitar_E2")
+        disabled("import_button", "mix_sounds", "edit_row_take", "edit_row_guitar_E2")
         onNodeWithTag("record_strip").assertIsDisplayed()
         record.interrupt()
         waitForIdle()
@@ -673,7 +674,9 @@ class EditTabTest {
         for (tag in listOf("nav_tuner", "nav_spectrum", "nav_record", "nav_edit", "nav_piano", "nav_settings")) {
             onNodeWithTag(tag).assertIsDisplayed()
         }
-        val controls = listOf("import_button", "import_hint", "edit_list", "edit_row_guitar_E2", "edit_row_take", "edit_footer")
+        val controls = listOf(
+            "import_button", "mix_sounds", "import_hint", "edit_list", "edit_row_guitar_E2", "edit_row_take", "edit_footer",
+        )
         for (tag in controls) {
             onNodeWithTag(tag).assertIsDisplayed()
             val node = onNodeWithTag(tag).fetchSemanticsNode()

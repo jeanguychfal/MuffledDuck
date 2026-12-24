@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -62,9 +64,9 @@ private const val DIMMED_ALPHA = 0.38f
 internal val LocalPickSound = staticCompositionLocalOf<() -> Unit> { {} }
 
 /**
- * The first screen of the Edit tab: Import a sound above the recordings, or beside them in landscape. The list scrolls;
- * the import's column does only where it does not fit: in a low landscape window, or in portrait when it would take more
- * than half of the height. During a take, all of it waits.
+ * The first screen of the Edit tab: Import a sound and Mix sounds above the recordings, or beside them in landscape.
+ * The list scrolls; the import's column does only where it does not fit: in a low landscape window, or in portrait when
+ * it would take more than half of the height. During a take, all of it waits.
  */
 @Composable
 internal fun EditHome(context: ToolContext, landscape: Boolean) {
@@ -95,7 +97,8 @@ internal fun EditHome(context: ToolContext, landscape: Boolean) {
     }
 }
 
-/** The button and what it takes, or the import in progress; under them, why nothing was added, or what waits. */
+/** The two buttons and what the import takes, or the import in progress; under them, why nothing was added, or what waits. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ImportArea(context: ToolContext, modifier: Modifier) {
     val take by context.record.state.collectAsState()
@@ -105,8 +108,21 @@ private fun ImportArea(context: ToolContext, modifier: Modifier) {
     val style = MaterialTheme.typography.bodyMedium
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (importing.phase == ImportPhase.Idle) {
-            Button(onClick = pick, enabled = idle, modifier = Modifier.testTag("import_button")) {
-                Text(phrase(Phrases.importSound))
+            // One below the other where the two do not fit side by side.
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Button(onClick = pick, enabled = idle, modifier = Modifier.testTag("import_button")) {
+                    Text(phrase(Phrases.importSound))
+                }
+                Button(
+                    onClick = context.record.mixer::show,
+                    enabled = idle,
+                    modifier = Modifier.testTag("mix_sounds"),
+                ) {
+                    Text(phrase(Phrases.mixSounds))
+                }
             }
             Text(
                 phrase(Phrases.importHint),
@@ -208,7 +224,15 @@ private fun Recordings(context: ToolContext, oneLine: Boolean, modifier: Modifie
                 }
             }
             items(list, key = { it.name }) { recording ->
-                RecordingToEdit(recording, enabled, oneLine) { context.record.edit(recording) }
+                val duration = recording.durationMs?.let { takeTime((it / 1000).toInt()) }
+                val label = if (duration == null) {
+                    phrase(Phrases.editRow, recording.name)
+                } else {
+                    phrase(Phrases.editRowWithLength, recording.name, duration)
+                }
+                RecordingChoice(recording, label, "edit_row_${recording.name}", enabled, oneLine) {
+                    context.record.edit(recording)
+                }
             }
         }
         Text(
@@ -220,17 +244,20 @@ private fun Recordings(context: ToolContext, oneLine: Boolean, modifier: Modifie
     }
 }
 
+/** A recording to tap: here, and in the list of the mix. [label] says what a tap does. */
 @Composable
-private fun RecordingToEdit(recording: Recording, enabled: Boolean, oneLine: Boolean, onClick: () -> Unit) {
+internal fun RecordingChoice(
+    recording: Recording,
+    label: String,
+    tag: String,
+    enabled: Boolean,
+    oneLine: Boolean,
+    onClick: () -> Unit,
+) {
     val duration = recording.durationMs?.let { takeTime((it / 1000).toInt()) }
-    val label = if (duration == null) {
-        phrase(Phrases.editRow, recording.name)
-    } else {
-        phrase(Phrases.editRowWithLength, recording.name, duration)
-    }
     Box(
         Modifier.fillMaxWidth()
-            .testTag("edit_row_${recording.name}")
+            .testTag(tag)
             .clickable(enabled = enabled, onClick = onClick)
             .semantics { contentDescription = label }
             .heightIn(min = 48.dp),

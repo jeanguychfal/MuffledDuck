@@ -156,6 +156,28 @@ class RecordingDialogsTest {
         compose.onNodeWithTag("menu_delete").assertIsNotEnabled()
     }
 
+    // AC22 of the mix
+
+    @Test
+    fun aRecordingUsedInTheMixIsNeitherRenamedNorDeletedUntilItIsRemoved() {
+        showWith("old", "other")
+        compose.runOnUiThread {
+            app.record.mixer.show()
+            app.record.mixer.add(app.record.recordings.value!!.first { it.name == "old" })
+        }
+        click("menu_old")
+        compose.onNodeWithText("Used in the mix").assertIsDisplayed()
+        compose.onNodeWithTag("menu_edit").assertIsEnabled()
+        compose.onNodeWithTag("menu_share").assertIsEnabled()
+        compose.onNodeWithTag("menu_rename").assertIsNotEnabled()
+        compose.onNodeWithTag("menu_delete").assertIsNotEnabled()
+        compose.runOnUiThread { app.record.mixer.remove(app.record.mixer.state.value.sounds.single().id) }
+        compose.waitForIdle()
+        compose.onNodeWithText("Used in the mix").assertDoesNotExist()
+        compose.onNodeWithTag("menu_rename").assertIsEnabled()
+        compose.onNodeWithTag("menu_delete").assertIsEnabled()
+    }
+
     private fun assertMenuDisabled() {
         compose.onNodeWithTag("menu_old").assertIsNotEnabled()
         click("menu_old")

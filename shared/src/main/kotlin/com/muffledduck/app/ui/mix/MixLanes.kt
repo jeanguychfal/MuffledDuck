@@ -63,9 +63,11 @@ import com.muffledduck.app.mix.MixState
 import com.muffledduck.app.mix.MixTime
 import com.muffledduck.app.ui.Phrases
 import com.muffledduck.app.ui.edit.WaveShape
+import com.muffledduck.app.ui.edit.slop
 import com.muffledduck.app.ui.edit.takenAway
 import com.muffledduck.app.ui.phrase
 import com.muffledduck.app.ui.tuner.dimColor
+import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 import kotlinx.coroutines.flow.StateFlow
@@ -103,6 +105,12 @@ private class Finger {
 
     /** A finger, or the left button of the mouse. */
     var primary = true
+
+    /** It has gone further sideways than a click or a tap may. */
+    var moved = false
+
+    /** The drag of its lane has started, and nothing is moved yet. */
+    var waiting = false
 }
 
 /**
@@ -151,6 +159,12 @@ internal fun MixLanes(
         val latestWidth = rememberUpdatedState(width)
 
         fun follow(sound: MixSound, finger: Finger) {
+            if (finger.waiting && finger.moved && drag == null) {
+                finger.waiting = false
+                val scale = MixTime.scaleCs(current.value.sounds)
+                drag = LaneDrag(sound.id, sound.startCs, scale, sound.startCs)
+                dragged.value(sound.startCs)
+            }
             val held = drag?.takeIf { it.id == sound.id } ?: return
             val wide = latestWidth.value
             val by = (finger.travel.toDouble() / wide * held.scaleCs).roundToLong()
@@ -177,21 +191,24 @@ internal fun MixLanes(
                         width = width,
                         density = density,
                         finger = finger,
-                        onSelect = { select.value(sound.id) },
+                        // During a drag, what is shown stays that of the lane that is dragged.
+                        onSelect = {
+                            if (drag == null) {
+                                select.value(sound.id)
+                            }
+                        },
                         onDragStart = {
                             if (drag == null && finger.primary) {
-                                val now = latest.value
-                                select.value(now.id)
-                                val scale = MixTime.scaleCs(current.value.sounds)
-                                drag = LaneDrag(now.id, now.startCs, scale, now.startCs)
-                                dragged.value(now.startCs)
-                                follow(now, finger)
+                                select.value(sound.id)
+                                finger.waiting = true
+                                follow(latest.value, finger)
                             }
                         },
                         onDrag = { follow(latest.value, finger) },
                         onDragStop = {
                             follow(latest.value, finger)
                             val held = drag?.takeIf { it.id == sound.id }
+                            finger.waiting = false
                             end(sound.id)
                             if (held != null && !finger.takenAway && current.value.ready) {
                                 move.value(sound.id, held.startCs)
@@ -244,17 +261,29 @@ private fun Lane(
                     val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                     finger.travel = 0f
                     finger.takenAway = false
+                    finger.moved = false
+                    finger.waiting = false
                     finger.primary = down.type != PointerType.Mouse || currentEvent.buttons.isPrimaryPressed
+                    // A mouse starts a drag after almost nothing: a click that shakes is not one.
+                    val slop = slop(down.type)
+                    var id = down.id
+                    var from = down.position.x
                     while (true) {
                         val event = awaitPointerEvent(PointerEventPass.Initial)
-                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                        val change = event.changes.firstOrNull { it.id == id } ?: break
                         if (change.takenAway) {
                             finger.takenAway = true
                             break
                         }
-                        finger.travel = change.position.x - down.position.x
+                        finger.travel = change.position.x - from
+                        if (abs(finger.travel) > slop) {
+                            finger.moved = true
+                        }
                         if (!change.pressed) {
-                            break
+                            // As draggable does, the drag goes on with another finger of the lane.
+                            val other = event.changes.firstOrNull { it.pressed } ?: break
+                            id = other.id
+                            from = other.position.x - finger.travel
                         }
                     }
                 }

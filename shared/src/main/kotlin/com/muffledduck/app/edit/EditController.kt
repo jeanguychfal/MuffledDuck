@@ -24,6 +24,7 @@ private const val CURSOR_PERIOD_MS = 33L
  * Called on the main thread. The sound and the files are handled on [engineDispatcher] (the audio-control thread, the
  * same instance as [playback], so that its order replaces locks) and the outcome is posted back with [postToMain].
  * [scope] is a main-thread scope. Outcomes of an editor closed meanwhile are recognized by a number and ignored.
+ * A take blocks the editor ([setBlocked]): it keeps everything, and no command changes it (ADR 0010).
  * [previewFile] holds what is heard when it is not the recording itself; null: that cannot be played. [log] takes one
  * line for each failure, never with a name or a path. [onSaved] gets the list with the new recording.
  */
@@ -57,8 +58,16 @@ class EditController(
     /** Apart from [state], so that the shell is not redrawn with the cursor. */
     val isOpen: StateFlow<Boolean> = _isOpen.asStateFlow()
 
-    /** True while nothing may be opened: a take. Set by RecordController. */
-    internal var blocked: () -> Boolean = { false }
+    private val _recording = MutableStateFlow<Recording?>(null)
+
+    /** The open recording, or null. */
+    val recording: StateFlow<Recording?> = _recording.asStateFlow()
+
+    /** A take runs. Apart from [state], which may be null. */
+    private var blocked = false
+
+    /** Asked for while the open one had edits: opened if they are discarded. */
+    private var requested: Recording? = null
 
     private var number = 0
     private var current: Opened? = null
@@ -78,12 +87,38 @@ class EditController(
     /** Counts the preparations and their cancellations. */
     private var wish = 0
 
-    /** Closes the playback of the list first. */
+    /** While blocked, playback is paused, the question is closed, and no command works. Set by RecordController. */
+    internal fun setBlocked(value: Boolean) {
+        blocked = value
+        if (value) {
+            pause()
+            requested = null
+        }
+        val s = _state.value ?: return
+        _state.value = s.copy(blocked = value, askingToDiscard = s.askingToDiscard && !value)
+    }
+
+    /**
+     * Opens [recording] in place of the open one, if there is one. If that one has edits, or one being worked out, it
+     * asks first and opens [recording] once they are discarded. Nothing if [recording] is open already, during a take
+     * or during a save. The playback of the list goes on.
+     */
     fun open(recording: Recording) {
-        if (current != null || blocked()) {
+        if (blocked) {
             return
         }
-        playback.close()
+        val s = _state.value
+        if (s != null) {
+            if (current?.recording?.file == recording.file || s.phase == EditPhase.Saving) {
+                return
+            }
+            if (s.edits > 0 || s.busy) {
+                requested = recording
+                _state.value = s.copy(askingToDiscard = true)
+                return
+            }
+            close()
+        }
         val mine = Opened(++number, recording)
         current = mine
         selections.clear()
@@ -105,6 +140,7 @@ class EditController(
             askingToDiscard = false,
         )
         _isOpen.value = true
+        _recording.value = recording
         playbackJob = scope.launch { playback.state.collect { followPlayback() } }
         scope.launch(engineDispatcher) { load(mine) }
     }
@@ -112,9 +148,10 @@ class EditController(
     /** Asks first if there are edits, or one is being worked out; does nothing while saving. */
     fun leave() {
         val s = _state.value ?: return
-        if (s.phase == EditPhase.Saving) {
+        if (blocked || s.phase == EditPhase.Saving) {
             return
         }
+        requested = null
         if (s.edits > 0 || s.busy) {
             _state.value = s.copy(askingToDiscard = true)
         } else {
@@ -124,14 +161,19 @@ class EditController(
 
     fun cancelLeaving() {
         val s = _state.value ?: return
+        requested = null
         _state.value = s.copy(askingToDiscard = false)
     }
 
+    /** Closes the editor, then opens the recording that was asked for, if any. */
     fun discard() {
         val s = _state.value ?: return
-        if (s.phase != EditPhase.Saving) {
-            close()
+        if (blocked || s.phase == EditPhase.Saving) {
+            return
         }
+        val next = requested
+        close()
+        next?.let(::open)
     }
 
     /** Moves the cursor; outside the selection, it also removes it. Playback goes on from there. */
@@ -269,13 +311,23 @@ class EditController(
             return
         }
         pause()
-        playback.close()
+        // Forgotten here: what the list plays during the save is not the editor's to close when it ends.
+        releasePlayback()
         val s = _state.value ?: return
         _state.value = s.copy(phase = EditPhase.Saving, busy = true, problem = null)
         scope.launch(engineDispatcher) { writeRecording(mine, s.edits) }
     }
 
-    private fun ready(): EditState? = _state.value?.takeIf { it.phase == EditPhase.Ready && !it.busy }
+    private fun ready(): EditState? = _state.value?.takeIf { it.phase == EditPhase.Ready && !it.busy && !it.blocked }
+
+    /** Closes the playback if the player holds what the editor opened, and not something the list plays. */
+    private fun releasePlayback() {
+        val part = opened ?: return
+        opened = null
+        if (playback.state.value.recording?.file == part.file) {
+            playback.close()
+        }
+    }
 
     /** Engine thread. */
     private fun load(mine: Opened) {
@@ -318,14 +370,15 @@ class EditController(
         val mine = current ?: return
         cancelPreparation()
         following = false
-        opened = null
+        releasePlayback()
         current = null
+        requested = null
         number++
         playbackJob?.cancel()
         playbackJob = null
-        playback.close()
         _state.value = null
         _isOpen.value = false
+        _recording.value = null
         // After whatever was asked of the audio-control thread for this recording.
         scope.launch(engineDispatcher) {
             mine.session?.close()
@@ -508,8 +561,8 @@ class EditController(
     }
 
     private fun cannotPlay() {
+        // [opened] stays: a player that failed is still the editor's to close.
         following = false
-        opened = null
         log("editor: cannot be played")
         _state.value = _state.value?.copy(playing = false, problem = EditProblem.CannotPlay)
     }

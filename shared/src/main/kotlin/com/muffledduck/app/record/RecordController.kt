@@ -5,6 +5,7 @@ import com.muffledduck.app.audio.InputHold
 import com.muffledduck.app.audio.InputSource
 import com.muffledduck.app.edit.EditController
 import com.muffledduck.app.edit.EditEngine
+import com.muffledduck.app.edit.EditPhase
 import java.io.File
 import java.time.Clock
 import java.time.LocalDateTime
@@ -101,15 +102,11 @@ class RecordController(
     /** Newest first; null until read once. */
     val recordings: StateFlow<List<Recording>?> = _recordings.asStateFlow()
 
-    /** No take starts while it is open. */
+    /** Blocked while a take runs. */
     val editor: EditController = EditController(
         editEngine, store, previewFile, playback, scope, engineDispatcher, postToMain, log,
         onSaved = { _recordings.value = it },
     )
-
-    init {
-        editor.blocked = { _state.value.phase != TakePhase.Idle }
-    }
 
     /** The take in progress, if any. Written on the main thread. */
     @Volatile private var take: Take? = null
@@ -149,9 +146,11 @@ class RecordController(
     }
 
     fun record() {
-        if (_state.value.phase != TakePhase.Idle || editor.state.value != null) {
+        if (_state.value.phase != TakePhase.Idle) {
             return
         }
+        // First: its pause gives up its hold on the microphone, before the take takes its own.
+        editor.setBlocked(true)
         val mine = Take()
         take = mine
         _state.value = RecordState(TakePhase.Starting)
@@ -179,6 +178,17 @@ class RecordController(
     fun dismissNotice() {
         _state.value = _state.value.copy(notice = heldNotice)
         heldNotice = null
+    }
+
+    /** False during a take or a save of the editor: nothing can then be opened in it. */
+    fun canEdit(): Boolean =
+        _state.value.phase == TakePhase.Idle && editor.state.value?.phase != EditPhase.Saving
+
+    /** Opens [recording] in the editor, which may ask first: see [EditController.open]. Nothing if not [canEdit]. */
+    fun edit(recording: Recording) {
+        if (canEdit()) {
+            editor.open(recording)
+        }
     }
 
     fun rename(recording: Recording, newName: String) {
@@ -316,6 +326,7 @@ class RecordController(
             _recordings.value = list
             take = null
             _state.value = RecordState(notice = notice)
+            editor.setBlocked(false)
             audio.setInputHold(InputHold.None)
         }
     }
@@ -331,7 +342,8 @@ class RecordController(
     }
 
     private fun changeFile(recording: Recording, change: () -> Unit) {
-        if (_state.value.phase != TakePhase.Idle) {
+        // The recording open in the editor keeps its file.
+        if (_state.value.phase != TakePhase.Idle || editor.recording.value?.file == recording.file) {
             return
         }
         if (playback.state.value.recording?.file == recording.file) {

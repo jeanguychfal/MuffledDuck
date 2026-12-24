@@ -17,7 +17,7 @@ Only these may change, plus the dev log `docs/devlog/004-04.md`.
 - Create `S/edit/{ImportEngine,ImportController,PickedSound}.kt`, `F/fakes/FakeImport.kt` (engine, chosen file, a dispatcher advanced by hand),
   `PT/edit/{ImportController,ImportedName}Test.kt`
 - Change `S/record/{RecordController,RecordingStore,RecordingNames}.kt`, `S/RecordWiring.kt`, `F/ui/TestApp.kt`, `AT/record/RecordingStoreTest.kt`,
-  `P/pc/PcLoop.kt`, `PT/pc/PcLoopTest.kt`
+  `P/pc/PcLoop.kt`, `PT/pc/PcLoopTest.kt`, `PT/edit/EditorAndTakesTest.kt` (point 3)
 
 Short names: `S/` = `shared/src/main/kotlin/com/muffledduck/app/`, `F/` = `shared/src/testFixtures/kotlin/com/muffledduck/app/`,
 `A/` = `android/app/src/main/java/com/muffledduck/app/`, `AT/` = `android/app/src/test/java/com/muffledduck/app/`,
@@ -27,6 +27,8 @@ Short names: `S/` = `shared/src/main/kotlin/com/muffledduck/app/`, `F/` = `share
 
 1. The import by the table "One import"; cancel, late ends, stop for a take.
 2. Names, partial files, messages, the computer kept awake during an import.
+3. From the review of 004-03: test that a take that fails to start (a call, no free space, refused by the engine), or that ends because the app is left, gives the
+   open editor back with its edits.
 
 ## Done when
 

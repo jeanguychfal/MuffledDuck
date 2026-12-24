@@ -24,6 +24,8 @@ Short names: `S/` = `shared/src/main/kotlin/com/muffledduck/app/`, `F/` = `share
 ## To do
 
 1. `ImportJni.cpp` and `NativeImportEngine`, as `EditJni` and `NativeEditEngine` do it.
+2. From the review of 004-01: the message of a `WavError` holds the path, so log only the class. Catch `std::exception`: on Windows, a path may throw
+   `std::system_error`. A lack of memory is not "Check the free space".
 
 ## Done when
 

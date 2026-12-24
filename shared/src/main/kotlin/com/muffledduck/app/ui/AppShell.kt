@@ -115,6 +115,7 @@ fun AppShell(
             }
         }
         LaunchedEffect(layout) { onLayoutChanged(layout) }
+        LaunchedEffect(Unit) { if (System.getProperty("md.bug") != null) { context.audio.setNeeds(emptySet()); kotlinx.coroutines.delay(100); context.audio.setNeeds(tool.needs) } }
         KeepScreenOn(context, onKeepScreenOn)
         // The height of the window itself: what a configuration calls so may or may not count the system bars.
         BoxWithConstraints(propagateMinConstraints = true) {

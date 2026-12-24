@@ -1,0 +1,110 @@
+package com.muffledduck.app.edit
+
+import android.content.ContentProviderClient
+import android.content.ContentResolver
+import android.content.res.AssetFileDescriptor
+import android.net.Uri
+import android.os.CancellationSignal
+import android.provider.OpenableColumns
+import java.io.File
+import java.io.IOException
+import java.io.InputStream
+import kotlin.concurrent.thread
+
+/**
+ * What the phone's file picker gave: a file of any app, perhaps with no size and no path, perhaps a slow stream from
+ * the internet. Read once, through [open], and never written.
+ *
+ * The other app is asked through an unstable client: with a stable one, Android ends our process when the other app's
+ * dies. Whatever it throws arrives as an exception, so that the import ends with a message.
+ */
+internal class UriSound(private val resolver: ContentResolver, private val uri: Uri) : PickedSound {
+    override val file: File? = null
+
+    private val signal = CancellationSignal()
+
+    /** Guarded by this. */
+    private var cancelled = false
+
+    /** Guarded by this. The stream that [cancel] closes. */
+    private var stream: InputStream? = null
+
+    override fun name(): String? = guarded {
+        client().use { client ->
+            client.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null, signal)?.use { row ->
+                val column = row.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                if (column >= 0 && row.moveToFirst()) row.getString(column) else null
+            }
+        }
+    }
+
+    override fun open(): InputStream = guarded {
+        val client = client()
+        var opened: InputStream? = null
+        try {
+            val descriptor = client.openAssetFile(uri, "r", signal) ?: throw IOException("no file")
+            val source = Source(client, descriptor, descriptor.createInputStream())
+            synchronized(this) {
+                if (cancelled) {
+                    source.close()
+                    throw IOException("cancelled")
+                }
+                stream = source
+            }
+            opened = source
+            source
+        } finally {
+            if (opened == null) {
+                client.close()
+            }
+        }
+    }
+
+    /** Returns at once: what can block is done on a thread of its own. */
+    override fun cancel() {
+        val open = synchronized(this) {
+            cancelled = true
+            stream.also { stream = null }
+        }
+        thread(isDaemon = true, name = "import-cancel") {
+            // Nothing is left to tell: the import has been given up.
+            runCatching { signal.cancel() }
+            // Ends a read that waits for bytes.
+            runCatching { open?.close() }
+        }
+    }
+
+    private fun client(): ContentProviderClient =
+        resolver.acquireUnstableContentProviderClient(uri) ?: throw IOException("no provider")
+
+    /** The stream of [descriptor], which says at its end if the other app gave up on the way. */
+    private class Source(
+        private val client: ContentProviderClient,
+        private val descriptor: AssetFileDescriptor,
+        private val input: InputStream,
+    ) : InputStream() {
+        override fun read(): Int = guarded { input.read().also { if (it < 0) checkEnd() } }
+
+        override fun read(b: ByteArray, off: Int, len: Int): Int =
+            guarded { input.read(b, off, len).also { if (it < 0) checkEnd() } }
+
+        override fun close() = guarded {
+            try {
+                input.close()
+            } finally {
+                client.close()
+            }
+        }
+
+        /** A pipe that can tell throws if it was closed with an error, or if its writer died. */
+        private fun checkEnd() = descriptor.parcelFileDescriptor.checkError()
+    }
+}
+
+/** An [Error] of the other app's code arrives as an [IOException], like its other failures. */
+private inline fun <T> guarded(work: () -> T): T =
+    try {
+        work()
+    } catch (e: Error) {
+        throw IOException(e.javaClass.simpleName)
+    }

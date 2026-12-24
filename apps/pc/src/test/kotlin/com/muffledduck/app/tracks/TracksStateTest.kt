@@ -1,6 +1,7 @@
 package com.muffledduck.app.tracks
 
 import com.muffledduck.app.edit.FrameRange
+import com.muffledduck.app.fakes.pitchMap
 import com.muffledduck.app.record.Recording
 import java.io.File
 import org.junit.Assert.assertEquals
@@ -48,6 +49,7 @@ class TracksStateTest {
             state.copy(exporting = true),
             state.copy(blocked = true),
             state.copy(question = Question.Leave),
+            state.copy(finding = 0),
         )
         for (other in off) {
             assertEquals(false, other.ready)
@@ -79,6 +81,17 @@ class TracksStateTest {
         assertEquals(false, muted.copy(only = true).canExport)
         val one = muted.copy(tracks = listOf(track(2, muted = true)), only = true)
         assertEquals("the switch is absent", false, one.canPlay)
+    }
+
+    @Test
+    fun theClarityIsThatOfTheRecordingOfTheCurrentTrack() {
+        assertNull("not searched", state.clarity)
+        assertNull(state.copy(pitchMaps = mapOf(File("s1.wav") to pitchMap())).clarity)
+        fun clarity(map: PitchMap) = state.copy(pitchMaps = mapOf(File("s2.wav") to map)).clarity
+        assertEquals(Clarity.None, clarity(pitchMap(midis = emptyList())))
+        assertEquals(Clarity.Few, clarity(pitchMap(clearSeconds = 4.9)))
+        assertEquals(Clarity.Good, clarity(pitchMap(clearSeconds = 5.0)))
+        assertNull(state.copy(currentId = null).clarity)
     }
 
     @Test

@@ -177,6 +177,16 @@ class TracksControllerTest {
         run()
     }
 
+    @Test
+    fun withoutASearchAutotuneSaysThatTheSoundCannotBeRead() {
+        open()
+        tracks.openAutotune(440f)
+        run()
+        assertEquals(TracksProblem.SoundGone(GUITAR), state.problem)
+        assertNull(current.autotune)
+        assertEquals(listOf("tracks: the notes cannot be searched"), lines)
+    }
+
     // Opening
 
     @Test

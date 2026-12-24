@@ -1,6 +1,6 @@
 # 0013: Autotune finds the notes once, then moves single periods of the recording while it is read
 
-- **Status:** Proposed
+- **Status:** Accepted by the PM, PO review at delivery
 - **Date:** 2026-12-24
 - **Feature:** 007-autotune
 - **Design doc:** [007-autotune](../design/007-autotune.md)

@@ -17,7 +17,7 @@ Unmix has the most unknowns: its design may start earlier, alongside another fea
 | [004-edit-tab-import](#004-edit-tab-import) | Merged into `main` on 2026-12-24 | Edit tab, phone and PC: opens a recording, or imports a WAV, MP3 or FLAC as a mono copy |
 | [005-mix](#005-mix) | Merged into `main` on 2026-12-24 | One window in the Edit tab, phone and PC, to edit and mix up to 8 tracks; **Export** builds the audio file |
 | [006-projects](#006-projects) | Backlog | The mix and the editor |
-| [007-autotune](#007-autotune) | In design | Pitch detection. Pitch shifting is missing |
+| [007-autotune](#007-autotune) | In development | Pitch detection. Pitch shifting is missing |
 | Unmix a file into tracks | Not started | [Brainstorm](brainstorm/plan-v2-separation.md) |
 
 ### 001-record-audio
@@ -141,6 +141,8 @@ Correct the pitch of a track, as an editing tool of the tracks window. On the ph
 - For a singing voice, the tenor sax and the guitar, one note at a time. The voice has no detection profile yet.
 - As for the other edits: heard at once in the mix, covered by **Undo**, and recordings are never changed.
 - Not included: chords, correction live while recording, harmonies.
+
+[Design](design/007-autotune.md), with the [choices made for the PO](design/007-autotune.md#choices-made-for-the-po). Tasks 01 to 09 are the automatic part, usable alone; 10 to 14 are note by note.
 
 ## Backlog
 

@@ -1,6 +1,6 @@
 # 0014: Autotune is a setting of the track; the app keeps the notes found and decides where each one goes
 
-- **Status:** Proposed
+- **Status:** Accepted by the PM, PO review at delivery
 - **Date:** 2026-12-24
 - **Feature:** 007-autotune
 - **Design doc:** [007-autotune](../design/007-autotune.md)
@@ -60,8 +60,8 @@ TracksController ─┬─ pitchMaps: File → PitchMap         found once for e
 
 | Command | Effect |
 |---|---|
-| `openAutotune(a4Hz)` | If ready: `autotuneOpen`, the selection is removed. A track that never had an autotune: as turning on |
-| Turning on, first time for the track | **Map there, with notes:** a step, `Autotune(a4Hz = a4Hz)`. **Map there, `None`:** nothing, no step. **No map:** pause, errors cleared, `finding = 0`, search. At the end: the map is kept, `finding = null`, then as above |
+| `openAutotune(a4Hz)` | If ready: `autotuneOpen`, the selection is removed, and `cleared` is applied (errors, "Exported", "Too loud"), **in every case, with or without a step**. Then, for a track that never had an autotune: as turning on |
+| Turning on, first time for the track | **Map there, with notes:** a step, `Autotune(a4Hz = a4Hz)`. **Map there, `None`:** nothing, no step. **No map:** pause, `cleared`, `finding = 0`, search. At the end: the map is kept, `finding = null`, then as above |
 | The search fails | `finding = null`, `SoundGone(name)`, no step, a log line. The panel stays, its switch off |
 | `closeAutotune()` | `autotuneOpen = false`. A search is given up; the track is unchanged. Works in any state |
 | `setAutotune(on, a4Hz)` | Never had one: turning on, or nothing. Otherwise a *switch* step |
@@ -73,8 +73,9 @@ TracksController ─┬─ pitchMaps: File → PitchMap         found once for e
 | `setBlocked(true)` (a take) | Also gives up a search. The panel stays open |
 | `setForeground(false)`, another tab | The search goes on; playback pauses |
 | Window closed | The search is given up, `autotuneOpen` and the maps go |
-| `moveNotes(by)` (part 2) | The chosen notes. From: the fix; or the target if automatic; or `round(played)` if original. `by` is reduced to what the first note to reach its limit allows. 0: nothing. A step, with fixes to these numbers |
-| `originalNotes()`, `automaticNotes()` (part 2) | A step: fixes to null, or fixes removed. Nothing if nothing changes |
+| `open(recording)` replaces a lone track with nothing to lose | Once the new one is read: as window closed, so its panel is the usual one. If it cannot be read, the old track and its panel stay. A recording that is already a track is only chosen: the panel stays |
+| `moveNotes(by)` (part 2) | Nothing if not `notesCanChange`. The chosen notes. From: the fix; or the target if automatic; or `round(played)` if original. `by` is reduced to what the first note to reach its limit allows. 0: nothing. A step, with fixes to these numbers |
+| `originalNotes()`, `automaticNotes()` (part 2) | A step: fixes to null, or fixes removed. Nothing if nothing changes, or if not `notesCanChange` |
 
 - While playing, a step restarts the sound as a level does: `playChanged()`. Nothing new in `TrackPlayer`, but that a track alone plays its own file only if its part has no `tuning`.
 - A step of autotune keeps the selection, so in part 2 the notes stay chosen, and Undo chooses them again.
@@ -86,6 +87,14 @@ TracksController ─┬─ pitchMaps: File → PitchMap         found once for e
 - `EditedTime.pieces`: which parts of the recording are left, and where. Start with one piece, the whole; *Trim* and *Cut* clip, shift and split them; fades change nothing.
 - A bar is a note within a piece, in frames of the edited sound. A note cut in two has two bars, a note removed has none.
 - **Chosen:** the notes with a bar whose middle is in the selection. Tapping a bar selects its range, made at least `minFrames` long by `Selections.dragged`.
+- **What is shown while the panel is open**, for the current track. Two values computed in `TracksState`: `notesShown` (panel open, `autotune` not null, its map there with at least one note) and `notesCanChange` (`notesShown`, `autotune.on` and `ready`).
+
+  | Case | Large view | Panel | Second line, if there is a selection |
+  |---|---|---|---|
+  | No autotune yet, no clear note, or finding the notes: not `notesShown` | `TrackWaveform` | Part 1, with its switch | Finding the notes, or no clear note, comes first; otherwise the selection |
+  | Switch off | `TrackNotes`, bars dimmed, at the height of the pitch played. Taps and drags as on the waveform; no drag moves a note | Part 1, with its switch | The selection |
+  | Switch on, no note chosen (also a selection without a note) | `TrackNotes` | Part 1, with its switch | The selection |
+  | Switch on, one note chosen or more | `TrackNotes` | The chosen notes | The chosen notes |
 - Rows: from `floor(lowest heard or played) - 2` to `ceil(highest) + 2` of the bars in view, at least 8, more added above and below in turn. Without a bar in view: the rows of the whole track. Kept from the first touch to the last finger up.
 - Names: each row if it is 14 dp high or more; otherwise every `ceil(14 dp / height)`-th.
 - **A drag on a bar** (or within 24 dp above or below it), past the slop, more vertical than horizontal, moves: `round(-dy / max(row height, 16 dp))` semitones, counted from where it was recognized, sent on release. If that note is not chosen, it is first selected. Any other drag selects; two fingers and the wheel are those of the waveform.
@@ -140,6 +149,7 @@ internal class Step(/* last */ val switched: Boolean = false)
 internal class TrackHistory { fun pushSwitch(step: Step, after: List<Track>) }     // the rule of "Several switches"
 data class TracksState(/* last */ val pitchMaps: Map<File, PitchMap> = emptyMap(), val autotuneOpen: Boolean = false, val finding: Int? = null) {
     val clarity: Clarity?       // of the current track's recording; null: not searched
+    val notesShown: Boolean; val notesCanChange: Boolean        // part 2
 }                               // ready: also finding == null. canPlay keeps programOf without the maps: only null or not matters
 class TracksController(/* before log */ pitchEngine: PitchEngine, workDispatcher: CoroutineDispatcher) {
     fun openAutotune(a4Hz: Float); fun closeAutotune(); fun setAutotune(on: Boolean, a4Hz: Float); fun setKey(key: MusicalKey?, a4Hz: Float); fun setStrength(percent: Int)
@@ -170,14 +180,14 @@ internal object NoteBars {
 
 | File | What |
 |---|---|
-| `AutotunePanel.kt` (new) | Part 1: switch, key button, Done, slider with its word. Two rows in portrait, a column in landscape. Part 2: the panel of chosen notes |
+| `AutotunePanel.kt` (new) | Part 1: switch, key button, Done, slider with its word. Two rows in portrait, a column in landscape. Part 2: the panel of chosen notes, only with the switch on and a note chosen ([table](#part-2-the-bars)) |
 | `KeyDialog.kt` (new) | `KeyDialog(key, a4Hz, instrument, onOk: (MusicalKey?) -> Unit, onDismiss)`. `FilterChip`s in `FlowRow`s, content that scrolls. With **All 12 notes**, the chosen note and mode stay in the dialog, disabled |
 | `TrackPanel.kt` | **✕** on the first row, no "Start" in portrait, **Autotune** after **Mute** and after **Unselect**. `AsTallAsBoth` also measures the autotune rows |
-| `TracksScreen.kt` | The second line; the key dialog, with its flag in `rememberSaveable` and in `ForgetDialogs`; `SystemBack` closes the panel first |
+| `TracksScreen.kt` | The second line; `TrackNotes` if `notesShown`, otherwise `TrackWaveform` (part 2); the key dialog, with its flag in `rememberSaveable` and in `ForgetDialogs`; `SystemBack` closes the panel first |
 | `TrackLanes.kt` | " · autotune" after the name, before " · muted", and in the spoken label |
 | `TrackNotes.kt` (new, part 2) | The large view with bars: `TrackNotes(state, cursor, onTap, onSelect, onRemoveSelection, onShow, onMove: (Int) -> Unit, onDragged: (Int?) -> Unit, modifier)` |
 
-- **Second line**, after "Too loud" and before the selection, only while the panel is open: finding, no clear note, few clear notes. The hint of the panel replaces the usual one.
+- **Second line**, the first that applies, as under [States](../design/007-autotune.md#states): a take, opening, an error (`problem`, `cannotOpen`), **finding**, **no clear note**, **the chosen notes** (part 2, also while one is dragged), exported, too loud, the selection, **few clear notes**, the hint. Those in bold only while the panel is open; its hint then replaces the usual one.
 - **Enabled:** the panel's controls follow `ready`; the switch is also disabled when `clarity` is `None`, and the key and the slider while there is no autotune or it is off. **Done** is always enabled.
 - **Width of the level's slider** at 360 dp, by adding the parts: about 124 dp, for the 110 of AC19. An estimate: the button widths depend on the font, so task 08 measures it.
 - **Names of keys:** black keys with both names, as `Note` has them: "C♯/D♭ major" on the button. The written key is `(tonic + transpositionSemitones) mod 12`, in `Phrases.concertHint`.
@@ -195,7 +205,7 @@ internal object NoteBars {
 | 10 s to find the notes, 3 s for a change | 2 to 3.5 s, and 1.2 s, on a phone **assumed** 10 times slower |
 | Waits with several tuned tracks | 3 to 5 s for eight tuned tracks of 2 minutes, twice that if too loud. The design promises nothing there |
 
-**Objections**, each with what is built unless the designer or the PO says otherwise:
+**Objections.** The designer accepted 1 to 5, now written in the design; 6 asks for nothing. Each is built as proposed unless the PO says otherwise:
 
 1. **AC23, exactly 8 bars.** Two joined notes that were played less than 70 cents apart (0.3 s each; 60 cents for 0.5 s) are found as one: a semitone played 40 cents high, then the next 40 cents low, are 20 cents apart, like one unsteady note. Measured on 8 pairs for each case: 0 found at 50 cents and 0.3 s, all found at 70.
    A pluck or a breath between them always separates them. *Proposed:* "For the three sounds playing a scale of 8 held notes, **each played at least 70 cents from the one before**, exactly 8 bars are drawn." The same goes for AC3 and AC4 with joined notes.
@@ -277,6 +287,7 @@ Until 09 the search has no real engine in the apps: **Autotune** answers that th
 - Create `S/tracks/NoteSearch.kt`, `F/fakes/FakePitch.kt`, `PT/tracks/{NoteSearch,AutotuneController}Test.kt`
 - Change `S/tracks/{TracksController,TracksState}.kt`, `S/record/RecordController.kt`, `S/RecordWiring.kt`, `F/ui/TestApp.kt`, `PT/tracks/{TracksController,TracksState,TracksAndTakes}Test.kt`
 - A late outcome must arrive after the next opening, or its test passes without the check ([003-03](../devlog/003-03.md))
+- Tests: `openAutotune` just after an export and after "Too loud", for a map with notes, `None`, no map, and an autotune already there: both messages are gone. A lone track replaced with the panel open: closed; one that cannot be read, or is already open: the panel stays
 
 **07 Key dialog**, and all the texts of part 1. Needs 04. AC10, AC21.
 - Create `S/ui/tracks/KeyDialog.kt`, `PT/ui/KeyDialogTest.kt`
@@ -287,6 +298,7 @@ Until 09 the search has no real engine in the apps: **Autotune** answers that th
 - Change `S/ui/tracks/{TracksScreen,TrackPanel,TrackLanes}.kt`, `S/ui/AppShell.kt` (screen on), `S/ui/record/RecordingList.kt` (`canEdit` also follows `finding`), `PT/ui/{TracksScreen,TrackLanes}Test.kt`,
   `AT/ui/{Tracks,Screenshot}Test.kt`, `android/app/src/test/screenshots.sha256`
 - Look at every picture that changes: only the panel may differ in the existing ones
+- Tests: the order of the second line, each case against the next one; "Few clear notes" comes after the selection
 
 **09 Both apps, documents: part 1 is complete.** Needs 05, 08. AC14, AC15, AC17; prepares AC22. Ends with a full manual run of CI.
 - Change `A/MuffledDuckApplication.kt`, `P/pc/{PcApp,PcLoop}.kt`, `PT/pc/{PcTracks,PcLoop}Test.kt`, `AD/TracksTest.kt`, `docs/ARCHITECTURE.md`, `docs/ENGINEERING.md` (the namespace), `docs/TESTING_ON_PC.md` (the checks of AC22)
@@ -294,18 +306,22 @@ Until 09 the search has no real engine in the apps: **Autotune** answers that th
 
 **10 Bars** (Kotlin, nothing drawn). Needs 09. AC23, AC25, AC26 (the limit), AC29.
 - Create `S/tracks/{EditedTime,NoteBars}.kt`, `PT/tracks/{EditedTime,NoteBars}Test.kt`
+- Change `S/tracks/TracksState.kt`, `PT/tracks/TracksStateTest.kt`: `notesShown`, `notesCanChange`, in every case of the [table](#part-2-the-bars)
 - Tests: pieces against the lengths and samples of `FakeTrackEngine` for ten mixed edits; a note cut in two, removed, trimmed; the limit of several notes
 
 **11 Commands.** Needs 10. AC24, AC27 to AC30.
 - Change `S/tracks/TracksController.kt`, `PT/tracks/{AutotuneController,NativeAutotune}Test.kt`
+- With the switch off, no autotune, or during a search, the three commands change nothing and make no step
 
 **12 Large view with notes**, and all the texts of part 2. Needs 10. AC23, AC25, AC26, AC31.
 - Create `S/ui/tracks/TrackNotes.kt`, `PT/ui/TrackNotesTest.kt`
 - Change `S/ui/tracks/TrackWaveform.kt` (only: two fingers, wheel, times, cursor become `internal`), `S/ui/Phrases.kt`
 - Count a drag from where it is recognized ([005-12](../devlog/005-12.md))
+- Tests, switch off: bars dimmed, a vertical drag on a bar never calls `onMove`, a tap and a sideways drag do what they do on the waveform
 
 **13 Window of part 2.** Needs 11, 12. AC23, AC25, AC30 to AC32.
 - Change `S/ui/tracks/{TracksScreen,TrackPanel,AutotunePanel}.kt`, `PT/ui/{AutotunePanel,TracksScreen}Test.kt`, `AT/ui/{Autotune,Screenshot}Test.kt`, `android/app/src/test/screenshots.sha256`
+- Tests: the four cases of the [table](#part-2-the-bars), with and without a selection; the name of the chosen note is shown on a track with few clear notes, and after an export
 
 **14 Whole app, documents.** Needs 13. Prepares AC33. Ends with a full manual run of CI.
 - Change `PT/pc/PcTracksTest.kt`, `AD/TracksTest.kt`, `docs/ARCHITECTURE.md`, `docs/TESTING_ON_PC.md`

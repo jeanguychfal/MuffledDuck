@@ -3,6 +3,7 @@ package com.muffledduck.app
 import com.muffledduck.app.audio.AudioController
 import com.muffledduck.app.edit.EditEngine
 import com.muffledduck.app.edit.ImportEngine
+import com.muffledduck.app.mix.MixEngine
 import com.muffledduck.app.record.CallMonitor
 import com.muffledduck.app.record.FilePlayer
 import com.muffledduck.app.record.PlaybackController
@@ -22,7 +23,8 @@ import kotlinx.coroutines.Dispatchers
  * The take and the playback, on the same [engineDispatcher] as [audio]. [engine] is the one behind the tuner:
  * one stream, one owner. [folder] holds the recordings. [log] gets the errors of the take, of the files and of the
  * editor. Without [editEngine] nothing can be edited; [previewFile] holds what the editor plays. Without [importEngine]
- * nothing can be imported; [importCopies] receives the copies of the chosen files that are not local ones.
+ * nothing can be imported; [importCopies] receives the copies of the chosen files that are not local ones. Without
+ * [mixEngine] no mix can be written; its preview is beside [previewFile].
  */
 internal fun createRecordController(
     audio: AudioController,
@@ -40,6 +42,7 @@ internal fun createRecordController(
     importEngine: ImportEngine = ImportEngine { _, _ -> null },
     importCopies: File? = null,
     importDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    mixEngine: MixEngine = MixEngine { _, _, _, _ -> null },
 ): RecordController = RecordController(
     engine,
     RecordingStore(folder, engine::wavDurationMs, log),
@@ -57,6 +60,7 @@ internal fun createRecordController(
     importEngine = importEngine,
     importCopies = importCopies,
     importDispatcher = importDispatcher,
+    mixEngine = mixEngine,
 )
 
 /**

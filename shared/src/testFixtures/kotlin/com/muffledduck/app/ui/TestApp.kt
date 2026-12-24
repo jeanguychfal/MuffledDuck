@@ -6,6 +6,7 @@ import com.muffledduck.app.fakes.FakeCallMonitor
 import com.muffledduck.app.fakes.FakeEditEngine
 import com.muffledduck.app.fakes.FakeFilePlayer
 import com.muffledduck.app.fakes.FakeImportEngine
+import com.muffledduck.app.fakes.FakeMixEngine
 import com.muffledduck.app.fakes.FakeRecorderEngine
 import com.muffledduck.app.fakes.FakeRecordingSharer
 import com.muffledduck.app.fakes.FakeToneEngine
@@ -31,6 +32,7 @@ class TestApp(settings: Settings = Settings()) {
     val folder: File = Files.createTempDirectory("recordings").toFile()
     val editing = FakeEditEngine()
     val preview = File(Files.createTempDirectory("preview").toFile(), "preview.wav")
+    val mixing = FakeMixEngine()
     val importing = FakeImportEngine()
     val importCopies: File = Files.createTempDirectory("import").toFile()
     val record = createRecordController(
@@ -38,6 +40,7 @@ class TestApp(settings: Settings = Settings()) {
         engineDispatcher = Dispatchers.Unconfined, postToMain = { it() },
         editEngine = editing, previewFile = preview,
         importEngine = importing, importCopies = importCopies, importDispatcher = Dispatchers.Unconfined,
+        mixEngine = mixing,
     )
     val context = ToolContext(audio, store, record)
 

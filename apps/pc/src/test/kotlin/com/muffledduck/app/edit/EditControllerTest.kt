@@ -180,11 +180,13 @@ class EditControllerTest {
     }
 
     @Test
-    fun openingClosesThePlaybackOfTheList() {
+    fun openingLeavesThePlaybackOfTheList() {
         record.playback.play(original)
         run()
         editor.open(original)
-        assertNull(record.playback.state.value.recording)
+        run()
+        assertTrue(fake.playing)
+        assertEquals(original.file, record.playback.state.value.recording?.file)
     }
 
     @Test
@@ -216,12 +218,13 @@ class EditControllerTest {
     }
 
     @Test
-    fun noTakeStartsWhileTheEditorIsOpen() {
+    fun aTakeStartsWhileTheEditorIsOpen() {
         open()
         record.record()
         run()
-        assertEquals(TakePhase.Idle, record.state.value.phase)
-        assertEquals(0, recorder.starts)
+        assertEquals(TakePhase.Starting, record.state.value.phase)
+        assertEquals(1, recorder.starts)
+        assertTrue(state.blocked)
     }
 
     @Test

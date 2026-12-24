@@ -13,6 +13,7 @@ import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.DesktopComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.MouseButton
@@ -372,6 +373,42 @@ class TrackLanesTest {
             waitForIdle()
             assertTrue("then it is brought into view", top(1) < before)
         }
+
+    private fun DesktopComposeUiTest.say(what: String) {
+        waitForIdle()
+        val focused = (0..2).filter {
+            onNodeWithTag(lane(it)).fetchSemanticsNode().config.getOrNull(SemanticsProperties.Focused) == true
+        }
+        println("DEBUG $what top1=${top(1)} focused=$focused current=${window.state.currentId}")
+    }
+
+    @Test
+    fun debugDownOnly() = onTheLanes(EIGHT_SECONDS, FOUR_SECONDS, EIGHT_SECONDS, height = 72) {
+        say("start")
+        onNodeWithTag(lane(1)).performTouchInput { down(Offset(100f, 10f)) }
+        say("down")
+        onNodeWithTag(lane(1)).performTouchInput { up() }
+        say("up")
+    }
+
+    @Test
+    fun debugChooseOnly() = onTheLanes(EIGHT_SECONDS, FOUR_SECONDS, EIGHT_SECONDS, height = 72) {
+        window.choose(2)
+        say("chosen")
+    }
+
+    @Test
+    fun debugSmallMove() = onTheLanes(EIGHT_SECONDS, FOUR_SECONDS, EIGHT_SECONDS, height = 72) {
+        onNodeWithTag(lane(1)).performTouchInput {
+            down(Offset(100f, 10f))
+            moveTo(Offset(130f, 10f))
+        }
+        say("moved 30")
+        onNodeWithTag(lane(1)).performTouchInput { moveTo(Offset(300f, 10f)) }
+        say("moved 200")
+        onNodeWithTag(lane(1)).performTouchInput { up() }
+        say("up")
+    }
 
     /** A finger that goes down the list, away from the lanes' times. */
     private fun DesktopComposeUiTest.scrollBy(index: Int, y: Float) {

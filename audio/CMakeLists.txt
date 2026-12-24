@@ -28,32 +28,12 @@ if(MD_BUILD_APPS OR MD_BUILD_TESTS)
 endif()
 
 if(MD_BUILD_APPS OR MD_BUILD_PC_JNI OR MD_BUILD_TESTS)
-  # miniaudio: one public-domain header, pinned and checked by hash.
-  set(MD_MINIAUDIO_DIR ${CMAKE_BINARY_DIR}/external/miniaudio)
-  if(NOT EXISTS ${MD_MINIAUDIO_DIR}/miniaudio.h)
-    message(STATUS "Downloading miniaudio 0.11.26")
-    file(DOWNLOAD
-      https://raw.githubusercontent.com/mackron/miniaudio/0.11.26/miniaudio.h
-      ${MD_MINIAUDIO_DIR}/miniaudio.h
-      EXPECTED_HASH SHA256=6b376c7fbb1352ba1e0e432ab66069b335ea9405e45cb6c30b97ef0f3c9c3e0e
-      TLS_VERIFY ON)
-  endif()
-
-  add_library(md_miniaudio_impl STATIC src/MiniaudioImplementation.cpp)
-  target_include_directories(md_miniaudio_impl SYSTEM PUBLIC ${MD_MINIAUDIO_DIR})
-  target_link_libraries(md_miniaudio_impl PUBLIC Threads::Threads ${CMAKE_DL_LIBS})
-  if(NOT WIN32 AND NOT APPLE)
-    target_link_libraries(md_miniaudio_impl PUBLIC m)
-  endif()
-  set_target_properties(md_miniaudio_impl PROPERTIES FOLDER external)
-
   add_library(md_audio_miniaudio
     include/muffledduck/audio/MiniaudioCaptureSource.hpp
     include/muffledduck/audio/MiniaudioOutput.hpp
     src/MiniaudioCaptureSource.cpp
-    src/MiniaudioOutput.cpp
-    src/MiniaudioConfig.hpp)
+    src/MiniaudioOutput.cpp)
   add_library(muffledduck::audio_miniaudio ALIAS md_audio_miniaudio)
-  target_link_libraries(md_audio_miniaudio PUBLIC muffledduck::audio PRIVATE md_miniaudio_impl)
+  target_link_libraries(md_audio_miniaudio PUBLIC muffledduck::audio PRIVATE md_miniaudio)
   md_set_warnings(md_audio_miniaudio)
 endif()

@@ -13,15 +13,13 @@
 namespace muffledduck::bridge {
 namespace {
 
-constexpr std::uint32_t kMinSampleRate = 8000;
-constexpr std::uint32_t kMaxSampleRate = 192000;
 constexpr std::uint64_t kSecondsPerBlock = 10;
 
 /// Opens the file and checks what can be edited. The messages are logged: no path in them.
 [[nodiscard]] edit::EditSession openSession(const std::filesystem::path& file, std::uint32_t& sampleRate) {
     std::unique_ptr<io::WavReader> reader = std::make_unique<io::WavReader>(file);
     sampleRate = reader->sampleRate();
-    if (sampleRate < kMinSampleRate || sampleRate > kMaxSampleRate) {
+    if (sampleRate < EditHost::kMinSampleRate || sampleRate > EditHost::kMaxSampleRate) {
         throw std::invalid_argument("sample rate outside 8000 to 192000 Hz");
     }
     if (reader->numFrames() == 0) {

@@ -5,10 +5,12 @@ add_library(md_bridge
   include/muffledduck/bridge/EditHost.hpp
   include/muffledduck/bridge/ILog.hpp
   include/muffledduck/bridge/IToneOutput.hpp
+  include/muffledduck/bridge/SoundImport.hpp
   include/muffledduck/bridge/ToneRenderer.hpp
   include/muffledduck/bridge/TunerHost.hpp
   src/ClipRenderer.cpp
   src/EditHost.cpp
+  src/SoundImport.cpp
   src/ToneRenderer.cpp
   src/TunerHost.cpp)
 add_library(muffledduck::bridge ALIAS md_bridge)
@@ -19,5 +21,6 @@ target_link_libraries(md_bridge PUBLIC
   muffledduck::edit
   muffledduck::engine
   muffledduck::io
+  muffledduck::io_sound
   muffledduck::plugin_gain)
 md_set_warnings(md_bridge)

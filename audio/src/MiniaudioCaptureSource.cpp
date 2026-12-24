@@ -1,7 +1,5 @@
 #include "muffledduck/audio/MiniaudioCaptureSource.hpp"
 
-#include "MiniaudioConfig.hpp"
-
 #include <miniaudio.h>
 
 #include <span>

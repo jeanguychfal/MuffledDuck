@@ -14,6 +14,8 @@ namespace muffledduck::bridge {
 class EditHost {
 public:
     static constexpr double kMaxSeconds = 1860.0;
+    static constexpr std::uint32_t kMinSampleRate = 8000;
+    static constexpr std::uint32_t kMaxSampleRate = 192000;
     static constexpr std::size_t kFramesPerPeak = 64;
 
     /// Throws: WavReader's errors, no sound, over 31 minutes, a rate outside 8000 to 192000 Hz.

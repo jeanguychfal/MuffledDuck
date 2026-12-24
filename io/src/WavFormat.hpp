@@ -72,6 +72,7 @@ struct WavLayout {
     SampleFormat format;
     std::uint64_t dataOffset = 0;  ///< Of the content of the data chunk.
     std::uint64_t dataSize = 0;    ///< Only what is present in the file.
+    std::uint64_t statedSize = 0;  ///< Of the data chunk, as its header writes it.
 };
 
 /// Reads the chunk headers only, seeking over the samples. `in` is `path`, just opened in binary mode.
@@ -111,6 +112,7 @@ inline WavLayout readLayout(std::ifstream& in, const std::filesystem::path& path
             hasData = true;
             layout.dataOffset = pos + 8;
             layout.dataSize = bodySize;
+            layout.statedSize = size;
         }
         pos += 8 + size + (size & 1U);  // chunks are padded to even sizes
     }

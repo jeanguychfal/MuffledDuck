@@ -79,7 +79,12 @@ class ImportController(
 
     /** Nothing if an import is running, or blocked. */
     fun start(sound: PickedSound) {
-        if (_state.value.phase != ImportPhase.Idle || blocked()) {
+        if (_state.value.phase != ImportPhase.Idle) {
+            return
+        }
+        if (blocked()) {
+            // The file was chosen in the system's window, and a take or an opened sound came first.
+            log("import: not started: a take is running or a sound is open")
             return
         }
         val mine = Import(++number, sound)

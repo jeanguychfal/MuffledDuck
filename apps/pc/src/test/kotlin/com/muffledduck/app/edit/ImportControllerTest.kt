@@ -217,8 +217,11 @@ class ImportControllerTest {
         settle()
         assertEquals(listOf(PICKED, OLD), names())
         assertNotNull(record.editor.recording.value)
+        lines.clear()
         importer.start(second)
         assertEquals(ImportState(), state)
+        // Said in the log, without the name of the file.
+        assertEquals(listOf("import: not started: a take is running or a sound is open"), lines)
         record.editor.leave()
         record.record()
         importer.start(second)

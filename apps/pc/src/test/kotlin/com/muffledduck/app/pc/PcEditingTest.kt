@@ -62,6 +62,10 @@ class PcEditingTest {
     private class SilentClips : Clips by NativeClips {
         var canPlay = true
 
+        /** A clip is an address, which a later one can get again: the plays are counted, not the clips compared. */
+        var plays = 0
+            private set
+
         /** The clip that was played last. */
         var played = 0L
             private set
@@ -70,6 +74,7 @@ class PcEditingTest {
         override fun play(clip: Long): Boolean {
             if (canPlay) {
                 played = clip
+                plays++
                 playing.add(clip)
             }
             return canPlay
@@ -167,9 +172,9 @@ class PcEditingTest {
 
         /** Waits until the sound is in the player, which plays it. */
         fun play() {
-            val before = clips.played
+            val before = clips.plays
             onMain { editor.play() }
-            waitFor("playback") { clips.played != before && record.playback.state.value.playing }
+            waitFor("playback") { clips.plays != before && record.playback.state.value.playing }
         }
 
         override fun close() {

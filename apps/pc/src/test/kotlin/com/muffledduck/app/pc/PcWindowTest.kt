@@ -115,6 +115,38 @@ class PcWindowTest {
         onNodeWithTag("rename_field").assertTextContains("guitar in E")
     }
 
+    // AC24
+
+    @Test
+    fun theImportButtonImportsTheChosenFileWhereItIs() = runDesktopComposeUiTest(1920, 1000) {
+        val file = File(app.importCopies.parentFile, "sax solo ${System.nanoTime()}.mp3").apply { writeText("a sound") }
+        var chosen: File? = null
+        var asked = 0
+        setContent {
+            Box(Modifier.requiredSize(size)) {
+                PcContent(app.context, "edit", onRetryMicrophone = {}, chooseSound = { asked++; chosen })
+            }
+        }
+        app.record.start()
+        waitForIdle()
+
+        onNodeWithTag("import_button").performClick()
+        waitUntil { asked == 1 }
+        waitForIdle()
+        assertTrue(app.importing.sourceFiles.isEmpty())
+        onNodeWithTag("edit_home").assertIsDisplayed()
+
+        // The same button in the other layout.
+        chosen = file
+        resize(360, 480)
+        onNodeWithTag("import_button").performClick()
+        waitUntil { app.record.editor.recording.value != null }
+
+        assertEquals(listOf(file), app.importing.sourceFiles)
+        assertEquals(2, asked)
+        file.delete()
+    }
+
     // AC7
 
     @Test

@@ -59,6 +59,8 @@ android {
     sourceSets {
         getByName("main").kotlin.srcDir("../../shared/src/main/kotlin")
         getByName("test").kotlin.srcDir("../../shared/src/testFixtures/kotlin")
+        // The test sounds, which the device tests give to the app as another app would.
+        getByName("androidTest").assets.srcDir("../../tests/sounds")
     }
 
     signingConfigs {

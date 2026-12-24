@@ -18,7 +18,11 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.file.Files
 import java.util.concurrent.TimeUnit
+import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.log2
+import kotlin.math.roundToInt
+import kotlin.math.sin
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -111,7 +115,12 @@ class NativeImportTest {
 
     @Test
     fun wavMp3AndFlacArriveInTheEditorAsAMono24BitCopy() {
-        val stereo = wav("tone wav.wav", 44_100, 2, 16, IntArray(88_200) { if (it % 2 == 0) 16_384 else 8_192 })
+        // 1 s of 440 Hz, as the two other files: 0.5 on the left, 0.25 on the right.
+        val tone = IntArray(88_200) {
+            val amplitude = if (it % 2 == 0) 16_384 else 8_192
+            (amplitude * sin(2 * PI * 440 * (it / 2) / 44_100)).roundToInt()
+        }
+        val stereo = wav("tone wav.wav", 44_100, 2, 16, tone)
         val files = listOf(stereo, sound("tone.mp3", "tone mp3"), sound("tone.flac", "tone flac"))
         for (source in files) {
             for (local in listOf(true, false)) {
@@ -130,6 +139,8 @@ class NativeImportTest {
                 // The mean of 0.5 and 0.25, or of 0.5 and 0.25 of a full scale.
                 val peak = result.samples.maxOf { abs(it) } / 8_388_608.0
                 assertEquals(source.name, 0.375, peak, 0.02)
+                val cents = 1200 * log2(frequency(result.samples, result.sampleRate) / 440)
+                assertTrue("${source.name}: $cents cents from 440 Hz", abs(cents) <= 1)
                 assertEquals(copy.file, record.editor.recording.value?.file)
                 assertEquals(44_100, record.editor.state.value?.sampleRate)
                 assertEquals(result.samples.size.toLong(), record.editor.state.value?.numFrames)
@@ -303,7 +314,9 @@ class NativeImportTest {
         val store = RecordingStore(recordings, tuner::wavDurationMs)
 
         // Windows may free the files of a killed process a moment after it has ended: the next start is later still.
-        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
+        // Elsewhere, the first start has to do it.
+        val waitSeconds = if (System.getProperty("os.name").startsWith("Windows")) 10L else 0L
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(waitSeconds)
         assertEquals(emptyList<Recording>(), store.recover())
         while (recordings.list()!!.isNotEmpty() && System.nanoTime() < deadline) {
             Thread.sleep(50)
@@ -311,6 +324,18 @@ class NativeImportTest {
         }
         assertEquals(emptyList<Recording>(), store.list())
         assertEquals(emptyList<String>(), recordings.list()!!.toList())
+    }
+
+    /** Of a tone: from its rising zero crossings, away from the ends, where an MP3 pads. */
+    private fun frequency(samples: IntArray, sampleRate: Int): Double {
+        val crossings = (samples.size / 5 until samples.size * 4 / 5).mapNotNull {
+            if (samples[it - 1] < 0 && samples[it] >= 0) {
+                it - 1 + samples[it - 1].toDouble() / (samples[it - 1] - samples[it])
+            } else {
+                null
+            }
+        }
+        return (crossings.size - 1) * sampleRate / (crossings.last() - crossings.first())
     }
 
     private fun settle() {

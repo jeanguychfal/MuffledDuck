@@ -23,6 +23,9 @@ class FakeMixEngine : MixEngine {
     /** Before each step, with the number of those taken. */
     var onStep: (Int) -> Unit = {}
 
+    /** When a mix is closed, with its target. */
+    var onClose: (File) -> Unit = {}
+
     val opens = mutableListOf<Open>()
 
     /** Of every mix together. */
@@ -72,6 +75,7 @@ class FakeMixEngine : MixEngine {
 
         override fun close() {
             closes++
+            onClose(target)
         }
     }
 }

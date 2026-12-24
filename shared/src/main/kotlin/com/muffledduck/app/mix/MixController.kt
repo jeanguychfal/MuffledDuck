@@ -78,7 +78,7 @@ class MixController(
 
     private val _used = MutableStateFlow<Set<File>>(emptySet())
 
-    /** The files of the mix. Apart from [state], for the menu of the Record tab. */
+    /** The files of the mix, the one being added included. Apart from [state], for the menu of the Record tab. */
     val used: StateFlow<Set<File>> = _used.asStateFlow()
 
     private var lastId = 0
@@ -129,6 +129,8 @@ class MixController(
         }
         pause()
         _state.value = _state.value.copy(adding = true, cannotAdd = null)
+        // At once: it keeps its file while it is being read.
+        _used.value = _used.value + recording.file
         scope.launch(engineDispatcher) { open(recording) }
     }
 
@@ -246,6 +248,8 @@ class MixController(
 
     private fun ready(): MixState? = _state.value.takeIf { it.ready }
 
+    private fun filesOf(sounds: List<MixSound>): Set<File> = sounds.map { it.recording.file }.toSet()
+
     private fun alter(id: Int, alteration: (MixSound) -> MixSound) {
         val s = ready() ?: return
         val sound = s.sounds.find { it.id == id } ?: return
@@ -260,7 +264,7 @@ class MixController(
     private fun change(changed: MixState) {
         version++
         _state.value = changed.copy(unsaved = true, savedAs = null, turnedDownDb = 0, problem = null)
-        _used.value = changed.sounds.map { it.recording.file }.toSet()
+        _used.value = filesOf(changed.sounds)
         if (changed.lengthMs == 0L) {
             pause()
         }
@@ -306,7 +310,11 @@ class MixController(
         session?.close()
         if (peaks == null) {
             log("mix: a recording cannot be added")
-            postToMain { _state.value = _state.value.copy(adding = false, cannotAdd = recording) }
+            postToMain {
+                // The same recording may be in the mix already.
+                _used.value = filesOf(_state.value.sounds)
+                _state.value = _state.value.copy(adding = false, cannotAdd = recording)
+            }
             return
         }
         var loudest = 0f
@@ -386,21 +394,24 @@ class MixController(
     /** Engine thread. By steps, as long as [wanted]. */
     private fun write(snapshot: Snapshot, target: File, durable: Boolean, wanted: () -> Boolean): Outcome {
         val writing = engine.open(snapshot.parts, snapshot.sampleRate, target, durable) ?: return Outcome.NotWritten
-        var step = MixStep.More
-        while (step == MixStep.More && wanted()) {
-            step = writing.step()
-        }
-        val outcome = when (step) {
-            MixStep.More -> Outcome.Abandoned
-            MixStep.Done -> Outcome.Done(ceil(writing.turnedDownDb).toInt())
-            MixStep.SoundGone -> {
-                log("mix: a sound cannot be read")
-                Outcome.Gone(snapshot.names[writing.goneIndex])
+        // Closed whatever happens: the target is deleted or renamed next.
+        try {
+            var step = MixStep.More
+            while (step == MixStep.More && wanted()) {
+                step = writing.step()
             }
-            MixStep.NotWritten -> Outcome.NotWritten
+            return when (step) {
+                MixStep.More -> Outcome.Abandoned
+                MixStep.Done -> Outcome.Done(ceil(writing.turnedDownDb).toInt())
+                MixStep.SoundGone -> {
+                    log("mix: a sound cannot be read")
+                    Outcome.Gone(snapshot.names[writing.goneIndex])
+                }
+                MixStep.NotWritten -> Outcome.NotWritten
+            }
+        } finally {
+            writing.close()
         }
-        writing.close()
-        return outcome
     }
 
     /** Engine thread. Never abandoned. The partial file is removed if it fails. */

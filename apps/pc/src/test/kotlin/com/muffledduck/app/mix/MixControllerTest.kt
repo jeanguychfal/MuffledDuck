@@ -242,6 +242,35 @@ class MixControllerTest {
         assertNull(state.cannotAdd)
     }
 
+    @Test
+    fun aRecordingBeingAddedKeepsItsFile() {
+        mixer.add(second)
+        assertEquals(setOf(second.file), mixer.used.value)
+        record.delete(second)
+        record.rename(second, "other")
+        run()
+        assertTrue(second.file.exists())
+        assertEquals(second, state.sounds.single().recording)
+        assertEquals(setOf(second.file), mixer.used.value)
+    }
+
+    @Test
+    fun aRecordingThatCouldNotBeAddedCanBeDeletedUnlessItIsInTheMixAlready() {
+        add(first)
+        editing.canOpen = false
+        mixer.add(second)
+        run()
+        assertEquals(setOf(first.file), mixer.used.value)
+        mixer.add(first)
+        run()
+        assertEquals(setOf(first.file), mixer.used.value)
+        record.delete(first)
+        record.delete(second)
+        run()
+        assertTrue(first.file.exists())
+        assertFalse(second.file.exists())
+    }
+
     // remove, select
 
     @Test
@@ -815,6 +844,97 @@ class MixControllerTest {
         save()
         assertEquals("Mix", state.savedAs)
         assertNull(state.problem)
+    }
+
+    @Test
+    fun aSaveWhoseFileCannotBeRenamedSaysSo() {
+        add()
+        mixing.onClose = { it.delete() }
+        save()
+        assertEquals(MixProblem.NotSaved, state.problem)
+        assertNull(state.savedAs)
+        assertFalse(state.saving)
+        assertTrue(state.canSave)
+        assertEquals(listOf(FIRST, SECOND), names())
+        assertEquals(2, folder.list()!!.size)
+        assertTrue(lines.any { it.startsWith("mix: not saved, free: ") })
+    }
+
+    @Test
+    fun aSaveWhileThePreviewIsPreparedGivesItUp() {
+        add()
+        mixing.steps = 5
+        mixing.onStep = { taken ->
+            if (taken == 1) {
+                mixer.save()
+            }
+        }
+        play()
+        run()
+        assertEquals("2 of the preview, 5 of the save", 7, mixing.stepsTaken)
+        assertEquals(2, mixing.closes)
+        assertEquals("Mix", state.savedAs)
+        assertFalse(state.playing)
+        assertFalse(mixFile.exists())
+        assertNull(player.file)
+    }
+
+    // The player is still opening the mix: its outcome waits in [posted].
+
+    /** Up to where the player has the file, and the controller of the playback does not know yet. */
+    private fun playUpToTheOpening() {
+        holdPosts = true
+        play()
+        posted.removeAt(0).invoke()
+        run()
+        assertEquals(1, posted.size)
+    }
+
+    private fun deliverPosts() {
+        holdPosts = false
+        while (posted.isNotEmpty()) {
+            posted.removeAt(0).invoke()
+        }
+        run()
+    }
+
+    @Test
+    fun aPauseWhileThePlayerOpensKeepsThePositionAndNothingPlays() {
+        add()
+        mixer.seekTo(4000)
+        playUpToTheOpening()
+        mixer.pause()
+        deliverPosts()
+        assertFalse(state.playing)
+        assertFalse(player.playing)
+        assertEquals(4000, position)
+    }
+
+    @Test
+    fun aChangeWhileThePlayerOpensRestartsFromTheSamePosition() {
+        val id = add()
+        mixer.seekTo(4000)
+        playUpToTheOpening()
+        mixer.setLevel(id, -3)
+        pass(SPEAKER_WAIT_MS)
+        deliverPosts()
+        pass(33)
+        assertEquals(2, mixing.opens.size)
+        assertPlayingTheMix()
+        assertEquals(4000, player.positionMs)
+        assertEquals(4000, position)
+    }
+
+    @Test
+    fun aChangeHeardOnceThePlayerHasOpenedRestartsToo() {
+        val id = add()
+        playUpToTheOpening()
+        mixer.setLevel(id, -3)
+        deliverPosts()
+        assertPlayingTheMix()
+        pass(SPEAKER_WAIT_MS)
+        assertEquals(2, mixing.opens.size)
+        assertPlayingTheMix()
     }
 
     // Not ready

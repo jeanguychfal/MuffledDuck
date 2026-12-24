@@ -176,6 +176,23 @@ class MixAndTakesTest {
     }
 
     @Test
+    fun leavingTheAppDuringAPreparationGivesItUp() {
+        mixing.steps = 100
+        mixing.onStep = { taken ->
+            if (taken == 0) {
+                record.setForeground(false)
+            }
+        }
+        mixer.play()
+        run()
+        assertEquals(1, mixing.stepsTaken)
+        assertEquals(1, mixing.closes)
+        assertFalse(state.playing)
+        assertFalse(mixFile.exists())
+        assertNull(player.file)
+    }
+
+    @Test
     fun editLeavesTheMixWhichStays() {
         mixer.play()
         run()

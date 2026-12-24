@@ -63,7 +63,8 @@ class NativeTracksTest {
         val fadedIn = read(EditKind.FadeIn).peaks
         assertTrue(fadedIn[0] < 0.01f && fadedIn[200] == 0.5f)
         val fadedOut = read(EditKind.FadeOut).peaks
-        assertTrue(fadedOut[0] > 0.49f && fadedOut[187] < 0.01f && fadedOut[200] == 0.5f)
+        // The fade ends inside the sound: its last 5 ms rise back to what follows.
+        assertTrue(fadedOut[0] > 0.49f && fadedOut[182] < 0.01f && fadedOut[200] == 0.5f)
         // In order: the second edit is in frames of what the first one leaves.
         val both = listOf(Edit(EditKind.Cut, quarter), Edit(EditKind.Trim, FrameRange(24_000, 36_000)))
         assertEquals(12_000L, engine.read(sound.file, both)!!.numFrames)
@@ -306,9 +307,12 @@ class NativeTracksTest {
         write(programOf(listOf(other, only), current = only, only = true)!!, target)
         assertArrayEquals(only.recording.file.readBytes(), target.readBytes())
 
-        // Wherever no edit changed it.
+        // Wherever no edit changed it: the two sides of a cut fade over 5 ms.
         write(programOf(listOf(edited(only, Edit(EditKind.Cut, FrameRange(10_000, 20_000)))))!!, target)
-        assertArrayEquals(noise.copyOfRange(0, 10_000) + noise.copyOfRange(20_000, noise.size), samplesOf(target))
+        val cut = samplesOf(target)
+        assertEquals(noise.size - 10_000, cut.size)
+        assertArrayEquals(noise.copyOfRange(0, 9_700), cut.copyOfRange(0, 9_700))
+        assertArrayEquals(noise.copyOfRange(20_300, noise.size), cut.copyOfRange(10_300, cut.size))
     }
 
     /** AC12. */

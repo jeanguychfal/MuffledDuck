@@ -1,5 +1,6 @@
 #include "muffledduck/bridge/MixWriter.hpp"
 
+#include "muffledduck/bridge/TrackSound.hpp"
 #include "muffledduck/core/Decibels.hpp"
 #include "muffledduck/io/WavReader.hpp"
 #include "muffledduck/mix/ResampledSource.hpp"
@@ -14,8 +15,6 @@
 namespace muffledduck::bridge {
 namespace {
 
-constexpr std::uint32_t kMinSampleRate = 8000;
-constexpr std::uint32_t kMaxSampleRate = 192000;
 /// The largest sample of 24 bits; the smallest is -1.
 constexpr float kHighest = 8388607.0f / 8388608.0f;
 /// The loudest point of a mix that was turned down.

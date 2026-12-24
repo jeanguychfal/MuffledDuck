@@ -13,6 +13,7 @@ add_library(muffledduck_jni SHARED
   ${MD_ROOT}/bridge/jni/ImportJni.cpp
   ${MD_ROOT}/bridge/jni/JniBridge.cpp
   ${MD_ROOT}/bridge/jni/MixJni.cpp
+  ${MD_ROOT}/bridge/jni/TrackJni.cpp
   AudioEngine.cpp
   JniPlatformAndroid.cpp
   OboeInputSource.cpp)

@@ -753,6 +753,16 @@ class TracksScreenTest {
         onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot.height.toInt()
 
     @Test
+    fun theNavigatorIsAboveTheLargeViewInPortraitAndUnderItInLandscape() {
+        for ((width, height) in listOf(360 to 640, 640 to 360)) {
+            onTheWindow(width, height) { ui ->
+                fun top(tag: String) = ui.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot.top
+                assertEquals("$width x $height", width > height, top("navigator") > top("waveform"))
+            }
+        }
+    }
+
+    @Test
     fun theWaveformHasItsHeightAt360x640() = onTheWindow(360, 640) { ui ->
         with(ui) {
             assertTrue("${heightOf("waveform")} dp with 1 track", heightOf("waveform") >= 200)

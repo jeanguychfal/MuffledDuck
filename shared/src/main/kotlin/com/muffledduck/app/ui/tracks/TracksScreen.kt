@@ -114,6 +114,7 @@ internal fun TracksScreen(context: ToolContext, landscape: Boolean) {
                             lanes = { Lanes(tracks, state) { dragged = it } },
                             navigator = { NavigatorRow(tracks, state) },
                             large = { LargeView(tracks, state) },
+                            navigatorLast = true,
                         )
                         VerticalDivider()
                         Column(
@@ -159,7 +160,8 @@ internal fun TracksScreen(context: ToolContext, landscape: Boolean) {
 
 /**
  * One below the other. The large view takes what the others leave; in a low window, first the tracks shrink to one lane,
- * then the panel gets less than it needs and scrolls. [most] is what the tracks take at most.
+ * then the panel gets less than it needs and scrolls. [most] is what the tracks take at most. The navigator is above
+ * the large view, or under it with [navigatorLast].
  */
 @Composable
 private fun Shares(
@@ -171,6 +173,7 @@ private fun Shares(
     large: @Composable () -> Unit,
     play: @Composable () -> Unit = {},
     panel: @Composable () -> Unit = {},
+    navigatorLast: Boolean = false,
 ) {
     Layout(
         content = {
@@ -199,7 +202,8 @@ private fun Shares(
         )
         layout(width, height) {
             var y = 0
-            for (part in listOf(above, list, between, view, under, below)) {
+            val middle = if (navigatorLast) listOf(view, between) else listOf(between, view)
+            for (part in listOf(above, list) + middle + listOf(under, below)) {
                 part.place(0, y)
                 y += part.height
             }

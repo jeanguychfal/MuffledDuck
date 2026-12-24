@@ -46,5 +46,5 @@ Kept by the Production Manager. Status: `Waiting` · `Ready` · `In progress` ·
 | [005-02](005-mix/02-mix-logic.md) | 005-mix | Mix logic in Kotlin | none | Merged | [PR 50](https://github.com/jeanguychfal/MuffledDuck/pull/50) |
 | [005-03](005-mix/03-real-engine.md) | 005-mix | Real engine in both apps | 005-01, 005-02 | Merged | [PR 52](https://github.com/jeanguychfal/MuffledDuck/pull/52), [PR 54](https://github.com/jeanguychfal/MuffledDuck/pull/54) |
 | [005-04](005-mix/04-lanes.md) | 005-mix | Lanes and texts | 005-02 | Merged | [PR 51](https://github.com/jeanguychfal/MuffledDuck/pull/51) |
-| [005-05](005-mix/05-screens.md) | 005-mix | Screens | 005-04 | In review | [PR 53](https://github.com/jeanguychfal/MuffledDuck/pull/53) |
-| [005-06](005-mix/06-whole-app.md) | 005-mix | Whole app and documentation | 005-03, 005-05 | Waiting | |
+| [005-05](005-mix/05-screens.md) | 005-mix | Screens | 005-04 | Merged | [PR 53](https://github.com/jeanguychfal/MuffledDuck/pull/53) |
+| [005-06](005-mix/06-whole-app.md) | 005-mix | Whole app and documentation | 005-03, 005-05 | In progress | |

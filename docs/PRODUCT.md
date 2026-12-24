@@ -15,7 +15,7 @@ Unmix has the most unknowns: its design may start earlier, alongside another fea
 | [002-pc-shared-screens](#002-pc-shared-screens) | Merged into `main` on 2026-12-23 | The phone's five tabs on Windows, in a zip that brings its own Java |
 | [003-waveform-editing](#003-waveform-editing) | Merged into `main` on 2026-12-24 | The editor, phone and PC: waveform, zoom, trim, cut, fades, undo, saved as a new recording |
 | [004-edit-tab-import](#004-edit-tab-import) | Merged into `main` on 2026-12-24 | Edit tab, phone and PC: opens a recording, or imports a WAV, MP3 or FLAC as a mono copy |
-| [005-mix](#005-mix) | First version built; second round after the PO's review, not designed yet | **Mix sounds** in the Edit tab, phone and PC: up to 4 recordings, each with its start, level and mute, saved as a new one |
+| [005-mix](#005-mix) | First version built; second round after the PO's review, in design | **Mix sounds** in the Edit tab, phone and PC: up to 4 recordings, each with its start, level and mute, saved as a new one |
 | [006-projects](#006-projects) | Backlog, proposed next | The mix and the editor |
 | Autotune | Not started | Pitch detection. Pitch shifting is missing |
 | Unmix a file into tracks | Not started | [Brainstorm](brainstorm/plan-v2-separation.md) |
@@ -148,6 +148,7 @@ Newest first. The PM adds a line for each decision.
 
 | Date | Decision | Details |
 |---|---|---|
+| 2026-12-24 | 005, second round: the split into five tasks goes ahead without the PO's approval of the design. The PO is away and reviews the final result on the same pull request. The weekly usage limit is ignored for this work; the 5-hour limit still applies | [second round](#second-round-from-the-pos-review-of-2026-12-24) |
 | 2026-12-24 | 005, after the first version: the mix and the editor become one window; sounds are chosen with a picker; a start time must be faster to set. Saving a mix (a small file that refers to its sounds) is not the same as building the final audio file | [second round](#second-round-from-the-pos-review-of-2026-12-24) |
 | 2026-12-24 | Sounds are organized by folder or project. Base sounds are never changed. In a project, a sound is edited and saved back, and the user chooses to replace it or to save a copy. This will replace "every save makes a new recording" of 003 | [006](#006-projects) |
 | 2026-12-24 | 005: development starts without the PO's approval of the design (night time). The pull request into `main` is opened when the work is complete; the PO reviews it once its checks pass. The PM settles open points with the simplest choice and lists them there | [005](#005-mix) |

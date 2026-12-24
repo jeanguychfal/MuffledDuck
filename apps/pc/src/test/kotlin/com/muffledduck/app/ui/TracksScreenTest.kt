@@ -4,6 +4,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.toAwtImage
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
@@ -28,6 +29,7 @@ import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.runDesktopComposeUiTest
 import androidx.compose.ui.unit.Density
 import com.muffledduck.app.createRecordController
@@ -364,6 +366,140 @@ class TracksScreenTest {
     }
 
     @Test
+    fun confirmingTheTimeAsItWasShownMovesNothing() = onTheWindow { ui ->
+        with(ui) {
+            val start = 4 * SECOND + SECOND / 1000
+            tracks.moveTo(current.id, start)
+            waitForIdle()
+            click("tracks_start")
+            click("time_ok")
+            gone("time_dialog")
+            assertEquals(start, current.start)
+            // The move is the only step: nothing was added to undo.
+            click("tracks_undo")
+            assertEquals(0L, current.start)
+            disabled("tracks_undo")
+        }
+    }
+
+    @Test
+    fun aDialogAskedForDoesNotComeBackWithTheNextSound() = onTheWindow { ui ->
+        with(ui) {
+            for ((button, dialog) in listOf("tracks_export" to "export_dialog", "tracks_start" to "time_dialog")) {
+                click(button)
+                onNodeWithTag(dialog).assertExists()
+                // Closed from outside, as when the tracks are gone and only what was saved of the screen is left.
+                tracks.leave()
+                waitForIdle()
+                assertEquals(TracksState(), state)
+                tracks.open(recording("guitar_E2"))
+                waitForIdle()
+                gone(dialog)
+            }
+        }
+    }
+
+    @Test
+    fun aTakeThatStartsWhilePlusIsHeldStopsTheSteps() = onTheWindow { ui ->
+        with(ui) {
+            mainClock.autoAdvance = false
+            onNodeWithTag("tracks_start_plus").performMouseInput {
+                moveTo(center)
+                press()
+            }
+            passes(1000)
+            val before = current.start
+            assertTrue("$before ticks", before > 0)
+            record.record()
+            passes(1000)
+            assertTrue(app.recorder.taking)
+            assertEquals(before, current.start)
+            onNodeWithTag("tracks_start_plus").performMouseInput { release() }
+            passes(500)
+            mainClock.autoAdvance = true
+            app.recorder.hear(1000)
+            record.pollOnce(0)
+            record.stop()
+            waitForIdle()
+            assertEquals(before, current.start)
+        }
+    }
+
+    @Test
+    fun aTakeThatStartsWhileTheLevelSliderIsHeldSetsNothing() = onTheWindow { ui ->
+        with(ui) {
+            onNodeWithTag("tracks_level").performMouseInput {
+                moveTo(center)
+                press()
+                moveTo(centerRight)
+            }
+            waitForIdle()
+            text("tracks_level_value", "12 dB")
+            takeStarts()
+            text("tracks_level_value", "0 dB")
+            onNodeWithTag("tracks_level").performMouseInput { release() }
+            waitForIdle()
+            assertEquals(0, current.levelDb)
+            click("record_strip_stop")
+            assertEquals(0, current.levelDb)
+        }
+    }
+
+    @Test
+    fun theStartInThePanelFollowsADragInTheList() = onTheWindow { ui ->
+        with(ui) {
+            val lane = "lane_${current.id}"
+            onNodeWithTag(lane).performTouchInput {
+                down(center)
+                moveTo(Offset(center.x + 200f, center.y))
+            }
+            waitForIdle()
+            assertEquals(0L, current.start)
+            val shown = onNodeWithTag("tracks_start").fetchSemanticsNode()
+                .config[SemanticsProperties.Text].single().text
+            assertFalse(shown, shown == "0:00.00")
+            onNodeWithTag(lane).performTouchInput { up() }
+            waitForIdle()
+            assertTrue(current.start > 0)
+            text("tracks_start", shown)
+        }
+    }
+
+    @Test
+    fun theIconButtonsSayWhatTheyDo() = onTheWindow { ui ->
+        with(ui) {
+            val labels = mapOf(
+                "tracks_back" to "Close the tracks",
+                "tracks_start_minus" to "Start earlier",
+                "tracks_start_plus" to "Start later",
+                "zoom_in" to "Zoom in",
+                "zoom_out" to "Zoom out",
+                "play_guitar_E2" to "Play guitar_E2",
+                "tracks_remove" to "Remove guitar_E2",
+            )
+            for ((tag, label) in labels) {
+                onNodeWithTag(tag).assertContentDescriptionEquals(label)
+            }
+        }
+    }
+
+    @Test
+    fun aLongNameLeavesEveryControlWhereItIs() {
+        val name = "a long name of sixty characters, the most a recording can get"
+            .take(60)
+        val window = TracksApp()
+        window.run(360, 640, names = listOf(name), open = listOf(name)) {
+            for (tag in listOf("tracks_back", "tracks_add", "tracks_export", "play_$name", "tracks_time", "zoom_in")) {
+                onNodeWithTag(tag).assertIsDisplayed()
+            }
+            for (tag in listOf("tracks_start_here", "tracks_mute", "tracks_remove")) {
+                onNodeWithTag(tag).assertIsDisplayed()
+            }
+            with(window) { picture("window_long_name_360x640") }
+        }
+    }
+
+    @Test
     fun minusAndPlusMoveByOneHundredthOfASecondAndNotBeforeZero() = onTheWindow { ui ->
         with(ui) {
             click("tracks_start_minus")
@@ -522,6 +658,39 @@ class TracksScreenTest {
     }
 
     @Test
+    fun severalThatCannotBeOpenedAreNamedInOneSentence() = onTheWindow { ui ->
+        with(ui) {
+            tracks.openPicker()
+            for (name in listOf("drums", "voice")) {
+                app.tracking.unreadable.add(recording(name).file)
+                tracks.toggle(recording(name))
+            }
+            tracks.addPicked()
+            waitForIdle()
+            text("tracks_info", "drums, voice cannot be opened.")
+        }
+    }
+
+    @Test
+    fun theSecondLineShowsATakeOverAnErrorAndAnExportOverASelection() = onTheWindow { ui ->
+        with(ui) {
+            app.player.canOpen = false
+            click("play_guitar_E2")
+            text("tracks_info", "Cannot be played now.")
+            takeStarts()
+            text("tracks_info", "Stop recording to edit.")
+            click("record_strip_stop")
+            tracks.select(FrameRange(RATE, 5 * RATE))
+            waitForIdle()
+            text("tracks_info", "Selected 0:01.00 to 0:05.00")
+            click("tracks_export")
+            click("export_confirm")
+            assertTrue(state.selection != null)
+            text("tracks_info", "Exported as guitar_E2 edited. It is in the Record tab.")
+        }
+    }
+
+    @Test
     fun aSoundThatIsGoneIsNamedOnTheSecondLine() = onTheWindow { ui ->
         with(ui) {
             recording("guitar_E2").file.delete()
@@ -599,6 +768,7 @@ class TracksScreenTest {
                 "tracks_info",
                 "Exported as guitar_E2 edited. It is in the Record tab. Too loud: turned down by 4 dB.",
             )
+            enabled("tracks_add", "tracks_back", "tracks_start_here", "tracks_level")
             assertEquals("guitar_E2 edited", record.recordings.value!!.first().name)
             onNodeWithTag("tracks_export").assertTextEquals("Export")
         }

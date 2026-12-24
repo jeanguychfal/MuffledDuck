@@ -13,11 +13,11 @@ Unmix has the most unknowns: its design may start earlier, alongside another fea
 | Pitch detection for several instruments | Available | Guitar and tenor sax, phone and PC |
 | [001-record-audio](#001-record-audio) | Merged into `main` on 2026-12-23 | Record tab: takes saved as 24-bit WAV while recording, level meter, list to play, rename, share and delete |
 | [002-pc-shared-screens](#002-pc-shared-screens) | Merged into `main` on 2026-12-23 | The phone's five tabs on Windows, in a zip that brings its own Java |
-| [003-waveform-editing](#003-waveform-editing) | Built, waiting for the PO's review | The editor, phone and PC: waveform, zoom, trim, cut, fades, undo, saved as a new recording |
-| [004-edit-tab-import](#004-edit-tab-import) | Built, waiting for the PO's review | Edit tab, phone and PC: opens a recording, or imports a WAV, MP3 or FLAC as a mono copy |
+| [003-waveform-editing](#003-waveform-editing) | Merged into `main` on 2026-12-24 | The editor, phone and PC: waveform, zoom, trim, cut, fades, undo, saved as a new recording |
+| [004-edit-tab-import](#004-edit-tab-import) | Merged into `main` on 2026-12-24 | Edit tab, phone and PC: opens a recording, or imports a WAV, MP3 or FLAC as a mono copy |
+| [005-mix](#005-mix) | In design | WAV read and write in blocks, import, waveform peaks |
 | Autotune | Not started | Pitch detection. Pitch shifting is missing |
 | Unmix a file into tracks | Not started | [Brainstorm](brainstorm/plan-v2-separation.md) |
-| Mix several files together | Not started | WAV read and write, gain |
 
 ### 001-record-audio
 
@@ -81,7 +81,7 @@ same shared screens.
 ### 004-edit-tab-import
 
 Editing gets its own tab. There, the user opens one of their recordings, or imports a sound from outside the app.
-Built on the branch and pull request of 003, before that one is merged.
+Built on the branch and pull request of 003.
 
 - The same formats on the phone and the PC, common ones only: WAV, MP3 and FLAC. The import is built so that others can be added.
 - **⋮ > Edit** in the Record tab goes to the Edit tab and opens the recording there.
@@ -89,6 +89,16 @@ Built on the branch and pull request of 003, before that one is merged.
 **Checks by hand:** [the PC](TESTING_ON_PC.md#import-checks-by-hand-on-the-pc) and
 [the phone](TESTING_ON_PC.md#import-checks-by-hand-on-the-phone). The PO may overrule any of the
 [choices](design/004-edit-tab-import.md#choices) made for them.
+
+### 005-mix
+
+Mix several files: put several recordings or imported sounds together, hear the result, and save it as a new recording.
+On the phone and the PC, from the same shared screens.
+
+- Choose several sounds, set when each one starts and how loud it is, mute one, and play them together.
+- Save the mix as a new recording. The original files are never changed.
+- First version, chosen by the PM: a few tracks, mono like the editor and the import.
+- Not included: effects, stereo and panning, recording a track while the others play, automation.
 
 ## Backlog
 
@@ -106,6 +116,7 @@ Newest first. The PM adds a line for each decision.
 
 | Date | Decision | Details |
 |---|---|---|
+| 2026-12-24 | 005: development starts without the PO's approval of the design (night time). The pull request into `main` is opened when the work is complete; the PO reviews it once its checks pass. The PM settles open points with the simplest choice and lists them there | [005](#005-mix) |
 | 2026-12-24 | 004: development starts, with these changes. Import takes a file wherever it comes from, on the phone and the PC, in common formats only; the import must be able to support more later; no M4A for now. "Share to MuffledDuck" goes to the backlog. **⋮ > Edit** stays in the Record tab: it switches to the Edit tab and opens the recording | [004](#004-edit-tab-import) |
 | 2026-12-24 | Navigation: when a new tool no longer fits in the bar, a hamburger menu that selects a group of features may be used | [design of 004](design/004-edit-tab-import.md) |
 | 2026-12-23 | 004: editing is a tab of its own, where recordings are opened and sounds from other sources are imported. This replaces choice 1 of 003 (editor inside the Record tab). Same branch and pull request as 003 | [004](#004-edit-tab-import) |

@@ -53,7 +53,7 @@ Kept by the Production Manager. Status: `Waiting` · `Todo` · `Ready` · `In pr
 | [005-09](005-mix/09-track-data.md) | 005-mix | Tracks, time and history: data and rules in Kotlin | none | Merged | [PR 58](https://github.com/jeanguychfal/MuffledDuck/pull/58) |
 | [005-10](005-mix/10-real-engine.md) | 005-mix | Real engine for the tracks | 005-08, 005-09 | In progress | |
 | [005-11](005-mix/11-tracks-controller.md) | 005-mix | The controller of the window, and its playback | 005-09 | In review | |
-| [005-12](005-mix/12-time-line.md) | 005-mix | The time line: large view, list of tracks, navigator | 005-09 | In progress | |
+| [005-12](005-mix/12-time-line.md) | 005-mix | The time line: large view, list of tracks, navigator | 005-09 | In review | |
 | [005-13](005-mix/13-tracks-window.md) | 005-mix | The window, the picker and the dialogs | 005-11, 005-12 | Todo | |
 | [005-14](005-mix/14-switch.md) | 005-mix | The app shows the new window | 005-10, 005-13 | Todo | |
 | [005-15](005-mix/15-clean-up.md) | 005-mix | Remove the first round, whole-app tests and documentation | 005-14 | Todo | |

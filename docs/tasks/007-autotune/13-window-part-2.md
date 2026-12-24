@@ -24,7 +24,7 @@ Short names: `S/` = `shared/src/main/kotlin/com/muffledduck/app/`, `F/` = `share
 
 Write the tests first. The ADR has the formulas, the signatures and the thresholds: follow them to the letter.
 
-- Tests: the four cases of the [table](#part-2-the-bars), with and without a selection; the name of the chosen note is shown on a track with few clear notes, and after an export
+- Tests: the four cases of the [table](../../adr/0014-autotune-in-the-app.md#part-2-the-bars), with and without a selection; the name of the chosen note is shown on a track with few clear notes, and after an export
 - Look at the pictures yourself before the review, in both sizes.
 
 ## Done when

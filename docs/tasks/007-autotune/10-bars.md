@@ -16,7 +16,7 @@ Pure functions tell which notes are drawn, where, which are chosen, and what a m
 Only these may change, plus the dev log `docs/devlog/007-10.md`.
 
 - Create `S/tracks/{EditedTime,NoteBars}.kt`, `PT/tracks/{EditedTime,NoteBars}Test.kt`
-- Change `S/tracks/TracksState.kt`, `PT/tracks/TracksStateTest.kt`: `notesShown`, `notesCanChange`, in every case of the [table](#part-2-the-bars)
+- Change `S/tracks/TracksState.kt`, `PT/tracks/TracksStateTest.kt`: `notesShown`, `notesCanChange`, in every case of the [table](../../adr/0014-autotune-in-the-app.md#part-2-the-bars)
 
 Short names: `S/` = `shared/src/main/kotlin/com/muffledduck/app/`, `F/` = `shared/src/testFixtures/kotlin/com/muffledduck/app/`,
 `A/`, `AT/`, `AD/` = `android/app/src/{main,test,androidTest}/java/com/muffledduck/app/`, `P/`, `PT/` = `apps/pc/src/{main,test}/kotlin/com/muffledduck/app/`.

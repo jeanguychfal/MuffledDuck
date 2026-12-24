@@ -16,7 +16,7 @@ Only these may change, plus the dev log `docs/devlog/004-07.md`.
 
 - Create `A/edit/UriSound.kt`, `P/pc/SoundFileDialog.kt` (with `FileSound`), `AT/edit/UriSoundTest.kt`, `AT/ui/SoundPickerTest.kt`, `PT/pc/SoundFileDialogTest.kt`,
   `AD/ImportTest.kt`, `PT/pc/PcImportTest.kt` (real library: import, edit, take in between, save, close during an import)
-- Change `A/ui/MuffledDuckApp.kt`, `P/pc/PcWindow.kt`, `android/app/build.gradle.kts` (`tests/sounds` as test assets), `docs/ARCHITECTURE.md`, `docs/TESTING_ON_PC.md`
+- Change `A/ui/MuffledDuckApp.kt`, `P/pc/PcWindow.kt`, `android/app/build.gradle.kts` (`tests/sounds` as test assets), `PT/pc/PcEditingTest.kt` (point 4), `docs/ARCHITECTURE.md`, `docs/TESTING_ON_PC.md`
 
 Short names: `S/` = `shared/src/main/kotlin/com/muffledduck/app/`, `F/` = `shared/src/testFixtures/kotlin/com/muffledduck/app/`,
 `A/` = `android/app/src/main/java/com/muffledduck/app/`, `AT/` = `android/app/src/test/java/com/muffledduck/app/`,
@@ -27,6 +27,8 @@ Short names: `S/` = `shared/src/main/kotlin/com/muffledduck/app/`, `F/` = `share
 1. The two pickers. A second tap while one is open does nothing.
 2. Whole-app tests on the PC and on the emulator.
 3. `ARCHITECTURE.md`; in `TESTING_ON_PC.md`, the checks by hand (AC23, AC24) and those of 003 that name the old place of the editor. Look also for "five tabs" in the README and the documents, and report what is wrong outside your files.
+4. `PcEditingTest.aTakeOfTheTestToneIsEditedHeardAndSaved` failed once on Windows (run 51496362960). Its `play()` waits for a clip other than the last one, but a clip
+   is an address, which can be used again. Count the plays instead, and check that this explains the failure.
 
 ## Done when
 

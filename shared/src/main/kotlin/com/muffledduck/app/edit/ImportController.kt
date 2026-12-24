@@ -253,8 +253,8 @@ class ImportController(
         } finally {
             try {
                 input.close()
-            } catch (e: IOException) {
-                // What was read is there: not a failure of the import.
+            } catch (e: Exception) {
+                // What was read is there: not a failure of the import, whatever a stream of another app throws.
                 log("import: the file cannot be closed: ${e.javaClass.simpleName}")
             }
         }

@@ -12,6 +12,7 @@ import com.muffledduck.app.audio.AudioController
 import com.muffledduck.app.audio.NativeTunerEngine
 import com.muffledduck.app.audio.VsyncFrameClock
 import com.muffledduck.app.edit.NativeEditEngine
+import com.muffledduck.app.edit.NativeImportEngine
 import com.muffledduck.app.record.AndroidCallMonitor
 import com.muffledduck.app.record.AndroidFilePlayer
 import com.muffledduck.app.record.AndroidRecordingSharer
@@ -79,6 +80,8 @@ class MuffledDuckApplication : Application() {
             log = log,
             editEngine = NativeEditEngine(),
             previewFile = File(cacheDir, "preview.wav"),
+            importEngine = NativeImportEngine(),
+            importCopies = File(cacheDir, "import"),
         )
         toolContext = ToolContext(audio, settings, record, AppPlatform(version = BuildConfig.VERSION_NAME))
 

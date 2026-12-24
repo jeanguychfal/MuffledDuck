@@ -17,8 +17,10 @@ import com.muffledduck.app.record.Recording
 import com.muffledduck.app.record.RecordingStore
 import com.muffledduck.app.record.TakePhase
 import java.io.File
+import java.io.FilterInputStream
 import java.io.FilterOutputStream
 import java.io.IOException
+import java.io.InputStream
 import java.io.OutputStream
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -571,6 +573,27 @@ class ImportControllerTest {
         assertEquals(ImportProblem.NotSaved, direct.state.value.problem)
         assertEquals(emptyList<String>(), copied())
         assertEquals(emptyList<File>(), engine.sourceFiles)
+    }
+
+    @Test
+    fun aChosenFileThatCannotBeClosedIsStillImported() {
+        for (failure in listOf(IOException("$PICKED is gone"), IllegalStateException("$PICKED was closed"))) {
+            lines.clear()
+            val sound = object : PickedSound by FakePickedSound() {
+                override fun open(): InputStream = object : FilterInputStream("a sound".byteInputStream()) {
+                    override fun close() = throw failure
+                }
+            }
+            importer.start(sound)
+            settle()
+            assertEquals(ImportState(), state)
+            assertEquals(PICKED, record.editor.recording.value?.name)
+            assertEquals(emptyList<String>(), copied())
+            assertTrue("import: the file cannot be closed: ${failure.javaClass.simpleName}" in lines)
+            record.editor.leave()
+            record.delete(recording(PICKED))
+            settle()
+        }
     }
 
     @Test

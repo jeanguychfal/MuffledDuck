@@ -272,4 +272,60 @@ class TracksAndTakesTest {
         assertTrue(player.playing)
         assertEquals(sax.file, player.file)
     }
+
+    // RecordController.edit and canEdit, the doors of the Record tab into the window.
+
+    @Test
+    fun editOpensARecordingInTheWindow() {
+        assertTrue(record.canEdit())
+        record.edit(guitar)
+        run()
+        assertEquals(listOf(GUITAR), state.tracks.map { it.recording.name })
+    }
+
+    @Test
+    fun nothingCanBeEditedFromTheTapOnRecordUntilTheTakeIsSaved() {
+        record.record()
+        assertFalse(record.canEdit())
+        record.edit(guitar)
+        run()
+        assertTrue(state.tracks.isEmpty())
+        hear()
+        assertFalse(record.canEdit())
+        stopTake()
+        assertTrue(record.canEdit())
+    }
+
+    @Test
+    fun nothingCanBeEditedWhileASoundIsOpenedAnEditWorkedOutOrTheTracksExported() {
+        tracks.open(guitar)
+        assertFalse("opening", record.canEdit())
+        run()
+        assertTrue(record.canEdit())
+        tracks.select(FrameRange(48_000, 3 * 48_000))
+        tracks.apply(EditKind.FadeIn)
+        assertFalse("an edit", record.canEdit())
+        run()
+        tracks.export("Mix", false)
+        assertFalse("an export", record.canEdit())
+        record.edit(sax)
+        assertNull(state.question)
+        run()
+        assertTrue(record.canEdit())
+        assertEquals(1, state.tracks.size)
+    }
+
+    @Test
+    fun aTrackKeepsItsFileUntilTheWindowIsClosed() {
+        tracks.open(guitar)
+        run()
+        record.rename(guitar, "other")
+        record.delete(guitar)
+        run()
+        assertTrue(guitar.file.exists())
+        tracks.leave()
+        record.delete(guitar)
+        run()
+        assertFalse(guitar.file.exists())
+    }
 }

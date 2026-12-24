@@ -31,6 +31,9 @@ import com.muffledduck.app.edit.WaveformGeometry
 import com.muffledduck.app.edit.editTime
 import com.muffledduck.app.ui.Phrases
 import com.muffledduck.app.ui.phrase
+import com.muffledduck.app.ui.tracks.WaveShape
+import com.muffledduck.app.ui.tracks.slop
+import com.muffledduck.app.ui.tracks.takenAway
 import kotlin.math.abs
 import kotlin.math.roundToLong
 

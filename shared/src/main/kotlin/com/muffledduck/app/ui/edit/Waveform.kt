@@ -14,16 +14,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.PointerEventType
@@ -42,7 +38,6 @@ import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.muffledduck.app.edit.EditPhase
 import com.muffledduck.app.edit.EditState
@@ -53,6 +48,10 @@ import com.muffledduck.app.edit.WaveformGeometry
 import com.muffledduck.app.edit.editTime
 import com.muffledduck.app.ui.Phrases
 import com.muffledduck.app.ui.phrase
+import com.muffledduck.app.ui.tracks.MOUSE_SLOP
+import com.muffledduck.app.ui.tracks.WaveShape
+import com.muffledduck.app.ui.tracks.slop
+import com.muffledduck.app.ui.tracks.takenAway
 import com.muffledduck.app.ui.tuner.dimColor
 import kotlin.math.abs
 import kotlin.math.pow
@@ -61,16 +60,11 @@ import kotlin.math.roundToLong
 
 /** On both sides, so that the start and the end can be reached without the phone's back gesture. */
 private val MARGIN = 24.dp
-private val COLUMN_WIDTH = 1.dp
-private val FLAT_LINE = 2.dp
 private val GRIP_RADIUS = 16.dp
 private val GRIP_REACH = 24.dp
 private val SNAP = 8.dp
 private val BORDER = 2.dp
 private val CURSOR = 2.dp
-
-/** A mouse does not shake as a finger does. */
-private val MOUSE_SLOP = 2.dp
 private const val NOTCH_ZOOM = 1.25
 private const val SELECTION_ALPHA = 0.25f
 
@@ -88,16 +82,6 @@ private class Actions(
  * a take.
  */
 internal val EditState.touchable: Boolean get() = phase == EditPhase.Ready && !busy && !blocked && numFrames > 0
-
-/**
- * The system took the touch, for its back gesture for instance: Compose then ends it with a change that is consumed
- * already. This is not a release.
- */
-internal val PointerInputChange.takenAway: Boolean get() = !pressed && isConsumed
-
-/** A finger must move further than a mouse to start a drag. */
-internal fun AwaitPointerEventScope.slop(type: PointerType): Float =
-    if (type == PointerType.Mouse) MOUSE_SLOP.toPx() else viewConfiguration.touchSlop
 
 /**
  * The visible part of the recording, its times above its two ends, with the selection, its grips and the cursor.
@@ -148,41 +132,6 @@ private fun ViewTime(frames: Long, sampleRate: Int, tag: String) {
         style = MaterialTheme.typography.bodySmall,
         color = dimColor(),
     )
-}
-
-/**
- * The shape of the sound of [view], mirrored around the middle, filling the size. The columns are computed again only
- * when the peaks, the view or the size change: what is drawn over it, the cursor first, leaves them alone.
- */
-@Composable
-internal fun WaveShape(
-    peaks: FloatArray,
-    numFrames: Long,
-    view: FrameRange,
-    scale: Float,
-    margin: Dp,
-    onColumns: () -> Unit,
-) {
-    val color = MaterialTheme.colorScheme.secondary
-    val shape = remember(peaks, numFrames, view, scale, margin, color) {
-        Modifier.drawWithCache {
-            val left = margin.toPx()
-            val drawn = maxOf(0f, size.width - 2 * left)
-            val count = if (numFrames > 0) (drawn / COLUMN_WIDTH.toPx()).roundToInt() else 0
-            val columns = WaveformGeometry(view, size.width, left).columns(peaks, numFrames, count)
-            onColumns()
-            val width = drawn / maxOf(1, count)
-            val middle = size.height / 2
-            val path = Path()
-            for (column in columns.indices) {
-                val half = maxOf(FLAT_LINE.toPx() / 2, minOf(1f, columns[column] * scale) * middle)
-                val x = left + column * width
-                path.addRect(Rect(x, middle - half, x + width, middle + half))
-            }
-            onDrawBehind { drawPath(path, color) }
-        }
-    }
-    Spacer(Modifier.fillMaxSize().then(shape))
 }
 
 private fun DrawScope.geometry(view: FrameRange): WaveformGeometry = WaveformGeometry(view, size.width, MARGIN.toPx())

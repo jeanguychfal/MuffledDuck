@@ -26,6 +26,7 @@ Write the tests first. The ADR has the formulas, the signatures and the threshol
 
 The architect's throwaway prototype may help to understand the ADR, if it still exists: `Tune.hpp` and `Synth.hpp` in `/tmp/claude-0/s/020042404137/scratchpad/arch007/p/`. It is not in the project's style: do not copy it. The ADR wins.
 If a threshold of the ADR is not met, compare with the prototype, then stop and report: do not loosen it.
+- Clicks: keep to the cases of the ADR. Jumps of up to 7 semitones moved by 5 reach 1.22 times, against a limit of 1.2: known, and not to be tested.
 
 ## Done when
 

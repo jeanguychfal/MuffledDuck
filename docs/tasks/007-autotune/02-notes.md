@@ -26,6 +26,7 @@ Write the tests first. The ADR has the formulas, the signatures and the threshol
 
 The architect's throwaway prototype may help to understand the ADR, if it still exists: `Tune.hpp` and `Synth.hpp` in `/tmp/claude-0/s/020042404137/scratchpad/arch007/p/`. It is not in the project's style: do not copy it. The ADR wins.
 If a threshold of the ADR is not met, compare with the prototype, then stop and report: do not loosen it.
+- The two rows added to the ADR's Tests on 2026-12-24: joined scales give one phrase; an "s" of 50 ms still separates two notes.
 
 ## Done when
 

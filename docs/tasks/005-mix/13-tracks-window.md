@@ -43,6 +43,8 @@ Take the cases of `EditorScreenTest`, `MixScreenTest` (PC), `EditorTest` and `Mi
 From 005-11, settled by the PM: `closePicker` works at any time, a take included, so that **Cancel** and the back key are never dead. This task may change
 `S/tracks/TracksController.kt` and its test for that.
 
+The name field of **Export** stops at `RecordingNames.MAX_LENGTH`, as *Rename* does: `export` does not check it.
+
 ## Done when
 
 - [ ] AC6, AC7, AC10, AC14, AC15, AC18, AC21, AC22, AC27, AC31, AC32, for the window; 003 AC7, AC11

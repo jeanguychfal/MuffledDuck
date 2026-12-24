@@ -5,11 +5,15 @@ import android.content.ContentResolver
 import android.content.res.AssetFileDescriptor
 import android.net.Uri
 import android.os.CancellationSignal
+import android.os.SystemClock
 import android.provider.OpenableColumns
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import kotlin.concurrent.thread
+
+/** What a dying process may take between closing the two ends of a pipe that it holds. */
+private const val END_SETTLE_MS = 100L
 
 /**
  * What the phone's file picker gave: a file of any app, perhaps with no size and no path, perhaps a slow stream from
@@ -96,8 +100,17 @@ internal class UriSound(private val resolver: ContentResolver, private val uri: 
             }
         }
 
-        /** A pipe that can tell throws if it was closed with an error, or if its writer died. */
-        private fun checkEnd() = descriptor.parcelFileDescriptor.checkError()
+        /**
+         * A pipe that can tell throws if it was closed with an error, or if its writer's process died. Such a process
+         * can close the end that gives the bytes before the one that says so: hence the wait.
+         */
+        private fun checkEnd() {
+            val pipe = descriptor.parcelFileDescriptor
+            if (pipe.canDetectErrors()) {
+                SystemClock.sleep(END_SETTLE_MS)
+                pipe.checkError()
+            }
+        }
     }
 }
 

@@ -4,10 +4,7 @@ import android.Manifest
 import android.content.pm.ActivityInfo
 import android.media.AudioManager
 import android.util.Log
-import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
-import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -43,7 +40,7 @@ class RecordingLifecycleTest {
     val permission: GrantPermissionRule = GrantPermissionRule.grant(Manifest.permission.RECORD_AUDIO)
 
     @get:Rule
-    val compose = createEmptyComposeRule()
+    val compose = deviceComposeRule()
 
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val app: MuffledDuckApplication = ApplicationProvider.getApplicationContext()
@@ -81,12 +78,12 @@ class RecordingLifecycleTest {
 
     /**
      * Waits for the app to reach a state. Compose tests drive the UI with a test clock: let it run
-     * (waitForIdle) on every check, or a click's recomposition would never happen while we wait.
+     * (settle) on every check, or a click's recomposition would never happen while we wait.
      */
     private fun waitUntil(what: String, timeoutMs: Long = 10_000, condition: () -> Boolean) {
         val deadline = System.currentTimeMillis() + timeoutMs
         while (true) {
-            compose.waitForIdle()
+            compose.settle()
             if (condition()) {
                 return
             }
@@ -104,7 +101,7 @@ class RecordingLifecycleTest {
 
     /** Taps, and waits until the tap has worked: [done] tells what it should change. */
     private fun tap(tag: String, what: String, done: () -> Boolean) {
-        compose.onNodeWithTag(tag).performClick()
+        compose.tapOn(tag)
         waitUntil("$what, after a tap on $tag", condition = done)
     }
 
@@ -182,7 +179,7 @@ class RecordingLifecycleTest {
             assertFalse(record.playback.state.value.failed)
             waitUntil("the microphone on again") { audio.status.value.inputRunning }
 
-            compose.onNodeWithTag("menu_${take.name}").performClick()
+            compose.tapOn("menu_${take.name}")
             tap("menu_share", "the share sheet in front") {
                 val front = device.currentPackageName // null between two windows
                 front != null && front != app.packageName

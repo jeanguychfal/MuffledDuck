@@ -4,10 +4,8 @@ import android.Manifest
 import android.content.pm.ActivityInfo
 import android.util.Log
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import androidx.test.core.app.ActivityScenario
@@ -54,7 +52,7 @@ class EditingTest {
     val permission: GrantPermissionRule = GrantPermissionRule.grant(Manifest.permission.RECORD_AUDIO)
 
     @get:Rule
-    val compose = createEmptyComposeRule()
+    val compose = deviceComposeRule()
 
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val app: MuffledDuckApplication = ApplicationProvider.getApplicationContext()
@@ -97,7 +95,7 @@ class EditingTest {
     /** As in RecordingLifecycleTest: the Compose test clock must run for a click to be followed by anything. */
     private fun waitUntil(what: String, timeoutMs: Long = 10_000, condition: () -> Boolean) {
         poll(what, timeoutMs) {
-            compose.waitForIdle()
+            compose.settle()
             condition()
         }
     }
@@ -113,6 +111,7 @@ class EditingTest {
                 "timed out waiting for: $what (editor ${editor.state.value}, playback ${record.playback.state.value}, " +
                     "audio ${audio.status.value}, in front ${device.currentPackageName})"
             }
+            compose.drawFrame()
             Thread.sleep(50)
         }
     }
@@ -122,7 +121,7 @@ class EditingTest {
         compose.onAllNodesWithTag(tag).fetchSemanticsNodes(atLeastOneRootRequired = false).isNotEmpty()
 
     private fun tap(tag: String, what: String, done: () -> Boolean) {
-        compose.onNodeWithTag(tag).performClick()
+        compose.tapOn(tag)
         waitUntil("$what, after a tap on $tag", condition = done)
     }
 
@@ -226,7 +225,7 @@ class EditingTest {
             val watching = CoroutineScope(Dispatchers.Unconfined)
             watching.launch { editor.state.collect { state -> state?.let { cursors.add(it.cursor) } } }
             watching.launch { record.playback.state.collect { if (it.playing) heardMs.set(it.durationMs) } }
-            compose.onNodeWithTag("play_${take.name}").performClick()
+            compose.tapOn("play_${take.name}")
             poll("the selection heard to its end") { heardMs.get() > 0 && !state().playing }
             watching.cancel()
             val expectedMs = (part.end - part.first) * 1000 / rate
@@ -277,7 +276,7 @@ class EditingTest {
             onMain { editor.select(FrameRange(0, frames)) }
             tap("edit_fade_out", "the fade") { state().edits == 1 && !state().busy }
 
-            compose.onNodeWithTag("editor_save").performClick()
+            compose.tapOn("editor_save")
             device.pressHome()
             poll("the app left") { device.currentPackageName != app.packageName }
             waitUntil("the save over", timeoutMs = 30_000) { editor.state.value == null }

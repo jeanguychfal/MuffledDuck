@@ -156,7 +156,7 @@ private fun ImportArea(context: ToolContext, modifier: Modifier) {
 }
 
 /** Why the last import added nothing, or what is missing from what it added. */
-private fun importError(importing: ImportState): String? {
+internal fun importError(importing: ImportState): String? {
     val partly = importing.partlyRead
     if (partly != null) {
         return phrase(
@@ -176,7 +176,7 @@ private fun importError(importing: ImportState): String? {
 }
 
 @Composable
-private fun Importing(importing: ImportState, onCancel: () -> Unit) {
+internal fun Importing(importing: ImportState, onCancel: () -> Unit) {
     val name = importing.name
     val progress = importing.progress
     Text(

@@ -1,0 +1,281 @@
+package com.muffledduck.app.ui.tracks
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.unit.dp
+import com.muffledduck.app.record.NameProblem
+import com.muffledduck.app.record.RecordingNames
+import com.muffledduck.app.tracks.Answer
+import com.muffledduck.app.tracks.Question
+import com.muffledduck.app.tracks.TimeLine
+import com.muffledduck.app.tracks.TracksController
+import com.muffledduck.app.tracks.TracksState
+import com.muffledduck.app.ui.Phrases
+import com.muffledduck.app.ui.ToolContext
+import com.muffledduck.app.ui.phrase
+
+/** The two questions of the window, which are part of its state: a rotation keeps them. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun Questions(tracks: TracksController, state: TracksState) {
+    val question = state.question ?: return
+    val cancel = { tracks.answer(Answer.Cancel) }
+    val button = @Composable { label: String, tag: String, enabled: Boolean, answer: Answer ->
+        TextButton(onClick = { tracks.answer(answer) }, enabled = enabled, modifier = Modifier.testTag(tag)) {
+            Text(label)
+        }
+    }
+    AlertDialog(
+        onDismissRequest = cancel,
+        modifier = Modifier.testTag(if (question is Question.Leave) "question_leave" else "question_open"),
+        text = {
+            Text(
+                when (question) {
+                    Question.Leave -> phrase(Phrases.tracksLeaveQuestion)
+                    is Question.OpenAnother -> phrase(Phrases.tracksOpenQuestion, question.recording.name)
+                },
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+            )
+        },
+        confirmButton = {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
+                when (question) {
+                    Question.Leave -> {
+                        button(phrase(Phrases.dialogCancel), "question_cancel", true, Answer.Cancel)
+                        button(phrase(Phrases.tracksQuestionClose), "question_close", true, Answer.Close)
+                    }
+                    is Question.OpenAnother -> {
+                        val add = question.canAdd && !state.busy
+                        button(phrase(Phrases.tracksQuestionAdd), "question_add", add, Answer.Add)
+                        button(phrase(Phrases.tracksQuestionCloseThem), "question_close", true, Answer.Close)
+                        button(phrase(Phrases.dialogCancel), "question_cancel", true, Answer.Cancel)
+                    }
+                }
+            }
+        },
+    )
+}
+
+/**
+ * Where the track [id] starts, typed. It closes when a time is understood; until then nothing moves. Confirmed as it was
+ * shown, it only closes: the time shown is rounded.
+ */
+@Composable
+internal fun TypedTimeDialog(tracks: TracksController, state: TracksState, id: Int, onDismiss: () -> Unit) {
+    val track = state.tracks.find { it.id == id }
+    if (track == null || state.blocked) {
+        LaunchedEffect(Unit) { onDismiss() }
+        return
+    }
+    val shown = rememberSaveable(key = "tracks_shown_time") { TimeLine.text(track.start) }
+    var typed by rememberSaveable(stateSaver = TextFieldValue.Saver, key = "tracks_typed_time") {
+        val time = shown
+        mutableStateOf(TextFieldValue(time, TextRange(0, time.length)))
+    }
+    var unreadable by rememberSaveable(key = "tracks_unreadable_time") { mutableStateOf(false) }
+    val confirm = {
+        val ticks = TimeLine.parsed(typed.text)
+        if (typed.text == shown) {
+            onDismiss()
+        } else if (ticks == null) {
+            unreadable = true
+        } else {
+            tracks.moveTo(id, ticks)
+            onDismiss()
+        }
+    }
+    val focus = remember { FocusRequester() }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        modifier = Modifier.testTag("time_dialog"),
+        title = { Text(phrase(Phrases.mixStart)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                OutlinedTextField(
+                    value = typed,
+                    onValueChange = {
+                        if (it.text != typed.text) {
+                            unreadable = false
+                        }
+                        typed = it
+                    },
+                    singleLine = true,
+                    isError = unreadable,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { confirm() }),
+                    modifier = Modifier.fillMaxWidth().focusRequester(focus).testTag("time_field"),
+                )
+                if (unreadable) {
+                    Problem(phrase(Phrases.tracksTypeTime), "time_problem")
+                }
+            }
+            LaunchedEffect(Unit) { focus.requestFocus() }
+        },
+        confirmButton = {
+            TextButton(onClick = confirm, modifier = Modifier.testTag("time_ok")) {
+                Text(phrase(Phrases.noticeOk))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss, modifier = Modifier.testTag("time_cancel")) {
+                Text(phrase(Phrases.dialogCancel))
+            }
+        },
+    )
+}
+
+/**
+ * The name of the exported recording, and with several tracks what goes into it. The name proposed follows that choice
+ * until one is typed. It closes on Export: the window then shows that it works.
+ */
+@Composable
+internal fun ExportDialog(context: ToolContext, state: TracksState, onDismiss: () -> Unit) {
+    val tracks = context.record.tracks
+    val recordings by context.record.recordings.collectAsState()
+    var only by rememberSaveable(key = "tracks_export_only") { mutableStateOf(false) }
+    var changed by rememberSaveable(key = "tracks_export_changed") { mutableStateOf(false) }
+    var typed by rememberSaveable(stateSaver = TextFieldValue.Saver, key = "tracks_export_name") {
+        val name = tracks.proposedName(false)
+        mutableStateOf(TextFieldValue(name, TextRange(0, name.length)))
+    }
+    val several = state.tracks.size > 1
+    val problem = RecordingNames.problem(typed.text, recordings.orEmpty().map { it.name })
+    fun choose(alone: Boolean) {
+        only = alone
+        if (!changed) {
+            val name = tracks.proposedName(alone)
+            typed = TextFieldValue(name, TextRange(0, name.length))
+        }
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        modifier = Modifier.testTag("export_dialog"),
+        title = { Text(phrase(Phrases.tracksExport)) },
+        text = {
+            // Scrolls where the dialog has too little height for it, as that of Rename.
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                OutlinedTextField(
+                    value = typed,
+                    onValueChange = {
+                        val next = limited(typed, it)
+                        if (next.text != typed.text) {
+                            changed = true
+                        }
+                        typed = next
+                    },
+                    label = { Text(phrase(Phrases.tracksExportName)) },
+                    singleLine = true,
+                    isError = problem == NameProblem.Forbidden || problem == NameProblem.AlreadyUsed,
+                    modifier = Modifier.fillMaxWidth().testTag("export_name"),
+                )
+                when (problem) {
+                    NameProblem.Forbidden -> Problem(phrase(Phrases.nameForbidden), "export_problem")
+                    NameProblem.AlreadyUsed -> Problem(phrase(Phrases.nameUsed), "export_problem")
+                    NameProblem.Empty, null -> {}
+                }
+                if (several) {
+                    Choice(phrase(Phrases.tracksExportEverything), !only, "export_everything") { choose(false) }
+                    Choice(phrase(Phrases.tracksOnly), only, "export_only") { choose(true) }
+                }
+                Text(
+                    phrase(Phrases.tracksExportNote),
+                    modifier = Modifier.padding(top = 8.dp),
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    tracks.export(typed.text, only && several)
+                    onDismiss()
+                },
+                enabled = problem == null && state.canExport,
+                modifier = Modifier.testTag("export_confirm"),
+            ) {
+                Text(phrase(Phrases.tracksExport))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss, modifier = Modifier.testTag("export_cancel")) {
+                Text(phrase(Phrases.dialogCancel))
+            }
+        },
+    )
+}
+
+@Composable
+private fun Problem(message: String, tag: String) {
+    Text(
+        message,
+        modifier = Modifier.padding(top = 4.dp).testTag(tag),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.error,
+    )
+}
+
+@Composable
+private fun Choice(label: String, chosen: Boolean, tag: String, onChoose: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth()
+            .testTag(tag)
+            .selectable(selected = chosen, role = Role.RadioButton, onClick = onChoose)
+            .heightIn(min = 48.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RadioButton(selected = chosen, onClick = null)
+        Text(label, modifier = Modifier.padding(start = 8.dp))
+    }
+}
+
+/** The field stops at the longest name, as that of Rename does. */
+private fun limited(before: TextFieldValue, after: TextFieldValue): TextFieldValue {
+    val max = RecordingNames.MAX_LENGTH
+    return when {
+        after.text.length <= max || after.text.length <= before.text.length -> after
+        // Typing into a full field changes nothing. Pasting over a selection is cut, as into a field with room.
+        before.text.length >= max && before.selection.collapsed -> before
+        else -> {
+            var text = after.text.take(max)
+            // Not half of a character that takes two places, such as an emoji.
+            if (text.last().isHighSurrogate()) {
+                text = text.dropLast(1)
+            }
+            after.copy(text = text)
+        }
+    }
+}

@@ -396,6 +396,16 @@ class TracksControllerTest {
     }
 
     @Test
+    fun leavingWhileAnEditIsWorkedOutAsks() {
+        open()
+        select(1, 3)
+        tracks.apply(EditKind.FadeIn)
+        assertTrue(state.busy)
+        tracks.leave()
+        assertEquals(Question.Leave, state.question)
+    }
+
+    @Test
     fun severalTracksAlwaysAsk() {
         open()
         add(sax)
@@ -532,6 +542,19 @@ class TracksControllerTest {
         assertEquals(1, state.tracks.size)
         assertEquals(listOf(GUITAR, SAX, DRUMS), names())
         assertTrue(folder.list()!!.none { it.endsWith(".saving") })
+    }
+
+    @Test
+    fun thePickerClosesDuringATakeToo() {
+        open()
+        tracks.openPicker()
+        tracks.toggle(sax)
+        record.record()
+        run()
+        assertTrue(state.blocked)
+        tracks.closePicker()
+        assertNull(state.picked)
+        assertEquals(setOf(guitar.file), tracks.used.value)
     }
 
     @Test
@@ -1271,6 +1294,35 @@ class TracksControllerTest {
         assertFalse(state.playing)
         assertEquals(1, engine.writes.size)
         assertEquals(0, cursor)
+    }
+
+    @Test
+    fun theEndBeforeTheRestartDoesNotStopASoundThatGoesOn() {
+        val id = open()
+        tracks.setLevel(id, -1)
+        play()
+        tracks.moveTo(id, 3 * SECOND)
+        player.finish()
+        pass(300)
+        assertPlayingThePreview()
+        assertEquals(2, engine.writes.size)
+        assertEquals("from where the old sound ended", 10 * SECOND, cursor)
+        assertEquals("in a preview that starts at 3 s", 7_000, player.positionMs)
+    }
+
+    /** The end is noticed by the restart itself, when nothing has told of it. */
+    @Test
+    fun anEndThatOnlyTheRestartSeesDoesNotStopItEither() {
+        val id = open()
+        tracks.setLevel(id, -1)
+        play()
+        tracks.moveTo(id, 3 * SECOND)
+        scope.advanceTimeBy(299)
+        run()
+        player.finish()
+        pass(1)
+        assertPlayingThePreview()
+        assertEquals(10 * SECOND, cursor)
     }
 
     @Test

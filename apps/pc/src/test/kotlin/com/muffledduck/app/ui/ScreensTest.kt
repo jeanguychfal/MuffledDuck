@@ -72,7 +72,7 @@ class ScreensTest {
         show(context(), width, height)
         displayed(if (landscape) "layout_landscape" else "layout_portrait")
         val size = "${width}x$height"
-        for (id in listOf("tuner", "spectrum", "record", "piano", "settings")) {
+        for (id in listOf("tuner", "spectrum", "record", "edit", "piano", "settings")) {
             open(id)
             app.feed(TestApp.SaxReading)
             waitForIdle()
@@ -97,6 +97,7 @@ class ScreensTest {
                     "play_guitar_E2",
                     "uninstall_warning",
                 )
+                "edit" -> displayed("import_button", "import_hint", "edit_list", "edit_row_guitar_E2", "edit_footer")
                 "piano" -> displayed("piano_keyboard")
                 "settings" -> reachable("instrument_controls", "input_microphone", "input_test_tone", "status_line")
             }

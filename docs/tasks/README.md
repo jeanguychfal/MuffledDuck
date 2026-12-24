@@ -27,3 +27,18 @@ Kept by the Production Manager. Status: `Waiting` · `Ready` · `In progress` ·
 | [002-08](002-pc-shared-screens/08-pc-recordings.md) | 002-pc-shared-screens | PC recordings | 002-07 | Merged | [PR 28](https://github.com/jeanguychfal/MuffledDuck/pull/28) |
 | [002-09](002-pc-shared-screens/09-delivery.md) | 002-pc-shared-screens | Smoke tests, release and documentation | 002-08 | Merged | [PR 29](https://github.com/jeanguychfal/MuffledDuck/pull/29) |
 | [002-10](../devlog/002-10.md) | 002-pc-shared-screens | Fixes from the first CI runs, by the Production Manager (no task file) | 002-09 | Merged | [PR 30](https://github.com/jeanguychfal/MuffledDuck/pull/30) |
+| [003-01](003-waveform-editing/01-blocks.md) | 003-waveform-editing | Read and write WAV files in blocks | none | Merged | [PR 32](https://github.com/jeanguychfal/MuffledDuck/pull/32) |
+| [003-02](003-waveform-editing/02-edit-library.md) | 003-waveform-editing | The edit library | 003-01 | Merged | [PR 34](https://github.com/jeanguychfal/MuffledDuck/pull/34) |
+| [003-03](003-waveform-editing/03-editor-logic.md) | 003-waveform-editing | Editor logic in Kotlin, nothing drawn | none | Merged | [PR 33](https://github.com/jeanguychfal/MuffledDuck/pull/33) |
+| [003-04](003-waveform-editing/04-bridge.md) | 003-waveform-editing | Bridge and JNI: both apps get the real engine | 003-02, 003-03 | Merged | [PR 35](https://github.com/jeanguychfal/MuffledDuck/pull/35) |
+| [003-05](003-waveform-editing/05-waveform.md) | 003-waveform-editing | The two waveforms | 003-03 | Merged | [PR 36](https://github.com/jeanguychfal/MuffledDuck/pull/36) |
+| [003-06](003-waveform-editing/06-editor-screen.md) | 003-waveform-editing | Editor screen and the Edit entry | 003-05 | Merged | [PR 37](https://github.com/jeanguychfal/MuffledDuck/pull/37) |
+| [003-07](003-waveform-editing/07-whole-app.md) | 003-waveform-editing | Whole app and documentation | 003-04, 003-06 | Merged | [PR 38](https://github.com/jeanguychfal/MuffledDuck/pull/38) |
+| [004-01](004-edit-tab-import/01-native-import.md) | 004-edit-tab-import | Native import | none | Merged | [PR 41](https://github.com/jeanguychfal/MuffledDuck/pull/41) |
+| [004-02](004-edit-tab-import/02-six-tabs.md) | 004-edit-tab-import | Six tabs in the shell | none | Merged | [PR 42](https://github.com/jeanguychfal/MuffledDuck/pull/42) |
+| [004-03](004-edit-tab-import/03-editor-and-takes.md) | 004-edit-tab-import | Editor and takes | none | Merged | [PR 40](https://github.com/jeanguychfal/MuffledDuck/pull/40) |
+| [004-04](004-edit-tab-import/04-import-logic.md) | 004-edit-tab-import | Import logic | 004-03 | Merged | [PR 43](https://github.com/jeanguychfal/MuffledDuck/pull/43) |
+| [004-05](004-edit-tab-import/05-real-engine.md) | 004-edit-tab-import | Real engine in both apps | 004-01, 004-04 | Merged | [PR 44](https://github.com/jeanguychfal/MuffledDuck/pull/44) |
+| [004-06](004-edit-tab-import/06-edit-tab.md) | 004-edit-tab-import | Edit tab | 004-02, 004-04 | Merged | [PR 45](https://github.com/jeanguychfal/MuffledDuck/pull/45) |
+| [004-07](004-edit-tab-import/07-pickers-whole-app.md) | 004-edit-tab-import | Pickers, whole app and documentation | 004-05, 004-06 | Merged | [PR 46](https://github.com/jeanguychfal/MuffledDuck/pull/46) |
+| [004-08](004-edit-tab-import/08-device-test-clock.md) | 004-edit-tab-import | Device tests that redraw on one thread only | 004-07 | Merged | [PR 47](https://github.com/jeanguychfal/MuffledDuck/pull/47) |

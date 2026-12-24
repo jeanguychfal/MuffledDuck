@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- The device tests' stand-in for a cloud app: another app, in a process of its own that may die. -->
+    <application>
+        <provider
+            android:name="com.muffledduck.app.CloudProvider"
+            android:authorities="com.muffledduck.app.test.cloud"
+            android:process=":cloud"
+            android:exported="true" />
+    </application>
+</manifest>

@@ -13,6 +13,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -45,7 +46,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * The menu of a row of the list, its rename and delete dialogs, and the scroll that follows a tap on play.
+ * The menu of a row of the list (Edit is tried in EditorTest), its rename and delete dialogs, and the scroll that
+ * follows a tap on play.
  *
  * The screen is 320 dp wide: under Robolectric, a dialog with a text field never becomes idle on a wider one
  * (Android then measures the window of a dialog more than once).
@@ -101,15 +103,19 @@ class RecordingDialogsTest {
     // The menu.
 
     @Test
-    fun theMenuOfARowHasASpokenLabelAndThreeItems() {
+    fun theMenuOfARowHasASpokenLabelAndFourItems() {
         showWith("old")
         compose.onNodeWithTag("menu_old").assertIsEnabled()
         compose.onNodeWithTag("menu_old").assertContentDescriptionEquals("More actions for old")
         compose.onNodeWithTag("menu_rename").assertDoesNotExist()
         click("menu_old")
+        // "Edit" is also the name of a tab.
+        compose.onNodeWithTag("menu_edit").assertIsDisplayed().assertTextEquals("Edit")
         compose.onNodeWithText("Rename").assertIsDisplayed()
         compose.onNodeWithText("Share").assertIsDisplayed()
         compose.onNodeWithText("Delete").assertIsDisplayed()
+        fun top(item: String): Float = compose.onNodeWithTag("menu_$item").fetchSemanticsNode().positionInRoot.y
+        assertTrue("Edit is first", top("edit") < top("rename"))
     }
 
     @Test
@@ -136,9 +142,24 @@ class RecordingDialogsTest {
         assertEquals(emptyList<String>(), files())
     }
 
+    // AC8
+
+    @Test
+    fun theRecordingOpenInTheEditorIsNeitherRenamedNorDeleted() {
+        showWith("old", "other")
+        compose.runOnUiThread { app.record.editor.open(app.record.recordings.value!!.first { it.name == "old" }) }
+        click("menu_old")
+        compose.onNodeWithText("Open in the Edit tab").assertIsDisplayed()
+        compose.onNodeWithTag("menu_edit").assertIsEnabled()
+        compose.onNodeWithTag("menu_share").assertIsEnabled()
+        compose.onNodeWithTag("menu_rename").assertIsNotEnabled()
+        compose.onNodeWithTag("menu_delete").assertIsNotEnabled()
+    }
+
     private fun assertMenuDisabled() {
         compose.onNodeWithTag("menu_old").assertIsNotEnabled()
         click("menu_old")
+        compose.onNodeWithTag("menu_edit").assertDoesNotExist()
         compose.onNodeWithTag("menu_rename").assertDoesNotExist()
         compose.onNodeWithTag("menu_share").assertDoesNotExist()
         compose.onNodeWithTag("menu_delete").assertDoesNotExist()

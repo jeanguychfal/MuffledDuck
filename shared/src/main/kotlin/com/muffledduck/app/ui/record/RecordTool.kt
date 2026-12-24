@@ -30,12 +30,15 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.muffledduck.app.audio.AudioNeed
+import com.muffledduck.app.record.Recording
 import com.muffledduck.app.record.TakePhase
+import com.muffledduck.app.ui.LocalOpenTool
 import com.muffledduck.app.ui.Phrases
 import com.muffledduck.app.ui.Tool
 import com.muffledduck.app.ui.ToolContext
 import com.muffledduck.app.ui.ToolIcons
 import com.muffledduck.app.ui.TunerColors
+import com.muffledduck.app.ui.edit.EditTool
 import com.muffledduck.app.ui.phrase
 
 /** Records takes and plays them: time, level meter and button above the list, or beside it in landscape. */
@@ -51,15 +54,23 @@ val RecordTool = Tool(
 
 @Composable
 private fun RecordPortrait(context: ToolContext) {
+    val openTool = LocalOpenTool.current
     Column(Modifier.fillMaxSize()) {
         TakeControls(context, messageLines = 1, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp))
         HorizontalDivider()
-        RecordingList(context.record, context.platform.texts, oneLine = false, modifier = Modifier.fillMaxWidth().weight(1f))
+        RecordingList(
+            context.record,
+            context.platform.texts,
+            oneLine = false,
+            onEdit = { edit(context, openTool, it) },
+            modifier = Modifier.fillMaxWidth().weight(1f),
+        )
     }
 }
 
 @Composable
 private fun RecordLandscape(context: ToolContext) {
+    val openTool = LocalOpenTool.current
     Row(Modifier.fillMaxSize()) {
         Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
             // The message needs two lines in this narrow column.
@@ -70,7 +81,24 @@ private fun RecordLandscape(context: ToolContext) {
             )
         }
         VerticalDivider()
-        RecordingList(context.record, context.platform.texts, oneLine = true, modifier = Modifier.weight(1.5f).fillMaxHeight())
+        RecordingList(
+            context.record,
+            context.platform.texts,
+            oneLine = true,
+            onEdit = { edit(context, openTool, it) },
+            modifier = Modifier.weight(1.5f).fillMaxHeight(),
+        )
+    }
+}
+
+/**
+ * Goes to the Edit tab and opens the recording there. The tab first: its needs, none, reach the audio before the
+ * sound is loaded, so that the microphone does not run meanwhile. Nothing if the recording cannot be opened now.
+ */
+private fun edit(context: ToolContext, openTool: (String) -> Unit, recording: Recording) {
+    if (context.record.canEdit()) {
+        openTool(EditTool.id)
+        context.record.edit(recording)
     }
 }
 

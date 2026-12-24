@@ -69,6 +69,12 @@ class RecordingNamesTest {
     }
 
     @Test
+    fun anEditedCopyGetsAFreeName() {
+        assertEquals("sax edited", RecordingNames.edited("sax", listOf("sax")))
+        assertEquals("sax edited (2)", RecordingNames.edited("sax edited", listOf("SAX edited")))
+    }
+
+    @Test
     fun theLongestNameIs60Characters() {
         assertEquals(60, RecordingNames.MAX_LENGTH)
     }

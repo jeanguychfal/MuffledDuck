@@ -1,6 +1,8 @@
 package com.muffledduck.app
 
 import com.muffledduck.app.audio.AudioController
+import com.muffledduck.app.edit.EditEngine
+import com.muffledduck.app.edit.ImportEngine
 import com.muffledduck.app.record.CallMonitor
 import com.muffledduck.app.record.FilePlayer
 import com.muffledduck.app.record.PlaybackController
@@ -14,10 +16,13 @@ import java.time.Instant
 import java.time.ZoneId
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 
 /**
  * The take and the playback, on the same [engineDispatcher] as [audio]. [engine] is the one behind the tuner:
- * one stream, one owner. [folder] holds the recordings. [log] gets the errors of the take and of the files.
+ * one stream, one owner. [folder] holds the recordings. [log] gets the errors of the take, of the files and of the
+ * editor. Without [editEngine] nothing can be edited; [previewFile] holds what the editor plays. Without [importEngine]
+ * nothing can be imported; [importCopies] receives the copies of the chosen files that are not local ones.
  */
 internal fun createRecordController(
     audio: AudioController,
@@ -30,6 +35,11 @@ internal fun createRecordController(
     engineDispatcher: CoroutineDispatcher,
     postToMain: (() -> Unit) -> Unit,
     log: (String) -> Unit = {},
+    editEngine: EditEngine = EditEngine { null },
+    previewFile: File? = null,
+    importEngine: ImportEngine = ImportEngine { _, _ -> null },
+    importCopies: File? = null,
+    importDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ): RecordController = RecordController(
     engine,
     RecordingStore(folder, engine::wavDurationMs, log),
@@ -42,6 +52,11 @@ internal fun createRecordController(
     log = log,
     playback = PlaybackController(player, audio, scope, engineDispatcher, postToMain),
     sharer = sharer,
+    editEngine = editEngine,
+    previewFile = previewFile,
+    importEngine = importEngine,
+    importCopies = importCopies,
+    importDispatcher = importDispatcher,
 )
 
 /**

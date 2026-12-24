@@ -15,8 +15,8 @@ the phone and on the PC, from one tested C++ engine
 | C++ libraries + unit tests | Claude cloud sessions, GitHub Actions (Linux GCC/Clang, Windows MSVC) |
 | `muffledduck-cli`: `pitch` of WAV files, live `tuner` in the terminal, test tones | Windows, Linux |
 | `muffledduck-desktop`: tuner, spectrum and settings tabs (developer tool) | Windows, Linux |
-| Android app: Tuner, Spectrum, Record, Piano and Settings tools | Built and tested on an emulator by GitHub Actions, installed from GitHub Releases |
-| PC app: the same five tools, from the same screens | Windows: a zip from GitHub Releases, nothing else to install. Linux: built and tested in CI, not packaged |
+| Android app: Tuner, Spectrum, Record, Edit, Piano and Settings tools | Built and tested on an emulator by GitHub Actions, installed from GitHub Releases |
+| PC app: the same six tools, from the same screens | Windows: a zip from GitHub Releases, nothing else to install. Linux: built and tested in CI, not packaged |
 
 ## Repository layout
 

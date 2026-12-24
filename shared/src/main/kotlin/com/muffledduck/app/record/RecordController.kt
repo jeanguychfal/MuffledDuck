@@ -3,11 +3,19 @@ package com.muffledduck.app.record
 import com.muffledduck.app.audio.AudioController
 import com.muffledduck.app.audio.InputHold
 import com.muffledduck.app.audio.InputSource
+import com.muffledduck.app.edit.EditController
+import com.muffledduck.app.edit.EditEngine
+import com.muffledduck.app.edit.EditPhase
+import com.muffledduck.app.edit.ImportController
+import com.muffledduck.app.edit.ImportEngine
+import com.muffledduck.app.edit.ImportPhase
+import java.io.File
 import java.time.Clock
 import java.time.LocalDateTime
 import kotlin.math.log10
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -34,12 +42,13 @@ data class RecordState(
 data class LevelState(val levelDb: Float? = null, val tooLoud: Boolean = false)
 
 /**
- * The take, the level meter, the list of recordings and the notice. Created once for the whole app, and given to
- * the screens as `context.record`.
+ * The take, the level meter, the list of recordings, the notice, the [editor] and the [importer]. Created once for the
+ * whole app, and given to the screens as `context.record`.
  *
  * Called on the main thread, except [pollOnce]. Every blocking call runs on [engineDispatcher] (the audio-control
  * thread, the same instance as [AudioController], so that its order replaces locks) and the outcome is posted back
- * with [postToMain]. [scope] is a main-thread scope. [clock] names the takes.
+ * with [postToMain]. [scope] is a main-thread scope. [clock] names the takes. Imports are decoded on
+ * [importDispatcher].
  */
 class RecordController(
     private val engine: RecorderEngine,
@@ -57,6 +66,13 @@ class RecordController(
     private val log: (String) -> Unit = {},
     val playback: PlaybackController,
     val sharer: RecordingSharer,
+    editEngine: EditEngine = EditEngine { null },
+    /** What the editor plays when it is not the recording itself. Deleted at the start. */
+    private val previewFile: File? = null,
+    importEngine: ImportEngine = ImportEngine { _, _ -> null },
+    /** Where a chosen file that is not a local one is copied. Emptied at the start. */
+    importCopies: File? = null,
+    importDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
     /** Why a take ends, or was never started. [words] is what its log line says. */
     private enum class End(val words: String) {
@@ -95,6 +111,21 @@ class RecordController(
     /** Newest first; null until read once. */
     val recordings: StateFlow<List<Recording>?> = _recordings.asStateFlow()
 
+    /** Blocked while a take runs. */
+    val editor: EditController = EditController(
+        editEngine, store, previewFile, playback, scope, engineDispatcher, postToMain, log,
+        onSaved = { _recordings.value = it },
+    )
+
+    /** Stopped by a take; nothing is imported during one, or while a sound is open. */
+    val importer: ImportController = ImportController(
+        importEngine, store, importCopies, scope, engineDispatcher, importDispatcher, postToMain, log,
+        blocked = { _state.value.phase != TakePhase.Idle || editor.recording.value != null },
+    ) { list, toOpen ->
+        _recordings.value = list
+        toOpen?.let(editor::open)
+    }
+
     /** The take in progress, if any. Written on the main thread. */
     @Volatile private var take: Take? = null
     private var tabVisible = false
@@ -107,9 +138,15 @@ class RecordController(
     private var loudInTake = false
     private var loudUntilNanos: Long? = null
 
-    /** At app start: recovers the interrupted takes, then reads the list. */
+    /** At app start: deletes the editor's preview and the imports' copies, recovers the takes, then reads the list. */
     fun start() {
         scope.launch(engineDispatcher) {
+            previewFile?.let {
+                if (!it.delete() && it.exists()) {
+                    log("editor: the preview cannot be deleted")
+                }
+            }
+            importer.deleteCopies()
             val recovered = store.recover()
             val list = store.list()
             postToMain {
@@ -131,6 +168,10 @@ class RecordController(
         if (_state.value.phase != TakePhase.Idle) {
             return
         }
+        // An import ends here, and says why.
+        importer.stopForTake()
+        // Before the hold too: its pause gives up its hold on the microphone, before the take takes its own.
+        editor.setBlocked(true)
         val mine = Take()
         take = mine
         _state.value = RecordState(TakePhase.Starting)
@@ -160,6 +201,19 @@ class RecordController(
         heldNotice = null
     }
 
+    /** False during a take, an import or a save of the editor: nothing can then be opened in it. */
+    fun canEdit(): Boolean =
+        _state.value.phase == TakePhase.Idle && importer.state.value.phase == ImportPhase.Idle &&
+            editor.state.value?.phase != EditPhase.Saving
+
+    /** Opens [recording] in the editor, which may ask first: see [EditController.open]. Nothing if not [canEdit]. */
+    fun edit(recording: Recording) {
+        if (canEdit()) {
+            importer.clearMessage()
+            editor.open(recording)
+        }
+    }
+
     fun rename(recording: Recording, newName: String) {
         changeFile(recording) { store.rename(recording, newName) }
     }
@@ -177,17 +231,19 @@ class RecordController(
         if (visible) {
             audio.setInput(InputSource.Microphone)
         } else {
+            editor.pause()
             playback.pause()
         }
     }
 
-    /** False: ends the take and pauses playback. Call it before [AudioController.setForeground]. */
+    /** False: ends the take and pauses playback, the editor's too. Call it before [AudioController.setForeground]. */
     fun setForeground(value: Boolean) {
         if (value) {
             return
         }
         // A take that is already ending keeps its notice: the user did not leave first.
         take?.takeUnless { it.ending }?.let { end(it, End.LeftApp) }
+        editor.pause()
         playback.pause()
     }
 
@@ -293,6 +349,7 @@ class RecordController(
             _recordings.value = list
             take = null
             _state.value = RecordState(notice = notice)
+            editor.setBlocked(false)
             audio.setInputHold(InputHold.None)
         }
     }
@@ -308,7 +365,8 @@ class RecordController(
     }
 
     private fun changeFile(recording: Recording, change: () -> Unit) {
-        if (_state.value.phase != TakePhase.Idle) {
+        // The recording open in the editor keeps its file.
+        if (_state.value.phase != TakePhase.Idle || editor.recording.value?.file == recording.file) {
             return
         }
         if (playback.state.value.recording?.file == recording.file) {

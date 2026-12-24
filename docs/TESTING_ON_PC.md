@@ -1,7 +1,7 @@
 # Testing on a PC
 
 Two parts: [the MuffledDuck app on Windows](#the-muffledduck-app-on-windows), with the checks by hand on the
-PC and on the phone, then [the developer programs](#developer-programs) (tuner and spectrum).
+PC and on the phone (those of the editor and of the import apart, for each), then [the developer programs](#developer-programs) (tuner and spectrum).
 
 ## The MuffledDuck app on Windows
 
@@ -57,6 +57,88 @@ CI has no microphone, no speakers, no graphics card and cannot sleep. In this or
 - [ ] Put the PC to sleep during a take. After waking, the take is saved with the notice, with at most
       1 second recorded after waking.
 - [ ] Change the computer's clock during a take: the take goes on.
+
+### Editing: checks by hand on the PC
+
+Have a take of 2 minutes ready.
+
+- [ ] **Record** tab, **⋮**, **Edit:** the **Edit** tab opens, and the waveform shows within about 1 second.
+- [ ] Drag to select, move both grips, use **−**, **+**, and click and drag on the small waveform: from the whole
+      take down to 1 second across. The selection stays on the same sound.
+- [ ] The wheel zooms around the pointer: the sound under it stays there, except at the two ends of the take.
+- [ ] Dragging, zooming and scrolling follow the mouse without visible jerks.
+- [ ] **Trim**, **Cut**, **Fade in**, **Fade out** and each **Undo** show their result within 1 second.
+- [ ] **▶** plays through the speakers what you see. Only the selection if there is one. No click at a cut.
+- [ ] While it plays, open another tab, then come back: it is paused and the edits are there. It does not start
+      again by itself. Unplug the headphones while it plays: **▶** still works.
+- [ ] **Save:** the first screen of the **Edit** tab comes back with "*name* edited" at the top. It is in the
+      **Record** tab too, plays in another program, and the original is as before.
+
+### Import: checks by hand on the PC
+
+Have a stereo MP3 of 4 minutes, a WAV, a FLAC and a USB key with a sound on it.
+
+- [ ] **Edit** tab, **Import a sound:** the Windows file window opens and shows the .wav, .mp3 and .flac files.
+      Typing `*` as the name shows every file. Closing it changes nothing.
+- [ ] Import the 4-minute MP3 from the PC's disk: the editor opens within 10 seconds, and **▶** plays the song.
+- [ ] Import the WAV and the FLAC, then a file from the USB key. Each is in the **Record** tab too, and the file
+      it comes from is as before.
+- [ ] A file from a synchronised cloud folder that is not downloaded yet (OneDrive) is imported, or an error says
+      that it cannot be.
+- [ ] A picture renamed to `.mp3` shows "This file cannot be imported. Choose a WAV, MP3 or FLAC sound."
+- [ ] Import a sound file of about 30 minutes from a slow USB key, which leaves time, and close the window while the
+      bar moves: at the next start nothing of it is in the list, and no message
+      shows.
+
+### Import: checks by hand on the phone
+
+Have a stereo MP3 of 4 minutes stored on the phone, a USB key with a sound, and three large sounds (a file of about
+30 minutes) in Google Drive that were never opened on the phone: once downloaded, a file is kept on the phone and
+imports in a few seconds, so each check below takes a new one. To get them: record about 30 minutes in the Windows app,
+then upload three copies of the file to Drive from the PC, under different names.
+
+- [ ] **Edit** tab, **Import a sound:** the system's picker opens and shows WAV, MP3 and FLAC files, among all
+      others. Closing it changes nothing.
+- [ ] Import the 4-minute MP3 from the phone: the editor opens within 10 seconds, and **▶** plays the song.
+- [ ] Import from the USB key, and one of the large files from Google Drive: the bar moves while the file comes. The
+      copy has the file's name.
+- [ ] Choose another large file of Google Drive that was never opened, then **Cancel** at once: the first screen is
+      back and nothing is added.
+- [ ] In airplane mode, choose a third large file that was never opened: an error says that the file cannot be
+      imported, and the app goes on. If Drive does not let you choose it, that is fine too.
+- [ ] Choose a picture: the error names the three formats.
+- [ ] With **Don't keep activities** (developer options) on, import a file: it arrives all the same. Turn the
+      option off again.
+- [ ] In the developer options, set **Background process limit** to **No background processes**. Open the picker,
+      press Home, open another app, then go back to MuffledDuck with the recent apps button and choose a file: it is
+      imported. Set the limit back to **Standard limit**.
+- [ ] Import a sound file of about 30 minutes from Google Drive (never opened) or from a slow USB key, which leaves
+      time. While the bar moves, press Home, wait, come back: it has gone on, or nothing of it is in the list.
+
+The developer options, on the Samsung Galaxy A17: **Settings**, **About phone**, **Software information**, then tap
+**Build number** 7 times. They are then at the bottom of **Settings**. When the checks are done, put back what you
+changed, then turn **Developer options** off with the switch at the top of that screen.
+
+### Editing: checks by hand on the phone
+
+Have a take of 2 minutes and one of 30 minutes ready.
+
+- [ ] **Record** tab, **⋮**, **Edit** on the 2-minute take: the **Edit** tab opens, and the waveform shows within
+      1 second.
+- [ ] Drag to select, move both grips, pinch, scroll with two fingers, **−**, **+** and the small waveform: from
+      the whole take down to 1 second across. The selection stays on the same sound.
+- [ ] Dragging, pinching and scrolling follow the finger without visible jerks.
+- [ ] **Trim**, **Cut**, **Fade in**, **Fade out** and each **Undo** show their result within 1 second.
+- [ ] The 30-minute take opens, can be edited, undone, heard and saved. It may take several seconds; the app
+      does not crash.
+- [ ] Play a selection, then each of these in turn: change tab, press Home, receive a call, start music in
+      another app, unplug the headphones. Each pauses it, it never starts again by itself, and the edits are there.
+- [ ] The back gesture: without edits it returns to the first screen of the **Edit** tab; with edits it asks first. A drag that starts near
+      the edge of the waveform selects and does not go back.
+- [ ] Start playing a take in the **Record** tab, then choose **Edit** on it: the microphone indicator of Android does not
+      show, while the editor opens or after.
+- [ ] With TalkBack: every control is spoken, the waveform says its length, position and selection, its slider
+      moves the cursor, and the three actions of its menu make and remove a selection.
 
 ### Checks by hand on the phone
 

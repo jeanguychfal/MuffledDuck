@@ -3,6 +3,7 @@ add_library(md_core
   include/muffledduck/core/AudioBufferView.hpp
   include/muffledduck/core/Decibels.hpp
   include/muffledduck/core/IAudioProcessor.hpp
+  include/muffledduck/core/ISampleSource.hpp
   include/muffledduck/core/LinearSmoother.hpp
   include/muffledduck/core/ProcessSpec.hpp
   include/muffledduck/core/ProcessorChain.hpp

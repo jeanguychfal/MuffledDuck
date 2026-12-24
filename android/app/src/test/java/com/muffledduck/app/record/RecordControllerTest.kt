@@ -4,6 +4,7 @@ import com.muffledduck.app.audio.AudioController
 import com.muffledduck.app.audio.AudioNeed
 import com.muffledduck.app.audio.InputSource
 import com.muffledduck.app.createRecordController
+import com.muffledduck.app.edit.EditPhase
 import com.muffledduck.app.fakes.FakeCallMonitor
 import com.muffledduck.app.fakes.FakeFilePlayer
 import com.muffledduck.app.fakes.FakeRecorderEngine
@@ -1069,5 +1070,36 @@ class RecordControllerTest {
         assertFalse(playback.state.value.playing)
         record.setForeground(true)
         assertFalse(player.playing)
+    }
+
+    @Test
+    fun byDefaultNothingCanBeEditedAndATakeStartsBesideTheEditor() {
+        file("old.wav", 3000)
+        record.start()
+        run()
+        record.editor.open(recording("old"))
+        run()
+        assertEquals(EditPhase.Unavailable, record.editor.state.value?.phase)
+        record.record()
+        assertEquals(TakePhase.Starting, record.state.value.phase)
+        record.editor.leave()
+        assertEquals("not during a take", EditPhase.Unavailable, record.editor.state.value?.phase)
+        advance(500)
+        engine.hear(1000)
+        poll()
+        record.stop()
+        run()
+        record.editor.leave()
+        assertNull(record.editor.state.value)
+    }
+
+    @Test
+    fun theEditorDoesNotOpenDuringATake() {
+        file("old.wav", 3000)
+        record.start()
+        run()
+        startRecording()
+        record.editor.open(recording("old"))
+        assertNull(record.editor.state.value)
     }
 }

@@ -61,7 +61,13 @@ private enum class Asking { Rename, Delete }
  * During a take the rows are dimmed and cannot be played. [oneLine]: the short rows of landscape.
  */
 @Composable
-fun RecordingList(record: RecordController, texts: PlatformTexts, oneLine: Boolean, modifier: Modifier = Modifier) {
+fun RecordingList(
+    record: RecordController,
+    texts: PlatformTexts,
+    oneLine: Boolean,
+    onEdit: (Recording) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val state by record.state.collectAsState()
     val recordings by record.recordings.collectAsState()
     val playback by record.playback.state.collectAsState()
@@ -89,11 +95,13 @@ fun RecordingList(record: RecordController, texts: PlatformTexts, oneLine: Boole
                     recording,
                     open = playback.takeIf { it.recording?.file == recording.file },
                     enabled = idle,
+                    record = record,
                     oneLine = oneLine,
                     share = texts.share,
                     onPlay = { record.playback.play(recording) },
                     onPause = { record.playback.pause() },
                     onSeek = { record.playback.seekTo(it) },
+                    onEdit = { onEdit(recording) },
                     onRename = {
                         askingAbout = recording.name
                         asking = Asking.Rename
@@ -144,7 +152,7 @@ fun RecordingList(record: RecordController, texts: PlatformTexts, oneLine: Boole
  * in place, with the new one above it. A rename or a delete adds nothing, so it moves nothing.
  */
 @Composable
-private fun ShowNewTake(recordings: List<Recording>?, listState: LazyListState) {
+internal fun ShowNewTake(recordings: List<Recording>?, listState: LazyListState) {
     // Saved with the scroll position, so that a take saved while the screen is recreated is still seen as new.
     var count by rememberSaveable { mutableStateOf<Int?>(null) }
     var first by rememberSaveable { mutableStateOf<String?>(null) }
@@ -169,11 +177,13 @@ private fun RecordingRow(
     recording: Recording,
     open: PlaybackState?,
     enabled: Boolean,
+    record: RecordController,
     oneLine: Boolean,
     share: Phrase,
     onPlay: () -> Unit,
     onPause: () -> Unit,
     onSeek: (Long) -> Unit,
+    onEdit: () -> Unit,
     onRename: () -> Unit,
     onShare: () -> Unit,
     onDelete: () -> Unit,
@@ -221,7 +231,7 @@ private fun RecordingRow(
                 },
                 onPause = onPause,
             )
-            RowMenu(recording.name, enabled, share, onRename, onShare, onDelete)
+            RowMenu(record, recording, enabled, share, onEdit, onRename, onShare, onDelete)
         }
         if (open != null) {
             if (open.failed) {
@@ -238,7 +248,7 @@ private fun RecordingRow(
 }
 
 @Composable
-private fun PlayButton(name: String, playing: Boolean, enabled: Boolean, onPlay: () -> Unit, onPause: () -> Unit) {
+internal fun PlayButton(name: String, playing: Boolean, enabled: Boolean, onPlay: () -> Unit, onPause: () -> Unit) {
     val label = phrase(if (playing) Phrases.pauseRecording else Phrases.playRecording, name)
     IconButton(onClick = if (playing) onPause else onPlay, enabled = enabled, modifier = Modifier.testTag("play_$name")) {
         val color = LocalContentColor.current
@@ -260,16 +270,22 @@ private fun PlayButton(name: String, playing: Boolean, enabled: Boolean, onPlay:
     }
 }
 
-/** The ⋮ of a row: rename, share, delete. */
+/**
+ * The ⋮ of a row: edit, rename, share, delete. The recording that is open in the editor keeps its file: it cannot be
+ * renamed or deleted, and the menu says why.
+ */
 @Composable
 private fun RowMenu(
-    name: String,
+    record: RecordController,
+    recording: Recording,
     enabled: Boolean,
     share: Phrase,
+    onEdit: () -> Unit,
     onRename: () -> Unit,
     onShare: () -> Unit,
     onDelete: () -> Unit,
 ) {
+    val name = recording.name
     val label = phrase(Phrases.recordingMenu, name)
     var open by remember { mutableStateOf(false) }
     Box {
@@ -282,6 +298,30 @@ private fun RowMenu(
             }
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            // Read here, so that the items follow an import or a save that starts or ends while the menu is open.
+            val take by record.state.collectAsState()
+            val importing by record.importer.state.collectAsState()
+            val edited by record.editor.state.collectAsState()
+            val inEditor by record.editor.recording.collectAsState()
+            val canEdit = remember(take.phase, importing.phase, edited?.phase) { record.canEdit() }
+            val free = inEditor?.file != recording.file
+            DropdownMenuItem(
+                text = { Text(phrase(Phrases.recordingEdit)) },
+                onClick = {
+                    open = false
+                    onEdit()
+                },
+                modifier = Modifier.testTag("menu_edit"),
+                enabled = canEdit,
+            )
+            if (!free) {
+                Text(
+                    phrase(Phrases.openInEditTab),
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp).testTag("menu_open_note"),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = dimColor(),
+                )
+            }
             DropdownMenuItem(
                 text = { Text(phrase(Phrases.recordingRename)) },
                 onClick = {
@@ -289,6 +329,7 @@ private fun RowMenu(
                     onRename()
                 },
                 modifier = Modifier.testTag("menu_rename"),
+                enabled = free,
             )
             DropdownMenuItem(
                 text = { Text(phrase(share)) },
@@ -305,6 +346,7 @@ private fun RowMenu(
                     onDelete()
                 },
                 modifier = Modifier.testTag("menu_delete"),
+                enabled = free,
             )
         }
     }

@@ -1,7 +1,5 @@
 #include "muffledduck/audio/MiniaudioOutput.hpp"
 
-#include "MiniaudioConfig.hpp"
-
 #include <miniaudio.h>
 
 #include <cstddef>

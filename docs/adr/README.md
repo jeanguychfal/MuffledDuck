@@ -15,6 +15,7 @@ becomes `Superseded by NNNN`. Start from [TEMPLATE.md](TEMPLATE.md).
 | [0008](0008-edit-library.md) | Edits are layers over the original file, read from the disk; undo removes a layer. The waveform is drawn from the loudest of every 64 samples | core, io, edit, bridge | Accepted by the PM, PO review at delivery |
 | [0009](0009-editor-in-the-app.md) | The app owns the editor; unsaved edits are played from a temporary file by the existing player. Task list of 003 | shared, android, apps/pc | Accepted by the PM, PO review at delivery. Partly replaced by 0010 |
 | [0010](0010-edit-tab-import.md) | Imports (WAV, MP3, FLAC) are decoded by miniaudio on both apps, on a background thread. The editor has its own tab, and a take can run while it is open. Task list of 004 | io, bridge, shared, android, apps/pc | Accepted |
+| [0011](0011-mix.md) | A mix is written to a temporary file by steps that can be abandoned, and turned down as a whole only if it is too loud; own sample rate conversion. Task list of 005 | mix, io, bridge, shared, android, apps/pc | Accepted by the PM, PO review at delivery |
 
 Decisions made before this index (YIN, our own FFT, Oboe, miniaudio, lock-free buffers) are explained in
 [plan v1](../brainstorm/plan-v1-realtime.md) and [ARCHITECTURE.md](../ARCHITECTURE.md).

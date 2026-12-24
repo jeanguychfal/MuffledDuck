@@ -42,3 +42,9 @@ Kept by the Production Manager. Status: `Waiting` · `Ready` · `In progress` ·
 | [004-06](004-edit-tab-import/06-edit-tab.md) | 004-edit-tab-import | Edit tab | 004-02, 004-04 | Merged | [PR 45](https://github.com/jeanguychfal/MuffledDuck/pull/45) |
 | [004-07](004-edit-tab-import/07-pickers-whole-app.md) | 004-edit-tab-import | Pickers, whole app and documentation | 004-05, 004-06 | Merged | [PR 46](https://github.com/jeanguychfal/MuffledDuck/pull/46) |
 | [004-08](004-edit-tab-import/08-device-test-clock.md) | 004-edit-tab-import | Device tests that redraw on one thread only | 004-07 | Merged | [PR 47](https://github.com/jeanguychfal/MuffledDuck/pull/47) |
+| [005-01](005-mix/01-mix-library.md) | 005-mix | Mix library | none | In progress | |
+| [005-02](005-mix/02-mix-logic.md) | 005-mix | Mix logic in Kotlin | none | In progress | |
+| [005-03](005-mix/03-real-engine.md) | 005-mix | Real engine in both apps | 005-01, 005-02 | Waiting | |
+| [005-04](005-mix/04-lanes.md) | 005-mix | Lanes and texts | 005-02 | Waiting | |
+| [005-05](005-mix/05-screens.md) | 005-mix | Screens | 005-04 | Waiting | |
+| [005-06](005-mix/06-whole-app.md) | 005-mix | Whole app and documentation | 005-03, 005-05 | Waiting | |

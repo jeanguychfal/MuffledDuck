@@ -13,6 +13,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -108,7 +109,8 @@ class RecordingDialogsTest {
         compose.onNodeWithTag("menu_old").assertContentDescriptionEquals("More actions for old")
         compose.onNodeWithTag("menu_rename").assertDoesNotExist()
         click("menu_old")
-        compose.onNodeWithText("Edit").assertIsDisplayed()
+        // "Edit" is also the name of a tab.
+        compose.onNodeWithTag("menu_edit").assertIsDisplayed().assertTextEquals("Edit")
         compose.onNodeWithText("Rename").assertIsDisplayed()
         compose.onNodeWithText("Share").assertIsDisplayed()
         compose.onNodeWithText("Delete").assertIsDisplayed()
@@ -138,6 +140,20 @@ class RecordingDialogsTest {
         choose("new", "delete")
         click("delete_confirm")
         assertEquals(emptyList<String>(), files())
+    }
+
+    // AC8
+
+    @Test
+    fun theRecordingOpenInTheEditorIsNeitherRenamedNorDeleted() {
+        showWith("old", "other")
+        compose.runOnUiThread { app.record.editor.open(app.record.recordings.value!!.first { it.name == "old" }) }
+        click("menu_old")
+        compose.onNodeWithText("Open in the Edit tab").assertIsDisplayed()
+        compose.onNodeWithTag("menu_edit").assertIsEnabled()
+        compose.onNodeWithTag("menu_share").assertIsEnabled()
+        compose.onNodeWithTag("menu_rename").assertIsNotEnabled()
+        compose.onNodeWithTag("menu_delete").assertIsNotEnabled()
     }
 
     private fun assertMenuDisabled() {

@@ -46,7 +46,10 @@ Sixth tab, after Record, with a pencil: Tuner · Spectrum · Record · **Edit** 
    (the names of the tabs are only short here)
 ```
 
-Only the list scrolls. With a sound open, the tab shows the editor of [003](003-waveform-editing.md#screens), unchanged.
+Only the list scrolls. In portrait the import area takes at most half of the height of the tab and scrolls inside when it
+needs more (very large text); the list keeps the rest.
+
+With a sound open, the tab shows the editor of [003](003-waveform-editing.md#screens), unchanged.
 
 ### Landscape, and a wide window on the PC
 
@@ -229,7 +232,8 @@ AC27, "the list" is now the first screen of the Edit tab.
 **Tabs**
 
 - **AC1** (Phone CI)**:** Of the 64 phone screenshots, the three `settings_about_*` are identical. In all others, what is next to the bar or the rail is
-  identical to the pixel to the branch before this feature, `record_menu_portrait` and `record_menu_landscape` included.
+  identical to the pixel to the branch before this feature, `record_menu_portrait` and `record_menu_landscape` included,
+  except `editor_large_text_small_landscape`, 4.5 dp wider because the names of the tight rail do not grow.
 - **AC2** (Phone CI)**:** At 360 × 640, the six names are on one line and not cut, at normal size, 150% and 200%. Their type size is at least 10 dp.
 - **AC3** (Phone CI)**:** At 640 × 360 with a status bar of 24 dp, at normal size and 150%, the six tabs are entirely visible without scrolling, with their
   names, and each is at least 48 dp high. A window of 640 × 336 without a bar gives the same room and may replace it in the test.

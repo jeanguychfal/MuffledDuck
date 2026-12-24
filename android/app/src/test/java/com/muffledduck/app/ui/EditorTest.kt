@@ -106,6 +106,7 @@ class EditorTest {
         show()
         edit()
         compose.onNodeWithTag("editor").assertIsDisplayed()
+        compose.onNodeWithTag("tool_edit").assertIsDisplayed()
         compose.onNodeWithTag("waveform").assertIsDisplayed()
         compose.onNodeWithTag("recording_list").assertDoesNotExist()
     }
@@ -118,7 +119,7 @@ class EditorTest {
         assertFalse(backIsTaken())
         edit()
         back()
-        compose.onNodeWithTag("recording_list").assertIsDisplayed()
+        compose.onNodeWithTag("edit_list").assertIsDisplayed()
         assertNull(editor.state.value)
         assertFalse(backIsTaken())
     }
@@ -135,7 +136,7 @@ class EditorTest {
         assertEquals(1, state.edits)
         back()
         click("discard_confirm")
-        compose.onNodeWithTag("recording_list").assertIsDisplayed()
+        compose.onNodeWithTag("edit_list").assertIsDisplayed()
         assertNull(editor.state.value)
     }
 
@@ -179,7 +180,7 @@ class EditorTest {
         edit()
         assertEquals(EditPhase.Opening, record.editor.state.value!!.phase)
         back()
-        compose.onNodeWithTag("recording_list").assertIsDisplayed()
+        compose.onNodeWithTag("edit_list").assertIsDisplayed()
         assertNull(record.editor.state.value)
     }
 
@@ -190,7 +191,7 @@ class EditorTest {
         edit()
         compose.onNodeWithTag("editor_unavailable").assertIsDisplayed()
         back()
-        compose.onNodeWithTag("recording_list").assertIsDisplayed()
+        compose.onNodeWithTag("edit_list").assertIsDisplayed()
         assertNull(editor.state.value)
     }
 

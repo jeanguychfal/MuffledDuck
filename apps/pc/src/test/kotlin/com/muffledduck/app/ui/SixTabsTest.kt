@@ -78,10 +78,12 @@ class SixTabsTest {
         fontScale: Float = 1f,
         initial: String = "tuner",
         shown: List<Tool> = tools,
+        /** The window's real height, where it is less than the one that the shell is told. */
+        real: () -> Int = height,
     ) {
         setContent {
             CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
-                Box(Modifier.height(height().dp)) {
+                Box(Modifier.height(real().dp)) {
                     AppShell(app.context, width, height(), onRequestMicPermission = {}, initialToolId = initial, tools = shown)
                 }
             }
@@ -176,6 +178,15 @@ class SixTabsTest {
     @Test
     fun sixTabsFitALowRailWithTextAt200Percent() = lowRail(2f)
 
+    /** What a configuration calls the height may count the status bar: the rail measures what it has. */
+    @Test
+    fun theRailGoesByTheHeightItHasNotByTheOneTheShellIsTold() = runDesktopComposeUiTest(640, 336) {
+        show(640, { 360 }, real = { 336 })
+        assertAllTabs(640, 336)
+        val item = item("Edit")
+        assertEquals("Going by 360 dp, the tabs would be 55 dp high", 51f, (item.bottom - item.top).value, 0.5f)
+    }
+
     @Test
     fun aRailWithRoomStaysAsItWas() = runDesktopComposeUiTest(1000, 640) {
         show(1000, { 640 }, fontScale = 1.5f)
@@ -224,16 +235,16 @@ class SixTabsTest {
     }
 
     @Test
-    fun goingToTheRecordTabWithTheEditorOpenDoesNotOpenTheMicrophone() = runDesktopComposeUiTest(360, 640) {
+    fun aSoundThatIsOpenKeepsNoMicrophoneFromTheRecordTab() = runDesktopComposeUiTest(360, 640) {
         FakeRecorderEngine.writeWav(File(app.folder, "guitar_E2.wav"), 3000)
         app.record.start()
         app.record.editor.open(app.record.recordings.value!!.single())
         show(360, { 640 }, initial = "edit")
-        assertTrue(app.record.editor.isOpen.value)
+        assertEquals("guitar_E2", app.record.editor.recording.value?.name)
         assertFalse(app.tuner.running)
         onNodeWithTag("go_record").performClick()
         waitForIdle()
         onNodeWithTag("tool_record").assertIsDisplayed()
-        assertEquals("the microphone stays closed", false, runningAfterOpen)
+        assertEquals("the list has its meter", true, runningAfterOpen)
     }
 }

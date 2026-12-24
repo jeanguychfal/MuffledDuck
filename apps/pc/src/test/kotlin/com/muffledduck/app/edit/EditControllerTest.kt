@@ -144,11 +144,11 @@ class EditControllerTest {
     @Test
     fun aRecordingOpensWithTheWholeWaveform() {
         assertNull(editor.state.value)
-        assertFalse(editor.isOpen.value)
+        assertNull(editor.recording.value)
         editor.open(original)
         assertEquals(EditPhase.Opening, state.phase)
         assertEquals(NAME, state.name)
-        assertTrue(editor.isOpen.value)
+        assertEquals(original, editor.recording.value)
         run()
         assertEquals(EditPhase.Ready, state.phase)
         assertEquals(10 * SECOND, state.numFrames)
@@ -234,7 +234,7 @@ class EditControllerTest {
         editor.leave()
         run()
         assertNull(editor.state.value)
-        assertFalse(editor.isOpen.value)
+        assertNull(editor.recording.value)
         assertEquals(1, engine.closes)
         assertFalse(preview.exists())
     }

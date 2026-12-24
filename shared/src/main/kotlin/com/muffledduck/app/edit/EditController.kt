@@ -53,14 +53,9 @@ class EditController(
     /** Null: the list is shown. */
     val state: StateFlow<EditState?> = _state.asStateFlow()
 
-    private val _isOpen = MutableStateFlow(false)
-
-    /** Apart from [state], so that the shell is not redrawn with the cursor. */
-    val isOpen: StateFlow<Boolean> = _isOpen.asStateFlow()
-
     private val _recording = MutableStateFlow<Recording?>(null)
 
-    /** The open recording, or null. */
+    /** The open recording, or null. Apart from [state], so that a screen is not redrawn with the cursor. */
     val recording: StateFlow<Recording?> = _recording.asStateFlow()
 
     /** A take runs. Apart from [state], which may be null. */
@@ -139,7 +134,6 @@ class EditController(
             problem = null,
             askingToDiscard = false,
         )
-        _isOpen.value = true
         _recording.value = recording
         playbackJob = scope.launch { playback.state.collect { followPlayback() } }
         scope.launch(engineDispatcher) { load(mine) }
@@ -377,7 +371,6 @@ class EditController(
         playbackJob?.cancel()
         playbackJob = null
         _state.value = null
-        _isOpen.value = false
         _recording.value = null
         // After whatever was asked of the audio-control thread for this recording.
         scope.launch(engineDispatcher) {

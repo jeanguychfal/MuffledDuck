@@ -55,8 +55,8 @@ private val ICON = 16.dp
 private val EDIT_PADDING = PaddingValues(horizontal = 12.dp)
 
 /**
- * The editor of the open recording, in the place of the list (design 003). Portrait and [landscape] hold the same
- * controls; only the waveform takes the height that the other rows leave.
+ * The editor of the open recording, in the Edit tab (design 003). Portrait and [landscape] hold the same controls;
+ * only the waveform takes the height that the other rows leave. During a take, the controls are disabled.
  */
 @Composable
 internal fun EditorScreen(editor: EditController, landscape: Boolean) {
@@ -66,8 +66,10 @@ internal fun EditorScreen(editor: EditController, landscape: Boolean) {
     Column(Modifier.fillMaxSize().testTag("editor")) {
         TopBar(editor, state)
         when (state.phase) {
-            EditPhase.Opening -> Message(Phrases.editorOpening, "editor_opening", Modifier.weight(1f))
-            EditPhase.Unavailable -> Message(Phrases.editorUnavailable, "editor_unavailable", Modifier.weight(1f))
+            EditPhase.Opening -> Message(Phrases.editorOpening, "editor_opening", state.blocked, Modifier.weight(1f))
+            EditPhase.Unavailable -> Message(
+                Phrases.editorUnavailable, "editor_unavailable", state.blocked, Modifier.weight(1f),
+            )
             EditPhase.Ready, EditPhase.Saving -> {
                 Texts(state, landscape)
                 Waveform(
@@ -91,7 +93,8 @@ private fun TopBar(editor: EditController, state: EditState) {
         Modifier.fillMaxWidth().padding(start = 4.dp, end = EDGE, top = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        IconAction(Phrases.editorBack, "editor_back", state.phase != EditPhase.Saving, editor::leave) { color ->
+        val back = state.phase != EditPhase.Saving && !state.blocked
+        IconAction(Phrases.editorBack, "editor_back", back, editor::leave) { color ->
             val line = 2.dp.toPx()
             val tip = Offset(0f, size.height / 2)
             drawLine(color, tip, Offset(size.width, size.height / 2), line)
@@ -113,18 +116,31 @@ private fun TopBar(editor: EditController, state: EditState) {
 }
 
 @Composable
-private fun Message(text: Phrase, tag: String, modifier: Modifier) {
+private fun Message(text: Phrase, tag: String, blocked: Boolean, modifier: Modifier) {
     Box(modifier.fillMaxWidth().padding(EDGE), contentAlignment = Alignment.Center) {
-        Text(phrase(text), modifier = Modifier.testTag(tag), textAlign = TextAlign.Center)
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(phrase(text), modifier = Modifier.testTag(tag), textAlign = TextAlign.Center)
+            if (blocked) {
+                val info = Modifier.testTag("editor_info")
+                Text(phrase(Phrases.stopToEdit), modifier = info, textAlign = TextAlign.Center)
+            }
+        }
     }
 }
 
-/** The cursor and the length, then what is selected, or why something failed: two lines, one in landscape. */
+/**
+ * The cursor and the length, then what is selected, why something failed, or that a take must be stopped first: two
+ * lines, one in landscape.
+ */
 @Composable
 private fun Texts(state: EditState, landscape: Boolean) {
     val time = "${editTime(state.cursor, state.sampleRate)} / ${editTime(state.numFrames, state.sampleRate)}"
     val selection = state.selection
-    val second = when (state.problem) {
+    // A take says more than an earlier failure.
+    val problem = state.problem.takeUnless { state.blocked }
+    val second = if (state.blocked) {
+        phrase(Phrases.stopToEdit)
+    } else when (problem) {
         EditProblem.NotSaved -> phrase(Phrases.editorNotSaved)
         EditProblem.CannotPlay -> phrase(Phrases.playbackFailed)
         null -> if (selection == null) {
@@ -134,7 +150,7 @@ private fun Texts(state: EditState, landscape: Boolean) {
             phrase(Phrases.editorSelected, first, editTime(selection.end, state.sampleRate))
         }
     }
-    val color = when (state.problem) {
+    val color = when (problem) {
         EditProblem.NotSaved -> TunerColors.Off
         EditProblem.CannotPlay -> MaterialTheme.colorScheme.error
         null -> dimColor()

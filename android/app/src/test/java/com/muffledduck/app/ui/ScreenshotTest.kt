@@ -36,6 +36,9 @@ import com.muffledduck.app.edit.EditKind
 import com.muffledduck.app.edit.EditPhase
 import com.muffledduck.app.edit.EditSession
 import com.muffledduck.app.edit.FrameRange
+import com.muffledduck.app.edit.ImportPhase
+import com.muffledduck.app.edit.PartlyRead
+import com.muffledduck.app.fakes.FakePickedSound
 import com.muffledduck.app.fakes.FakeRecorderEngine
 import com.muffledduck.app.fakes.FakeRecordingSharer
 import com.muffledduck.app.record.RecordController
@@ -50,6 +53,9 @@ import kotlin.math.sin
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -449,7 +455,7 @@ class ScreenshotTest {
         app.editing.writeSucceeds = !writeFails
         compose.setContent {
             val screen = @Composable {
-                MuffledDuckApp(ToolContext(app.audio, app.store, record), onRequestMicPermission = {}, initialToolId = "record")
+                MuffledDuckApp(ToolContext(app.audio, app.store, record), onRequestMicPermission = {}, initialToolId = "edit")
             }
             if (largeText) {
                 LargeText(screen)
@@ -530,7 +536,7 @@ class ScreenshotTest {
     }
 
     private fun show(context: ToolContext) {
-        compose.setContent { MuffledDuckApp(context, onRequestMicPermission = {}, initialToolId = "record") }
+        compose.setContent { MuffledDuckApp(context, onRequestMicPermission = {}, initialToolId = "edit") }
         compose.waitForIdle()
     }
 
@@ -579,10 +585,202 @@ class ScreenshotTest {
     fun editorNotSavedSmallLandscape() =
         captureEditor("editor_not_saved_small_landscape", writeFails = true) { failToSave() }
 
+    // The first screen of the Edit tab in its states, and the menu of the Record tab with its new cases.
+
+    private enum class Home { Ready, Empty, Importing, Failed, PartlyRead, Take }
+
+    /** Held in the middle of its steps, so that an import can be seen. */
+    private val letGo = CountDownLatch(1)
+
+    @After
+    fun releaseTheImport() {
+        letGo.countDown()
+    }
+
+    /** As [captureRecord]'s takes, with the imports on a thread of their own. */
+    private fun importingApp(empty: Boolean = false): Pair<TestApp, RecordController> {
+        val app = TestApp(Settings(theme = ThemeMode.Dark))
+        if (!empty) {
+            val takes = listOf("sax solo" to 31_000L, "guitar_E2" to 3000L, "2026-12-22 14.30.05" to 42_000L)
+            takes.forEachIndexed { age, (name, durationMs) ->
+                val file = File(app.folder, "$name.wav")
+                file.writeText(durationMs.toString().padStart((durationMs * 144).toInt(), '0'))
+                file.setLastModified(1_700_000_000_000 + age * 1000L)
+            }
+        }
+        val record = createRecordController(
+            app.audio, app.recorder, app.folder, app.calls, app.player, FakeRecordingSharer(),
+            CoroutineScope(Dispatchers.Unconfined), Dispatchers.Unconfined, postToMain = { it() },
+            editEngine = app.editing, previewFile = app.preview,
+            importEngine = app.importing, importCopies = app.importCopies, importDispatcher = Dispatchers.IO,
+        )
+        record.start()
+        return app to record
+    }
+
+    /** At 40 percent, until the test ends. */
+    private fun importToTheMiddle(app: TestApp, record: RecordController) {
+        app.importing.steps = 10
+        app.importing.onStep = { step ->
+            if (step == 5) {
+                letGo.await(30, TimeUnit.SECONDS)
+            }
+        }
+        record.importer.start(FakePickedSound())
+        compose.waitUntil(5000) { record.importer.state.value.progress == 0.4f }
+    }
+
+    private fun importToItsEnd(record: RecordController) {
+        record.importer.start(FakePickedSound())
+        compose.waitUntil(5000) { record.importer.state.value.phase == ImportPhase.Idle }
+    }
+
+    private fun assertWhole(tag: String) {
+        val node = compose.onNodeWithTag(tag).assertIsDisplayed().fetchSemanticsNode()
+        assertEquals("$tag is cut off", node.size.height.toFloat(), node.boundsInRoot.height, 1f)
+        assertEquals("$tag is cut off", node.size.width.toFloat(), node.boundsInRoot.width, 1f)
+    }
+
+    /** Nothing of the screen is cut off, and the list keeps at least its first row. */
+    private fun captureHome(state: Home, size: String, largeText: Boolean = false) {
+        val (app, record) = importingApp(empty = state == Home.Empty)
+        compose.setContent {
+            val screen = @Composable {
+                MuffledDuckApp(ToolContext(app.audio, app.store, record), onRequestMicPermission = {}, initialToolId = "edit")
+            }
+            if (largeText) {
+                LargeText(screen)
+            } else {
+                screen()
+            }
+        }
+        compose.waitForIdle()
+        var first = "2026-12-22 14.30.05"
+        val shown = mutableListOf("edit_footer")
+        when (state) {
+            Home.Ready, Home.Empty -> shown += listOf("import_button", "import_hint")
+            Home.Importing -> {
+                importToTheMiddle(app, record)
+                shown += listOf("import_name", "import_progress", "import_cancel")
+            }
+            Home.Failed -> {
+                app.importing.isSound = false
+                importToItsEnd(record)
+                shown += listOf("import_button", "import_hint", "import_error")
+            }
+            Home.PartlyRead -> {
+                app.importing.durationMs = 41_000
+                app.importing.partlyRead = PartlyRead(1_968_000, 2_040_000, 48_000)
+                // The size of a real file of this length.
+                app.importing.onClose = { app.importing.targets.last().writeText("41000".padStart(41_000 * 144, '0')) }
+                importToItsEnd(record)
+                first = "sax solo (2)"
+                shown += listOf("import_button", "import_hint", "import_error")
+            }
+            Home.Take -> {
+                record.record()
+                app.recorder.hear(42_000)
+                record.pollOnce(0)
+                shown += listOf("import_button", "import_hint", "edit_blocked", "record_strip")
+            }
+        }
+        compose.waitForIdle()
+        for (tag in shown) {
+            assertWhole(tag)
+        }
+        if (state == Home.Empty) {
+            compose.onNodeWithText("No recordings yet.").assertIsDisplayed()
+        } else {
+            assertWhole("edit_row_$first")
+        }
+        captureRoot("edit_${state.name.lowercase()}_$size")
+    }
+
+    @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
+    fun editReadySmallPortrait() = captureHome(Home.Ready, "small_portrait")
+    @Test @Config(qualifiers = RecordToolTest.SMALL_LANDSCAPE)
+    fun editReadySmallLandscape() = captureHome(Home.Ready, "small_landscape")
+    @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
+    fun editEmptySmallPortrait() = captureHome(Home.Empty, "small_portrait")
+    @Test @Config(qualifiers = RecordToolTest.SMALL_LANDSCAPE)
+    fun editEmptySmallLandscape() = captureHome(Home.Empty, "small_landscape")
+    @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
+    fun editImportingSmallPortrait() = captureHome(Home.Importing, "small_portrait")
+    @Test @Config(qualifiers = RecordToolTest.SMALL_LANDSCAPE)
+    fun editImportingSmallLandscape() = captureHome(Home.Importing, "small_landscape")
+    @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
+    fun editFailedSmallPortrait() = captureHome(Home.Failed, "small_portrait")
+    @Test @Config(qualifiers = RecordToolTest.SMALL_LANDSCAPE)
+    fun editFailedSmallLandscape() = captureHome(Home.Failed, "small_landscape")
+    @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
+    fun editPartlyReadSmallPortrait() = captureHome(Home.PartlyRead, "small_portrait")
+    @Test @Config(qualifiers = RecordToolTest.SMALL_LANDSCAPE)
+    fun editPartlyReadSmallLandscape() = captureHome(Home.PartlyRead, "small_landscape")
+    @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
+    fun editTakeSmallPortrait() = captureHome(Home.Take, "small_portrait")
+    @Test @Config(qualifiers = RecordToolTest.SMALL_LANDSCAPE)
+    fun editTakeSmallLandscape() = captureHome(Home.Take, "small_landscape")
+    @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
+    fun editLargeTextSmallPortrait() = captureHome(Home.Ready, "large_text_small_portrait", largeText = true)
+    @Test @Config(qualifiers = RecordToolTest.SMALL_LANDSCAPE)
+    fun editLargeTextSmallLandscape() = captureHome(Home.Ready, "large_text_small_landscape", largeText = true)
+
+    /** The menu of a row of the Record tab, after [prepare]: a window of its own. */
+    @OptIn(ExperimentalRoborazziApi::class)
+    private fun captureMenu(file: String, prepare: (TestApp, RecordController) -> Unit) {
+        val (app, record) = importingApp()
+        compose.setContent {
+            MuffledDuckApp(ToolContext(app.audio, app.store, record), onRequestMicPermission = {}, initialToolId = "record")
+        }
+        compose.waitForIdle()
+        prepare(app, record)
+        compose.waitForIdle()
+        compose.onNodeWithTag("menu_guitar_E2").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("menu_delete").assertIsDisplayed()
+        captureScreenRoboImage("build/outputs/roborazzi/$file.png")
+    }
+
+    @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
+    fun recordMenuOpenInEditorSmallPortrait() = captureMenu("record_menu_open_portrait") { _, record ->
+        record.editor.open(record.recordings.value!!.first { it.name == "guitar_E2" })
+    }
+
+    @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
+    fun recordMenuDuringImportSmallPortrait() = captureMenu("record_menu_importing_portrait") { app, record ->
+        importToTheMiddle(app, record)
+    }
+
+    // The editor while a take runs.
+
+    private fun captureEditorDuringATake(file: String) {
+        val (app, record) = editingApp(ThemeMode.Dark, "guitar_E2")
+        show(ToolContext(app.audio, app.store, record))
+        compose.runOnUiThread { record.editor.open(record.recordings.value!!.first()) }
+        compose.waitForIdle()
+        compose.runOnUiThread {
+            record.editor.selectAPart()
+            record.record()
+            app.recorder.hear(42_000)
+            record.pollOnce(0)
+        }
+        compose.waitForIdle()
+        compose.onNodeWithTag("editor_info").assertTextEquals("Stop recording to edit.")
+        for (tag in listOf("record_strip", "editor_info", "waveform", "edit_fade_out")) {
+            assertWhole(tag)
+        }
+        captureRoot(file)
+    }
+
+    @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
+    fun editorTakeSmallPortrait() = captureEditorDuringATake("editor_take_small_portrait")
+    @Test @Config(qualifiers = RecordToolTest.SMALL_LANDSCAPE)
+    fun editorTakeSmallLandscape() = captureEditorDuringATake("editor_take_small_landscape")
+
     // The names of the tabs: one line each, and not cut.
 
     private fun assertTabLabels(fontScale: Float) {
-        for ((id, title) in listOf("tuner" to "Tuner", "spectrum" to "Spectrum", "record" to "Record", "piano" to "Piano", "settings" to "Settings")) {
+        for ((id, title) in listOf("tuner" to "Tuner", "spectrum" to "Spectrum", "record" to "Record", "edit" to "Edit", "piano" to "Piano", "settings" to "Settings")) {
             val results = mutableListOf<TextLayoutResult>()
             compose.onNode(hasText(title) and hasAnyAncestor(hasTestTag("nav_$id")), useUnmergedTree = true)
                 .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(results) }

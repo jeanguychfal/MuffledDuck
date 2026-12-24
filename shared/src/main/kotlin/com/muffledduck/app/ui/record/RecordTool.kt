@@ -32,18 +32,16 @@ import androidx.compose.ui.unit.dp
 import com.muffledduck.app.audio.AudioNeed
 import com.muffledduck.app.record.Recording
 import com.muffledduck.app.record.TakePhase
+import com.muffledduck.app.ui.LocalOpenTool
 import com.muffledduck.app.ui.Phrases
 import com.muffledduck.app.ui.Tool
 import com.muffledduck.app.ui.ToolContext
 import com.muffledduck.app.ui.ToolIcons
 import com.muffledduck.app.ui.TunerColors
-import com.muffledduck.app.ui.edit.EditorScreen
+import com.muffledduck.app.ui.edit.EditTool
 import com.muffledduck.app.ui.phrase
 
-/**
- * Records takes and plays them: time, level meter and button above the list, or beside it in landscape. The editor
- * takes the place of both while a recording is open in it.
- */
+/** Records takes and plays them: time, level meter and button above the list, or beside it in landscape. */
 val RecordTool = Tool(
     id = "record",
     title = Phrases.toolRecord,
@@ -56,11 +54,7 @@ val RecordTool = Tool(
 
 @Composable
 private fun RecordPortrait(context: ToolContext) {
-    val editing by context.record.editor.isOpen.collectAsState()
-    if (editing) {
-        EditorScreen(context.record.editor, landscape = false)
-        return
-    }
+    val openTool = LocalOpenTool.current
     Column(Modifier.fillMaxSize()) {
         TakeControls(context, messageLines = 1, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp))
         HorizontalDivider()
@@ -68,7 +62,7 @@ private fun RecordPortrait(context: ToolContext) {
             context.record,
             context.platform.texts,
             oneLine = false,
-            onEdit = { edit(context, it) },
+            onEdit = { edit(context, openTool, it) },
             modifier = Modifier.fillMaxWidth().weight(1f),
         )
     }
@@ -76,11 +70,7 @@ private fun RecordPortrait(context: ToolContext) {
 
 @Composable
 private fun RecordLandscape(context: ToolContext) {
-    val editing by context.record.editor.isOpen.collectAsState()
-    if (editing) {
-        EditorScreen(context.record.editor, landscape = true)
-        return
-    }
+    val openTool = LocalOpenTool.current
     Row(Modifier.fillMaxSize()) {
         Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
             // The message needs two lines in this narrow column.
@@ -95,24 +85,20 @@ private fun RecordLandscape(context: ToolContext) {
             context.record,
             context.platform.texts,
             oneLine = true,
-            onEdit = { edit(context, it) },
+            onEdit = { edit(context, openTool, it) },
             modifier = Modifier.weight(1.5f).fillMaxHeight(),
         )
     }
 }
 
 /**
- * Opens the editor, which uses no microphone. The needs are emptied first: closing the playback of the list would
- * otherwise open it, to run while the sound is loaded. The shell does the same only when the screen is redrawn.
+ * Goes to the Edit tab and opens the recording there. The tab first: its needs, none, reach the audio before the
+ * sound is loaded, so that the microphone does not run meanwhile. Nothing if the recording cannot be opened now.
  */
-private fun edit(context: ToolContext, recording: Recording) {
-    context.audio.setNeeds(emptySet())
-    // The list is hidden behind the editor: without this, its sound would go on with no button to stop it.
-    context.record.playback.close()
-    context.record.editor.open(recording)
-    // Refused, during a take: the list needs its meter as before.
-    if (!context.record.editor.isOpen.value) {
-        context.audio.setNeeds(RecordTool.needs)
+private fun edit(context: ToolContext, openTool: (String) -> Unit, recording: Recording) {
+    if (context.record.canEdit()) {
+        openTool(EditTool.id)
+        context.record.edit(recording)
     }
 }
 

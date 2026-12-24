@@ -1,7 +1,7 @@
 # Testing on a PC
 
 Two parts: [the MuffledDuck app on Windows](#the-muffledduck-app-on-windows), with the checks by hand on the
-PC and on the phone (those of the editor and of the import apart, for each), then [the developer programs](#developer-programs) (tuner and spectrum).
+PC and on the phone (those of the editor, of the import and of the mix apart, for each), then [the developer programs](#developer-programs) (tuner and spectrum).
 
 ## The MuffledDuck app on Windows
 
@@ -90,6 +90,24 @@ Have a stereo MP3 of 4 minutes, a WAV, a FLAC and a USB key with a sound on it.
       bar moves: at the next start nothing of it is in the list, and no message
       shows.
 
+### Mix: checks by hand on the PC
+
+Have four takes of 2 minutes made on this PC (their sample rate is then the same), and a sound at another rate: a WAV or
+MP3 at 44.1 kHz if the takes are at 48 kHz (**Import a sound**).
+
+- [ ] **Edit** tab, **Mix sounds**, add the four takes (**Add a sound**), then **▶:** the sound starts within 2 seconds.
+      Press **+** while it plays: it starts again within 2 seconds, from the same place.
+- [ ] Remove one take, add the sound at the other rate, then **▶** and **+** again. Write down the two waits (there is
+      no limit for this case).
+- [ ] Drag each sound with the mouse, also to the start or the end of another one, where it sticks: it follows the mouse
+      without visible jerks. A click without moving only chooses the lane.
+- [ ] While it plays, open another tab, then come back: it is paused, the mix is as it was, and it does not start
+      again by itself. Unplug the headphones while it plays: **▶** still works.
+- [ ] **Save**, then listen to "Mix" in the **Record** tab and in another program: it is what **▶** played.
+- [ ] Make the window narrow and low: every control of the mix is still reached, by scrolling where needed.
+- [ ] Add sounds of 30 minutes if you have them, press **Save**, and close the window at once: at the next start,
+      "Mix" is either complete or absent, and no message shows.
+
 ### Import: checks by hand on the phone
 
 Have a stereo MP3 of 4 minutes stored on the phone, a USB key with a sound, and three large sounds (a file of about
@@ -139,6 +157,25 @@ Have a take of 2 minutes and one of 30 minutes ready.
       show, while the editor opens or after.
 - [ ] With TalkBack: every control is spoken, the waveform says its length, position and selection, its slider
       moves the cursor, and the three actions of its menu make and remove a selection.
+
+### Mix: checks by hand on the phone
+
+Have four takes of 2 minutes made on this phone (their sample rate is then the same), and a sound at another rate: a
+WAV or MP3 at 44.1 kHz if the takes are at 48 kHz (**Import a sound**).
+
+- [ ] **Edit** tab, **Mix sounds**, add the four takes (**Add a sound**), then **▶:** the sound starts within 2 seconds.
+      Press **+** or **Mute** while it plays: it starts again within 2 seconds, from the same place.
+- [ ] Remove one take, add the sound at the other rate, then **▶** and **+** again. Write down the two waits (there is
+      no limit for this case).
+- [ ] Drag each sound with a finger, also to the start or the end of another one, where it sticks: it follows the
+      finger without visible jerks. A tap only chooses the lane. With large text, the lanes still scroll up and down.
+- [ ] Turn the phone sideways. Set **Level** with a finger: the slider follows it, the value is right, and the sound has
+      it when the finger is lifted. **Save** stays on the screen while the rest scrolls.
+- [ ] Play, then each of these in turn: change tab, press Home, receive a call, start music in another app, unplug the
+      headphones. Each pauses it, it never starts again by itself, and the mix is as it was.
+- [ ] **Save**, and press Home at once. Come back: "Saved as Mix.", and the recording plays in full in the **Record** tab
+      and is what **▶** played.
+- [ ] With TalkBack: every control is spoken, and the slider of a lane moves its sound by 1 second.
 
 ### Checks by hand on the phone
 

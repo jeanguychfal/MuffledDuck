@@ -1,0 +1,340 @@
+package com.muffledduck.app.projects
+
+import com.muffledduck.app.edit.EditKind
+import com.muffledduck.app.edit.FrameRange
+import com.muffledduck.app.tracks.Edit
+import com.muffledduck.app.tracks.TimeLine
+import java.nio.ByteBuffer
+import java.nio.charset.CharacterCodingException
+
+enum class TextKind { Project, Unsaved }
+
+sealed interface ReadText {
+    class Read(val document: ProjectDocument) : ReadText
+
+    /** Written by a later version of the app. */
+    data object Newer : ReadText
+
+    /** [why] is for the log: it has no name. */
+    class Damaged(val why: String) : ReadText
+}
+
+/**
+ * The text of the project file, of the safety copy and of the journal of a save (ADR 0015): lines of "key=value" in
+ * UTF-8, in sections, ended by "end". What is read is untrusted. Pure, any thread.
+ *
+ * Writing checks nothing: a document past a limit is written, and read as damaged.
+ */
+object ProjectText {
+    const val MAX_BYTES = 4_000_000
+
+    private const val VERSION = 1L
+    private const val PROJECT = "MuffledDuck project"
+    private const val UNSAVED = "MuffledDuck unsaved work"
+    private const val JOURNAL = "MuffledDuck journal"
+    private const val END = "end"
+    private const val SOUND = "[sound]"
+    private const val TRACK = "[track]"
+    private const val LEFTOVER = "[leftover]"
+    private const val RECORDINGS = "recordings"
+    private const val IN_PROJECT = "project "
+    private const val BYTE_ORDER_MARK = "\uFEFF"
+
+    private const val MAX_DIGITS = 18
+    private const val MAX_NUMBER = 999_999_999_999_999_999L
+    private const val MAX_TRACKS = 8
+    private const val MAX_SOUNDS = 1000
+    private const val MAX_LEFTOVERS = 1000
+    private const val MAX_EDITS = 1000
+    private const val MAX_TEXT = 255
+    private const val MAX_SCALE = 20_000L
+    private const val LONGEST_SECONDS = 31 * 60L
+    private val rates = 8_000L..192_000L
+    private val levels = -30L..12L
+
+    private val kinds = mapOf(
+        EditKind.Trim to "trim",
+        EditKind.Cut to "cut",
+        EditKind.FadeIn to "fadein",
+        EditKind.FadeOut to "fadeout",
+    )
+
+    /** [Place.Own] and no [ProjectDocument.project] for a project file; a place for each sound of a safety copy. */
+    fun write(document: ProjectDocument, kind: TextKind): ByteArray {
+        val unsaved = kind == TextKind.Unsaved
+        require(unsaved || document.project == null) { "a project file does not name a project" }
+        require(document.sounds.all { (it.place == Place.Own) != unsaved }) { "a sound in the wrong place" }
+        val text = StringBuilder()
+        text.line(if (unsaved) UNSAVED else PROJECT)
+        text.value("version", VERSION)
+        text.value("work", document.work)
+        text.value("revision", document.revision)
+        text.value("saved", document.savedAtMs)
+        document.project?.let { text.value("project", it) }
+        for (sound in document.sounds) {
+            text.line(SOUND)
+            text.value("name", sound.name)
+            text.value("file", sound.file)
+            when (val place = sound.place) {
+                Place.Own -> {}
+                Place.Recordings -> text.value("in", RECORDINGS)
+                is Place.Project -> text.value("in", IN_PROJECT + place.name)
+            }
+        }
+        for (track in document.tracks) {
+            text.line(TRACK)
+            text.value("sound", track.sound + 1)
+            text.value("rate", track.sampleRate)
+            text.value("frames", track.recordedFrames)
+            text.value("scale", track.scale)
+            text.value("start", track.start)
+            text.value("level", track.levelDb)
+            text.value("muted", if (track.muted) "yes" else "no")
+            for (edit in track.edits) {
+                text.value("edit", "${kinds.getValue(edit.kind)} ${edit.range.first} ${edit.range.end}")
+            }
+        }
+        text.files(document.leftovers)
+        text.line(END)
+        return text.toString().encodeToByteArray()
+    }
+
+    fun read(bytes: ByteArray, kind: TextKind): ReadText =
+        try {
+            val sections = sections(bytes, if (kind == TextKind.Unsaved) UNSAVED else PROJECT)
+            if (sections == null) ReadText.Newer else ReadText.Read(document(sections, kind))
+        } catch (e: Damage) {
+            ReadText.Damaged(e.why)
+        }
+
+    /** The files that a save is about to add to a project. */
+    fun writeJournal(files: List<OwnedFile>): ByteArray {
+        val text = StringBuilder()
+        text.line(JOURNAL)
+        text.value("version", VERSION)
+        text.files(files)
+        text.line(END)
+        return text.toString().encodeToByteArray()
+    }
+
+    /** Null: not a whole journal, so no file is known to be the app's. */
+    fun readJournal(bytes: ByteArray): List<OwnedFile>? =
+        try {
+            sections(bytes, JOURNAL)?.let { sections ->
+                val files = owned(sections)
+                checkDifferent(files.map { Place.Own to it.file })
+                files
+            }
+        } catch (e: Damage) {
+            null
+        }
+
+    private fun StringBuilder.line(line: String) {
+        append(line).append('\n')
+    }
+
+    /** A line break in a value would add lines: it becomes a character that the reading refuses. */
+    private fun StringBuilder.value(key: String, value: Any) {
+        line("$key=" + value.toString().replace('\n', '\u0000').replace('\r', '\u0000'))
+    }
+
+    private fun StringBuilder.files(files: List<OwnedFile>) {
+        for (file in files) {
+            line(LEFTOVER)
+            value("file", file.file)
+            value("bytes", file.bytes)
+            value("modified", file.modifiedMs)
+        }
+    }
+
+    private class Damage(val why: String) : Exception(why)
+
+    private fun damaged(why: String): Nothing = throw Damage(why)
+
+    private fun check(holds: Boolean, why: () -> String) {
+        if (!holds) {
+            damaged(why())
+        }
+    }
+
+    /** The lines between two section lines. [name] is null before the first one. */
+    private class Section(val name: String?) {
+        private val values = HashMap<String, MutableList<String>>()
+
+        fun add(key: String, value: String) {
+            values.getOrPut(key) { mutableListOf() }.add(value)
+        }
+
+        fun all(key: String): List<String> = values[key].orEmpty()
+
+        fun optional(key: String): String? {
+            val found = all(key)
+            check(found.size <= 1) { "$key twice" }
+            return found.firstOrNull()
+        }
+
+        fun one(key: String): String = optional(key) ?: damaged("no $key")
+
+        fun number(key: String, range: LongRange): Long = number(key, one(key), range)
+
+        /** 1 to 255 characters, none a control character. */
+        fun text(key: String): String {
+            val value = one(key)
+            check(value.length in 1..MAX_TEXT && value.none { it.isISOControl() }) { "$key is not a text" }
+            return value
+        }
+
+        fun file(): String {
+            val value = one("file")
+            check(FileNames.isPlain(value)) { "file is not a plain name" }
+            return value
+        }
+    }
+
+    /** ASCII digits, with "-" only where [range] has numbers below zero. */
+    private fun number(what: String, value: String, range: LongRange): Long {
+        val digits = if (range.first < 0) value.removePrefix("-") else value
+        check(digits.length in 1..MAX_DIGITS && digits.all { it in '0'..'9' }) { "$what is not a number" }
+        val number = value.toLong()
+        check(number in range) { "$what is out of range" }
+        return number
+    }
+
+    /** Null: a newer version, of which nothing else is looked at. */
+    private fun sections(bytes: ByteArray, header: String): List<Section>? {
+        check(bytes.size <= MAX_BYTES) { "more than $MAX_BYTES bytes" }
+        val text = try {
+            Charsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString()
+        } catch (e: CharacterCodingException) {
+            damaged("not UTF-8")
+        }
+        val lines = text.removePrefix(BYTE_ORDER_MARK).split('\n').map { it.removeSuffix("\r") }
+        check(lines.first() == header) { "wrong first line" }
+        val preamble = lines.drop(1).takeWhile { !it.startsWith('[') }
+        val versions = preamble.filter { it.startsWith("version=") }
+        check(versions.size == 1) { "not one version" }
+        val version = number("version", versions[0].substringAfter('='), 1L..MAX_NUMBER)
+        if (version > VERSION) {
+            return null
+        }
+        // After the split, a file that ends its last line has one empty string more.
+        check(lines.size >= 3 && lines.last().isEmpty() && lines[lines.size - 2] == END) { "no end" }
+        val sections = mutableListOf(Section(null))
+        for (line in lines.subList(1, lines.size - 2)) {
+            val equals = line.indexOf('=')
+            if (line.startsWith('[') && line.endsWith(']')) {
+                sections.add(Section(line))
+            } else {
+                check(equals > 0) { "a line without a key" }
+                sections.last().add(line.substring(0, equals), line.substring(equals + 1))
+            }
+        }
+        return sections
+    }
+
+    private fun document(sections: List<Section>, kind: TextKind): ProjectDocument {
+        val unsaved = kind == TextKind.Unsaved
+        val top = sections.first()
+        val soundSections = sections.filter { it.name == SOUND }
+        check(soundSections.size in 1..MAX_SOUNDS) { "${soundSections.size} sounds" }
+        val sounds = soundSections.map { sound(it, unsaved) }
+        val trackSections = sections.filter { it.name == TRACK }
+        check(trackSections.size in 1..MAX_TRACKS) { "${trackSections.size} tracks" }
+        val tracks = trackSections.map { track(it, sounds.size) }
+        val leftovers = owned(sections)
+        checkDifferent(sounds.map { it.place to it.file } + leftovers.map { Place.Own to it.file })
+        return ProjectDocument(
+            work = top.text("work"),
+            revision = top.number("revision", 0L..MAX_NUMBER),
+            savedAtMs = top.number("saved", 0L..MAX_NUMBER),
+            sounds = sounds,
+            tracks = tracks,
+            leftovers = leftovers,
+            project = if (unsaved) top.optional("project")?.let { projectName(it) } else null,
+        )
+    }
+
+    /** It names a folder: it cannot lead elsewhere. */
+    private fun projectName(name: String): String {
+        check(FileNames.isSegment(name)) { "not the name of a folder" }
+        return name
+    }
+
+    private fun sound(section: Section, unsaved: Boolean): SoundRef {
+        val place = if (unsaved) {
+            val value = section.one("in")
+            when {
+                value == RECORDINGS -> Place.Recordings
+                value.startsWith(IN_PROJECT) -> Place.Project(projectName(value.removePrefix(IN_PROJECT)))
+                else -> damaged("in is no place")
+            }
+        } else {
+            Place.Own
+        }
+        return SoundRef(section.text("name"), section.file(), place)
+    }
+
+    private fun track(section: Section, sounds: Int): SavedTrack {
+        val rate = section.number("rate", rates)
+        val frames = section.number("frames", 1L..LONGEST_SECONDS * rate)
+        val muted = section.one("muted")
+        check(muted == "yes" || muted == "no") { "muted is neither yes nor no" }
+        val lines = section.all("edit")
+        check(lines.size <= MAX_EDITS) { "${lines.size} edits" }
+        var length = frames
+        val edits = lines.map { line ->
+            val edit = edit(line, length)
+            length = lengthAfter(length, edit)
+            edit
+        }
+        return SavedTrack(
+            sound = section.number("sound", 1L..sounds).toInt() - 1,
+            sampleRate = rate.toInt(),
+            recordedFrames = frames,
+            scale = section.number("scale", 1L..MAX_SCALE).toInt(),
+            edits = edits,
+            start = section.number("start", 0L..TimeLine.LONGEST),
+            levelDb = section.number("level", levels).toInt(),
+            muted = muted == "yes",
+        )
+    }
+
+    /** "kind first end", within a sound of [length] frames. */
+    private fun edit(line: String, length: Long): Edit {
+        val words = line.split(' ')
+        check(words.size == 3) { "an edit is not three words" }
+        val kind = kinds.entries.firstOrNull { it.value == words[0] }?.key ?: damaged("an unknown edit")
+        val end = number("the end of an edit", words[2], 1L..length)
+        val first = number("the start of an edit", words[1], 0L..end - 1)
+        check(kind != EditKind.Cut || end - first < length) { "a cut leaves nothing" }
+        return Edit(kind, FrameRange(first, end))
+    }
+
+    private fun lengthAfter(length: Long, edit: Edit): Long {
+        val selected = edit.range.end - edit.range.first
+        return when (edit.kind) {
+            EditKind.Trim -> selected
+            EditKind.Cut -> length - selected
+            EditKind.FadeIn, EditKind.FadeOut -> length
+        }
+    }
+
+    private fun owned(sections: List<Section>): List<OwnedFile> {
+        val found = sections.filter { it.name == LEFTOVER }
+        check(found.size <= MAX_LEFTOVERS) { "${found.size} leftovers" }
+        return found.map {
+            OwnedFile(it.file(), it.number("bytes", 0L..MAX_NUMBER), it.number("modified", 0L..MAX_NUMBER))
+        }
+    }
+
+    /** No two files of one folder are equal ignoring case, as Java compares names. */
+    private fun checkDifferent(files: List<Pair<Place, String>>) {
+        val folded = files.map { (place, file) ->
+            (if (place is Place.Project) Place.Project(folded(place.name)) else place) to folded(file)
+        }
+        check(folded.toSet().size == folded.size) { "a file twice" }
+    }
+
+    private fun folded(name: String): String =
+        String(CharArray(name.length) { name[it].uppercaseChar().lowercaseChar() })
+}

@@ -53,12 +53,14 @@ internal fun RenameDialog(name: String, others: List<String>, onSave: (String) -
                     value = typed,
                     onValueChange = { typed = limited(typed, it) },
                     singleLine = true,
-                    isError = problem == NameProblem.Forbidden || problem == NameProblem.AlreadyUsed,
+                    isError = problem == NameProblem.Forbidden || problem == NameProblem.AlreadyUsed ||
+                        problem == NameProblem.Reserved,
                     modifier = Modifier.fillMaxWidth().focusRequester(focus).testTag("rename_field"),
                 )
                 val message = when (problem) {
                     NameProblem.Forbidden -> Phrases.nameForbidden
                     NameProblem.AlreadyUsed -> Phrases.nameUsed
+                    NameProblem.Reserved -> Phrases.nameReserved
                     NameProblem.Empty, null -> null
                 }
                 if (message != null) {

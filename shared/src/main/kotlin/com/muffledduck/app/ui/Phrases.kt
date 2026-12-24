@@ -191,4 +191,7 @@ object Phrases {
     val tracksStartOf = Phrase("Start of %1\$s, %2\$s, change")
     val tracksPickerRow = Phrase("Select %1\$s, %2\$s long")
     val tracksRemove = Phrase("Remove %1\$s")
+
+    // Projects.
+    val nameReserved = Phrase("Windows reserves this name. Choose another.")
 }

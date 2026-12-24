@@ -5,7 +5,8 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /** Why a typed name cannot be used. */
-enum class NameProblem { Empty, Forbidden, AlreadyUsed }
+/** [Reserved]: a name that Windows keeps for itself, refused for projects only (ADR 0015). */
+enum class NameProblem { Empty, Forbidden, AlreadyUsed, Reserved }
 
 /** Pure functions: the naming rules of the design. */
 object RecordingNames {
@@ -19,7 +20,7 @@ object RecordingNames {
 
     private const val IMPORTED = "Imported sound"
     private const val LONGEST_ENDING = 5
-    private const val FORBIDDEN_CHARACTERS = "/\\:*?\"<>|"
+    internal const val FORBIDDEN_CHARACTERS = "/\\:*?\"<>|"
     private val editedEnding = Regex(""" edited( \(\d+\))?$""")
     private val defaultFormat: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH.mm.ss", Locale.ROOT)
 
@@ -89,7 +90,7 @@ object RecordingNames {
     private fun isBlankOrDot(character: Char): Boolean = character.isWhitespace() || character == '.'
 
     /** At most [length] characters of [name], without cutting a character in two, an emoji of several included. */
-    private fun shortened(name: String, length: Int): String {
+    internal fun shortened(name: String, length: Int): String {
         if (name.length <= length) {
             return name
         }

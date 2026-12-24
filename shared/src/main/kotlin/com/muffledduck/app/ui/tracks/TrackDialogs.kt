@@ -211,12 +211,14 @@ internal fun ExportDialog(context: ToolContext, state: TracksState, onDismiss: (
                     },
                     label = { Text(phrase(Phrases.tracksExportName)) },
                     singleLine = true,
-                    isError = problem == NameProblem.Forbidden || problem == NameProblem.AlreadyUsed,
+                    isError = problem == NameProblem.Forbidden || problem == NameProblem.AlreadyUsed ||
+                        problem == NameProblem.Reserved,
                     modifier = Modifier.fillMaxWidth().testTag("export_name"),
                 )
                 when (problem) {
                     NameProblem.Forbidden -> Problem(phrase(Phrases.nameForbidden), "export_problem")
                     NameProblem.AlreadyUsed -> Problem(phrase(Phrases.nameUsed), "export_problem")
+                    NameProblem.Reserved -> Problem(phrase(Phrases.nameReserved), "export_problem")
                     NameProblem.Empty, null -> {}
                 }
                 if (several) {

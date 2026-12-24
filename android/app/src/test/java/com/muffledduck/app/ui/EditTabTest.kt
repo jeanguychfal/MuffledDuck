@@ -17,7 +17,6 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
@@ -56,7 +55,9 @@ class EditTabTest {
     val compose = createAndroidComposeRule<ComponentActivity>()
 
     private val app = TestApp()
-    private val editor = app.record.editor
+    private val tracks = app.record.tracks
+
+    private val openName: String? get() = tracks.state.value.current?.recording?.name
 
     private fun click(tag: String) {
         compose.onNodeWithTag(tag).performClick()
@@ -93,9 +94,9 @@ class EditTabTest {
     }
 
     private fun makeAnEdit() {
-        compose.runOnUiThread { editor.select(FrameRange(96_000, 240_000)) }
+        compose.runOnUiThread { tracks.select(FrameRange(96_000, 240_000)) }
         compose.waitForIdle()
-        click("edit_fade_in")
+        click("tracks_fade_in")
     }
 
     // AC2 and AC3: the six tools of the app, with the phone's fonts.
@@ -160,7 +161,7 @@ class EditTabTest {
         click("menu_edit")
         compose.onNodeWithTag("tool_edit").assertIsDisplayed()
         compose.onNodeWithTag("waveform").assertIsDisplayed()
-        assertEquals("take", editor.recording.value?.name)
+        assertEquals("take", openName)
     }
 
     @Test
@@ -195,29 +196,17 @@ class EditTabTest {
     }
 
     @Test
-    fun backDoesNothingInTheEditorDuringATake() {
+    fun backDoesNothingInTheWindowDuringATake() {
         show("edit")
         click("edit_row_take")
         makeAnEdit()
         startATake()
         assertTrue(backIsTaken())
         back()
-        compose.onNodeWithTag("discard_dialog").assertDoesNotExist()
-        compose.onNodeWithTag("editor_back").assertIsNotEnabled()
-        assertEquals(1, editor.state.value!!.edits)
+        compose.onNodeWithTag("question_leave").assertDoesNotExist()
+        compose.onNodeWithTag("tracks_back").assertIsNotEnabled()
+        assertEquals(1, tracks.state.value.current!!.edits.size)
         assertFalse(compose.activity.isFinishing)
-    }
-
-    // The mix: Mix sounds is a button of the first screen.
-
-    @Test
-    @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
-    fun mixSoundsIsBesideImportOnASmallPhone() {
-        show("edit")
-        val import = compose.onNodeWithTag("import_button").getBoundsInRoot()
-        val mix = compose.onNodeWithTag("mix_sounds").getBoundsInRoot()
-        assertEquals(import.top, mix.top)
-        assertTrue("$mix after $import", mix.left >= import.right)
     }
 
     // AC31
@@ -254,18 +243,18 @@ class EditTabTest {
         click("nav_record")
         click("menu_sax solo")
         click("menu_edit")
-        compose.onNodeWithText("Discard the changes to take?").assertIsDisplayed()
+        compose.onNodeWithTag("question_open").assertIsDisplayed()
         turn = true
         restoration.emulateSavedInstanceStateRestore()
         compose.waitForIdle()
         compose.onNodeWithTag("layout_landscape").assertExists()
         compose.onNodeWithTag("tool_edit").assertExists()
-        compose.onNodeWithText("Discard the changes to take?").assertIsDisplayed()
-        click("discard_confirm")
-        assertEquals("sax solo", editor.recording.value?.name)
-        click("editor_back")
+        compose.onNodeWithTag("question_open").assertIsDisplayed()
+        click("question_close")
+        assertEquals("sax solo", openName)
+        click("tracks_back")
         compose.onNodeWithTag("edit_list").assertIsDisplayed()
-        assertNull(editor.state.value)
+        assertNull(openName)
     }
 
     companion object {

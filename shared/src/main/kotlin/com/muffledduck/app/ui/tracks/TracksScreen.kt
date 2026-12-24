@@ -85,7 +85,7 @@ internal fun TracksScreen(context: ToolContext, landscape: Boolean) {
     var dragged by remember { mutableStateOf<Long?>(null) }
     var exportAsked by rememberSaveable(key = "tracks_export") { mutableStateOf(false) }
     var timeAsked by rememberSaveable(key = "tracks_time") { mutableStateOf<Int?>(null) }
-    // The tracks are not saved, unlike what was asked for: after Android ended the app, no dialog is left over.
+    // As in ForgetDialogs, while the first recording is being opened.
     if (state.tracks.isEmpty()) {
         LaunchedEffect(Unit) {
             exportAsked = false
@@ -164,6 +164,20 @@ internal fun TracksScreen(context: ToolContext, landscape: Boolean) {
         ExportDialog(context, state, onDismiss = { exportAsked = false })
     }
     Questions(tracks, state)
+}
+
+/**
+ * For where there are no tracks. They are not saved, unlike which dialog of the window was asked for: after Android
+ * ended the app, that is taken from what was saved and forgotten, so that no dialog comes back with the next sound.
+ */
+@Composable
+internal fun ForgetDialogs() {
+    var exportAsked by rememberSaveable(key = "tracks_export") { mutableStateOf(false) }
+    var timeAsked by rememberSaveable(key = "tracks_time") { mutableStateOf<Int?>(null) }
+    LaunchedEffect(Unit) {
+        exportAsked = false
+        timeAsked = null
+    }
 }
 
 /**

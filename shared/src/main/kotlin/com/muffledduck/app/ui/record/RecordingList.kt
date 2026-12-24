@@ -271,7 +271,7 @@ internal fun PlayButton(name: String, playing: Boolean, enabled: Boolean, onPlay
 }
 
 /**
- * The ⋮ of a row: edit, rename, share, delete. The recording that is open in the editor, or used in the mix, keeps its
+ * The ⋮ of a row: edit, rename, share, delete. A recording of the tracks keeps its
  * file: it cannot be renamed or deleted, and the menu says why.
  */
 @Composable
@@ -301,13 +301,12 @@ private fun RowMenu(
             // Read here, so that the items follow an import or a save that starts or ends while the menu is open.
             val take by record.state.collectAsState()
             val importing by record.importer.state.collectAsState()
-            val edited by record.editor.state.collectAsState()
-            val inEditor by record.editor.recording.collectAsState()
-            val mix by record.mixer.state.collectAsState()
-            val used by record.mixer.used.collectAsState()
-            val canEdit = remember(take.phase, importing.phase, edited?.phase, mix.saving) { record.canEdit() }
-            val edits = inEditor?.file == recording.file
-            val free = !edits && recording.file !in used
+            val window by record.tracks.state.collectAsState()
+            val used by record.tracks.used.collectAsState()
+            val canEdit = remember(take.phase, importing.phase, window.exporting, window.opening, window.busy) {
+                record.canEdit()
+            }
+            val free = recording.file !in used
             DropdownMenuItem(
                 text = { Text(phrase(Phrases.recordingEdit)) },
                 onClick = {
@@ -319,7 +318,7 @@ private fun RowMenu(
             )
             if (!free) {
                 Text(
-                    phrase(if (edits) Phrases.openInEditTab else Phrases.usedInMix),
+                    phrase(Phrases.openInEditTab),
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp).testTag("menu_open_note"),
                     style = MaterialTheme.typography.labelMedium,
                     color = dimColor(),

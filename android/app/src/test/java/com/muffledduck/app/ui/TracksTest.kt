@@ -335,6 +335,43 @@ class TracksTest {
         check = { compose.onNodeWithTag("time_field").assertTextContains("12.5") },
     )
 
+    // Android ends the app with a dialog open: what was asked for is saved with the screen, the tracks are not.
+
+    private fun leftOver(button: String, dialog: String) {
+        add()
+        var ends = false
+        val restoration = StateRestorationTester(compose)
+        restoration.setContent {
+            DisposableEffect(Unit) {
+                onDispose {
+                    if (ends) {
+                        ends = false
+                        tracks.leave()
+                    }
+                }
+            }
+            MuffledDuckApp(ToolContext(app.audio, app.store, record), onRequestMicPermission = {}, initialToolId = "edit")
+        }
+        compose.waitForIdle()
+        ui { record.edit(recording("guitar_E2")) }
+        click(button)
+        ends = true
+        restoration.emulateSavedInstanceStateRestore()
+        compose.waitForIdle()
+        compose.onNodeWithTag("edit_list").assertIsDisplayed()
+        ui { record.edit(recording("guitar_E2")) }
+        compose.onNodeWithTag("tracks_export").assertIsDisplayed()
+        compose.onNodeWithTag(dialog).assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = RecordingDialogsTest.NARROW)
+    fun theExportDialogOfAnAppThatWasEndedDoesNotComeBack() = leftOver("tracks_export", "export_dialog")
+
+    @Test
+    @Config(qualifiers = RecordingDialogsTest.NARROW)
+    fun theTimeDialogOfAnAppThatWasEndedDoesNotComeBack() = leftOver("tracks_start", "time_dialog")
+
     // A touch that the system takes away, as its back gesture does.
 
     private fun TouchInjectionScope.at(frame: Long): Offset {

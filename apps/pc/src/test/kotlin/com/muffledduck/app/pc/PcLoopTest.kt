@@ -128,33 +128,34 @@ class PcLoopTest {
     }
 
     @Test
-    fun theComputerIsKeptAwakeFromPlayingAMixUntilItIsPausedOrEnds() {
+    fun theComputerIsKeptAwakeFromPlayingTheTracksUntilItIsPausedOrEnds() {
         FakeRecorderEngine.writeWav(File(app.folder, "old.wav"), 3000)
         start()
-        val mixer = app.record.mixer
-        mixer.show()
-        mixer.add(app.record.recordings.value!!.first { it.name == "old" })
+        val tracks = app.record.tracks
+        tracks.open(app.record.recordings.value!!.first { it.name == "old" })
         scope.runCurrent()
+        // A sound at another level is written before it is heard; one as recorded is heard from its own file.
+        tracks.setLevel(tracks.state.value.currentId!!, -3)
         assertEquals(listOf(false), awake)
-        // While the mix is written, before anything is heard.
+        // While the sound is written, before anything is heard.
         var whileWritten = emptyList<Boolean>()
-        app.mixing.onStep = {
+        app.tracking.onStep = {
             scope.runCurrent()
             whileWritten = awake.toList()
         }
-        mixer.play()
+        tracks.play()
         scope.runCurrent()
         assertEquals(listOf(false, true), whileWritten)
         assertTrue(app.player.playing)
         assertEquals("on all along", listOf(false, true), awake)
-        mixer.pause()
+        tracks.pause()
         scope.runCurrent()
         assertEquals(listOf(false, true, false), awake)
-        mixer.play()
+        tracks.play()
         scope.runCurrent()
         app.player.callbacks.last().invoke(false)
         scope.runCurrent()
-        assertFalse(mixer.state.value.playing)
+        assertFalse(tracks.state.value.playing)
         assertEquals(listOf(false, true, false, true, false), awake)
     }
 

@@ -619,8 +619,9 @@ class ScreenshotTest {
         assertTabLabels(1.5f)
     }
 
-    @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
-    fun tabLabelsStopShrinkingAtHalfTheirSize() {
+    // A window so narrow that "Spectrum" does not fit even at the smallest size.
+    @Test @Config(qualifiers = "w200dp-h640dp-port-xhdpi")
+    fun tabLabelsStopShrinkingAt10Dp() {
         val app = TestApp()
         compose.setContent {
             CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale = 4f)) {
@@ -631,8 +632,8 @@ class ScreenshotTest {
         val results = mutableListOf<TextLayoutResult>()
         compose.onNode(hasText("Spectrum") and hasAnyAncestor(hasTestTag("nav_spectrum")), useUnmergedTree = true)
             .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(results) }
-        // Half of the 12 sp of a label: the name does not fit even there.
-        assertEquals(6f, results.single().layoutInput.style.fontSize.value, 0.01f)
+        // 10 dp with a font four times as large: 2.5 sp.
+        assertEquals(2.5f, results.single().layoutInput.style.fontSize.value, 0.01f)
     }
 
     @Test @Config(qualifiers = AppShellTest.PORTRAIT)

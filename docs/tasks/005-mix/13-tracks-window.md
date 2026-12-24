@@ -40,6 +40,9 @@ Take the cases of `EditorScreenTest`, `MixScreenTest` (PC), `EditorTest` and `Mi
 4. The screenshots of AC31, but "nothing open", as `tracks_*`, through `AppShell(tools = ...)` with a tool "edit" that shows the window. Look at each one.
 5. If a sketch of the design does not fit, take the closest that does and say so in the dev log.
 
+From 005-11, settled by the PM: `closePicker` works at any time, a take included, so that **Cancel** and the back key are never dead. This task may change
+`S/tracks/TracksController.kt` and its test for that.
+
 ## Done when
 
 - [ ] AC6, AC7, AC10, AC14, AC15, AC18, AC21, AC22, AC27, AC31, AC32, for the window; 003 AC7, AC11

@@ -145,4 +145,40 @@ object Phrases {
     val importPartlyRead = Phrase("Only a part of this file could be read: %1\$s of %2\$s. It is in your recordings.")
     val stopToEdit = Phrase("Stop recording to edit.")
     val openInEditTab = Phrase("Open in the Edit tab")
+
+    // The mix. "Save", "Saving…", "Position", "Play %1\$s", "Back to the recordings", "Cannot be played now.",
+    // "Could not be saved. Check the free space.", "No recordings yet.", "Stop recording to edit." and the level in dB
+    // are above.
+    val mixSounds = Phrase("Mix sounds")
+
+    /** The title of the screen, and the name of the sound that is played. */
+    val mixTitle = Phrase("Mix")
+    val mixListTitle = Phrase("Recordings: tap one to add")
+    val mixImportFirst = Phrase("To add another file, import it first.")
+    val mixCannotAdd = Phrase("This recording cannot be added.")
+    val mixAddSound = Phrase("Add a sound")
+    val mixHint = Phrase("Drag a sound to move it.")
+    val mixMute = Phrase("Mute")
+    val mixMuted = Phrase("muted")
+
+    /** After the name in a lane. */
+    val mixMutedAfterName = Phrase(" · %1\$s")
+    val mixStart = Phrase("Start")
+    val mixLevel = Phrase("Level")
+    val mixTurnedDown = Phrase("Too loud together: the whole mix is turned down by %1\$d dB.")
+    val mixSavedAs = Phrase("Saved as %1\$s.")
+    val mixSoundGone = Phrase("%1\$s can no longer be read. Remove it from the mix.")
+    val usedInMix = Phrase("Used in the mix")
+
+    // Spoken only.
+    val mixBack = Phrase("Back to the mix")
+    val mixAddRow = Phrase("Add %1\$s")
+    val mixAddRowWithLength = Phrase("Add %1\$s, %2\$s")
+
+    /** Name, start and length; "muted" follows. */
+    val mixLane = Phrase("%1\$s, starts at %2\$s, %3\$s long")
+    val mixRemove = Phrase("Remove %1\$s from the mix")
+    val mixEarlier = Phrase("Start earlier")
+    val mixLater = Phrase("Start later")
+    val mixLevelOf = Phrase("Level of %1\$s, %2\$d dB")
 }

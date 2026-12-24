@@ -121,8 +121,9 @@ internal class TrackPlayer(
     /** What was last given to the player, by this window. */
     private var opened: File? = null
 
-    /** Where the range of the sound in the player starts. */
+    /** Where the range of the sound in the player starts and ends. */
     private var heardStart = 0L
+    private var heardEnd = 0L
 
     /** The player holds [opened] and is followed by [followJob]. */
     private var following = false
@@ -166,8 +167,8 @@ internal class TrackPlayer(
         if (!following || !holds()) {
             return
         }
-        val heardEnd = heardStart + TimeLine.ofMs(playback.state.value.durationMs)
-        if (restartJob?.isActive == true && ticks !in heardStart..heardEnd) {
+        val reached = heardStart + TimeLine.ofMs(playback.state.value.durationMs)
+        if (restartJob?.isActive == true && ticks !in heardStart..reached) {
             // The sound still heard does not reach there: it stops, and the restart starts from this time.
             playback.pause()
             unfollow()
@@ -287,6 +288,7 @@ internal class TrackPlayer(
     private fun startPlayer(recording: Recording) {
         val wanted = program ?: return
         heardStart = wanted.startTicks()
+        heardEnd = wanted.endTicks()
         opened = recording.file
         playback.play(recording, LINE_PERIOD_MS)
         playback.seekTo(TimeLine.ms(position - heardStart))
@@ -331,8 +333,15 @@ internal class TrackPlayer(
             listener.onPosition(position)
         } else if (player.positionMs == 0L) {
             // The player is back at its start: the end was reached.
-            stop()
-            listener.onEnded()
+            if (restartJob?.isActive == true && checkNotNull(program).endTicks() > heardEnd) {
+                // The sound about to be heard goes on further: the restart starts from here.
+                unfollow()
+                position = heardEnd
+                listener.onPosition(position)
+            } else {
+                stop()
+                listener.onEnded()
+            }
         } else {
             position = heardStart + TimeLine.ofMs(player.positionMs)
             stop()

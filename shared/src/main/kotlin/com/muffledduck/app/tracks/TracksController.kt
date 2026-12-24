@@ -190,10 +190,9 @@ class TracksController(
         addTracks(picked)
     }
 
-    /** Also stops an import in progress. */
+    /** Also stops an import in progress. At any time, a take included: Cancel and the back key are never dead. */
     fun closePicker() {
-        val s = _state.value
-        if (s.picked == null || s.blocked || s.exporting || s.busy) {
+        if (_state.value.picked == null) {
             return
         }
         pause()

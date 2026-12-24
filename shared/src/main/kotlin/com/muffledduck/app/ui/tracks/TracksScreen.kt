@@ -36,6 +36,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.muffledduck.app.edit.Viewport
 import com.muffledduck.app.tracks.TICKS_PER_SECOND
 import com.muffledduck.app.tracks.TimeLine
@@ -52,8 +53,12 @@ import com.muffledduck.app.ui.tuner.dimColor
 
 private val EDGE = 16.dp
 
-/** Of one lane, and the least that the panel shows before it scrolls. */
+/** The least that one lane takes, and that the panel shows before it scrolls. */
 private val ONE_ROW = 48.dp
+
+/** What a lane is besides its name, and the height of that name at the text size. */
+private val LANE_WITHOUT_NAME = 32.dp
+private val NAME_LINE = 16.sp
 
 /** In portrait, two and a half lanes at most. */
 private val MOST_TRACKS = 120.dp
@@ -183,9 +188,11 @@ private fun Shares(
         val under = measurables[4].measure(upTo(height))
         val rest = maxOf(0, height - above.height - between.height - under.height)
         val one = ONE_ROW.roundToPx()
+        // A lane is its name above its shape: higher with large text.
+        val lane = maxOf(one, LANE_WITHOUT_NAME.roundToPx() + NAME_LINE.roundToPx())
         val least = LEAST_LARGE.roundToPx()
-        val below = measurables[5].measure(upTo(minOf(rest, maxOf(one, rest - least - one))))
-        val tallestTracks = maxOf(one, minOf(most(height), rest - least - below.height))
+        val below = measurables[5].measure(upTo(minOf(rest, maxOf(one, rest - least - lane))))
+        val tallestTracks = maxOf(lane, minOf(most(height), rest - least - below.height))
         val list = measurables[1].measure(upTo(minOf(tallestTracks, rest - below.height)))
         val view = measurables[3].measure(
             Constraints.fixed(width, maxOf(0, rest - below.height - list.height)),
@@ -290,7 +297,8 @@ private fun SecondLine(state: TracksState) {
     Text(
         text,
         modifier = Modifier.fillMaxWidth().padding(start = EDGE, end = 8.dp, bottom = 4.dp).testTag("tracks_info"),
-        style = MaterialTheme.typography.bodyMedium,
+        // Without the spacing of the letters, the longest hint stays on one line of a 360 dp screen on the PC too.
+        style = MaterialTheme.typography.bodyMedium.copy(letterSpacing = 0.sp),
         color = color,
     )
 }
@@ -352,7 +360,7 @@ private fun Time(tracks: TracksController, length: Long) {
     val cursor by tracks.cursor.collectAsState()
     Text(
         "${TimeLine.text(cursor)} / ${TimeLine.text(length)}",
-        modifier = Modifier.padding(end = 8.dp).testTag("tracks_time"),
+        modifier = Modifier.testTag("tracks_time"),
         style = MaterialTheme.typography.bodyMedium,
         textAlign = TextAlign.Center,
     )
@@ -363,7 +371,7 @@ private fun Time(tracks: TracksController, length: Long) {
 @Composable
 private fun PlayRow(tracks: TracksController, state: TracksState) {
     FlowRow(
-        Modifier.fillMaxWidth().padding(start = 4.dp, end = 12.dp),
+        Modifier.fillMaxWidth().padding(horizontal = 4.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         Box(Modifier.align(Alignment.CenterVertically)) { PlayAndTime(tracks, state) }
@@ -380,9 +388,14 @@ internal fun OnlySwitch(tracks: TracksController, state: TracksState) {
         Modifier.toggleable(value = state.only, enabled = state.ready, role = Role.Switch, onValueChange = tracks::setOnly)
             .testTag("tracks_only"),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Text(phrase(Phrases.tracksOnly), style = MaterialTheme.typography.bodyMedium)
+        // With large text in a narrow column, the words take two lines and the switch stays whole.
+        Text(
+            phrase(Phrases.tracksOnly),
+            modifier = Modifier.weight(1f, fill = false),
+            style = MaterialTheme.typography.bodyMedium,
+        )
         Switch(checked = state.only, onCheckedChange = null, enabled = state.ready, modifier = Modifier.padding(vertical = 8.dp))
     }
 }

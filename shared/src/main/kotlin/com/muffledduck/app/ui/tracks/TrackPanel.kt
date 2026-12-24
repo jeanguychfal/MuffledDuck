@@ -226,7 +226,7 @@ private fun Stepper(
             contentPadding = PaddingValues(horizontal = 4.dp),
             modifier = Modifier.semantics { contentDescription = label }.testTag("tracks_start"),
         ) {
-            Text(time, modifier = Modifier.clearAndSetSemantics {})
+            Text(time)
         }
         StepButton(Phrases.mixLater, "tracks_start_plus", plus = true, state.ready) { goesOn ->
             tracks.nudge(track.id, NUDGE, goesOn)
@@ -245,7 +245,7 @@ private fun StartHere(tracks: TracksController, state: TracksState, track: Track
         contentPadding = NARROW_PADDING,
         modifier = Modifier.semantics { contentDescription = label }.testTag("tracks_start_here"),
     ) {
-        Text(phrase(Phrases.tracksStartHere), modifier = Modifier.clearAndSetSemantics {})
+        Text(phrase(Phrases.tracksStartHere))
     }
 }
 

@@ -311,7 +311,9 @@ class TracksTest {
         check = { compose.onNodeWithTag("pick_drums").assertIsOn() },
     )
 
+    // Under Robolectric, a dialog with a text field never becomes idle on a wider screen (RecordingDialogsTest).
     @Test
+    @Config(qualifiers = RecordingDialogsTest.NARROW)
     fun aRotationKeepsTheNameBeingTypedForAnExport() = rotations(
         prepare = {
             click("tracks_export")
@@ -321,7 +323,9 @@ class TracksTest {
         check = { compose.onNodeWithTag("export_name").assertTextContains("Evening") },
     )
 
+    // Under Robolectric, a dialog with a text field never becomes idle on a wider screen (RecordingDialogsTest).
     @Test
+    @Config(qualifiers = RecordingDialogsTest.NARROW)
     fun aRotationKeepsTheTimeBeingTyped() = rotations(
         prepare = {
             click("tracks_start")

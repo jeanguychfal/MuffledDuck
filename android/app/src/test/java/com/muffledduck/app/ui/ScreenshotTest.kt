@@ -1210,7 +1210,10 @@ class ScreenshotTest {
         captureRoot("tracks_importing_$size")
     }
 
-    /** The dialog is a window of its own: it is opened by a tap, and captured with the screen. */
+    /**
+     * The dialog is a window of its own: it is opened by a tap, and captured with the screen. It has a text field, so
+     * only at 320 dp: under Robolectric it never becomes idle on a wider screen (RecordingDialogsTest).
+     */
     @OptIn(ExperimentalRoborazziApi::class)
     private fun captureExport(size: String) {
         val (app, record) = tracksApp()
@@ -1281,10 +1284,8 @@ class ScreenshotTest {
     fun tracksImportingSmallPortrait() = tracksImporting("small_portrait")
     @Test @Config(qualifiers = RecordToolTest.SMALL_LANDSCAPE)
     fun tracksImportingSmallLandscape() = tracksImporting("small_landscape")
-    @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
-    fun tracksExportSmallPortrait() = captureExport("small_portrait")
-    @Test @Config(qualifiers = RecordToolTest.SMALL_LANDSCAPE)
-    fun tracksExportSmallLandscape() = captureExport("small_landscape")
+    @Test @Config(qualifiers = RecordingDialogsTest.NARROW)
+    fun tracksExportNarrowPortrait() = captureExport("narrow_portrait")
     @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
     fun tracksLeaveSmallPortrait() = tracksLeave("small_portrait")
     @Test @Config(qualifiers = RecordToolTest.SMALL_LANDSCAPE)

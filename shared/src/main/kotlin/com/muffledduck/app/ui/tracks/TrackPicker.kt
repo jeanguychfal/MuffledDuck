@@ -53,14 +53,17 @@ import com.muffledduck.app.ui.phrase
 import com.muffledduck.app.ui.record.ShowNewTake
 import com.muffledduck.app.ui.record.takeTime
 
-private val WIDE = 480.dp
+private val PICKER_WIDTH = 480.dp
+
+/** From this width of the tab, the window is a wide one: a phone, also lying on its side, is filled. */
+private val WIDE = 600.dp
 private val EDGE = 16.dp
 private const val DIMMED_ALPHA = 0.38f
 private const val SCRIM_ALPHA = 0.6f
 
 /**
- * Add a track: the recordings to tick, and Browse… to import one. It lies over the window: it fills a narrow tab, and
- * is 480 dp wide in the middle of a wider one.
+ * Add a track: the recordings to tick, and Browse… to import one. It lies over the window: it fills a phone's tab, and
+ * is 480 dp wide in the middle of a wide one.
  */
 @Composable
 internal fun TrackPicker(context: ToolContext) {
@@ -76,7 +79,7 @@ internal fun TrackPicker(context: ToolContext) {
             .pointerInput(Unit) { detectTapGestures {} },
         contentAlignment = Alignment.Center,
     ) {
-        val size = if (maxWidth > WIDE) Modifier.width(WIDE).fillMaxHeight() else Modifier.fillMaxSize()
+        val size = if (maxWidth >= WIDE) Modifier.width(PICKER_WIDTH).fillMaxHeight() else Modifier.fillMaxSize()
         Surface(size.testTag("picker")) {
             Choices(context, close)
         }

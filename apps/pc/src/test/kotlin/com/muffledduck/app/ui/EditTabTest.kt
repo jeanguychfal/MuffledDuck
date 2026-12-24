@@ -648,7 +648,9 @@ class EditTabTest {
         click("menu_edit")
         click("tracks_remove")
         assertKept()
+        // It is no track now, and Undo would be lost: Edit asks first.
         click("menu_edit")
+        click("question_cancel")
         click("tracks_back")
         click("question_close")
         click("nav_record")

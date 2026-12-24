@@ -22,6 +22,8 @@ data class MixPart(
     val edits: List<Edit>,
     val startFrame: Long,
     val levelDb: Int,
+    /** Null: the sound as recorded. */
+    val tuning: Tuning? = null,
 )
 
 enum class MixStep { More, Done, SoundGone, NotWritten }

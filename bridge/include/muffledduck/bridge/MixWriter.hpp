@@ -1,15 +1,24 @@
 #pragma once
 
+#include "muffledduck/edit/EditedSound.hpp"
 #include "muffledduck/io/WavAppender.hpp"
 #include "muffledduck/mix/MixSource.hpp"
 
 #include <cstdint>
 #include <exception>
 #include <filesystem>
+#include <limits>
 #include <memory>
 #include <vector>
 
 namespace muffledduck::bridge {
+
+/// The part of a mix that is written, in frames of the mix, without `end`. An end past the last sound means the last
+/// sound's. MixWriter::Range: outside the class, so that the constructor can have it as a default.
+struct MixRange {
+    std::uint64_t first = 0;
+    std::uint64_t end = std::numeric_limits<std::uint64_t>::max();
+};
 
 /// Works out a mix and writes it as a 24-bit mono WAV, turned down as a whole if it would pass the maximum (ADR 0011).
 /// Not real-time: it blocks on the disk and allocates. One thread at a time.
@@ -23,15 +32,19 @@ public:
         std::uint64_t numFrames = 0;   ///< As sampleRate.
         std::uint64_t start = 0;       ///< In frames of the mix.
         float levelDb = 0.0f;
+        std::vector<edit::Edit> edits{};  ///< Of the file, the first one first. Refused: mix::SoundReadError.
     };
 
+    using Range = MixRange;
+
     /// Touches no file. Throws std::invalid_argument: no sounds, a rate outside 8000 to 192000 Hz or above sampleRate.
-    MixWriter(std::vector<Sound> sounds, std::uint32_t sampleRate, std::filesystem::path target, bool durable);
+    MixWriter(std::vector<Sound> sounds, std::uint32_t sampleRate, std::filesystem::path target, bool durable,
+              Range range = {});
 
     /// The first opens the files; each works out 1 s of the mix. Done: complete, synced if durable, every file closed.
     /// Throws mix::SoundReadError (also: missing, not mono, changed), or WavError or std::system_error: the target. All
     /// files are then closed, and the caller deletes the target. After Done or a failure, every call gives the same
-    /// answer and does nothing.
+    /// answer and does nothing. An empty range is known once the files are open: std::invalid_argument, and no target.
     [[nodiscard]] Step step();
 
     /// After Done: 0, or by how many dB the mix was turned down.

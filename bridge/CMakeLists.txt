@@ -8,12 +8,14 @@ add_library(md_bridge
   include/muffledduck/bridge/MixWriter.hpp
   include/muffledduck/bridge/SoundImport.hpp
   include/muffledduck/bridge/ToneRenderer.hpp
+  include/muffledduck/bridge/TrackSound.hpp
   include/muffledduck/bridge/TunerHost.hpp
   src/ClipRenderer.cpp
   src/EditHost.cpp
   src/MixWriter.cpp
   src/SoundImport.cpp
   src/ToneRenderer.cpp
+  src/TrackSound.cpp
   src/TunerHost.cpp)
 add_library(muffledduck::bridge ALIAS md_bridge)
 target_include_directories(md_bridge PUBLIC include)

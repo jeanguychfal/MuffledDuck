@@ -25,7 +25,8 @@ bool isUsable(std::uint32_t sampleRate) { return sampleRate >= kMinSampleRate &&
 
 }  // namespace
 
-MixWriter::MixWriter(std::vector<Sound> sounds, std::uint32_t sampleRate, std::filesystem::path target, bool durable)
+MixWriter::MixWriter(std::vector<Sound> sounds, std::uint32_t sampleRate, std::filesystem::path target, bool durable,
+                     Range)
     : m_sounds(std::move(sounds)), m_sampleRate(sampleRate), m_target(std::move(target)), m_durable(durable) {
     if (m_sounds.empty() || !isUsable(m_sampleRate)) {
         throw std::invalid_argument("a mix needs sounds and a sample rate from 8000 to 192000 Hz");

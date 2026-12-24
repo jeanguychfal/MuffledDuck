@@ -1,10 +1,9 @@
 #include "muffledduck/bridge/TrackSound.hpp"
 
+#include "FiniteSound.hpp"
 #include "muffledduck/edit/Peaks.hpp"
 #include "muffledduck/io/WavReader.hpp"
 
-#include <algorithm>
-#include <cmath>
 #include <memory>
 #include <stdexcept>
 #include <utility>
@@ -17,21 +16,6 @@ class NoSound final : public core::ISampleSource {
 public:
     [[nodiscard]] std::uint64_t numFrames() const noexcept override { return 0; }
     void read(std::uint64_t, std::span<float>) override {}
-};
-
-/// A float file can hold infinities and NaN: they are silence, as in MixWriter. No peak is then one of them.
-class FiniteSound final : public core::ISampleSource {
-public:
-    explicit FiniteSound(std::unique_ptr<core::ISampleSource> sound) : m_sound(std::move(sound)) {}
-
-    [[nodiscard]] std::uint64_t numFrames() const noexcept override { return m_sound->numFrames(); }
-    void read(std::uint64_t first, std::span<float> out) override {
-        m_sound->read(first, out);
-        std::replace_if(out.begin(), out.end(), [](float sample) { return !std::isfinite(sample); }, 0.0f);
-    }
-
-private:
-    std::unique_ptr<core::ISampleSource> m_sound;
 };
 
 /// The shortest selection is a rule of EditSession, at this rate, whatever the sound.

@@ -1,5 +1,6 @@
 #include "muffledduck/bridge/MixWriter.hpp"
 
+#include "FiniteSound.hpp"
 #include "muffledduck/bridge/TrackSound.hpp"
 #include "muffledduck/core/Decibels.hpp"
 #include "muffledduck/io/WavReader.hpp"
@@ -72,7 +73,7 @@ void MixWriter::open() {
             if (reader->sampleRate() != sound.sampleRate || reader->numFrames() != sound.numFrames) {
                 throw io::WavError("the file has changed");
             }
-            source = edit::editedSound(std::move(reader), sound.sampleRate, sound.edits);
+            source = edit::editedSound(std::make_unique<FiniteSound>(std::move(reader)), sound.sampleRate, sound.edits);
         } catch (const std::bad_alloc&) {
             throw;  // not the sound's fault
         } catch (const std::exception& error) {
@@ -97,7 +98,7 @@ MixWriter::Step MixWriter::workOneSecond() {
     m_block.resize(static_cast<std::size_t>(std::min<std::uint64_t>(m_sampleRate, end - m_position)));
     m_mix->read(m_position, m_block);
     m_position += m_block.size();
-    // Only a float file can hold them. One would hide the loudest point, or silence the whole mix.
+    // Sums and conversions of huge floats can pass to infinity. One would hide the loudest point, or silence the mix.
     std::replace_if(m_block.begin(), m_block.end(), [](float sample) { return !std::isfinite(sample); }, 0.0f);
 
     if (m_pass == Pass::TurnedDown) {

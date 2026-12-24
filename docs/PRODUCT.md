@@ -16,7 +16,7 @@ Unmix has the most unknowns: its design may start earlier, alongside another fea
 | [003-waveform-editing](#003-waveform-editing) | Merged into `main` on 2026-12-24 | The editor, phone and PC: waveform, zoom, trim, cut, fades, undo, saved as a new recording |
 | [004-edit-tab-import](#004-edit-tab-import) | Merged into `main` on 2026-12-24 | Edit tab, phone and PC: opens a recording, or imports a WAV, MP3 or FLAC as a mono copy |
 | [005-mix](#005-mix) | Merged into `main` on 2026-12-24 | One window in the Edit tab, phone and PC, to edit and mix up to 8 tracks; **Export** builds the audio file |
-| [006-projects](#006-projects) | In design | Save the work as a small project file, organize sounds by project, save an edited sound back |
+| [006-projects](#006-projects) | In development | Save the work as a small project file, organize sounds by project, save an edited sound back |
 | Autotune | Not started | Pitch detection. Pitch shifting is missing |
 | Unmix a file into tracks | Not started | [Brainstorm](brainstorm/plan-v2-separation.md) |
 
@@ -141,6 +141,7 @@ Ideas accepted by the PO for later, not designed yet.
 | "Share to MuffledDuck" from other phone apps | 004 | To settle: what happens when a sound is open or a take is running |
 | Import more formats: M4A, OGG | 004 | Not useful for now. Android can decode both; the PC needs code or a library for each |
 | **Export** starts on **This track only** when that switch is on | 005, review | Today it always starts on **Everything**, as designed |
+| Back up or share a whole project from the phone, as one file | 006, choice C | Until then an uninstall or a lost phone loses the projects. About 2 tasks |
 | Pause during the silence before a mix or an edit is heard | 005, review | Headphones unplugged, or another app that starts to play, in that short time do not stop it: it then plays on the speaker, or takes the sound back. Same in the editor since 003. The players of both apps must listen from the tap on **▶** |
 | Names that Windows reserves (`CON`, `AUX`, `NUL`...) for a recording | 004, review | An import or a rename with such a name may fail on some versions of Windows. Rare |
 
@@ -150,6 +151,7 @@ Newest first. The PM adds a line for each decision.
 
 | Date | Decision | Details |
 |---|---|---|
+| 2026-12-24 | 006 approved, with the recommended choices: takes go to the recordings; a sound that several tracks use is saved as a copy, not replaced; backup or sharing of a project later; **Save** is the main button. The edit tools stay hidden until a part is selected | [Design](design/006-projects.md#four-choices-that-need-you) |
 | 2026-12-24 | 006: a project keeps its own copy of each sound, so "replace" changes only that copy and base sounds stay intact. A **Save** button, plus a safety copy: work not saved is offered back after a crash or a closing. The weekly usage limit is ignored for this feature; design and approval come first | [006](#006-projects) |
 | 2026-12-24 | 005, second round: the split into five tasks goes ahead without the PO's approval of the design. The PO is away and reviews the final result on the same pull request. The weekly usage limit is ignored for this work; the 5-hour limit still applies | [second round](#second-round-from-the-pos-review-of-2026-12-24) |
 | 2026-12-24 | 005, after the first version: the mix and the editor become one window; sounds are chosen with a picker; a start time must be faster to set. Saving a mix (a small file that refers to its sounds) is not the same as building the final audio file | [second round](#second-round-from-the-pos-review-of-2026-12-24) |

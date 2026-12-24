@@ -1,6 +1,6 @@
 # 0013: A project is a folder with a text file, saved by one atomic replacement
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-24
 - **Feature:** 006-projects
 - **Design doc:** [006-projects](../design/006-projects.md)
@@ -399,7 +399,7 @@ A track with other edits cannot follow in any of them: it keeps the former sound
 | 6 | Names reserved by Windows need a text | Accepted: "Windows reserves this name. Choose another." |
 | 7 | A damaged or newer project shows only its size | Accepted |
 | 8 | Save with a missing sound works and says so | Accepted |
-| 9 | *Open its sounds* made the user's files sounds of the project | New, from the PM: [work without a project](#the-sounds-of-a-damaged-project). For the designer to put in the design doc |
+| 9 | *Open its sounds* made the user's files sounds of the project | New, from the PM: [work without a project](#the-sounds-of-a-damaged-project). In the design doc |
 
 ## Consequences
 

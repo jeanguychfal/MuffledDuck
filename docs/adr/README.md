@@ -17,7 +17,7 @@ becomes `Superseded by NNNN`. Start from [TEMPLATE.md](TEMPLATE.md).
 | [0010](0010-edit-tab-import.md) | Imports (WAV, MP3, FLAC) are decoded by miniaudio on both apps, on a background thread. The editor has its own tab, and a take can run while it is open. Task list of 004 | io, bridge, shared, android, apps/pc | Accepted. Partly replaced by 0012 |
 | [0011](0011-mix.md) | A mix is written to a temporary file by steps that can be abandoned, and turned down as a whole only if it is too loud; own sample rate conversion. Task list of 005 | mix, io, bridge, shared, android, apps/pc | Accepted by the PM, PO review at delivery. Partly replaced by 0012 |
 | [0012](0012-tracks-as-data.md) | A track is plain data (its edits included), no sound stays open, time is counted in ticks that every sample rate divides, and one controller holds the window. Task list of the second round of 005 | edit, bridge, shared, android, apps/pc | Accepted by the PM, PO review at delivery |
-| [0013](0013-project-folders.md) | A project is a folder with a small text file and its own sounds, saved by one atomic replacement; Undo is pointed at the copies; the safety copy has a thread of its own. Task list of 006 | shared, android, apps/pc | Proposed |
+| [0013](0013-project-folders.md) | A project is a folder with a small text file and its own sounds, saved by one atomic replacement; Undo is pointed at the copies; the safety copy has a thread of its own. Task list of 006 | shared, android, apps/pc | Accepted |
 
 Decisions made before this index (YIN, our own FFT, Oboe, miniaudio, lock-free buffers) are explained in
 [plan v1](../brainstorm/plan-v1-realtime.md) and [ARCHITECTURE.md](../ARCHITECTURE.md).

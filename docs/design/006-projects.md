@@ -1,7 +1,7 @@
 # 006-projects: Save the work, by project
 
-- **Status:** Draft, waiting for the PO's approval
-- **ADRs:** [0013: project folders](../adr/0013-project-folders.md), proposed. [Answers to its objections](#answers-to-the-objections-of-adr-0013) are at the end
+- **Status:** Approved by the PO on 2026-12-24, with the four recommended choices
+- **ADRs:** [0013: project folders](../adr/0013-project-folders.md), accepted. [Answers to its objections](#answers-to-the-objections-of-adr-0013) are at the end
 - **Changes in** [005](005-mix.md): the bar, the second line, the questions on closing, the first screen of the Edit tab and the picker. Everything else in 005 stays
 
 To approve: [four choices need your opinion](#four-choices-that-need-you). The [others](#other-choices-made-for-the-po) follow the simplest good answer.

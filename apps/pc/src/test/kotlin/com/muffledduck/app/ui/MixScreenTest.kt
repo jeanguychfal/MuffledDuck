@@ -84,6 +84,8 @@ class MixScreenTest {
     private val mixer = record.mixer
     private val context = ToolContext(app.audio, app.store, record)
 
+    private val keptOn = mutableListOf<Boolean>()
+
     private var width by mutableStateOf(1000)
     private var height by mutableStateOf(640)
 
@@ -109,7 +111,10 @@ class MixScreenTest {
         app.player.durationMs = 60_000
         setContent {
             CompositionLocalProvider(LocalPickSound provides {}) {
-                AppShell(context, width, height, onRequestMicPermission = {}, initialToolId = tool)
+                AppShell(
+                    context, width, height, onRequestMicPermission = {}, initialToolId = tool,
+                    onKeepScreenOn = { keptOn.add(it) },
+                )
             }
         }
         waitForIdle()
@@ -544,6 +549,35 @@ class MixScreenTest {
         waitForIdle()
         assertFalse(app.player.playing)
         assertEquals(0, app.player.opens)
+    }
+
+    // The screen stays on from the tap on play, while the mix is written too.
+
+    @Test
+    fun theScreenStaysOnFromPlayThroughThePreparationUntilAPause() = onTheApp {
+        mixOf("guitar_E2")
+        assertEquals(listOf(false), keptOn)
+        held = true
+        click("play_Mix")
+        assertFalse("still being written", app.player.playing)
+        assertEquals(listOf(false, true), keptOn)
+        releaseTheEngine()
+        waitForIdle()
+        assertTrue(app.player.playing)
+        assertEquals("on all along", listOf(false, true), keptOn)
+        click("play_Mix")
+        assertEquals(listOf(false, true, false), keptOn)
+    }
+
+    @Test
+    fun theScreenIsNoLongerKeptOnWhenTheMixEnds() = onTheApp {
+        mixOf("guitar_E2")
+        click("play_Mix")
+        assertEquals(listOf(false, true), keptOn)
+        runOnIdle { app.player.callbacks.last().invoke(false) }
+        waitForIdle()
+        assertFalse(mixer.state.value.playing)
+        assertEquals(listOf(false, true, false), keptOn)
     }
 
     // The second line, AC18

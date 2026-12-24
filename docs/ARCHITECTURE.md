@@ -8,7 +8,7 @@ Status: plan v1 (real-time tuner and live spectrum) implemented. The plan and it
 ```
 Front ends  apps/cli (pitch, tuner)  ·  apps/desktop (ImGui)  ·  android/ and apps/pc (Compose + JNI)
                   │
-Bridge      bridge/  TunerHost · ToneRenderer · ClipRenderer · EditHost · SoundImport · MixWriter, behind the JNI of the two Compose apps
+Bridge      bridge/  TunerHost · ToneRenderer · ClipRenderer · readTrack · SoundImport · MixWriter, behind the JNI of the two Compose apps
                   │ read results: TunerReading, SpectrumSnapshot · send commands
 Engine      engine/  AnalysisEngine (ring buffer, analysis thread, triple buffers) · TunerService
                   │ audio::IAudioSink / IAudioSource
@@ -20,7 +20,7 @@ Analysis    profiles/  guitar · tenor sax (B♭): ranges, windows, transpositio
                        SpectrumAnalyzer · SignalGenerator      (pure: no I/O, no threads, no UI)
 
 Plugins     plugins/gain (future: plugins/<name>)  ── each implements core::IAudioProcessor
-Editing     edit/  EditSession (trim, cut, fades, undo) · peaks                 (no file, no thread, no UI)
+Editing     edit/  editedSound (trim, cut, fades) · EditSession · peaks          (no file, no thread, no UI)
 Mixing      mix/   MixSource (the sum) · ResampledSource (to a higher rate)     (no file, no thread, no UI)
 I/O         io/  WAV read and write, whole or in blocks (WavReader, WavAppender)
                  openSoundFile: WAV, MP3, FLAC, read once (miniaudio; a library of its own, md_io_sound)
@@ -30,7 +30,7 @@ Core        core/  IAudioProcessor · ISampleSource · ProcessorChain · AudioBu
 
 Dependencies only point **down**. `dsp` and `core` depend on nothing but the C++ standard library;
 `profiles` depends on `dsp`; `engine` on `dsp`, `profiles` and the `audio` interfaces; `edit` and `mix` on
-`core` alone (they read sound through `core::ISampleSource`, which `io::WavReader` behind `bridge::EditHost` and
+`core` alone (they read sound through `core::ISampleSource`, which `io::WavReader` behind `bridge::readTrack` and
 `bridge::MixWriter` provides); `bridge` joins them for the apps (`SoundImport` reads an `io::ISoundStream` and writes
 with `io::WavAppender`, as `MixWriter` does). No library knows about a front end. The engine does not know where audio comes from: the microphone on the
 desktop (miniaudio) and on Android (Oboe) are two small adapters behind `audio::IAudioSource`.
@@ -177,44 +177,55 @@ A `.part` file found at startup is a take that was interrupted, for example beca
 and listed (deleted if it has no sound). No rename overwrites a file. The name on screen is the file name, so a
 shared file has the right name. The `FileProvider` gives other apps the recordings folder only, one file at a time.
 
-## Editing
+## Editing and mixing
 
-Reasons: [ADR 0008](adr/0008-edit-library.md) (the edits), [ADR 0009](adr/0009-editor-in-the-app.md) (the app) and
-[ADR 0010](adr/0010-edit-tab-import.md) (the Edit tab and the import).
+The **Edit** tab is one window: up to 8 recordings as tracks, each edited, placed and balanced, heard together and
+exported as a new recording. Reasons: [ADR 0012](adr/0012-tracks-as-data.md), with what it keeps of
+[0008](adr/0008-edit-library.md) (the edits), [0009](adr/0009-editor-in-the-app.md) (the preview, the waveform),
+[0010](adr/0010-edit-tab-import.md) (the Edit tab and the import) and [0011](adr/0011-mix.md) (the sum).
 
 ### Classes
 
 ```
 RecordController
-  EditController        one recording at a time: selection, cursor, view, playback, undo, save (shared/, .../edit/)
-    EditEngine          NativeEditEngine: JNI, one bridge::EditHost per opened recording
-    RecordingStore      the name of the copy, the partial file, the rename
-    PlaybackController  the same one as the list's
+  TracksController      the window, once for the app: tracks, selection, cursor, view, one Undo, export (shared/, .../tracks/)
+    TimeLine · Placing · TrackHistory · Program     pure: ticks, places, the undo steps, what is heard or written
+    TrackPlayer         writes the preview and plays it, through the list's PlaybackController
+    TrackEngine         NativeTrackEngine: JNI (TrackJni.cpp), a shape or a writing at a time
+    RecordingStore      "name.wav.saving", then the rename
 
-Native   EditHost ─ io::WavReader (core::ISampleSource) ─► edit::EditSession: one layer per edit
-Screens  ui/edit/: EditTool is the Edit tab: EditHome (Import a sound, the recordings), or EditorScreen with
-         Waveform and Overview when a recording is open. **Edit** in the Record tab's menu goes there
+Native   readTrack ─┬─► edit::editedSound ─► io::WavReader
+         MixWriter ─┘─► mix::MixSource ─► [mix::ResampledSource]
+                    └─► io::WavAppender
+Screens  ui/edit/: EditTool is the Edit tab: EditHome (Browse..., the recordings), or the window.
+         ui/tracks/: TracksScreen (TrackLanes, Navigator, TrackWaveform, TrackPanel), TrackPicker, TrackDialogs
 ```
 
-The original file is never changed: an edit is a layer that reads the sound below it, so nothing is loaded in
-memory and undo removes a layer. The waveform is drawn from the loudest of every 64 samples.
+- A track is plain data: its recording, a list of edits with their ranges, start, level, mute. The history holds the
+  list of tracks before each step. The recordings are never changed and no sound is loaded whole or held open.
+- Time is in ticks, 28 224 000 a second, exact for every usual sample rate. A selection is in frames of its track.
+- What is drawn, heard and exported comes from the same `editedSound`, so they cannot differ.
+- **Nothing is mixed live.** To play, the sound is written to `preview.wav` and given to the player. A change while
+  playing writes it again, 300 ms later. **Export** writes the same samples. One track, untouched, plays its file.
+- The mix has the highest rate among its tracks. A sum that passes what 24 bits hold is turned down to 0.99.
 
 ### Threads
 
-The sound and the files are handled on `audio-control`, so a save that was asked for ends before the PC closes. The
-main thread decides and publishes `EditState`; what arrives for an editor closed meanwhile is ignored. The editor
-belongs to the app, not to a screen: rotating, resizing and changing tab lose nothing. It uses no microphone. A take
-can start while a sound is open: the editor waits until it is saved.
+The sound and the files are handled on `audio-control`, in steps of 1 s of sound. A preparation is given up between two
+steps (a change, a pause, a take); an export never is, so **Record** during an export waits for its end, and so does
+closing the PC window, up to its 5 seconds. The main thread decides and publishes `TracksState`; what arrives for a
+window closed meanwhile is ignored. The window belongs to the app, not to a screen: rotating, resizing and changing
+tab lose nothing. It uses no microphone. A take can start while tracks are open: the window waits until it is saved.
 
 ### Files
 
 ```
-preview.wav                     what is heard when it is not the recording itself: the edited sound, or the selection
-recordings/<name> edited.wav.saving ─► <name> edited.wav      24-bit, mono, synced, then renamed
+preview.wav                         what is heard, when it is not a recording itself
+recordings/<name>.wav.saving ─► <name>.wav          an export: 24-bit, mono, synced, then renamed
 ```
 
-The preview is in `cacheDir` on the phone and in the data folder on the PC; it is deleted when the editor closes and
-when the app starts. A `.wav.saving` found at startup is a save that did not finish: it is deleted, not listed.
+The preview is in `cacheDir` on the phone and in the data folder on the PC; it is deleted when the window closes and
+when the app starts. A `.wav.saving` found at startup is an export that did not finish: it is deleted, not listed.
 
 ## Import
 
@@ -224,7 +235,7 @@ A sound made elsewhere becomes a mono 24-bit WAV among the recordings. The chose
 phone: UriSound (the system's picker) ┐                                       ┌─► io::openSoundFile (WAV, MP3, FLAC)
 PC:    FileSound (the file window)    ├─► ImportController ─► ImportEngine ─► bridge::SoundImport
                                       ┘   one at a time        (JNI)          └─► io::WavAppender
-          import-N.wav.saving ─► <name>.wav, then the editor opens it, unless a part of the sound is missing
+          import-N.wav.saving ─► <name>.wav, then it is opened, unless a part of the sound is missing
 ```
 
 - `ImportController` (shared/) asks the name and copies on a thread of `Dispatchers.IO`, decodes by steps of 1 s of
@@ -235,35 +246,6 @@ PC:    FileSound (the file window)    ├─► ImportController ─► ImportEn
   failure of it ends in a message.
 - The PC reads the file where it is.
 - A new format is a new `io::ISoundStream`, chosen in `openSoundFile` by the content.
-
-## Mixing
-
-Up to 4 recordings heard together, placed and balanced, then saved as a new one. It is in the **Edit** tab.
-Reasons: [ADR 0011](adr/0011-mix.md).
-
-```
-RecordController
-  MixController         the one mix, kept until the app closes: sounds, starts, levels, playback, save (shared/, .../mix/)
-    EditEngine          adds a sound: the editor's limits, rate, length and peaks
-    MixEngine           NativeMixEngine: JNI, one bridge::MixWriter for each preparation or save
-    RecordingStore      "Mix.wav.saving", then the rename
-    PlaybackController  the same one as the list's and the editor's
-
-Native   MixWriter ─► mix::MixSource ─► [mix::ResampledSource] ─► io::WavReader
-                  └─► io::WavAppender
-Screens  EditTool: the editor if a recording is open, else the mix if shown, else EditHome (**Mix sounds**).
-         ui/mix/: MixScreen (the list to choose from, or the mix) and MixLanes (drag, position line)
-```
-
-- The recordings are never changed. A recording in the mix cannot be renamed or deleted.
-- The mix has the highest rate among its sounds, the others are converted. Starts are whole hundredths of a second.
-- **Nothing is mixed live.** To play, the whole mix is written to `mix.wav`, beside `preview.wav`, and given to the
-  player. A change while playing writes it again, 300 ms later. **Save** writes the same samples.
-- If the sum would pass what 24 bits hold, the whole mix is turned down to 0.99, which takes a second pass.
-- The work runs on `audio-control` in steps of 1 s of sound. A preparation is given up between two steps (a change,
-  a pause, a take); a save never is. So **Record** during a save waits for its end.
-- No sound is loaded whole or held open between two works. `mix.wav` is deleted when the mix is emptied and when the app
-  starts; a `Mix.wav.saving` found then is deleted like any unfinished save.
 
 ## Developer desktop app
 

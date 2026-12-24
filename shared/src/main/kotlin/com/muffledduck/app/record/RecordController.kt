@@ -3,13 +3,9 @@ package com.muffledduck.app.record
 import com.muffledduck.app.audio.AudioController
 import com.muffledduck.app.audio.InputHold
 import com.muffledduck.app.audio.InputSource
-import com.muffledduck.app.edit.EditController
-import com.muffledduck.app.edit.EditEngine
 import com.muffledduck.app.edit.ImportController
 import com.muffledduck.app.edit.ImportEngine
 import com.muffledduck.app.edit.ImportPhase
-import com.muffledduck.app.mix.MixController
-import com.muffledduck.app.mix.MixEngine
 import com.muffledduck.app.tracks.Edit
 import com.muffledduck.app.tracks.MixWriting
 import com.muffledduck.app.tracks.Program
@@ -56,8 +52,8 @@ internal object NoTrackEngine : TrackEngine {
 }
 
 /**
- * The take, the level meter, the list of recordings, the notice, the window of the [tracks] and the [importer]; the
- * [editor] and the [mixer], which the window replaces and nothing in the app uses, until they are removed. Created once for the whole app, and given to the screens as `context.record`.
+ * The take, the level meter, the list of recordings, the notice, the window of the [tracks] and the [importer].
+ * Created once for the whole app, and given to the screens as `context.record`.
  *
  * Called on the main thread, except [pollOnce]. Every blocking call runs on [engineDispatcher] (the audio-control
  * thread, the same instance as [AudioController], so that its order replaces locks) and the outcome is posted back
@@ -80,14 +76,12 @@ class RecordController(
     private val log: (String) -> Unit = {},
     val playback: PlaybackController,
     val sharer: RecordingSharer,
-    editEngine: EditEngine = EditEngine { null },
-    /** What the editor plays when it is not the recording itself. Deleted at the start. The mix's is beside it. */
+    /** What the tracks play when it is not a recording itself. Deleted at the start. */
     private val previewFile: File? = null,
     importEngine: ImportEngine = ImportEngine { _, _ -> null },
     /** Where a chosen file that is not a local one is copied. Emptied at the start. */
     importCopies: File? = null,
     importDispatcher: CoroutineDispatcher = Dispatchers.IO,
-    mixEngine: MixEngine = MixEngine { _, _, _, _ -> null },
     trackEngine: TrackEngine = NoTrackEngine,
 ) {
     /** Why a take ends, or was never started. [words] is what its log line says. */
@@ -128,19 +122,6 @@ class RecordController(
     val recordings: StateFlow<List<Recording>?> = _recordings.asStateFlow()
 
     /** Blocked while a take runs. */
-    val editor: EditController = EditController(
-        editEngine, store, previewFile, playback, scope, engineDispatcher, postToMain, log,
-        onSaved = { _recordings.value = it },
-    )
-
-    /** Blocked while a take runs. */
-    val mixer: MixController = MixController(
-        editEngine, mixEngine, store, previewFile?.resolveSibling("mix.wav"), playback, scope, engineDispatcher,
-        postToMain, log,
-        onSaved = { _recordings.value = it },
-    )
-
-    /** Blocked while a take runs. */
     val tracks: TracksController = TracksController(
         trackEngine, store, previewFile, playback, scope, engineDispatcher, postToMain, log,
         names = { _recordings.value.orEmpty().map { it.name } },
@@ -174,10 +155,9 @@ class RecordController(
         scope.launch(engineDispatcher) {
             previewFile?.let {
                 if (!it.delete() && it.exists()) {
-                    log("editor: the preview cannot be deleted")
+                    log("the preview cannot be deleted")
                 }
             }
-            mixer.deletePreview()
             tracks.deletePreview()
             importer.deleteCopies()
             val recovered = store.recover()
@@ -204,8 +184,6 @@ class RecordController(
         // An import ends here, and says why.
         importer.stopForTake()
         // Before the hold too: its pause gives up its hold on the microphone, before the take takes its own.
-        editor.setBlocked(true)
-        mixer.setBlocked(true)
         tracks.setBlocked(true)
         val mine = Take()
         take = mine
@@ -268,20 +246,17 @@ class RecordController(
         if (visible) {
             audio.setInput(InputSource.Microphone)
         } else {
-            editor.pause()
             playback.pause()
         }
     }
 
-    /** False: ends the take and pauses playback, the editor's, the mix's and the tracks' too. Call it before [AudioController.setForeground]. */
+    /** False: ends the take and pauses playback, the tracks' too. Call it before [AudioController.setForeground]. */
     fun setForeground(value: Boolean) {
         if (value) {
             return
         }
         // A take that is already ending keeps its notice: the user did not leave first.
         take?.takeUnless { it.ending }?.let { end(it, End.LeftApp) }
-        editor.pause()
-        mixer.pause()
         tracks.pause()
         playback.pause()
     }
@@ -388,8 +363,6 @@ class RecordController(
             _recordings.value = list
             take = null
             _state.value = RecordState(notice = notice)
-            editor.setBlocked(false)
-            mixer.setBlocked(false)
             tracks.setBlocked(false)
             audio.setInputHold(InputHold.None)
         }
@@ -406,10 +379,8 @@ class RecordController(
     }
 
     private fun changeFile(recording: Recording, change: () -> Unit) {
-        // The recordings of the tracks keep their files, and so would those of the editor and of the mix.
-        val inUse = editor.recording.value?.file == recording.file || recording.file in mixer.used.value ||
-            recording.file in tracks.used.value
-        if (_state.value.phase != TakePhase.Idle || inUse) {
+        // The recordings of the tracks keep their files.
+        if (_state.value.phase != TakePhase.Idle || recording.file in tracks.used.value) {
             return
         }
         if (playback.state.value.recording?.file == recording.file) {

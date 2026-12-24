@@ -409,6 +409,35 @@ class TracksTest {
             assertArrayEquals("what was heard is what is exported", heard, saved.file.readBytes())
             sources.zip(originals).forEach { (file, bytes) -> assertArrayEquals(bytes, file.readBytes()) }
 
+            // The exported recording plays in the Record tab, and the tracks are as they were.
+            tap("nav_record", "the Record tab") { exists("play_${saved.name}") }
+            val playedMs = AtomicLong()
+            val following = CoroutineScope(Dispatchers.Unconfined)
+            following.launch {
+                record.playback.state.collect {
+                    if (it.playing && it.recording?.file == saved.file) {
+                        playedMs.set(it.durationMs)
+                    }
+                }
+            }
+            compose.tapOn("play_${saved.name}")
+            poll("the exported recording heard to its end") {
+                playedMs.get() > 0 && !record.playback.state.value.playing
+            }
+            following.cancel()
+            assertEquals(3_000.0, playedMs.get().toDouble(), 50.0)
+            tap("nav_edit", "the window in its tab") { exists("tracks") }
+
+            // Home with the tracks open, and back: everything is there.
+            val left = state()
+            device.pressHome()
+            poll("the app left") { device.currentPackageName != app.packageName }
+            device.executeShellCommand(
+                "am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n ${app.packageName}/.MainActivity",
+            )
+            waitUntil("the window in front again") { device.currentPackageName == app.packageName && exists("tracks") }
+            assertEquals(left, state())
+
             onMain { tracks.tap(TICKS_PER_SECOND.toLong()) }
             val before = state()
             onMain { record.record() }

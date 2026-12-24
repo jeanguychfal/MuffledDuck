@@ -85,8 +85,8 @@ internal fun RenameDialog(name: String, others: List<String>, onSave: (String) -
     )
 }
 
-/** The field stops at the longest name. A name that is longer already can still be shortened. */
-private fun limited(before: TextFieldValue, after: TextFieldValue): TextFieldValue {
+/** A field of a name stops at the longest one. A name that is longer already can still be shortened. */
+internal fun limited(before: TextFieldValue, after: TextFieldValue): TextFieldValue {
     val max = RecordingNames.MAX_LENGTH
     return when {
         after.text.length <= max || after.text.length <= before.text.length -> after

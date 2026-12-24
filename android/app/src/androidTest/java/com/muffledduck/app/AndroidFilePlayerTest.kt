@@ -9,8 +9,10 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.UiDevice
 import com.muffledduck.app.audio.NativeTunerEngine
-import com.muffledduck.app.edit.FrameRange
-import com.muffledduck.app.edit.NativeEditEngine
+import com.muffledduck.app.tracks.MixPart
+import com.muffledduck.app.tracks.MixStep
+import com.muffledduck.app.tracks.NativeTrackEngine
+import com.muffledduck.app.tracks.Program
 import com.muffledduck.app.record.AndroidFilePlayer
 import java.io.File
 import java.util.concurrent.CountDownLatch
@@ -205,31 +207,38 @@ class AndroidFilePlayerTest {
         onMain { assertFalse(player.play()) }
     }
 
-    /** What the editor plays: a part of a recording, down to the shortest selection. */
+    /** What the tracks play: a part of a recording, down to the shortest selection. */
     @Test
-    fun filesOf50MsAndOf1sWrittenByTheEditorPlayToTheirEndAndSaySo() {
-        val session = checkNotNull(NativeEditEngine().open(file)) { "the recording cannot be edited" }
-        try {
-            for (lengthMs in listOf(50L, 1000L)) {
-                val part = File(folder, "part of $lengthMs ms.wav")
-                val frames = session.sampleRate * lengthMs / 1000
-                assertTrue(session.write(FrameRange(0, frames), part, durable = false))
-                val stopped = CountDownLatch(1)
-                var failed = true
-                assertTrue(
-                    player.open(part) {
-                        failed = it
-                        stopped.countDown()
-                    },
-                )
-                assertEquals(lengthMs.toDouble(), player.durationMs.toDouble(), 10.0)
-                onMain { assertTrue("audio focus refused", player.play()) }
-                assertTrue("$lengthMs ms: never reached the end", stopped.await(5, TimeUnit.SECONDS))
-                assertFalse(failed)
-                waitFor("back at the start") { position() == 0L }
+    fun filesOf50MsAndOf1sWrittenForTheTracksPlayToTheirEndAndSaySo() {
+        val engine = NativeTrackEngine()
+        val shape = checkNotNull(engine.read(file, emptyList())) { "the recording cannot be read" }
+        for (lengthMs in listOf(50L, 1000L)) {
+            val part = File(folder, "part of $lengthMs ms.wav")
+            val frames = shape.sampleRate * lengthMs / 1000
+            val sound = MixPart(file, shape.sampleRate, shape.recordedFrames, emptyList(), 0, 0)
+            val writing = checkNotNull(engine.write(Program(listOf(sound), shape.sampleRate, 0, frames), part, false))
+            try {
+                var step = MixStep.More
+                while (step == MixStep.More) {
+                    step = writing.step()
+                }
+                assertEquals(MixStep.Done, step)
+            } finally {
+                writing.close()
             }
-        } finally {
-            session.close()
+            val stopped = CountDownLatch(1)
+            var failed = true
+            assertTrue(
+                player.open(part) {
+                    failed = it
+                    stopped.countDown()
+                },
+            )
+            assertEquals(lengthMs.toDouble(), player.durationMs.toDouble(), 10.0)
+            onMain { assertTrue("audio focus refused", player.play()) }
+            assertTrue("$lengthMs ms: never reached the end", stopped.await(5, TimeUnit.SECONDS))
+            assertFalse(failed)
+            waitFor("back at the start") { position() == 0L }
         }
     }
 

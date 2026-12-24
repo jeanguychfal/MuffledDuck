@@ -47,6 +47,7 @@ import com.muffledduck.app.tracks.TracksState
 import com.muffledduck.app.ui.Phrases
 import com.muffledduck.app.ui.ToolContext
 import com.muffledduck.app.ui.phrase
+import com.muffledduck.app.ui.record.limited
 
 /** The two questions of the window, which are part of its state: a rotation keeps them. */
 @OptIn(ExperimentalLayoutApi::class)
@@ -259,23 +260,5 @@ private fun Choice(label: String, chosen: Boolean, tag: String, onChoose: () -> 
     ) {
         RadioButton(selected = chosen, onClick = null)
         Text(label, modifier = Modifier.padding(start = 8.dp))
-    }
-}
-
-/** The field stops at the longest name, as that of Rename does. */
-private fun limited(before: TextFieldValue, after: TextFieldValue): TextFieldValue {
-    val max = RecordingNames.MAX_LENGTH
-    return when {
-        after.text.length <= max || after.text.length <= before.text.length -> after
-        // Typing into a full field changes nothing. Pasting over a selection is cut, as into a field with room.
-        before.text.length >= max && before.selection.collapsed -> before
-        else -> {
-            var text = after.text.take(max)
-            // Not half of a character that takes two places, such as an emoji.
-            if (text.last().isHighSurrogate()) {
-                text = text.dropLast(1)
-            }
-            after.copy(text = text)
-        }
     }
 }

@@ -135,9 +135,10 @@ class AppShellTest {
 
     @Test
     fun registryToolsDeclareTheirNeeds() {
-        assertEquals(listOf("tuner", "spectrum", "record", "piano", "settings"), ToolRegistry.tools.map { it.id })
+        assertEquals(listOf("tuner", "spectrum", "record", "edit", "piano", "settings"), ToolRegistry.tools.map { it.id })
         assertTrue(AudioNeed.Spectrum in ToolRegistry.byId("spectrum")!!.needs)
         assertEquals(setOf(AudioNeed.InputLevel), ToolRegistry.byId("record")!!.needs)
+        assertTrue(ToolRegistry.byId("edit")!!.needs.isEmpty())
         assertTrue(ToolRegistry.byId("settings")!!.needs.isEmpty())
     }
 

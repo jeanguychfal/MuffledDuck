@@ -176,18 +176,19 @@ class EditorScreenTest {
         onNodeWithTag(tag).assertTextEquals(text)
     }
 
+    /** The first screen of the Edit tab. */
     private fun DesktopComposeUiTest.listIsShown() {
-        onNodeWithTag("recording_list").assertIsDisplayed()
+        onNodeWithTag("edit_list").assertIsDisplayed()
         gone("editor")
         assertNull(editor.state.value)
     }
 
-    // AC2, AC20
+    // AC7 of 004, AC20
 
     @Test
-    fun editInTheMenuOpensTheEditorInTheRecordTab() = onTheApp {
+    fun editInTheMenuOpensTheEditorInTheEditTab() = onTheApp {
         edit()
-        onNodeWithTag("tool_record").assertIsDisplayed()
+        onNodeWithTag("tool_edit").assertIsDisplayed()
         gone("recording_list", "record_button")
         text("editor_name", "take")
         text("editor_time", "0:00.00 / 0:10.00")
@@ -293,6 +294,10 @@ class EditorScreenTest {
         click("nav_tuner")
         gone("editor", "discard_dialog")
         click("nav_record")
+        // The Record tab never shows the editor.
+        gone("editor", "discard_dialog")
+        onNodeWithTag("recording_list").assertIsDisplayed()
+        click("nav_edit")
         onNodeWithTag("editor").assertIsDisplayed()
         gone("discard_dialog")
         assertEquals(before, editor.state.value)
@@ -322,19 +327,22 @@ class EditorScreenTest {
         assertEquals(before, editor.state.value)
     }
 
-    // AC8
+    // AC5 of 004
 
     @Test
-    fun theMicrophoneIsOffInTheEditorAndOnElsewhere() = onTheApp {
+    fun theMicrophoneIsOffInTheEditTabAndOnElsewhere() = onTheApp {
         assertTrue(app.tuner.isRunning)
         edit()
         assertFalse(app.tuner.isRunning)
         click("nav_tuner")
         assertTrue(app.tuner.isRunning)
+        // The list has its meter, with the sound still open.
         click("nav_record")
+        assertTrue(app.tuner.isRunning)
+        click("nav_edit")
         assertFalse(app.tuner.isRunning)
         click("editor_back")
-        assertTrue(app.tuner.isRunning)
+        assertFalse(app.tuner.isRunning)
     }
 
     @Test
@@ -361,7 +369,9 @@ class EditorScreenTest {
         // The take starts with the menu already open.
         record.record()
         waitForIdle()
+        disabled("menu_edit")
         click("menu_edit")
+        onNodeWithTag("tool_record").assertIsDisplayed()
         assertNull(editor.state.value)
         // Ended before any sound, so that the list does not change. The take no longer holds the microphone.
         record.interrupt()
@@ -379,9 +389,11 @@ class EditorScreenTest {
         click("nav_tuner")
         onNodeWithTag("mic_banner").assertIsDisplayed()
         click("nav_record")
+        onNodeWithTag("mic_banner").assertIsDisplayed()
+        click("nav_edit")
         gone("mic_banner")
         click("editor_back")
-        onNodeWithTag("mic_banner").assertIsDisplayed()
+        gone("mic_banner")
     }
 
     // Playing, saving, and what cannot be done
@@ -414,6 +426,8 @@ class EditorScreenTest {
         click("editor_save")
         listIsShown()
         assertEquals("take edited", record.recordings.value!!.first().name)
+        onNodeWithTag("edit_row_take edited").assertIsDisplayed()
+        click("nav_record")
         onNodeWithTag("recording_take edited").assertIsDisplayed()
     }
 

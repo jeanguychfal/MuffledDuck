@@ -82,8 +82,11 @@ private class Actions(
     val show: (FrameRange) -> Unit,
 )
 
-/** Whether touches do anything: not while the sound is opened or changed, as its length is about to change. */
-internal val EditState.touchable: Boolean get() = phase == EditPhase.Ready && !busy && numFrames > 0
+/**
+ * Whether touches do anything: not while the sound is opened or changed, as its length is about to change, nor during
+ * a take.
+ */
+internal val EditState.touchable: Boolean get() = phase == EditPhase.Ready && !busy && !blocked && numFrames > 0
 
 /**
  * The system took the touch, for its back gesture for instance: Compose then ends it with a change that is consumed

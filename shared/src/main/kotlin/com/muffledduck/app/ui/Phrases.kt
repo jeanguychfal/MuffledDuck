@@ -14,6 +14,7 @@ object Phrases {
     val toolTuner = Phrase("Tuner")
     val toolSpectrum = Phrase("Spectrum")
     val toolRecord = Phrase("Record")
+    val toolEdit = Phrase("Edit")
     val toolPiano = Phrase("Piano")
     val toolSettings = Phrase("Settings")
 
@@ -125,4 +126,23 @@ object Phrases {
     val selectionStartHere = Phrase("Start the selection here")
     val selectionEndHere = Phrase("End the selection here")
     val selectionRemove = Phrase("Remove the selection")
+
+    // The first screen of the Edit tab and the import. "Edit", "Cancel" and "No recordings yet." are above.
+    val importSound = Phrase("Import a sound")
+    val importHint = Phrase("WAV, MP3 or FLAC, up to 31 minutes. A mono copy is added to your recordings.")
+    val editListTitle = Phrase("Recordings: tap one to edit")
+    val editListKept = Phrase("Play, rename or delete them in the Record tab.")
+    val editRow = Phrase("Edit %1\$s")
+    val editRowWithLength = Phrase("Edit %1\$s, %2\$s")
+    val importingNamed = Phrase("Importing %1\$s…")
+    val importingUnnamed = Phrase("Importing…")
+    val importBarNamed = Phrase("Importing %1\$s")
+    val importBarUnnamed = Phrase("Importing")
+    val importBarPercent = Phrase("%1\$s, %2\$d percent")
+    val importNotASound = Phrase("This file cannot be imported. Choose a WAV, MP3 or FLAC sound.")
+    val importTooLong = Phrase("This sound is too long. The limit is 31 minutes.")
+    val importStopped = Phrase("The import stopped because a recording started.")
+    val importPartlyRead = Phrase("Only a part of this file could be read: %1\$s of %2\$s. It is in your recordings.")
+    val stopToEdit = Phrase("Stop recording to edit.")
+    val openInEditTab = Phrase("Open in the Edit tab")
 }

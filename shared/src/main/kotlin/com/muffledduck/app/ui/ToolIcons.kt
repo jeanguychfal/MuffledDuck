@@ -24,6 +24,13 @@ object ToolIcons {
             "M12,7a5,5 0,1 0,0 10a5,5 0,1 0,0 -10z",
     )
 
+    /** A pencil. */
+    val edit: ImageVector = toolIcon(
+        "edit",
+        "M3,17.25V21h3.75L17.81,9.94l-3.75,-3.75L3,17.25zM20.71,7.04c0.39,-0.39 0.39,-1.02 0,-1.41" +
+            "l-2.34,-2.34c-0.39,-0.39 -1.02,-0.39 -1.41,0l-1.83,1.83l3.75,3.75l1.83,-1.83z",
+    )
+
     /** Piano keys. */
     val piano: ImageVector =
         toolIcon("piano", "M3,3h18v18H3zM5,5v14h2.5v-5H6.5V5zM9.5,5v9h-1v5h7v-5h-1V5zM16.5,5v9h-1v5H19V5z")

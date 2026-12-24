@@ -163,8 +163,8 @@ class EditingTest {
     private fun openEditor(recording: Recording) {
         waitUntil("the recording in the list") { exists("menu_${recording.name}") }
         tap("menu_${recording.name}", "the menu") { exists("menu_edit") }
-        tap("menu_edit", "the editor with its waveform") {
-            editor.state.value?.phase == EditPhase.Ready && exists("waveform")
+        tap("menu_edit", "the Edit tab with the editor and its waveform") {
+            exists("tool_edit") && editor.state.value?.phase == EditPhase.Ready && exists("waveform")
         }
     }
 
@@ -235,7 +235,7 @@ class EditingTest {
             Log.i("MuffledDuck", "${cursors.size} positions of the cursor in $expectedMs ms")
             assertTrue("the cursor did not follow: $cursors", cursors.size > 3)
 
-            tap("editor_save", "the list") { editor.state.value == null && exists("recording_list") }
+            tap("editor_save", "the first screen") { editor.state.value == null && exists("edit_list") }
             val saved = record.recordings.value!!.first()
             assertEquals("${take.name} edited", saved.name)
             assertEquals(File(folder, "${take.name} edited.wav"), saved.file)
@@ -243,6 +243,8 @@ class EditingTest {
             assertArrayEquals("the original has changed", original, take.file.readBytes())
             waitUntil("the preview deleted") { !preview.exists() }
             assertTrue(files().toString(), files().none { it.endsWith(".saving") })
+            waitUntil("the saved recording on the first screen") { exists("edit_row_${saved.name}") }
+            tap("nav_record", "the Record tab") { exists("tool_record") }
             waitUntil("the saved recording in the list") { exists("recording_${saved.name}") }
             waitUntil("the meter's microphone") { audio.status.value.inputRunning }
         }
@@ -287,10 +289,14 @@ class EditingTest {
             device.executeShellCommand(
                 "am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n ${app.packageName}/.MainActivity",
             )
+            // The Edit tab, where the save was made, uses no microphone.
             waitUntil("the app in front again") {
-                device.currentPackageName == app.packageName && audio.status.value.inputRunning
+                device.currentPackageName == app.packageName && exists("edit_list")
             }
-            waitUntil("the saved recording on screen") { exists("recording_two minutes edited") }
+            waitUntil("the saved recording on screen") { exists("edit_row_two minutes edited") }
+            tap("nav_record", "the Record tab, with its microphone") {
+                exists("recording_two minutes edited") && audio.status.value.inputRunning
+            }
         }
     }
 }

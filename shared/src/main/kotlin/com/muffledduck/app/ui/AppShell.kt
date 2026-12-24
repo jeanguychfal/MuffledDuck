@@ -41,7 +41,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
 import com.muffledduck.app.audio.AudioNeed
+import com.muffledduck.app.edit.ImportPhase
 import com.muffledduck.app.record.TakePhase
+import com.muffledduck.app.ui.edit.EditTool
 import com.muffledduck.app.ui.record.RecordBanner
 
 /** The name of a tab is never made smaller than this. */
@@ -87,26 +89,28 @@ fun AppShell(
         val tool = tools.first { it.id == selectedId }
 
         val onRecordTab = AudioNeed.InputLevel in tool.needs
-        val editorOpen by context.record.editor.isOpen.collectAsState()
-        val needs = needsOf(tool, editorOpen)
         // Another tool asks for a tab. Its needs go to the audio at once: what it does next runs after them.
         val openTool = remember(context, tools) {
             { id: String ->
                 val target = tools.firstOrNull { it.id == id }
                 if (target != null) {
-                    context.audio.setNeeds(needsOf(target, context.record.editor.isOpen.value))
+                    context.audio.setNeeds(target.needs)
                     selectedId = id
                 }
             }
         }
 
-        LaunchedEffect(tool, needs) {
+        LaunchedEffect(tool) {
+            // The editor is heard in its own tab only.
+            if (tool.id != EditTool.id) {
+                context.record.editor.pause()
+            }
             // In this order, the microphone is not opened only to be changed or closed again at once.
             if (onRecordTab) {
                 context.record.setTabVisible(true)
-                context.audio.setNeeds(needs)
+                context.audio.setNeeds(tool.needs)
             } else {
-                context.audio.setNeeds(needs)
+                context.audio.setNeeds(tool.needs)
                 context.record.setTabVisible(false)
             }
         }
@@ -168,10 +172,6 @@ fun AppShell(
     }
 }
 
-/** The editor uses no microphone: while the Record tab shows it, nothing does, and there is no banner. */
-private fun needsOf(tool: Tool, editorOpen: Boolean): Set<AudioNeed> =
-    if (AudioNeed.InputLevel in tool.needs && editorOpen) emptySet() else tool.needs
-
 /**
  * The name of a tab on one line, also with a large font size: [scale] shrinks until no label is cut. In a [tight]
  * rail the name has one size, whatever the text size.
@@ -220,7 +220,9 @@ private fun Modifier.overTheMargins(): Modifier = layout { measurable, constrain
 private fun KeepScreenOn(context: ToolContext, onKeepScreenOn: (Boolean) -> Unit) {
     val record by context.record.state.collectAsState()
     val playback by context.record.playback.state.collectAsState()
-    val keepOn = record.phase != TakePhase.Idle || playback.playing
+    val importing by context.record.importer.state.collectAsState()
+    // A phone that locks itself could stop a long import.
+    val keepOn = record.phase != TakePhase.Idle || playback.playing || importing.phase != ImportPhase.Idle
     LaunchedEffect(keepOn) { onKeepScreenOn(keepOn) }
 }
 

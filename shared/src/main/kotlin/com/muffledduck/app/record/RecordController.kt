@@ -5,7 +5,6 @@ import com.muffledduck.app.audio.InputHold
 import com.muffledduck.app.audio.InputSource
 import com.muffledduck.app.edit.EditController
 import com.muffledduck.app.edit.EditEngine
-import com.muffledduck.app.edit.EditPhase
 import com.muffledduck.app.edit.ImportController
 import com.muffledduck.app.edit.ImportEngine
 import com.muffledduck.app.edit.ImportPhase
@@ -57,8 +56,8 @@ internal object NoTrackEngine : TrackEngine {
 }
 
 /**
- * The take, the level meter, the list of recordings, the notice, the [editor], the [mixer], the window of the
- * [tracks] that will replace them and the [importer]. Created once for the whole app, and given to the screens as `context.record`.
+ * The take, the level meter, the list of recordings, the notice, the window of the [tracks] and the [importer]; the
+ * [editor] and the [mixer], which the window replaces and nothing in the app uses, until they are removed. Created once for the whole app, and given to the screens as `context.record`.
  *
  * Called on the main thread, except [pollOnce]. Every blocking call runs on [engineDispatcher] (the audio-control
  * thread, the same instance as [AudioController], so that its order replaces locks) and the outcome is posted back
@@ -141,7 +140,7 @@ class RecordController(
         onSaved = { _recordings.value = it },
     )
 
-    /** Blocked while a take runs. No screen shows it yet. */
+    /** Blocked while a take runs. */
     val tracks: TracksController = TracksController(
         trackEngine, store, previewFile, playback, scope, engineDispatcher, postToMain, log,
         names = { _recordings.value.orEmpty().map { it.name } },
@@ -149,16 +148,13 @@ class RecordController(
         onSaved = { _recordings.value = it },
     )
 
-    /** Stopped by a take; nothing is imported during one, or while a sound is open. */
+    /** Stopped by a take, and nothing is imported during one. */
     val importer: ImportController = ImportController(
         importEngine, store, importCopies, scope, engineDispatcher, importDispatcher, postToMain, log,
-        blocked = { _state.value.phase != TakePhase.Idle || editor.recording.value != null },
+        blocked = { _state.value.phase != TakePhase.Idle },
     ) { list, toOpen ->
         _recordings.value = list
-        toOpen?.let {
-            mixer.hide()
-            editor.open(it)
-        }
+        toOpen?.let { tracks.imported(it) }
     }
 
     /** The take in progress, if any. Written on the main thread. */
@@ -240,17 +236,18 @@ class RecordController(
         heldNotice = null
     }
 
-    /** False during a take, an import or a save of the editor or of the mix: nothing can then be opened in it. */
-    fun canEdit(): Boolean =
-        _state.value.phase == TakePhase.Idle && importer.state.value.phase == ImportPhase.Idle &&
-            editor.state.value?.phase != EditPhase.Saving && !mixer.state.value.saving
+    /** False during a take, an import or an export, and while a sound is opened or an edit worked out. */
+    fun canEdit(): Boolean {
+        val window = tracks.state.value
+        return _state.value.phase == TakePhase.Idle && importer.state.value.phase == ImportPhase.Idle &&
+            !window.exporting && !window.opening && !window.busy
+    }
 
-    /** Opens [recording] in the editor, which may ask first: see [EditController.open]. Nothing if not [canEdit]. */
+    /** Opens [recording] in the window of the tracks, which may ask first: see [TracksController.open]. Nothing if not [canEdit]. */
     fun edit(recording: Recording) {
         if (canEdit()) {
-            mixer.hide()
             importer.clearMessage()
-            editor.open(recording)
+            tracks.open(recording)
         }
     }
 
@@ -409,7 +406,7 @@ class RecordController(
     }
 
     private fun changeFile(recording: Recording, change: () -> Unit) {
-        // The recording open in the editor keeps its file, and so do those of the mix and of the tracks.
+        // The recordings of the tracks keep their files, and so would those of the editor and of the mix.
         val inUse = editor.recording.value?.file == recording.file || recording.file in mixer.used.value ||
             recording.file in tracks.used.value
         if (_state.value.phase != TakePhase.Idle || inUse) {

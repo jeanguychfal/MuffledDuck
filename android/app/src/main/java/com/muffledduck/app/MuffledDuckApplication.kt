@@ -19,6 +19,7 @@ import com.muffledduck.app.record.AndroidFilePlayer
 import com.muffledduck.app.record.AndroidRecordingSharer
 import com.muffledduck.app.record.RecordController
 import com.muffledduck.app.settings.DataStoreSettingsStore
+import com.muffledduck.app.tracks.NativeTrackEngine
 import com.muffledduck.app.ui.AppPlatform
 import com.muffledduck.app.ui.ToolContext
 import java.io.File
@@ -84,6 +85,7 @@ class MuffledDuckApplication : Application() {
             importEngine = NativeImportEngine(),
             importCopies = File(cacheDir, "import"),
             mixEngine = NativeMixEngine(),
+            trackEngine = NativeTrackEngine(),
         )
         toolContext = ToolContext(audio, settings, record, AppPlatform(version = BuildConfig.VERSION_NAME))
 

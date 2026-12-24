@@ -10,6 +10,7 @@ import com.muffledduck.app.fakes.FakeToneEngine
 import com.muffledduck.app.fakes.FakeTunerEngine
 import com.muffledduck.app.pc.PcNative
 import com.muffledduck.app.record.RecordController
+import com.muffledduck.app.tracks.NativeTrackEngine
 import com.muffledduck.app.record.Recording
 import com.muffledduck.app.record.RecordingStore
 import java.io.File
@@ -73,7 +74,7 @@ private class Chosen(private val source: File, private val local: Boolean) : Pic
 /** A 24-bit or 16-bit sound as it is in a WAV file: integers, interleaved. */
 private class Wav(val sampleRate: Int, val channels: Int, val bits: Int, val samples: IntArray)
 
-/** The import with the real library, built beforehand (ADR 0007, "Tests"), from the chosen file to the editor. */
+/** The import with the real library, built beforehand (ADR 0007, "Tests"), from the chosen file to the window. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class NativeImportTest {
     @get:Rule
@@ -96,7 +97,7 @@ class NativeImportTest {
             AudioController(FakeTunerEngine(), FakeToneEngine(), scope, autoPoll = false, engineDispatcher = dispatcher)
         record = createRecordController(
             audio, tuner, folder, FakeCallMonitor(), FakeFilePlayer(), FakeRecordingSharer(), scope, dispatcher,
-            { it() }, log = lines::add, editEngine = NativeEditEngine(), importEngine = NativeImportEngine(),
+            { it() }, log = lines::add, trackEngine = NativeTrackEngine(), importEngine = NativeImportEngine(),
             importCopies = copies, importDispatcher = dispatcher,
         )
         record.start()
@@ -107,14 +108,14 @@ class NativeImportTest {
     /** An open file cannot be deleted on Windows. */
     @After
     fun tearDown() {
-        record.editor.leave()
+        record.tracks.leave()
         settle()
         sessions.forEach { it.close() }
         tuner.close()
     }
 
     @Test
-    fun wavMp3AndFlacArriveInTheEditorAsAMono24BitCopy() {
+    fun wavMp3AndFlacArriveInTheWindowAsAMono24BitCopy() {
         // 1 s of 440 Hz, as the two other files: 0.5 on the left, 0.25 on the right.
         val tone = IntArray(88_200) {
             val amplitude = if (it % 2 == 0) 16_384 else 8_192
@@ -141,14 +142,15 @@ class NativeImportTest {
                 assertEquals(source.name, 0.375, peak, 0.02)
                 val cents = 1200 * log2(frequency(result.samples, result.sampleRate) / 440)
                 assertTrue("${source.name}: $cents cents from 440 Hz", abs(cents) <= 1)
-                assertEquals(copy.file, record.editor.recording.value?.file)
-                assertEquals(44_100, record.editor.state.value?.sampleRate)
-                assertEquals(result.samples.size.toLong(), record.editor.state.value?.numFrames)
+                val track = record.tracks.state.value.current
+                assertEquals(copy.file, track?.recording?.file)
+                assertEquals(44_100, track?.sampleRate)
+                assertEquals(result.samples.size.toLong(), track?.numFrames)
                 assertArrayEquals(before, source.readBytes())
                 assertTrue(copies.list().orEmpty().isEmpty())
                 val native = nativeLines()
                 assertEquals(listOf("info: import: decoded, 44100 Hz, 2 channel(s)"), native)
-                record.editor.leave()
+                record.tracks.leave()
                 settle()
             }
         }
@@ -193,7 +195,7 @@ class NativeImportTest {
             val copy = record.recordings.value!!.first()
             assertTrue(copy.name, copy.name.startsWith("93 "))
             assertEquals(partly.framesRead, read(copy.file).samples.size.toLong())
-            assertNull(record.editor.recording.value)
+            assertNull(record.tracks.state.value.current)
 
             val refused = import(Chosen(less, local = true))
 
@@ -367,8 +369,8 @@ class NativeImportTest {
     /** The samples of the import of a WAV file with [samples]. */
     private fun imported(name: String, channels: Int, bits: Int, samples: IntArray): IntArray {
         assertEquals(ImportState(), import(Chosen(wav(name, 48_000, channels, bits, samples), local = true)))
-        val result = read(record.editor.recording.value!!.file)
-        record.editor.leave()
+        val result = read(record.tracks.state.value.current!!.recording.file)
+        record.tracks.leave()
         settle()
         assertEquals(listOf(48_000, 1, 24), listOf(result.sampleRate, result.channels, result.bits))
         return result.samples

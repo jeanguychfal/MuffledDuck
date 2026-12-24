@@ -10,6 +10,7 @@ import com.muffledduck.app.edit.NativeEditEngine
 import com.muffledduck.app.edit.NativeImportEngine
 import com.muffledduck.app.mix.NativeMixEngine
 import com.muffledduck.app.record.CallMonitor
+import com.muffledduck.app.tracks.NativeTrackEngine
 import com.muffledduck.app.ui.AppPlatform
 import com.muffledduck.app.ui.ToolContext
 import java.io.File
@@ -78,6 +79,7 @@ internal class PcApp(private val options: PcOptions, directories: PcDirectories,
             // No folder for copies: a chosen file is a local one.
             importEngine = NativeImportEngine(),
             mixEngine = NativeMixEngine(),
+            trackEngine = NativeTrackEngine(),
         )
         loop = PcLoop(audio, record, scope, frames, PcNative::sleptMs, ::drainNativeLog, keepAwake = PcNative::keepAwake)
         closing = Closing(

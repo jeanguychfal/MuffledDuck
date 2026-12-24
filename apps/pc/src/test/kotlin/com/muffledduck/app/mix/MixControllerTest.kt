@@ -820,12 +820,12 @@ class MixControllerTest {
         mixer.play()
         mixer.save()
         assertFalse(state.playing)
-        assertFalse(record.canEdit())
+        // The mix is no longer on screen: nothing of it keeps the Record tab from opening a sound.
+        assertTrue(record.canEdit())
         run()
         assertEquals("Mix", state.savedAs)
         assertEquals(1 + 5, mixing.stepsTaken)
         assertEquals(2000, position)
-        assertTrue(record.canEdit())
     }
 
     @Test

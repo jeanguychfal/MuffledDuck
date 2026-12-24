@@ -390,6 +390,22 @@ TEST_F(MixWriterTest, ASampleThatIsNotANumberIsSilenceInAMixThatIsTurnedDown) {
     }
 }
 
+TEST_F(MixWriterTest, ASampleThatIsNotANumberSilencesItsOwnSoundOnly) {
+    for (const float bad : {std::numeric_limits<float>::quiet_NaN(), std::numeric_limits<float>::infinity()}) {
+        std::vector<float> values(200, 0.0f);
+        values[100] = bad;
+        const Sound broken = floatSound("a.wav", values);
+        for (const std::uint32_t rate : {kRate, std::uint32_t{11025}}) {  // as it is, and converted
+            const Sound other = sound("b.wav", std::vector<std::int32_t>(200, 1 << 21), 0, 0.0f, rate);
+
+            const std::vector<std::int32_t> result = mixed({broken, other}, nullptr, rate);
+
+            ASSERT_GE(result.size(), 200U);
+            EXPECT_EQ(part(result, 0, 200), std::vector<std::int32_t>(200, 1 << 21)) << bad << " at " << rate;
+        }
+    }
+}
+
 TEST_F(MixWriterTest, ALackOfMemoryIsNotASoundThatCannotBeRead) {
     MixWriter writer = writerOf({sound("a.wav", {1, 2, 3})});
     g_failingSize.store(sizeof(io::WavReader));

@@ -181,7 +181,14 @@ class NativeTracksTest {
             assertFalse(target.exists())
         }
 
-        assertEquals(List(bad.size) { "error: mix failed: SoundReadError" }, nativeLines())
+        // The first one too.
+        val firstGone = Program(listOf(good.copy(file = gone.file), good), 48_000, 0, Long.MAX_VALUE)
+        val first = engine.write(firstGone, target, false)!!
+        assertEquals(MixStep.SoundGone, first.step())
+        assertEquals(0, first.goneIndex)
+        first.close()
+
+        assertEquals(List(bad.size + 1) { "error: mix failed: SoundReadError" }, nativeLines())
         // The one that was read is closed.
         assertNotOpen(kept.file)
         assertTrue(kept.file.delete())

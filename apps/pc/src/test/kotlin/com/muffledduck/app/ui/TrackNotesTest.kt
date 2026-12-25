@@ -975,7 +975,7 @@ class TrackNotesTest {
         waitForIdle()
         val bytes = ByteArrayOutputStream()
         ImageIO.write(onRoot().captureToImage().toAwtImage(), "png", bytes)
-        if (com.muffledduck.app.ui.tracks.mutant == 0) println("SCREENSHOT notes_$name ${Base64.getEncoder().encodeToString(bytes.toByteArray())}")
+        println("SCREENSHOT notes_$name ${Base64.getEncoder().encodeToString(bytes.toByteArray())}")
     }
 
     @Test

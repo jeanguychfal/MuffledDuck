@@ -279,7 +279,7 @@ internal fun TrackNotes(
                         val geometry = NoteGeometry(state.view, track, shownRows, size.width, size.height, this)
                         drawRows(geometry, track.autotune?.key, colors, measurer)
                         drawChosen(geometry, state.selection, colors.chosen)
-                        clipRect(left = if (mutant == 2) 0f else geometry.left, right = if (mutant == 2) size.width else geometry.right) {
+                        clipRect(left = geometry.left, right = geometry.right) {
                             for (shown in bars) {
                                 val midi = moving[shown.bar.note]
                                 // A note being moved is drawn as it will be: placed by hand.
@@ -614,7 +614,7 @@ private class NoteDrag(
         notes: NoteActions,
     ) {
         if (limits != null) {
-            if (by != 0 && ((mutant == 1) || state.notesCanChange)) {
+            if (by != 0 && state.notesCanChange) {
                 notes.move(by)
             }
             return
@@ -767,6 +767,3 @@ private fun Modifier.noteGestures(
         }
     }
 }
-
-/** Temporary. */
-internal var mutant = 0

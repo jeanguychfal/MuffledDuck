@@ -123,9 +123,9 @@ The mean needs the whole sound, so the energies stay in memory during the search
 
 ### Match (`match`)
 
-1. For each candidate of both tracks: `tempo` = period of the track / period of the reference, times the power of 2 that brings it nearest to 1. Its score: both strengths, each divided by the best of its track, times `exp(-0.5 (log2(tempo) / 0.2)²)`. The best wins. **If another tempo, more than 1% away, has over 0.85 of its score: not sure.** Comparing pairs rather than each track alone rejects three beats taken for two.
+1. For each candidate of both tracks: `tempo` = period of the track / period of the reference, times the power of 2 that brings it nearest to 1. So it is always between 70.7 and 141.4%, inside the limits of a tempo: 150% is counted as 75%. Its score: both strengths, each divided by the best of its track, times `exp(-0.5 (log2(tempo) / 0.2)²)`. The best wins. **If another tempo, more than 1% away, has over 0.85 of its score: not sure.** Comparing pairs rather than each track alone rejects three beats taken for two.
 2. **What the user placed is kept.** The *anchor* is the first clear beat of the track that is heard now between the first and last beat of the reference, one step of margin included; the first beat of the track if there is none. With the new tempo, the start is first moved so that the anchor stays at the time where it is heard now. Everything below is judged from there, never from the start of the track.
-3. **The step of the place** is the shorter of the two periods as heard, halved while it is over 0.6 s, and once more if a track is nearly as strong between its beats as on them (0.8). The mean of the 17 beats from the anchor on goes to the nearest step: half a step at most, so 0.3 s. Before 0:00, whole steps are added. **AC40:** the anchor so moves by half a beat at most, to within 0.05 s, as one beat can be off the mean of the 17. The start itself can move by more.
+3. **The step of the place** is the shorter of the two periods as heard, halved while it is over 0.6 s. **Only if that halved nothing**, and the step is over 0.3 s, it is halved once if a track is over 0.8 times as strong between its beats as on them (`between`). The mean of the 17 beats from the anchor on goes to the nearest step: half a step at most, so 0.3 s. Before 0:00, whole steps are added. **AC40:** the anchor so moves by half a beat at most, to within 0.05 s, as one beat can be off the mean of the 17. The start itself can move by more.
 4. Beats are paired by their count from the anchor; the reference goes on along its line outside its beats. Tempo and place by least squares, less weight to those far off. Tempo rounded to 0.01%, then the place kept right in the middle.
 5. **Not sure** if fewer than half of the pairs are within 0.1 s, or if, averaged over 9 beats, they part by more than 0.3 s. That largest distance is `apart`: over 0.05 s, "on average".
 6. A result within 0.02% of the tempo, and 5 ms at the anchor, of what the track has changes nothing: a second **Match** adds no step.
@@ -180,7 +180,7 @@ struct Matched {
     std::size_t referenceGrid = 0; std::size_t trackGrid = 0;         ///< Those used, in Beats::grids.
     double count = 1;                                                 ///< Beats of the reference for one of the track: a power of 2.
 };
-[[nodiscard]] std::optional<Matched> match(const Placed& reference, const Placed& track);   ///< Empty: not sure, or outside 70 to 150%.
+[[nodiscard]] std::optional<Matched> match(const Placed& reference, const Placed& track);   ///< Empty: not sure. The tempo is between 7071 and 14142.
 }
 
 // bridge/RisesFinder.hpp: a file to rises, by steps. The same contract as PitchFinder (0014), worker thread
@@ -210,7 +210,7 @@ internal class MatchTool(window: ToolWindow, search: BeatSearch) { fun opened();
 | Where | What |
 |---|---|
 | **`md_tests_beat`** | Rises: a click at its time within 5 ms, 8 to 192 kHz; blocks `==`; silence is 0. `findBeats`: 60 to 180 BPM, period within 0.03%; each noise, held note and random case of AC43: empty, 100 random seeds; 7 beats: empty, 8: found |
-| | `match`: beats made without sound: 0.01% and 2 ms when exact; 60 against 120 gives 100%, the same BPM, and lines that agree; **10 s of silence before the first beat, a track that enters late or began before, one at 104% already: the anchor stays** (AC40); a match that uses the second candidate gives its lines; before 0:00; two answers too close; 150%; the drift of AC44; a match done twice changes nothing |
+| | `match`: beats made without sound: 0.01% and 2 ms when exact; 60 against 120 gives 100%, the same BPM, and lines that agree; **10 s of silence before the first beat, a track that enters late or began before, one at 104% already: the anchor stays** (AC40); a match that uses the second candidate gives its lines; before 0:00; two answers too close; periods of 0.75 and 0.5 s, a ratio of 150%, give 75%; the drift of AC44; a match done twice changes nothing |
 | | **AC39** on 100 pairs of synthetic drums, strums and bass, fixed seeds, 30 s, made in the test by `dsp::SignalGenerator` and noise, with sharp attacks |
 | **`md_tests_bridge`** | `RisesFinder` as `PitchFinder`; a changed, missing or damaged file |
 | **`PT/tracks/`** | AC38, AC40 to AC42, AC45 to AC48 with a false engine; `byHand` through every command, **Undo**, save and opening; AC46 as a list of every public command of the controller; given up at each moment |

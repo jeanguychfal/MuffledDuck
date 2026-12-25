@@ -213,7 +213,8 @@ While Autotune is open, **the notes replace the waveform in the large view**, wi
 - Choosing a note is selecting its part of the sound, so **▶** plays that part alone, as in 005. **Unselect**, then **▶**, plays on from there. There are no grips here: drag again.
 - **One semitone is one row, and never less than 16 dp of finger.** On low rows the note thus moves less than the finger. The second line shows the note while it is dragged, as the finger hides it.
 - A note can go to any semitone, also outside the key, **up to 5 semitones from what was played**. It stops there.
-- With several notes chosen, the panel says "5 notes", and **−** **+** move them all; the first one to reach its limit stops them all.
+- With several notes chosen, the panel says "5 notes", and **−** **+** move them all; the first one to reach its limit stops them all. The second line says "5 notes" too, also during a drag.
+- During a drag, the name between **−** and **+** waits for the release. At the limit, **−** and **+** stay enabled and do nothing, as **−** does for a track that starts at 0:00.
 - **Original** leaves the chosen notes as they were played. **Automatic** gives them back to the key and strength.
 - A note placed by hand is fully in place at any strength; the strength then only decides its vibrato, as from 50% up. A new key or strength moves the automatic notes, never the others.
 - To correct only a few notes: drag across the whole sound, **Original**, then choose the ones to correct.
@@ -228,7 +229,7 @@ dragging. With the notes shown, the large view is "Notes, 0:38 long" instead of 
 
 ## New texts
 
-**Part 1:** Autotune · autotune (in the lane) · Key · All 12 notes · Major · Minor · Strength *n*% · No change, Light, Natural, Tight, Robotic · Done · Finding the notes… *n*% · Whole track. ▶ to hear, switch off to compare. · No clear note found: one note at a time only. ·
+**Part 1:** Autotune · autotune (in the lane) · Key · All 12 notes · Major · Minor · Strength *n*% · No change, Light, Natural, Tight, Robotic · Done · Finding the notes… *n*% · Whole track. ▶ to hear, switch off to compare. · Switched off: the original is heard. · No clear note found: one note at a time only. ·
 Few clear notes: chords cannot be tuned. · the spoken labels.
 **Part 2:** Tap a note. ▶ to hear, switch off to compare. · *D4*, played *C♯4 +38* cents · *n* notes · Automatic · Original · the spoken labels.
 All others exist, among them "Concert pitch · written *x*", "A4 = *x* Hz", OK, Cancel and Unselect.
@@ -237,6 +238,7 @@ All others exist, among them "Concert pitch · written *x*", "A4 = *x* Hz", OK, 
 
 No permission is needed. Opening Autotune clears an error, "Exported" and "Too loud". The second line then shows the first that applies: a take, an error, finding the notes, no clear note, the chosen notes (part 2), exported, too loud,
 the selection, few clear notes, the hint. So the name of a note being dragged is never hidden.
+While the switch is off, the hint is "Switched off: the original is heard.", with the notes or the waveform.
 
 | State | What the user sees | What they can do |
 |---|---|---|

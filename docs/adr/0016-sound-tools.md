@@ -86,7 +86,20 @@ AC31 is then true by construction: the tempo never sees which edits were made be
 ### Tools in the app
 
 - `Tool { Autotune, Repeat, Volume, Tempo }`, one open at a time: `TracksState.tool`. `autotuneOpen` becomes `tool == Tool.Autotune`.
-- **Commands while a tool other than Autotune is open.** Those of the tool, `play`, `pause`, `show`, `setOnly`, `save`, `export` and the dialogs leave it open. `choose` leaves Volume and Tempo open, for the new track, and closes Repeat. `select`, `removeSelection` and `tap` belong to Volume; they close Repeat (`tap` only outside the copies); in Tempo only `tap` works. **Any other command closes the tool, then does its work.** A take keeps it, disabled.
+- **Commands while a tool other than Autotune is open:**
+
+| Command | Repeat | Volume | Tempo |
+|---|---|---|---|
+| Those of the tool, `play`, `pause`, `show`, `setOnly`, `save`, `export`, the dialogs | Open | Open | Open |
+| `choose` | Closes | Open, for the new track | Open, for the new track |
+| `moveTo`, `nudge`, `startHere`, level, mute, of any track | Closes | **Open** | **Open** |
+| `undo` | Closes | **Open** | **Open**, for the track that is then chosen; the selection of the step is not taken |
+| `select`, `removeSelection` | Closes | Open | Does nothing |
+| `tap` | Closes, but on the copies | Open | Open: the cursor |
+| *Save this sound*, once done | Closes | Open, as an opening | Open, at 100% |
+| Anything else: Trim, Cut, fades, a track added or removed | Closes, then does its work | The same | The same |
+
+  Volume and Tempo keep nothing of the start, level or track order, so nothing needs to be worked out again. If no track is left, the tool closes. A take keeps it, disabled.
 - **Undo steps.** `Step.use: Any?` replaces `held` and `switched`: a step whose `use` is not null and equal to that of the last step adds nothing, and if the tracks are then those before that step, the step goes. Uses: a held button and its track; the switch of an autotune; one opening of Repeat; Volume and its range; one held tempo button or slider.
 - **Repeat.** The tool keeps the track and its peaks as they were when it opened. `setCopies` and `setEvery` always start from them: one edit, replaced, never stacked. It opens with 1 copy, or 0 without room. **Undo** while it is open closes it; at 0 copies that is all it does.
 - **`every` is typed and shown in the time heard**, and kept in frames: `track.frames(ticks)`. The first value is exactly the length of the part.
@@ -156,6 +169,28 @@ internal class RepeatTool(window: ToolWindow) { fun open(); fun setCopies(copies
 
 `lengthAfter`, `EditedTime.pieces` and `ProjectText` get the new kinds. A Repeat gives the pieces up to `end`, then those of the part once for each copy, then the rest.
 
+### Save this sound, turned down
+
+Part 2, task 20. **It changes AC17 and AC20 of 006:** what is heard is the same, but the level of the track is no longer, and a sound above the maximum is refused only when the level cannot follow.
+
+1. `ProjectSession.made` writes the track alone at 0 dB, as today. If `turnedDownDb` is 0, nothing changes.
+2. Otherwise `n = ceil(turnedDownDb)`, 1 or more. If `level + n > 12`: `TooLoud`, as today, and nothing changes.
+3. It writes the file again with `levelDb = -n`. Its peak is then at most 0.99, so it is not turned down again.
+4. `request.document` runs once the sounds are written: the track gets the level `level + n` there, and `ProjectWork.afterSave` gives the same to the window. The step pushed before holds the old track, so **Undo** takes back both.
+5. `TracksState.raisedByDb = n`: "Saved in *Jam*. Level raised by 4 dB, to sound the same."
+
+- **Precision:** the 24-bit rounding of the file is multiplied by the level, at most +12 dB as today. So the 4 steps of AC17 hold.
+- **Cost:** half a task, and a second writing, only for a sound that is too loud: the time of a save twice. With a tempo, the splices are kept from the first.
+
+```kotlin
+// ProjectWork.request(…, raisedByDb: () -> Int = { 0 })     // read by the document, after the sounds are written
+// ProjectSession: private fun made(track: Track, target: File): Pair<Made, Int>     // audio-control
+```
+
+### The second line
+
+The first that applies is shown: a take · opening, saving, exporting · an error · **"Preparing the sound… 40%"** · "Finding the sounds…", or the notes · what was saved or exported, until the next action · the text of the open tool · today's others.
+
 ### Places that turn time into frames
 
 Task 02 makes them all use the four functions above, without a change in what they do: `Track.end`, `Program.kt` (selection), `Placing.edited` and `latestStart`, `TracksController.timeOf`, `TrackPlayer.endTicks`, `TrackLanes.kt` (`LaneShape`), `TrackWaveform.kt` (snap), `TrackNotes.kt` (`x`, the view), `TracksScreen.kt` (`SecondLine`). Only task 15 then has to add the tempo.
@@ -190,20 +225,29 @@ Task 02 makes them all use the four functions above, without a change in what th
 | 7. Scale | A minimum at drawing. Nothing is saved |
 | 8. Project file | Above |
 | 9. *Save this sound* at a tempo | AC17 of 006 holds: the saved file has the samples that were heard, rounded to 24 bits once more. `Make.Write` must announce the size at the tempo |
-| 10. Too loud | The refusal stays: objection 6 |
+| 10. Too loud | Turned down, and the level raised: [below](#save-this-sound-turned-down) |
 
-**Criteria.** All can be met as written, but AC5, AC22, AC27, AC32 and the waits: objections 1 to 4. By ear only: AC13, AC25, AC36.
+**Criteria.** All those of the second round can be met as written. [The task list](#tasks) says which task covers each. By ear only: AC13, AC25, AC36, and the verdict before AC26.
+
+**The four points of the second round:**
+
+| Point | Answer |
+|---|---|
+| 1. The 23 ms | **The designer is right: it was time in the recording**, 33 ms heard at 70%. It was also not the worst place. One rule added to the plan now keeps 12.6 ms of the recording everywhere: 18 ms heard at 70%, 14 at 90%, 8 at 150% ([0018](0018-tempo-by-splices.md#measured)). **AC32 holds as written, with room:** 0.05 beyond 90 to 110% could be 0.03 |
+| 2. The tool stays open | Changed: [the table](#tools-in-the-app). **Undo** and moving, levelling or muting a track leave Volume and Tempo open. Repeat still closes |
+| 3. Before ▶ | Added: [how, and the cost](0018-tempo-by-splices.md#splices-are-prepared-before-). Task 21. A take stops it and never waits for it |
+| 4. Eight tracks | Target 20 s. The 4 threads are task 22, built only if the PO's phone needs more |
 
 ## Objections to the design
 
-Each is built as proposed unless the designer or the PO says otherwise.
+**All seven are settled:** the designer accepted 1, 2, 4, 5 and 7, corrected 3, and chose the alternative of 6. Kept here for the reasons.
 
 1. **AC5, a whole sound repeated.** Nothing precedes its first frame, so there is nothing to blend: the part fades out in 5 ms and the copy starts as the sound starts. If the recording starts abruptly, that is heard at each copy. *Proposed:* add "or, for a copy of the start of the sound, 5 ms before it". The alternative, a fade in of 5 ms, costs nothing but softens a drum hit.
 2. **AC22, "steady noise alone gives *No sound found*".** Loud steady noise and a long held note differ only by their spectrum. *Proposed:* no sound if everything is under -55 dB; louder steady noise is "One sound, without a pause". The buttons are the same in both cases. Telling noise from music: about one task, with errors.
-3. **AC27 and AC32, the extremes.** Under 50 Hz (below a guitar's low string) the pitch is up to 10 cents off at 150%, 6 at 70%. Between 90 and 110% what is heard is within 13 ms of what is drawn, but up to 23 ms at 70 and 150%. *Proposed:* AC27 "from 55 Hz up"; AC32 "within 0.02 second from 90 to 110%, 0.03 beyond".
-4. **The wait of ▶ with stretched tracks.** One of 2 minutes: 2 to 5 s on the assumed phone, for a target of 3. **Eight: 15 to 35 s the first time**; then only a track whose edits, autotune or tempo changed is worked out again. *Proposed:* target "5 s for one", and a text on the second line after 1 s, "Preparing the sound…": one flag and one text, in task 18. *If it is too long on the phone:* stretch the tracks on 4 threads, about half a task, 3 to 4 times faster for several tracks, nothing for one.
+3. **AC27 and AC32, the extremes.** Under 50 Hz (below a guitar's low string) the pitch is up to 10 cents off at 150%, 6 at 70%. Between 90 and 110% what is heard is within 13 ms of what is drawn, but up to 23 ms at 70 and 150%. *Proposed:* AC27 "from 55 Hz up"; AC32 "within 0.02 second from 90 to 110%, 0.03 beyond". *Settled:* AC27 so; AC32 with 0.05 beyond. These times were of the recording, not heard: point 1 above.
+4. **The wait of ▶ with stretched tracks.** One of 2 minutes: 2 to 5 s on the assumed phone, for a target of 3. **Eight: 15 to 35 s the first time**; then only a track whose edits, autotune or tempo changed is worked out again. *Proposed:* target "5 s for one", and a text on the second line after 1 s, "Preparing the sound…": one flag and one text, in task 18. *If it is too long on the phone:* stretch the tracks on 4 threads, about half a task, 2 to 4 times faster for several tracks, nothing for one. *Settled:* with a percentage; 20 s for eight; tasks 21 and 22.
 5. **Even out all on drums** finds each hit that has 0.2 s of quiet around it, and gives a soft hit the volume of an accent: 23 sounds in 17 s of a test pattern. It does what is asked, and Undo takes it back. *Proposed:* say it under "Honest limit". No cost.
-6. ***Save this sound* refuses a raised sound that passes the maximum.** With Volume this will be common, and "lower the sound first" undoes the user's work. *Cheaper for the user:* write it turned down by a whole number of dB and raise the level of the track by as much. Same sound, about half a task, impossible when the level would pass +12 dB. The design's refusal is built until someone chooses.
+6. ***Save this sound* refuses a raised sound that passes the maximum.** With Volume this will be common, and "lower the sound first" undoes the user's work. *Cheaper for the user:* write it turned down by a whole number of dB and raise the level of the track by as much. Same sound, about half a task, impossible when the level would pass +12 dB. *Settled:* this one is built, task 20.
 7. **Two parts changed by hand, end to end:** each change takes 0.01 s inside its own part, so the volume goes back to the old one for 0.02 s at the seam. Heard only in a held note. *Proposed:* say it with the step "in the middle of a held note".
 
 ## If the PO chooses otherwise
@@ -228,42 +272,80 @@ Estimates, in tasks of the size below.
 
 ## Tasks
 
+**Final: 22 tasks. Part 1: 7. Part 2: 7. Part 3: 7, and 1 only if the phone is too slow.** The numbers of the first round are kept; 20 to 22 are new. 20 and 22 are half tasks.
+
 Short names as in [0012](0012-tracks-as-data.md#tasks); `C/` = `tests/`. Each task has its tests and its dev log. All start from a `main` that has 006, but 14, which can start now.
 
 ```
 Part 1  01 layer ──────┬──────────► 04 JNI ───────┐
         02 data ───────┼─► 03 file ───────────────┼─► 07 whole app ★
                        └─► 05 tool ─► 06 window ──┘
-Part 2  08 layer, meter ┬─► 10 JNI ───────────────┐
-        09 data, file ──┴─► 11 tool ─► 12 window ─┴─► 13 whole app ★
-Part 3  14 tempo, CLI ★ ┬─► 16 JNI ───────────────┐
-        15 data, file ──┴─► 17 tool ─► 18 window ─┴─► 19 whole app ★
+Part 2  08 layer, meter ┬─► 10 JNI ─────────────────┬─► 20 save, level ─► 13 whole app ★
+        09 data, file ──┴─► 11 tool ─► 12 window ───┘
+Part 3  14 tempo, CLI ★ ─► the PO accepts the sound ─► 16, 17, 18, 21
+        15 data, file ──┬─► 16 JNI ───────────┬─► 21 before ▶ ─┐
+                        └─► 17 tool ┬─────────┘                ├─► 19 whole app ★ ─► (22 four threads)
+                                    └─► 18 window ─────────────┘
 ```
 
-★ = the PO listens or tries it. Each ends a part that can be merged into `main` alone, but 14.
+★ = the PO listens or tries it. Parts 1, 2 and 3 can each be merged into `main` alone.
 
-| # | Task | Files | Needs |
-|---|---|---|---|
-| 01 | `RepeatLayer`, the kept joint | New `edit/include/muffledduck/edit/Edit.hpp`, `edit/src/RepeatLayer.{hpp,cpp}`, `C/edit/RepeatLayerTest.cpp`; `edit/include/muffledduck/edit/{EditSession,EditedSound}.hpp`, `edit/src/{EditSession,EditedSound,CutLayer}.cpp`, `edit/src/CutLayer.hpp`, `edit/CMakeLists.txt`, `C/CMakeLists.txt`, `C/edit/EditSessionTest.cpp`, `bridge/include/muffledduck/bridge/TrackSound.hpp` | |
-| 02 | Data: the kind, the four functions of time, shapes, pieces, bisection | New `S/tracks/Shapes.kt`, `PT/tracks/ShapesTest.kt`; `S/edit/FrameRange.kt`, `S/tracks/{Track,Placing,Program,EditedTime,NoteBars,TrackPlayer}.kt`, `S/tracks/TracksController.kt` (`when`, `timeOf`), `S/ui/tracks/{TrackWaveform,TrackLanes,TrackNotes,TracksScreen}.kt` (only time) and their tests | |
-| 03 | Project file, version 3 | `S/projects/ProjectText.kt`, `PT/projects/{ProjectTextTest,NativeProjectsTest}.kt` | 02; its test with the real library waits for 04 |
-| 04 | JNI, with the real library | `bridge/jni/TrackJni.cpp`, `S/tracks/NativeTrackEngine.kt`, `C/bridge/{TrackSound,MixWriter}Test.cpp`, `PT/tracks/NativeTracksTest.kt` | 01, 02 |
-| 05 | Repeat tool, `Tool`, `Step.use` | New `S/tracks/{ToolWindow,RepeatTool}.kt`, `PT/tracks/RepeatToolTest.kt`; `S/tracks/{TracksController,TracksState,TrackHistory,ProjectWork}.kt`, `F/fakes/FakeTracks.kt`, `PT/tracks/{TrackHistory,TracksController,AutotuneController}Test.kt` | 02 |
-| 06 | Window: Tools, Repeat, all texts of part 1 | New `S/ui/tracks/{ToolsMenu,RepeatPanel}.kt`, `PT/ui/RepeatPanelTest.kt`; `S/ui/tracks/{TrackPanel,TracksScreen,TrackWaveform,WaveShape,TrackDialogs}.kt`, `S/ui/Phrases.kt`, `PT/ui/*`, `AT/ui/{Tracks,Autotune,Screenshot}Test.kt`, `screenshots.sha256` | 05 |
-| 07 | Both apps, whole-app tests, documents | `PT/pc/PcTracksTest.kt`, `AD/TracksTest.kt`, `docs/TESTING_ON_PC.md` | 03, 04, 06 |
-| 08 | `GainLayer`, `LoudnessMeter` ([0017](0017-volume-of-sounds.md)) | New `edit/src/GainLayer.{hpp,cpp}`, `edit/include/muffledduck/edit/LoudnessMeter.hpp`, `edit/src/LoudnessMeter.cpp`, `C/edit/{GainLayer,LoudnessMeter}Test.cpp`; `edit/include/muffledduck/edit/Edit.hpp`, `edit/src/EditSession.cpp`, both `CMakeLists.txt` | 07 |
-| 09 | Data: gains, shapes, `SoundFinder`; file, version 4 | New `S/tracks/{Loudness,SoundFinder}.kt`, `PT/tracks/SoundFinderTest.kt`; `S/edit/FrameRange.kt`, `S/tracks/{Track,Shapes,EditedTime,TrackEngine,TracksController}.kt` (`when` only in the last), `S/projects/ProjectText.kt`, `F/fakes/FakeTracks.kt`, tests | 07 |
-| 10 | JNI: gains, `readLoudness` | `bridge/include/muffledduck/bridge/TrackSound.hpp`, `bridge/src/TrackSound.cpp`, `bridge/jni/TrackJni.cpp`, `S/tracks/NativeTrackEngine.kt`, `C/bridge/TrackSoundTest.cpp`, new `PT/tracks/NativeVolumeTest.kt` | 08, 09 |
-| 11 | Volume tool | New `S/tracks/VolumeTool.kt`, `PT/tracks/VolumeToolTest.kt`; `S/tracks/{TracksController,TracksState}.kt` | 09 |
-| 12 | Window: Volume | New `S/ui/tracks/{VolumePanel,VolumeDrag}.kt`, `PT/ui/VolumePanelTest.kt`; the files of 06 | 11 |
-| 13 | Both apps | As 07 | 10, 12 |
-| 14 | `TempoSource`, and `muffledduck stretch in.wav out.wav 97.5` ([0018](0018-tempo-by-splices.md)) | New `tempo/`, `C/tempo/TempoSourceTest.cpp`, `apps/cli/StretchCommand.cpp`; `CMakeLists.txt`, `C/CMakeLists.txt`, `apps/cli/{CMakeLists.txt,Commands.hpp,main.cpp}` | Nothing. **Beside part 1** |
-| 15 | Data: `Track.tempo`, time; file, version 5 | `S/tracks/{Track,TimeLine,Placing,Program,TrackEngine,TrackPlayer,TracksState,ProjectWork,ProjectFiles,ProjectSession}.kt`, `S/projects/{ProjectDocument,ProjectText}.kt`, tests | 13 |
-| 16 | `MixWriter`, JNI, the kept splices | `bridge/{include/muffledduck/bridge,src}/MixWriter.*`, `bridge/jni/TrackJni.cpp`, `bridge/CMakeLists.txt`, `S/tracks/NativeTrackEngine.kt`, `C/bridge/MixWriterTest.cpp`, new `PT/tracks/NativeTempoTest.kt` | 14, 15 |
-| 17 | Tempo tool | New `S/tracks/TempoTool.kt`, `PT/tracks/TempoToolTest.kt`; `S/tracks/{TracksController,TracksState}.kt` | 15 |
-| 18 | Window: Tempo | New `S/ui/tracks/{TempoPanel,TempoDrag}.kt`, `PT/ui/TempoPanelTest.kt`; the files of 06, `S/ui/tracks/TrackLanes.kt` | 17 |
-| 19 | Both apps | As 07 | 16, 18 |
+**What each is for**
 
-- **In parallel, no shared file:** 01, 02 and 14 (01 and 14 both add lines to `C/CMakeLists.txt`: merge 14 second); then 03, 04 and 05; 04 beside 06; 08 beside 09; 10 beside 11 or 12; 16 beside 17 or 18.
-- **One developer:** in order, with 14 moved before 07, so that the PO can listen while part 1 is built.
+| # | Task | Library or screen | Criteria | Needs |
+|---|---|---|---|---|
+| 01 | `RepeatLayer`, the kept joint | `edit` | AC5, AC6; lengths of AC4 | |
+| 02 | Data: the kind, the four functions of time, shapes, pieces, bisection | `shared`: `tracks`, time in `ui/tracks` | AC4, AC10 | |
+| 03 | Project file, version 3 | `shared`: `projects` | AC11 (file) | 02; its test with the real library waits for 04 |
+| 04 | JNI, with the real library | `bridge`, `shared` | AC5, AC6, AC11 (export), on the real library | 01, 02 |
+| 05 | Repeat tool, `Tool`, `Step.use` | `shared`: `tracks` | AC2 (state), AC3, AC4, AC7, AC8, AC9 | 02 |
+| 06 | Window: Tools, Repeat, texts of part 1 | **Tracks window**, panel and large view | AC1, AC2, AC3, AC7, AC12 | 05 |
+| 07 | Both apps, whole-app tests, documents | `android`, `apps/pc` | AC11, AC12; **AC13 by the PO** | 03, 04, 06 |
+| 08 | `GainLayer`, `LoudnessMeter` ([0017](0017-volume-of-sounds.md)) | `edit` | AC19 | 07 |
+| 09 | Data: gains, shapes, `SoundFinder`; file, version 4 | `shared`: `tracks`, `projects` | AC14, AC15 (rules), AC22, AC23 (file, order) | 07 |
+| 10 | JNI: gains, `readLoudness` | `bridge`, `shared` | AC14, AC15, AC19, AC21 (mix, export), AC22, on the real library | 08, 09 |
+| 11 | Volume tool | `shared`: `tracks` | AC15, AC16, AC17, AC23 | 09 |
+| 12 | Window: Volume | **Tracks window**, panel and large view | AC17, AC18, AC20, AC22, AC24 | 11 |
+| 20 | [*Save this sound* turned down](#save-this-sound-turned-down) | `shared`: `tracks`; second line | AC21 (save); AC17 and AC20 of 006 | 10, 12 |
+| 13 | Both apps | `android`, `apps/pc` | AC23, AC24; **AC25 by the PO** | 20 |
+| 14 | `TempoSource`, and `muffledduck stretch` ([0018](0018-tempo-by-splices.md)) | New library `tempo`; `apps/cli` | AC26 (length), AC27, AC28, AC32 (distance); **[files for the PO](0018-tempo-by-splices.md#the-po-listens-task-14-before-any-tempo-screen)** | Nothing. **Beside part 1** |
+| 15 | Data: `Track.tempo`, time; file, version 5 | `shared`: `tracks`, `projects` | AC26, AC31, AC32 (drawing), AC34 (file) | 13 |
+| 16 | `MixWriter`, `SplicePlanner`, JNI, `SplicePlans` | `bridge`, `shared` | AC27 (100%), AC31, AC33, AC34 (export, save) | 14 **accepted by the PO**, 15 |
+| 17 | Tempo tool, percentage of the preparation | `shared`: `tracks` | AC29, AC30, AC33, AC34 (steps, percentage) | 14 accepted, 15 |
+| 18 | Window: Tempo | **Tracks window**, panel, large view, lanes | AC29, AC30, AC34 (text), AC35 | 17 |
+| 21 | [`SpliceSearch`](0018-tempo-by-splices.md#splices-are-prepared-before-) | `shared`: `tracks` | The waits of the design | 16, 17 |
+| 19 | Both apps | `android`, `apps/pc` | AC34, AC35; **AC36 and the two waits by the PO** | 16, 18, 21 |
+| 22 | **Only if eight tracks need more than 20 s in 19:** plans on 4 threads | `bridge` | The wait of eight tracks | 19 |
+
+**What each may change**
+
+| # | Files |
+|---|---|
+| 01 | New `edit/include/muffledduck/edit/Edit.hpp`, `edit/src/RepeatLayer.{hpp,cpp}`, `C/edit/RepeatLayerTest.cpp`; `edit/include/muffledduck/edit/{EditSession,EditedSound}.hpp`, `edit/src/{EditSession,EditedSound,CutLayer}.cpp`, `edit/src/CutLayer.hpp`, `edit/CMakeLists.txt`, `C/CMakeLists.txt`, `C/edit/EditSessionTest.cpp`, `bridge/include/muffledduck/bridge/TrackSound.hpp` |
+| 02 | New `S/tracks/Shapes.kt`, `PT/tracks/ShapesTest.kt`; `S/edit/FrameRange.kt`, `S/tracks/{Track,Placing,Program,EditedTime,NoteBars,TrackPlayer}.kt`, `S/tracks/TracksController.kt` (`when`, `timeOf`), `S/ui/tracks/{TrackWaveform,TrackLanes,TrackNotes,TracksScreen}.kt` (only time) and their tests |
+| 03 | `S/projects/ProjectText.kt`, `PT/projects/{ProjectTextTest,NativeProjectsTest}.kt` |
+| 04 | `bridge/jni/TrackJni.cpp`, `S/tracks/NativeTrackEngine.kt`, `C/bridge/{TrackSound,MixWriter}Test.cpp`, `PT/tracks/NativeTracksTest.kt` |
+| 05 | New `S/tracks/{ToolWindow,RepeatTool}.kt`, `PT/tracks/RepeatToolTest.kt`; `S/tracks/{TracksController,TracksState,TrackHistory,ProjectWork}.kt`, `F/fakes/FakeTracks.kt`, `PT/tracks/{TrackHistory,TracksController,AutotuneController}Test.kt` |
+| 06 | New `S/ui/tracks/{ToolsMenu,RepeatPanel}.kt`, `PT/ui/RepeatPanelTest.kt`; `S/ui/tracks/{TrackPanel,TracksScreen,TrackWaveform,WaveShape,TrackDialogs}.kt`, `S/ui/Phrases.kt`, `PT/ui/*`, `AT/ui/{Tracks,Autotune,Screenshot}Test.kt`, `screenshots.sha256` |
+| 07 | `PT/pc/PcTracksTest.kt`, `AD/TracksTest.kt`, `docs/TESTING_ON_PC.md` |
+| 08 | New `edit/src/GainLayer.{hpp,cpp}`, `edit/include/muffledduck/edit/LoudnessMeter.hpp`, `edit/src/LoudnessMeter.cpp`, `C/edit/{GainLayer,LoudnessMeter}Test.cpp`; `edit/include/muffledduck/edit/Edit.hpp`, `edit/src/EditSession.cpp`, `edit/CMakeLists.txt`, `C/CMakeLists.txt` |
+| 09 | New `S/tracks/{Loudness,SoundFinder}.kt`, `PT/tracks/SoundFinderTest.kt`; `S/edit/FrameRange.kt`, `S/tracks/{Track,Shapes,EditedTime,TrackEngine,TracksController}.kt` (`when` only in the last), `S/projects/ProjectText.kt`, `F/fakes/FakeTracks.kt`, `PT/tracks/ShapesTest.kt`, `PT/projects/ProjectTextTest.kt` |
+| 10 | `bridge/include/muffledduck/bridge/TrackSound.hpp`, `bridge/src/TrackSound.cpp`, `bridge/jni/TrackJni.cpp`, `S/tracks/{NativeTrackEngine,TrackEngine}.kt`, `C/bridge/TrackSoundTest.cpp`, new `PT/tracks/NativeVolumeTest.kt` |
+| 11 | New `S/tracks/VolumeTool.kt`, `PT/tracks/VolumeToolTest.kt`; `S/tracks/{TracksController,TracksState}.kt` |
+| 12 | New `S/ui/tracks/{VolumePanel,VolumeDrag}.kt`, `PT/ui/VolumePanelTest.kt`; the files of 06 |
+| 20 | `S/tracks/{ProjectSession,ProjectWork,TracksState}.kt`, `S/ui/Phrases.kt`, `S/ui/tracks/TracksScreen.kt`, `PT/tracks/{ProjectWork,ProjectWindow}Test.kt`, `PT/projects/NativeProjectsTest.kt`, `PT/ui/VolumePanelTest.kt` |
+| 13 | As 07 |
+| 14 | New `tempo/`, `C/tempo/TempoSourceTest.cpp`, `apps/cli/StretchCommand.cpp`; `CMakeLists.txt`, `C/CMakeLists.txt`, `apps/cli/{CMakeLists.txt,Commands.hpp,main.cpp}` |
+| 15 | `S/tracks/{Track,TimeLine,Placing,Program,TrackEngine,TrackPlayer,TracksState,ProjectWork,ProjectFiles,ProjectSession}.kt`, `S/projects/{ProjectDocument,ProjectText}.kt`, `F/fakes/FakeTracks.kt`, their tests |
+| 16 | New `bridge/include/muffledduck/bridge/SplicePlanner.hpp`, `bridge/src/SplicePlanner.cpp`, `C/bridge/SplicePlannerTest.cpp`, `S/tracks/SplicePlans.kt`, `PT/tracks/NativeTempoTest.kt`; `bridge/{include/muffledduck/bridge,src}/MixWriter.*`, `bridge/jni/TrackJni.cpp`, `bridge/CMakeLists.txt`, `C/CMakeLists.txt`, `S/tracks/NativeTrackEngine.kt`, `C/bridge/MixWriterTest.cpp` |
+| 17 | New `S/tracks/TempoTool.kt`, `PT/tracks/TempoToolTest.kt`; `S/tracks/{TracksController,TracksState,TrackPlayer}.kt` |
+| 18 | New `S/ui/tracks/{TempoPanel,TempoDrag}.kt`, `PT/ui/TempoPanelTest.kt`; the files of 06, `S/ui/tracks/TrackLanes.kt` |
+| 21 | New `S/tracks/SpliceSearch.kt`, `PT/tracks/SpliceSearchTest.kt`; `S/tracks/TracksController.kt`, `PT/tracks/TracksControllerTest.kt` |
+| 19 | As 07 |
+| 22 | `bridge/src/MixWriter.cpp`, `bridge/include/muffledduck/bridge/MixWriter.hpp`, `bridge/CMakeLists.txt`, `C/bridge/MixWriterTest.cpp` |
+
+- **New members of `TrackEngine` and `MixWriting`** come with a default body (null, 0) in 09 and 15, so that `NativeTrackEngine` still builds until 10 and 16 write the real ones.
+- **In parallel, no shared file:** 01, 02 and 14 (01 and 14 both add lines to `C/CMakeLists.txt`: merge 14 second); then 03, 04 and 05; 04 beside 06; 08 beside 09; 10 beside 11 or 12; 16 beside 17 or 18; 21 beside 18.
+- **One developer:** in the order of the first table, with 14 moved before 07, so that the PO can listen while part 1 is built. 15 does not depend on the verdict, but wait for it: without a tempo it is of no use.
+- For every part: the recording's file identical byte for byte, and a log line without a name for each handled error, are tested in 04, 10 and 16.
 - `docs/ARCHITECTURE.md` is updated by the architect once these ADRs are accepted.

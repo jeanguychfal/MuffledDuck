@@ -320,7 +320,7 @@ For all parts (Test)**:** the recording's file is identical, byte for byte; ever
 
 ## Four choices that need the PO
 
-**Not answered yet.** The document and the ADRs follow the recommendations. The costs are the architect's estimates ([0016](../adr/0016-sound-tools.md#if-the-po-chooses-otherwise)). As recommended, the feature is 19 small tasks: 7 for **Repeat**, 6 for **Volume**, 6 for **Tempo**.
+**Not answered yet.** The document and the ADRs follow the recommendations. The costs are the architect's estimates ([0016](../adr/0016-sound-tools.md#if-the-po-chooses-otherwise)). As recommended, the feature is 21 small tasks: 7 for **Repeat**, 7 for **Volume**, 7 for **Tempo**.
 
 | # | Question | Recommended, and drawn here |
 |---|---|---|

@@ -5,7 +5,7 @@
 - **Feature:** 008-sound-tools, part 2
 - **Design doc:** [008-sound-tools](../design/008-sound-tools.md)
 
-The sound side of **Volume**. [0016](0016-sound-tools.md) has the order of edits, the file, the objections and the tasks (08 to 13).
+The sound side of **Volume**. [0016](0016-sound-tools.md) has the order of edits, the file, the objections and the tasks (08 to 13, and 20: *Save this sound* turned down).
 
 ## Context
 
@@ -34,7 +34,7 @@ The sound side of **Volume**. [0016](0016-sound-tools.md) has the order of edits
 
 ### Finding the sounds (`SoundFinder`)
 
-1. `s` = `p` averaged over 3 blocks, centered. `loud` = the 95th percentile of `s` in dB, without what is under -75.
+1. `s` = `p` averaged over 3 blocks, centered. `loud` = in dB, the larger of the 20th loudest `s` (the last one, if there are fewer) and the loudest less 10. Not a percentile: one short sound in a long silence would be lost in it.
 2. `floor` = the quietest average over 20 blocks (0.2 s), without what is under -75: the exact silence of a gap says nothing about the noise.
 3. Nothing above -75, or `loud < -55`: no sound.
 4. `threshold = max(floor + 10, loud - 35, -55)`. If it is above `loud - 10`, there is no pause but silence: `threshold = max(loud - 35, -55)`.
@@ -46,6 +46,8 @@ The sound side of **Volume**. [0016](0016-sound-tools.md) has the order of edits
 | AC14: 40 random tracks of 5 tones and noises, 0 to -18 dB, noise 40 dB under the loudest | 5 sounds in all 40. Limits before step 6 within 0.02 s |
 | Two sounds 0.1 s apart; 0.25 s apart | 1; 2 |
 | 20 tracks of 6 phrases of a saxophone, 20 of a strummed guitar, -14 to +4 dB, 0.3 to 0.9 s apart | 6 in each |
+| One tone of 0.2 to 1 s in 10 s to 2 minutes, noise 36 dB or more under its peak; one of 0.05 s | 1; 1, but the whole track is one sound in the loudest noise |
+| A click in the pause between two phrases | 2 |
 | Silence; noise at -60 dB; at -50 dB and louder | None; none; one |
 | A band, an organ, a melody without a pause | One |
 
@@ -56,6 +58,7 @@ Averages `m` over 40 blocks (0.4 s), one starting at each block, inside the rang
 - **Shared volume:** the median; the mean of the two middle ones for an even number.
 - **A change of volume multiplies the `p` of its range.** So the volumes drawn and evened out after a change need no file. A drag, a held button and an **Undo** too.
 - **Even out:** `gain = shared - volume`, in hundredths of dB, from -30 to +18 dB; a sound met by a limit is counted. A sound within 0.25 dB is left as it is: a second tap changes nothing. The phrases above, evened out and measured again: 0.00 dB apart.
+- **With an autotune that is on**, AC15 is 2.5 dB, not 1: volumes are measured without it. Corrected notes change by -1.4 to +0.4 dB (0013, a voice moved by up to 5 semitones), so two sounds by 1.8 dB; with 0.25 dB for each left as it is, 2.3 at most. Measuring with it would work the correction out for the whole track at each opening.
 
 ### The edit (`GainLayer`)
 
@@ -71,7 +74,8 @@ The range is found by bisection: 8000 gains cost nothing more.
 | A drag, **−** **+** | An edit with one gain, on the selection. If the last edit is this one, by the same use, it is replaced; at 0 dB it goes, with its step |
 | **Even out** | One edit: a gain for each sound whose middle is in the selection if there are two or more, otherwise one for the selection |
 | **Even out all** | One edit, a gain for each sound |
-| **Undo** | If the edits still begin with those of the opening: the energies are worked out again from them. Otherwise as an opening |
+| A track is moved, levelled or muted | Nothing: neither the sounds nor the shared volume change ([0016](0016-sound-tools.md#tools-in-the-app)) |
+| **Undo** | The tool stays open. If the edits still begin with those of the opening: the energies are worked out again from them. Otherwise as an opening |
 | The file cannot be read | `SoundGone`, no change. The tool stays, empty |
 
 ## API
@@ -94,7 +98,7 @@ internal object SoundFinder {
     fun shared(volumes: List<Float>): Float?
     fun changed(loudness: Loudness, gains: List<Gain>): Loudness         // a block belongs to the range that has its middle
 }
-interface TrackEngine { fun loudness(file: File, edits: List<Edit>): Loudness? }     // added
+interface TrackEngine { fun loudness(file: File, edits: List<Edit>): Loudness? = null }   // added. The default goes in task 10
 
 // VolumeTool.kt. Main thread; reads through the window's engine
 data class VolumeState(val finding: Boolean, val sounds: List<FrameRange>, val volumes: List<Float>, val shared: Float?, val changedBy: Int, val notAllTheWay: Int)
@@ -109,7 +113,7 @@ internal class VolumeTool(window: ToolWindow, /* engine, scope, dispatchers as N
 |---|---|
 | `md_tests_edit` | `loudnessOf`: -3.01 dB within 0.05 for 997 Hz at 8, 44.1, 48, 96 and 192 kHz (at 8 kHz within 0.2); 100 Hz and 10 kHz against the formula. `GainLayer`: samples `==` outside its ranges; steps at most 1.1 times those of the tone; any order of reading `==`; 8000 gains; each refusal |
 | `PT/tracks/` | Every row of the two tables above, from energies made in Kotlin; AC16, AC17, AC23; the limits of -30 and +18 |
-| Real library | AC14, AC15 (within 1 dB, measured again from an exported file), AC19, AC21, AC22 |
+| Real library | AC14, AC15 (measured again from an exported file: within 1 dB, and 2.5 with an autotune that moves notes by 5 semitones), AC19, AC21, AC22 |
 | By ear | AC25 |
 
 ## Consequences

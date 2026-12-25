@@ -73,7 +73,12 @@ void MixWriter::open() {
             if (reader->sampleRate() != sound.sampleRate || reader->numFrames() != sound.numFrames) {
                 throw io::WavError("the file has changed");
             }
-            source = edit::editedSound(std::make_unique<FiniteSound>(std::move(reader)), sound.sampleRate, sound.edits);
+            source = std::make_unique<FiniteSound>(std::move(reader));
+            // Under the edits: they cut and fade a sound that is in tune (ADR 0013).
+            if (sound.pitch) {
+                source = std::make_unique<tune::TunedSource>(std::move(source), *sound.pitch, sound.moves);
+            }
+            source = edit::editedSound(std::move(source), sound.sampleRate, sound.edits);
         } catch (const std::bad_alloc&) {
             throw;  // not the sound's fault
         } catch (const std::exception& error) {

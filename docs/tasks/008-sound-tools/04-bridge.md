@@ -21,7 +21,7 @@ Only these may change, plus the dev log `docs/devlog/008-04.md`. Short names as 
 
 Write the tests first: those that the ADR lists for this part, and the criteria below. The ADR has the API, the rules and the thresholds.
 
-Also the test with the real library that 03 left, if any: then its file is part of this task.
+Also the test that 03 left: a project with a Repeat, saved, opened and exported, gives the same file byte for byte (AC11). For it, `PT/projects/NativeProjectsTest.kt` is part of this task.
 
 From the review of 008-02: compare `Shapes` with the peaks of the real library in `NativeTracksTest`. "Never lower" cannot hold within 5 ms of a joint, because `Shapes.repeated` does not know the blends: leave that part out, and say so in the test.
 

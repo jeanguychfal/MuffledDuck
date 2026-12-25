@@ -284,7 +284,7 @@ internal class ChosenNotes(val count: Int, val midi: Int, val played: Double) {
 internal fun rememberChosenNotes(state: TracksState): ChosenNotes? {
     val track = state.current
     val selection = state.selection
-    if (!state.notesShown || track?.autotune?.on != true || selection == null) {
+    if (!state.notesShown || track?.autotune == null || selection == null) {
         return null
     }
     val map = state.pitchMaps.of(track) ?: return null
@@ -342,11 +342,11 @@ private fun NoteStepper(tracks: TracksController, state: TracksState, chosen: Ch
             chosen.name(),
             // Read aloud each time it changes.
             modifier = Modifier.widthIn(min = NOTE_NAME_WIDTH).padding(horizontal = 4.dp)
-                .semantics { liveRegion = LiveRegionMode.Polite }
+                .semantics { }
                 .testTag("notes_name"),
             textAlign = TextAlign.Center,
         )
-        SemitoneButton(Phrases.autotuneHigher, "notes_higher", plus = true, state.ready) { tracks.moveNotes(1) }
+        SemitoneButton(Phrases.autotuneHigher, "notes_higher", plus = true, state.ready) { tracks.moveNotes(2) }
     }
 }
 

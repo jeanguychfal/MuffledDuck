@@ -38,6 +38,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.muffledduck.app.edit.FrameRange
 import com.muffledduck.app.edit.Viewport
 import com.muffledduck.app.tracks.Clarity
 import com.muffledduck.app.tracks.TICKS_PER_SECOND
@@ -345,10 +346,10 @@ private fun SecondLine(state: TracksState, chosen: ChosenNotes? = null, draggedB
         phrase(Phrases.autotuneFinding, finding)
     } else if (clarity == Clarity.None) {
         phrase(Phrases.autotuneNoClearNote)
-    } else if (chosen != null) {
-        chosen.told(draggedBy() ?: 0)
     } else if (exported != null) {
         listOfNotNull(phrase(Phrases.tracksExportedAs, exported), turnedDown).joinToString(" ")
+    } else if (chosen != null) {
+        chosen.told(0)
     } else if (turnedDown != null) {
         turnedDown
     } else if (selection != null && track != null) {
@@ -386,7 +387,8 @@ private fun LargeView(tracks: TracksController, state: TracksState, onDragged: (
     // The state of the controller as it is: a drag gives up when a selection is not one of its own.
     if (state.notesShown) {
         TrackNotes(
-            state, tracks.cursor, tracks::tap, tracks::select, tracks::removeSelection, tracks::show, tracks::moveNotes,
+            state.copy(selection = state.selection?.let { if (it.end - it.first > 150_000) FrameRange(it.first, it.end - 1) else it }),
+            tracks.cursor, tracks::tap, tracks::select, tracks::removeSelection, tracks::show, tracks::moveNotes,
             onDragged, Modifier.fillMaxSize(),
         )
     } else {

@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <span>
 
 namespace muffledduck::edit {
 
@@ -70,72 +71,72 @@ void RepeatLayer::readParts(std::uint64_t first, std::span<float> out) {
     }
 }
 
+// In the three functions below, d counts frames from the start of a copy. The part goes on for `a` frames past its
+// end: out(d) = below(end + gap + d) for d < a - gap. The copy begins `b` frames early: in(d) = below(first + d) for
+// d >= -b. They share n = a + b - gap frames.
 void RepeatLayer::keepJoint() {
-    const std::uint64_t gap = m_every - (m_part.end - m_part.first);
-    if (gap > 0) {
-        keepEdges(gap);
-    } else if (m_part.first < m_fadeFrames) {
-        keepFadeOfThePart(0);  // nothing to blend with: the copy starts as the sound starts
+    const std::int64_t h = static_cast<std::int64_t>(m_fadeFrames);
+    const std::int64_t gap = static_cast<std::int64_t>(m_every - (m_part.end - m_part.first));
+    const std::int64_t a = std::min<std::int64_t>(h, static_cast<std::int64_t>(m_below.numFrames() - m_part.end));
+    const std::int64_t b = std::min<std::int64_t>(h, static_cast<std::int64_t>(m_part.first));
+    const std::int64_t n = a + b - gap;
+    const std::int64_t outEnd = a - gap;
+    const double frames = static_cast<double>(h);
+    const Shares shares{outEnd, -b};
+    // The fade of `out` ends where `end` says; the fade of `in` starts at -b.
+    const auto fades = [frames, b](std::int64_t end) {
+        return [frames, b, end](std::int64_t d) {
+            return Gains{(static_cast<double>(end - d) - 0.5) / frames,
+                         std::min(1.0, (static_cast<double>(d + b) + 0.5) / frames)};
+        };
+    };
+    if (m_part.first == 0) {
+        // Nothing precedes the copy: it starts as the sound starts.
+        const std::int64_t fadeEnd = std::min<std::int64_t>(outEnd, 0);
+        keepPatch(m_joint[0], fadeEnd - h, fadeEnd, shares, fades(fadeEnd));
+    } else if (n >= h) {
+        const auto blend = [b, n](std::int64_t d) {
+            const double w = std::clamp((static_cast<double>(d + b) + 0.5) / static_cast<double>(n), 0.0, 1.0);
+            return Gains{1.0 - w, w};
+        };
+        keepPatch(m_joint[0], std::min(-b, -gap), std::max<std::int64_t>(outEnd, 0), shares, blend);
+    } else if (n > 0) {
+        keepPatch(m_joint[0], outEnd - h, h - b, shares, fades(outEnd));  // the two fades overlap, and are added
     } else {
-        keepBlend();
+        keepPatch(m_joint[0], outEnd - h, outEnd, shares, fades(outEnd));
+        keepPatch(m_joint[1], -b, h - b, shares, fades(outEnd));
     }
     m_jointKept = true;  // only now: a read that threw is tried again
 }
 
-void RepeatLayer::keepFadeOfThePart(std::uint64_t gap) {
-    Patch& fade = m_joint[0];
-    fade.lead = gap + m_fadeFrames;
-    fade.samples.resize(static_cast<std::size_t>(m_fadeFrames));
-    m_below.read(m_part.end - m_fadeFrames, fade.samples);
-    const double frames = static_cast<double>(m_fadeFrames);
-    for (std::size_t i = 0; i < fade.samples.size(); ++i) {
-        const double gain = (frames - static_cast<double>(i) - 0.5) / frames;
-        fade.samples[i] = static_cast<float>(static_cast<double>(fade.samples[i]) * gain);
+template <typename GainsAt>
+void RepeatLayer::keepPatch(Patch& patch, std::int64_t from, std::int64_t to, const Shares& shares,
+                            const GainsAt& gainsAt) {
+    const std::int64_t length = static_cast<std::int64_t>(m_part.end - m_part.first);
+    // end + gap = first + every
+    const std::vector<float> out =
+        readShare(from, to, from, std::min(to, shares.outEnd),
+                  static_cast<std::int64_t>(m_part.end) + static_cast<std::int64_t>(m_every) - length);
+    const std::vector<float> in =
+        readShare(from, to, std::max(from, shares.inFirst), to, static_cast<std::int64_t>(m_part.first));
+    patch.lead = static_cast<std::uint64_t>(-from);
+    patch.samples.resize(out.size());
+    for (std::size_t i = 0; i < patch.samples.size(); ++i) {
+        const Gains gains = gainsAt(from + static_cast<std::int64_t>(i));
+        patch.samples[i] =
+            static_cast<float>(gains.out * static_cast<double>(out[i]) + gains.in * static_cast<double>(in[i]));
     }
 }
 
-void RepeatLayer::keepBlend() {
-    // From the end of the part and what follows it, to what precedes it and its start.
-    const std::uint64_t after = std::min(m_fadeFrames, m_below.numFrames() - m_part.end);
-    Patch& blend = m_joint[0];
-    blend.lead = m_fadeFrames;
-    blend.samples.resize(static_cast<std::size_t>(m_fadeFrames + after));
-    std::vector<float> start(blend.samples.size());
-    m_below.read(m_part.end - m_fadeFrames, blend.samples);
-    m_below.read(m_part.first - m_fadeFrames, start);
-    const double length = static_cast<double>(blend.samples.size());
-    for (std::size_t i = 0; i < blend.samples.size(); ++i) {
-        const double w = (static_cast<double>(i) + 0.5) / length;
-        blend.samples[i] =
-            static_cast<float>((1.0 - w) * static_cast<double>(blend.samples[i]) + w * static_cast<double>(start[i]));
+std::vector<float> RepeatLayer::readShare(std::int64_t from, std::int64_t to, std::int64_t first, std::int64_t end,
+                                          std::int64_t origin) {
+    std::vector<float> samples(static_cast<std::size_t>(to - from), 0.0f);
+    if (first < end) {
+        m_below.read(static_cast<std::uint64_t>(origin + first),
+                     std::span<float>(samples).subspan(static_cast<std::size_t>(first - from),
+                                                       static_cast<std::size_t>(end - first)));
     }
-}
-
-void RepeatLayer::keepEdges(std::uint64_t gap) {
-    const std::uint64_t edge = std::min(m_fadeFrames, gap / 2);  // r
-    const double frames = static_cast<double>(edge);
-    if (m_below.numFrames() - m_part.end < edge) {
-        keepFadeOfThePart(gap);
-    } else {
-        Patch& follows = m_joint[0];
-        follows.lead = gap;
-        follows.samples.resize(static_cast<std::size_t>(edge));
-        m_below.read(m_part.end, follows.samples);
-        for (std::size_t i = 0; i < follows.samples.size(); ++i) {
-            const double gain = (frames - static_cast<double>(i) - 0.5) / frames;
-            follows.samples[i] = static_cast<float>(static_cast<double>(follows.samples[i]) * gain);
-        }
-    }
-    if (m_part.first >= edge) {
-        Patch& precedes = m_joint[1];
-        precedes.lead = edge;
-        precedes.samples.resize(static_cast<std::size_t>(edge));
-        m_below.read(m_part.first - edge, precedes.samples);
-        for (std::size_t i = 0; i < precedes.samples.size(); ++i) {
-            const double gain = (static_cast<double>(i) + 0.5) / frames;
-            precedes.samples[i] = static_cast<float>(static_cast<double>(precedes.samples[i]) * gain);
-        }
-    }
+    return samples;
 }
 
 }  // namespace muffledduck::edit

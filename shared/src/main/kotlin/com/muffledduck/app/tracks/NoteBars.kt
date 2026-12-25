@@ -30,7 +30,7 @@ internal data class NoteBar(
     val kind: BarKind,
 )
 
-/** The notes drawn as bars, and what a move by hand does to the autotune (ADR 0014). Pure functions. */
+/** The notes drawn as bars, and what the corrections by hand do to the autotune (ADR 0014). Pure functions. */
 internal object NoteBars {
     /** In order of time. With the switch off, what is heard is what was played. */
     fun of(track: Track, map: PitchMap): List<NoteBar> {
@@ -114,14 +114,37 @@ internal object NoteBars {
         if (from.isEmpty() || semitones == 0) {
             return null
         }
-        val others = autotune.fixes.filterNot { fix ->
-            from.keys.any { NoteRules.fixOf(map.notes[it], map, listOf(fix)) != null }
-        }
-        val placed = from.map { (index, midi) ->
-            val note = map.notes[index]
-            val middle = (map.marks[note.firstMark] + map.marks[note.endMark - 1]) / 2
-            NoteFix(middle.roundToLong(), midi + semitones)
-        }
+        val others = without(from.keys, autotune.fixes, map)
+        val placed = from.map { (index, midi) -> NoteFix(frameOf(map.notes[index], map), midi + semitones) }
         return autotune.copy(fixes = others + placed)
     }
+
+    /** The autotune of [track] with [notes] left as they were played. Null: they all are already. */
+    fun original(notes: Set<Int>, track: Track, map: PitchMap): Autotune? {
+        val autotune = track.autotune ?: return null
+        val already = notes.all {
+            val fix = NoteRules.fixOf(map.notes[it], map, autotune.fixes)
+            fix != null && fix.midi == null
+        }
+        if (already) {
+            return null
+        }
+        val placed = notes.sorted().map { NoteFix(frameOf(map.notes[it], map), null) }
+        return autotune.copy(fixes = without(notes, autotune.fixes, map) + placed)
+    }
+
+    /** The autotune of [track] with [notes] given back to the key and the strength. Null: none has a fix. */
+    fun automatic(notes: Set<Int>, track: Track, map: PitchMap): Autotune? {
+        val autotune = track.autotune ?: return null
+        val others = without(notes, autotune.fixes, map)
+        return if (others.size == autotune.fixes.size) null else autotune.copy(fixes = others)
+    }
+
+    /** The frame of the fix of a note: its middle, also if a part of it was cut. */
+    private fun frameOf(note: FoundNote, map: PitchMap): Long =
+        ((map.marks[note.firstMark] + map.marks[note.endMark - 1]) / 2).roundToLong()
+
+    /** [fixes] without those of [notes]; those of other notes, and in no note, stay. */
+    private fun without(notes: Set<Int>, fixes: List<NoteFix>, map: PitchMap): List<NoteFix> =
+        fixes.filterNot { fix -> notes.any { NoteRules.fixOf(map.notes[it], map, listOf(fix)) != null } }
 }

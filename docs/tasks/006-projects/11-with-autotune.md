@@ -25,6 +25,7 @@ Agreed between the two Production Managers on 2026-12-24:
 4. *Save this sound* writes the corrected sound, which then has no autotune. It is enabled for a track with autotune and no edit. **Undo** brings back the former sound with its notes.
 5. A track whose sound is missing stays flat, keeps its autotune at the next save, and blocks no other track.
 6. From 006-04: what Save writes of a track is listed twice in `ProjectWork` (`Written` and `saved`): the autotune goes in both. `Program.kt`, `TrackEngine.kt`, `TrackHistory.kt` and `ProgramTest.kt` conflict: keep both sides. `tuning` of `MixPart` is passed by name.
+7. From 006-05 and 006-09: `pitchMaps` follows the map of files in `ProjectSession.saved`; `TopBar` and `SecondLine` conflict. In a project, the second line shows, in this order: messages, the selection, "changes not saved"; 007's hint of the notes view only when there is nothing to save, in place of the project's name.
 
 ## Done when
 

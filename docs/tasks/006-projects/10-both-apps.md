@@ -31,6 +31,8 @@ Short names: `S/` = `shared/src/main/kotlin/com/muffledduck/app/`, `F/` = `share
 1. As in the ADR. Write in the dev log one line per criterion AC1 to AC31: the test that covers it, or *by hand*.
 2. The checks by hand for the phone and the PC, most important first; the time of the first save read in the emulator's log.
 3. In the checks by hand for the PC: a recordings folder that is in OneDrive. Replace a sound, close the window, and look that the former file is gone (from the review of 006-02: Java may not see such a folder as an ordinary one).
+4. "For the next tasks", 10, of [006-03](../../devlog/006-03.md), [006-05](../../devlog/006-05.md) and [006-09](../../devlog/006-09.md): `flush` in the background, `awaitSafetyCopy` in `Closing`, the screen kept on while `saving`.
+5. In the checks by hand: TalkBack in the first screen and the window; the largest text size.
 
 ## Done when
 

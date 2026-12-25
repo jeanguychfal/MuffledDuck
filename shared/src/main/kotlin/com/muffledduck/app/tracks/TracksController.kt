@@ -97,10 +97,10 @@ class TracksController(
 
             override fun onStopped(problem: TracksProblem?) {
                 val s = _state.value
-            // "Saved in" is not said beside what failed afterwards.
-            _state.value = s.copy(
-                playing = false, problem = problem ?: s.problem, savedAs = s.savedAs.takeIf { problem == null },
-            )
+                // "Saved in" is not said beside what failed afterwards.
+                _state.value = s.copy(
+                    playing = false, problem = problem ?: s.problem, savedAs = s.savedAs.takeIf { problem == null },
+                )
             }
 
             override fun onTurnedDown(db: Int) {

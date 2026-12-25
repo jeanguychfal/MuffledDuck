@@ -11,6 +11,8 @@ import androidx.compose.ui.graphics.PixelMap
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toAwtImage
 import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
@@ -103,6 +105,9 @@ class TrackNotesTest {
     private val dragged = mutableStateListOf<Int?>()
     private var bars = 0
 
+    /** From now on, the touch is taken away from the drawing. */
+    private var takes = false
+
     private var slop = 0f
     private var barColor = Color.Unspecified
     private var chosenColor = Color.Unspecified
@@ -129,7 +134,18 @@ class TrackNotesTest {
                 chosenColor = MaterialTheme.colorScheme.primary
                 surface = MaterialTheme.colorScheme.surface
                 lineColor = MaterialTheme.colorScheme.onSurface
-                Surface(Modifier.fillMaxSize()) {
+                // Over the drawing, what the system does when it takes a touch: the events come consumed.
+                val taking = Modifier.pointerInput(Unit) {
+                    awaitPointerEventScope {
+                        while (true) {
+                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                            if (takes) {
+                                event.changes.forEach { it.consume() }
+                            }
+                        }
+                    }
+                }
+                Surface(Modifier.fillMaxSize().then(taking)) {
                     TrackNotes(
                         window.state, window.cursor, window::tap, window::select, window::removeSelection,
                         window::show, moves::add, { dragged.add(it) }, onBars = { bars++ },
@@ -469,7 +485,7 @@ class TrackNotesTest {
 
     /** Up, for a positive [semitones]: past the slop, then that many rows. */
     private fun DesktopComposeUiTest.rows(semitones: Float, row: Float = row()): Offset =
-        Offset(0f, -(slop + semitones * row) * sign(semitones))
+        Offset(0f, -(slop + abs(semitones) * row) * sign(semitones))
 
     private fun assertNothingChosenNorMoved() {
         assertEquals(emptyList<Int>(), moves)
@@ -706,8 +722,9 @@ class TrackNotesTest {
             touch {
                 down(from)
                 moveTo(from + Offset(0f, -100f))
-                cancel()
             }
+            takes = true
+            touch { up() }
             assertEquals(emptyList<Int>(), moves)
             assertNull(dragged.last())
             assertNull(window.state.selection)

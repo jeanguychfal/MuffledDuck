@@ -598,6 +598,8 @@ private class NoteDrag(
         if (hit.note !in chosen) {
             val range = noteRange(hit, track)
             actions.select(range)
+            // Not read back from the state: a second finger may come before the screen is redrawn.
+            changed = true
             chosen = NoteBars.chosen(all, range)
         }
         limits = MoveLimits.of(chosen, track, map)
@@ -649,11 +651,8 @@ private class NoteDrag(
      * come back.
      */
     fun putBack(state: TracksState, actions: Actions, notes: NoteActions) {
-        val wasMoving = limits != null
-        if (wasMoving) {
-            end(notes)
-        }
-        if (!(changed || (wasMoving && state.selection != start.selection)) || !track.isStill(state.current)) {
+        end(notes)
+        if (!changed || !track.isStill(state.current)) {
             return
         }
         changed = false

@@ -211,7 +211,7 @@ internal fun TrackNotes(
 ) {
     val track = state.current
     val map = track?.let { state.pitchMaps.of(it) }
-    val bars = remember(map, track?.edits, track?.autotune, if (mutant == 7) state else null) {
+    val bars = remember(map, track?.edits, track?.autotune) {
         if (track == null || map == null) {
             emptyList()
         } else {
@@ -240,7 +240,7 @@ internal fun TrackNotes(
     var held by remember { mutableStateOf<IntRange?>(null) }
     // Where the notes that are being dragged would go: the MIDI number of each.
     var moving by remember { mutableStateOf<Map<Int, Int>>(emptyMap()) }
-    val shownRows = if (mutant == 6) rows else held ?: rows
+    val shownRows = held ?: rows
     val current = rememberUpdatedState(state)
     val drawnBars = rememberUpdatedState(bars)
     val drawnRows = rememberUpdatedState(rows)
@@ -279,9 +279,9 @@ internal fun TrackNotes(
                         val geometry = NoteGeometry(state.view, track, shownRows, size.width, size.height, this)
                         drawRows(geometry, track.autotune?.key, colors, measurer)
                         drawChosen(geometry, state.selection, colors.chosen)
-                        clipRect(left = if (mutant == 28) 0f else geometry.left, right = if (mutant == 28) size.width else geometry.right) {
+                        clipRect(left = geometry.left, right = geometry.right) {
                             for (shown in bars) {
-                                val midi = if (mutant == 11) null else moving[shown.bar.note]
+                                val midi = moving[shown.bar.note]
                                 // A note being moved is drawn as it will be: placed by hand.
                                 val heard = midi?.toDouble() ?: shown.bar.heard
                                 val kind = if (midi != null) BarKind.ByHand else shown.bar.kind
@@ -300,11 +300,11 @@ internal fun TrackNotes(
 
 /** The rows, those outside the key darker, and their names at the left. */
 private fun DrawScope.drawRows(geometry: NoteGeometry, key: MusicalKey?, colors: NoteColors, measurer: TextMeasurer) {
-    val named = if ((mutant == 17) || geometry.row >= NAMED_ROW.toPx()) 1 else ceil(NAMED_ROW.toPx() / geometry.row).toInt()
+    val named = if (geometry.row >= NAMED_ROW.toPx()) 1 else ceil(NAMED_ROW.toPx() / geometry.row).toInt()
     val style = TextStyle(fontSize = minOf(NAME_SIZE.toPx(), MOST_NAME_SIZE.toPx()).toSp())
     for (midi in geometry.rows) {
         val top = geometry.y(midi + 0.5)
-        if (NoteRules.allowed(midi, if (mutant == 16) null else key) == colors.dark) {
+        if (NoteRules.allowed(midi, key) == colors.dark) {
             drawRect(colors.row, Offset(0f, top), Size(size.width, geometry.row))
         }
         drawRect(colors.line, Offset(0f, top), Size(size.width, ROW_LINE.toPx()))
@@ -354,10 +354,10 @@ private fun DrawScope.drawNote(
     if (rect.right <= geometry.left || rect.left >= geometry.right) {
         return
     }
-    val solid = if (shown.bar.note in chosen && !(mutant == 29)) colors.chosen else colors.bar
-    val color = if (on || (mutant == 20)) solid else solid.copy(alpha = DIMMED_ALPHA)
+    val solid = if (shown.bar.note in chosen) colors.chosen else colors.bar
+    val color = if (on) solid else solid.copy(alpha = DIMMED_ALPHA)
     val corner = CornerRadius(BAR_CORNER.toPx())
-    if (kind == BarKind.Original && !(mutant == 15)) {
+    if (kind == BarKind.Original) {
         val line = HOLLOW_LINE.toPx()
         val inside = rect.deflate(line / 2)
         drawRoundRect(color, inside.topLeft, inside.size, corner, style = Stroke(line))
@@ -365,7 +365,7 @@ private fun DrawScope.drawNote(
         drawRoundRect(color, rect.topLeft, rect.size, corner)
     }
     drawPlayed(geometry, shown, map, if (on) colors.played else colors.played.copy(alpha = DIMMED_ALPHA))
-    if (kind == BarKind.ByHand && !(mutant == 14)) {
+    if (kind == BarKind.ByHand) {
         // In the middle of what is seen of the bar, over the line.
         val middle = (maxOf(rect.left, geometry.left) + minOf(rect.right, geometry.right)) / 2
         drawCircle(colors.surface, DOT_RADIUS.toPx(), Offset(middle, rect.center.y))
@@ -376,7 +376,7 @@ private fun DrawScope.drawNote(
 private fun DrawScope.drawPlayed(geometry: NoteGeometry, shown: ShownBar, map: PitchMap, color: Color) {
     val note = map.notes[shown.bar.note]
     // From the tuning of the map, 440 Hz, to that of the track.
-    val offset = if (mutant == 13) 0.0 else note.midi - shown.bar.played
+    val offset = note.midi - shown.bar.played
     val first = shown.bar.range.first + shown.shift
     val end = shown.bar.range.end + shown.shift
     val path = Path()
@@ -388,7 +388,7 @@ private fun DrawScope.drawPlayed(geometry: NoteGeometry, shown: ShownBar, map: P
         }
         val x = geometry.x(frame - shown.shift)
         val last = drawnAt
-        if (last != null && x - last < (if (mutant == 30) 0f else PLAYED_STEP)) {
+        if (last != null && x - last < PLAYED_STEP) {
             continue
         }
         val y = geometry.y(map.pitches[mark] - offset)
@@ -430,9 +430,9 @@ private fun SpokenNotes(
     val endHere = phrase(Phrases.selectionEndHere)
     val remove = phrase(Phrases.selectionRemove)
     val choose = phrase(Phrases.autotuneChooseHere)
-    val here = if (track != null && (state.notesCanChange || (mutant == 21))) {
+    val here = if (track != null && state.notesCanChange) {
         val frame = track.frameOf(ticks)
-        bars.firstOrNull { frame >= it.bar.range.first && frame < it.bar.range.end + (if (mutant == 22) 1 else 0) }?.bar
+        bars.firstOrNull { frame >= it.bar.range.first && frame < it.bar.range.end }?.bar
     } else {
         null
     }
@@ -487,7 +487,7 @@ private class NoteActions(
 
 /** The part of the sound that choosing [bar] selects. */
 private fun noteRange(bar: NoteBar, track: Track): FrameRange =
-    if (mutant == 24) bar.range else Selections.dragged(bar.range.first, bar.range.end, track.numFrames, track.minFrames)
+    Selections.dragged(bar.range.first, bar.range.end, track.numFrames, track.minFrames)
 
 /** The bar at [position] or within [reach] above or below it: the nearest one. */
 private fun barAt(geometry: NoteGeometry, bars: List<ShownBar>, position: Offset, reach: Float): NoteBar? =
@@ -495,7 +495,7 @@ private fun barAt(geometry: NoteGeometry, bars: List<ShownBar>, position: Offset
         val rect = geometry.bar(shown.bar.range, shown.bar.heard)
         val distance = maxOf(0f, rect.top - position.y, position.y - rect.bottom)
         val across = position.x >= maxOf(rect.left, geometry.left) && position.x <= minOf(rect.right, geometry.right)
-        if (across && distance <= (if (mutant == 5) 0f else reach)) shown.bar to distance else null
+        if (across && distance <= reach) shown.bar to distance else null
     }.minByOrNull { it.second }?.first
 
 /**
@@ -503,7 +503,7 @@ private fun barAt(geometry: NoteGeometry, bars: List<ShownBar>, position: Offset
  * together. Asked from NoteBars, which alone says what a move does.
  */
 private class MoveLimits(private val from: Map<Int, Int>, private val semitones: IntRange) {
-    fun within(by: Int): Int = if (mutant == 23) by else by.coerceIn(semitones)
+    fun within(by: Int): Int = by.coerceIn(semitones)
 
     /** The MIDI number of each note after a move [by] semitones; empty: nothing moves. */
     fun moved(by: Int): Map<Int, Int> = if (by == 0) emptyMap() else from.mapValues { it.value + by }
@@ -562,9 +562,9 @@ private class NoteDrag(
             moved = true
         }
         if (!selecting && limits == null) {
-            if (hit != null && abs(up) > slop && ((mutant == 3) || abs(up) > abs(across))) {
+            if (hit != null && abs(up) > slop && abs(up) > abs(across)) {
                 recognize(hit, state, actions)
-                from = if (mutant == 1) down.position.y else down.position.y + if (up > 0) slop else -slop
+                from = down.position.y + if (up > 0) slop else -slop
             } else if (abs(across) > slop) {
                 selecting = true
                 // Where the finger went down, on the view of that moment.
@@ -573,7 +573,7 @@ private class NoteDrag(
         }
         val limits = limits
         if (limits != null) {
-            val semitone = (if (mutant == 2) row else maxOf(row, with(scope) { LEAST_SEMITONE.toPx() }))
+            val semitone = maxOf(row, with(scope) { LEAST_SEMITONE.toPx() })
             by = limits.within(((from - position.y) / semitone).roundToInt())
             if (by != reported) {
                 reported = by
@@ -595,11 +595,11 @@ private class NoteDrag(
         val map = state.pitchMaps.of(track) ?: return
         val all = bars.map { it.bar }
         var chosen = NoteBars.chosen(all, start.selection)
-        if (hit.note !in chosen && !(mutant == 8)) {
+        if (hit.note !in chosen) {
             val range = noteRange(hit, track)
             actions.select(range)
             // Not read back from the state: a second finger may come before the screen is redrawn.
-            changed = !(mutant == 18)
+            changed = true
             chosen = NoteBars.chosen(all, range)
         }
         limits = MoveLimits.of(chosen, track, map)
@@ -614,16 +614,16 @@ private class NoteDrag(
         notes: NoteActions,
     ) {
         if (limits != null) {
-            if ((by != 0 || (mutant == 10)) && ((mutant == 9) || state.notesCanChange)) {
+            if (by != 0 && state.notesCanChange) {
                 notes.move(by)
             }
             return
         }
         if (!selecting) {
-            if (moved && !(mutant == 27)) {
+            if (moved) {
                 return
             }
-            if (hit != null && !(mutant == 26)) {
+            if (hit != null) {
                 actions.select(noteRange(hit, track))
             } else {
                 actions.tap(geometry(scope, state.view).frameAt(down.position.x))
@@ -634,7 +634,7 @@ private class NoteDrag(
         val drawn = maxOf(1f, scope.size.width - 2 * with(scope) { TIME_MARGIN.toPx() })
         val near = with(scope) { SNAP.toPx() } / drawn * (state.view.end - state.view.first)
         val within = TimeLine.frames(near.toLong(), track.sampleRate)
-        send(Selections.snapped(range, if (mutant == 25) 0L else within, track.numFrames, track.minFrames), actions)
+        send(Selections.snapped(range, within, track.numFrames, track.minFrames), actions)
     }
 
     /** The drag is over, or given up: nothing is being moved any more. */
@@ -642,9 +642,7 @@ private class NoteDrag(
         if (reported != null) {
             reported = null
             notes.preview(emptyMap())
-            if (!(mutant == 12)) {
-                notes.dragged(null)
-            }
+            notes.dragged(null)
         }
     }
 
@@ -720,7 +718,7 @@ private fun Modifier.noteGestures(
             return@awaitEachGesture
         }
         val geometry = NoteGeometry(start.view, track, rows.value, size.width.toFloat(), size.height.toFloat(), this)
-        val hit = if (start.notesCanChange || (mutant == 4)) barAt(geometry, bars.value, down.position, BAR_REACH.toPx()) else null
+        val hit = if (start.notesCanChange) barAt(geometry, bars.value, down.position, BAR_REACH.toPx()) else null
         val drag = NoteDrag(start, track, cursor.value, down, bars.value, hit, geometry.row)
         notes.value.hold(geometry.rows)
         try {
@@ -743,7 +741,7 @@ private fun Modifier.noteGestures(
                 } else {
                     val change = event.changes.firstOrNull { it.id == down.id }
                     val released = change == null || !change.pressed || (mouse && !event.buttons.isPrimaryPressed)
-                    if (change != null && change.takenAway && !(mutant == 19)) {
+                    if (change != null && change.takenAway) {
                         drag.putBack(now, actions.value, notes.value)
                     } else if (change != null && now.ready && track.isStill(now.current)) {
                         drag.move(this, change.position, now, actions.value, notes.value)
@@ -769,6 +767,3 @@ private fun Modifier.noteGestures(
         }
     }
 }
-
-/** Temporary. */
-internal var mutant = 0

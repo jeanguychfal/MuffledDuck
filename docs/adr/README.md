@@ -19,6 +19,9 @@ becomes `Superseded by NNNN`. Start from [TEMPLATE.md](TEMPLATE.md).
 | [0012](0012-tracks-as-data.md) | A track is plain data (its edits included), no sound stays open, time is counted in ticks that every sample rate divides, and one controller holds the window. Task list of the second round of 005 | edit, bridge, shared, android, apps/pc | Accepted by the PM, PO review at delivery |
 | [0013](0013-autotune-sound.md) | Autotune finds the notes once (our YIN, then the best path), and moves single periods of the recording (PSOLA) while it is read, below the edits. No corrected sound is kept | tune, bridge | Accepted by the PM, PO review at delivery |
 | [0014](0014-autotune-in-the-app.md) | Autotune is plain data in the track; the app keeps the notes found, and pure functions decide where each one goes. Objections to the design. Task list of 007 | shared, android, apps/pc, bridge | Accepted by the PM, PO review at delivery |
+| [0016](0016-sound-tools.md) | Repeat and Volume are edits, Tempo is a number of the track above them; the waveform follows from the peaks in memory; project files of versions 3 to 5. Objections to the design. Task list of 008 | edit, bridge, shared, android, apps/pc | Proposed |
+| [0017](0017-volume-of-sounds.md) | Sounds are found from the energy of every 10 ms, weighted as the ear hears, and evened out by one edit | edit, bridge, shared | Proposed |
+| [0018](0018-tempo-by-splices.md) | Another tempo at the same pitch by skipping or repeating a few ms where it is least heard: our own library, no dependency. To be judged by ear before its screens are built | tempo, bridge, shared, apps/cli | Proposed |
 
 Decisions made before this index (YIN, our own FFT, Oboe, miniaudio, lock-free buffers) are explained in
 [plan v1](../brainstorm/plan-v1-realtime.md) and [ARCHITECTURE.md](../ARCHITECTURE.md).

@@ -33,6 +33,7 @@ import androidx.compose.ui.test.runDesktopComposeUiTest
 import androidx.compose.ui.unit.dp
 import com.muffledduck.app.edit.FrameRange
 import com.muffledduck.app.settings.ThemeMode
+import com.muffledduck.app.tracks.Autotune
 import com.muffledduck.app.tracks.Track
 import com.muffledduck.app.ui.tracks.TrackLanes
 import com.muffledduck.app.ui.tracks.TrackWaveform
@@ -477,6 +478,21 @@ class TrackLanesTest {
         window.change(2) { it.copy(muted = true) }
         waitForIdle()
         onNodeWithTag(lane(1)).assertContentDescriptionEquals("sax solo, starts at 0:12.35, 0:04.00 long, muted")
+    }
+
+    @Test
+    fun aLaneSaysAutotuneExactlyWhenItIsOnBeforeMuted() = onTheLanes(EIGHT_SECONDS) {
+        fun label(text: String) = onNodeWithTag(lane(0)).assertContentDescriptionEquals(text)
+        val plain = "guitar_E2, starts at 0:00.00, 0:08.00 long"
+        window.change(1) { it.copy(autotune = Autotune()) }
+        waitForIdle()
+        label("$plain, autotune")
+        window.change(1) { it.copy(muted = true) }
+        waitForIdle()
+        label("$plain, autotune, muted")
+        window.change(1) { it.copy(autotune = Autotune(on = false)) }
+        waitForIdle()
+        label("$plain, muted")
     }
 
     @Test

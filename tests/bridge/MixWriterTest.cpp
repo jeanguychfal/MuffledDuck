@@ -4,6 +4,9 @@
 #include "muffledduck/io/WavAppender.hpp"
 #include "muffledduck/io/WavFile.hpp"
 #include "muffledduck/io/WavReader.hpp"
+#include "muffledduck/mix/ResampledSource.hpp"
+#include "muffledduck/tune/TunedSource.hpp"
+#include "support/MelodySynth.hpp"
 
 #include <gtest/gtest.h>
 
@@ -157,6 +160,45 @@ std::size_t failingSound(MixWriter& writer) {
     }
     ADD_FAILURE() << "no sound failed";
     return 999;
+}
+
+/// A map made by hand of a recording of `numFrames`: two joined notes of marks 100 frames apart, from frame 500 to
+/// 1000 frames before the end.
+std::shared_ptr<const tune::PitchMap> handMap(std::uint64_t numFrames, std::uint32_t sampleRate = kRate) {
+    std::shared_ptr<tune::PitchMap> map = std::make_shared<tune::PitchMap>();
+    map->sampleRate = sampleRate;
+    map->numFrames = numFrames;
+    for (std::uint64_t mark = 500; mark + 1000 <= numFrames; mark += 100) {
+        map->marks.push_back(static_cast<double>(mark));
+        map->pitches.push_back(static_cast<float>(69.0 + 12.0 * std::log2(sampleRate / 100.0 / 440.0)));
+    }
+    const std::uint32_t count = static_cast<std::uint32_t>(map->marks.size());
+    map->notes = {{0, count / 2, map->pitches[0], false}, {count / 2, count, map->pitches[0], true}};
+    return map;
+}
+
+const std::vector<tune::NoteMove> kMoves{{2.0f, 0.0f}, {-3.0f, 0.5f}};
+
+/// The sound tuned, then edited, then converted to `mixRate`: made of the libraries themselves.
+std::vector<float> tunedThenEdited(const std::vector<float>& samples, const Sound& sound, std::uint32_t mixRate) {
+    std::unique_ptr<core::ISampleSource> source = std::make_unique<tune::TunedSource>(
+        std::make_unique<test::MemorySound>(samples), *sound.pitch, sound.moves);
+    source = edit::editedSound(std::move(source), sound.sampleRate, sound.edits);
+    if (sound.sampleRate != mixRate) {
+        source = std::make_unique<mix::ResampledSource>(std::move(source), sound.sampleRate, mixRate);
+    }
+    std::vector<float> out(static_cast<std::size_t>(source->numFrames()));
+    source->read(0, out);
+    return out;
+}
+
+/// The samples as floats, as a file gives them.
+std::vector<float> floatsOf(const std::vector<std::int32_t>& values) {
+    std::vector<float> samples;
+    for (const std::int32_t value : values) {
+        samples.push_back(static_cast<float>(value) / 8388608.0f);
+    }
+    return samples;
 }
 
 /// A folder of its own for each test, removed afterwards.
@@ -672,6 +714,101 @@ TEST_F(MixWriterTest, ATooLoudRangeIsMeasuredAndWrittenOverTheRangeOnly) {
     ASSERT_EQ(result.size(), 2U * kRate);
     EXPECT_NEAR(result.back(), 0.99 * 8388608, 2.0);
     EXPECT_NEAR(result.front(), (1 << 20) * 0.99 * 8388608.0 / kMax, 2.0);
+}
+
+}  // namespace
+
+namespace {
+
+/// A trim, a cut in the middle of a note, and two fades.
+std::vector<Edit> allEdits() {
+    return {{EditKind::Trim, {800, 9500}}, {EditKind::Cut, {2000, 3500}}, {EditKind::FadeIn, {0, 1000}},
+            {EditKind::FadeOut, {6000, 7000}}};
+}
+
+/// The bytes of the 24-bit file of `samples`, as the writer writes it.
+std::string fileOf(const std::vector<float>& samples, std::uint32_t sampleRate, const std::filesystem::path& at) {
+    {
+        io::WavAppender out(at, sampleRate, io::WavAppender::Sync::OnRequest);
+        out.append(samples);
+    }
+    return bytesOf(at);
+}
+
+TEST_F(MixWriterTest, ATunedSoundIsTunedBeforeItsEdits) {
+    const std::vector<std::int32_t> values = tone(10000, 80.0, 0.5);
+    Sound tuned = sound("a.wav", values);
+    tuned.pitch = handMap(values.size());
+    tuned.moves = kMoves;
+    tuned.edits = allEdits();
+
+    const std::vector<std::int32_t> result = mixed({tuned});
+
+    const std::vector<float> wanted = tunedThenEdited(floatsOf(values), tuned, kRate);
+    EXPECT_TRUE(bytesOf(target()) == fileOf(wanted, kRate, file("wanted.wav")));
+    Sound untuned = tuned;
+    untuned.pitch = nullptr;  // the moves are then of no use
+    EXPECT_NE(mixed({untuned}), result);
+}
+
+TEST_F(MixWriterTest, ATunedSoundOfALowerRateIsTunedBeforeItIsConverted) {
+    const std::vector<std::int32_t> values = tone(10000, 80.0, 0.5);
+    Sound tuned = sound("a.wav", values);
+    tuned.pitch = handMap(values.size());
+    tuned.moves = kMoves;
+    tuned.edits = allEdits();
+
+    static_cast<void>(mixed({tuned}, nullptr, 16000));
+
+    const std::vector<float> wanted = tunedThenEdited(floatsOf(values), tuned, 16000);
+    EXPECT_TRUE(bytesOf(target()) == fileOf(wanted, 16000, file("wanted.wav")));
+}
+
+TEST_F(MixWriterTest, ARangeOfATunedSoundIsThatPartOfTheWhole) {
+    const std::vector<std::int32_t> values = tone(20000, 80.0, 0.5);
+    Sound tuned = sound("a.wav", values, 300);
+    tuned.pitch = handMap(values.size());
+    tuned.moves = kMoves;
+    tuned.edits = allEdits();
+    const std::vector<std::int32_t> whole = mixed({tuned});
+
+    for (const auto& [first, end] : {std::pair{0U, 100U}, std::pair{1777U, 1778U}, std::pair{2001U, 7303U}}) {
+        EXPECT_EQ(ranged({tuned}, {first, end}), part(whole, first, end)) << first;
+    }
+}
+
+/// A NaN read by the interpolation would spread to the frames around it.
+TEST_F(MixWriterTest, ASampleThatIsNotANumberIsSilenceBeforeTheSoundIsTuned) {
+    std::vector<float> values = floatsOf(tone(10000, 80.0, 0.5));
+    values[2345] = std::numeric_limits<float>::quiet_NaN();
+    Sound tuned = floatSound("a.wav", values);
+    tuned.pitch = handMap(values.size());
+    tuned.moves = kMoves;
+    values[2345] = 0.0f;
+
+    static_cast<void>(mixed({tuned}));
+
+    EXPECT_TRUE(bytesOf(target()) == fileOf(tunedThenEdited(values, tuned, kRate), kRate, file("wanted.wav")));
+}
+
+TEST_F(MixWriterTest, MovesOrAMapThatDoNotFitNameTheirSound) {
+    const std::vector<std::int32_t> values = tone(10000, 80.0, 0.5);
+    const Sound good = sound("a.wav", values);
+    for (const int fault : {0, 1, 2}) {
+        SCOPED_TRACE(fault);
+        Sound bad = sound("b.wav", values);
+        bad.pitch = handMap(fault == 2 ? values.size() + 1 : values.size());
+        bad.moves = kMoves;
+        if (fault == 0) {
+            bad.moves.pop_back();
+        } else if (fault == 1) {
+            bad.moves.push_back({});
+        }
+        MixWriter writer = writerOf({good, bad});
+
+        EXPECT_EQ(failingSound(writer), 1U);
+        EXPECT_FALSE(std::filesystem::exists(target()));
+    }
 }
 
 }  // namespace

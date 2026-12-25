@@ -497,7 +497,7 @@ class TracksTest {
         val controls = listOf(
             "tracks_back", "tracks_add", "tracks_undo", "tracks_export", "zoom_in", "zoom_out", "play_guitar_E2",
             "tracks_start_minus", "tracks_start", "tracks_start_plus", "tracks_start_here", "tracks_mute",
-            "tracks_remove",
+            "tracks_remove", "tracks_autotune",
         )
         for (tag in controls) {
             compose.onNodeWithTag(tag).assertTouchHeightIsEqualTo(48.dp)

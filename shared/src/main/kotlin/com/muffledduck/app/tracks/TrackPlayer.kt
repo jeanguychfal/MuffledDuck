@@ -246,7 +246,8 @@ internal class TrackPlayer(
         }
         closePlayer()
         val alone = wanted.parts.singleOrNull()
-        if (alone != null && alone.edits.isEmpty() && alone.levelDb == 0 && wanted.end == Long.MAX_VALUE) {
+        val untouched = alone != null && alone.edits.isEmpty() && alone.levelDb == 0 && alone.tuning == null
+        if (alone != null && untouched && wanted.end == Long.MAX_VALUE) {
             val durationMs = alone.recordedFrames * 1000 / alone.sampleRate
             listener.onTurnedDown(0)
             startPlayer(Recording(alone.soundName(), alone.file, alone.file.length(), durationMs))

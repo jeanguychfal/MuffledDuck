@@ -281,4 +281,56 @@ object Phrases {
 
     /** A sound of a project may have the name that was typed: nameUsed would say a recording has it. */
     val soundNameUsed = Phrase("Another sound has this name.")
+
+    // *Save this sound* of a track with an autotune that is not in the written sound (006 with 007).
+    val soundFixesRemovedOff = Phrase("Removes the notes you corrected in Autotune, which is off.")
+    val soundFixesRemoved = Phrase("Removes the notes you corrected in Autotune.")
+
+
+    // Autotune of a track. "Cancel", "OK", "A4 = …" and "Concert pitch · written …" are above.
+    val autotune = Phrase("Autotune")
+
+    /** After the name in a lane, and at the end of its spoken label. */
+    val autotuneInLane = Phrase("autotune")
+    val autotuneKey = Phrase("Key")
+    val autotuneAllNotes = Phrase("All 12 notes")
+    val autotuneMajor = Phrase("Major")
+    val autotuneMinor = Phrase("Minor")
+
+    /** A key by name, with its note: "C major". */
+    val autotuneMajorKey = Phrase("%1\$s major")
+    val autotuneMinorKey = Phrase("%1\$s minor")
+    val autotuneStrength = Phrase("Strength %1\$d%%")
+    val autotuneNoChange = Phrase("No change")
+    val autotuneLight = Phrase("Light")
+    val autotuneNatural = Phrase("Natural")
+    val autotuneTight = Phrase("Tight")
+    val autotuneRobotic = Phrase("Robotic")
+    val autotuneDone = Phrase("Done")
+    val autotuneFinding = Phrase("Finding the notes… %1\$d%%")
+    val autotuneOffHint = Phrase("Switched off: the original is heard.")
+    val autotuneNoClearNote = Phrase("No clear note found: one note at a time only.")
+    val autotuneFewClearNotes = Phrase("Few clear notes: chords cannot be tuned.")
+
+    // Spoken only.
+    val autotuneOf = Phrase("Autotune of %1\$s")
+    val autotuneKeyChange = Phrase("Key, %1\$s, change")
+    val autotuneStrengthSpoken = Phrase("Strength %1\$d%%, %2\$s")
+
+    // The notes of an autotune. "Unselect" is above.
+    val autotuneNotesHint = Phrase("Tap a note. ▶ to hear, switch off to compare.")
+
+    /** The note chosen, the note played and how far from it in cents: "D4, played C♯4 +38 cents". */
+    val autotuneNotePlayed = Phrase("%1\$s, played %2\$s %3\$+d cents")
+    val autotuneNotes = Phrase("%1\$d notes")
+    val autotuneAutomatic = Phrase("Automatic")
+    val autotuneOriginal = Phrase("Original")
+
+    // Spoken only.
+    val autotuneLower = Phrase("One semitone lower")
+    val autotuneHigher = Phrase("One semitone higher")
+    val autotuneChooseHere = Phrase("Choose the note here")
+
+    /** The large view with the notes, as "Waveform, %1\$s long". */
+    val autotuneNotesLabel = Phrase("Notes, %1\$s long")
 }

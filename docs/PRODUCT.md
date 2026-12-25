@@ -17,7 +17,7 @@ Unmix has the most unknowns: its design may start earlier, alongside another fea
 | [004-edit-tab-import](#004-edit-tab-import) | Merged into `main` on 2026-12-24 | Edit tab, phone and PC: opens a recording, or imports a WAV, MP3 or FLAC as a mono copy |
 | [005-mix](#005-mix) | Merged into `main` on 2026-12-24 | One window in the Edit tab, phone and PC, to edit and mix up to 8 tracks; **Export** builds the audio file |
 | [006-projects](#006-projects) | In development | Save the work as a small project file, organize sounds by project, save an edited sound back |
-| Autotune | Not started | Pitch detection. Pitch shifting is missing |
+| [007-autotune](#007-autotune) | Merged into `main` on 2026-12-25 | Pitch detection |
 | Unmix a file into tracks | Not started | [Brainstorm](brainstorm/plan-v2-separation.md) |
 
 ### 001-record-audio
@@ -134,6 +134,29 @@ Decided by the PO: each project has its own copy of its sounds, and saving is a 
 Built at the same time as 007-autotune, each on its own branch from `main`. The second one to be merged brings `main` into its branch, in an integration task
 of its own: a project must then also keep the autotune of each track.
 
+### 007-autotune
+
+Correct the pitch of a track, as an editing tool of the tracks window. On the phone and the PC, from the same shared screens.
+
+1. **Automatic:** the user chooses a key and scale, or all 12 notes, and how strong the effect is. Every note is pulled to the nearest allowed one.
+2. **Note by note:** the app shows the detected notes, and the user corrects single ones.
+
+- For a singing voice, the tenor sax and the guitar, one note at a time. The voice has no detection profile yet.
+- As for the other edits: heard at once in the mix, covered by **Undo**, and recordings are never changed.
+- Not included: chords, correction live while recording, harmonies.
+
+[Design](design/007-autotune.md), with the [choices made for the PO](design/007-autotune.md#choices-made-for-the-po). Tasks 01 to 09 are the automatic part, usable alone; 10 to 14 are note by note.
+
+**Checks by hand** (AC22 and AC33): [the PC and the phone](TESTING_ON_PC.md).
+
+**Built at the same time as 006**, in another session with its own Production Manager. Agreed between the two on 2026-12-24:
+
+- Each on its own branch from `main`, 1 developer each. New fields come last and are passed by name; no code is moved outside a task.
+- The second to reach `main` integrates the other, in one task with a full run of CI. Expected: 006, as its task 11. If 006 is first, it is the last task of 007.
+- The integration covers: autotune in the project file, in the safety copy and in "changes not saved"; `pitchMaps` that follow the files after a save; the search for notes when a project is opened, but for a sound that is missing;
+  *Save this sound* with the correction, and then without autotune; its Undo; limits on corrections read from a file.
+- 006 is told of any change to `Autotune` or `NoteFix`: its file format holds them.
+
 ## Backlog
 
 Ideas accepted by the PO for later, not designed yet.
@@ -155,6 +178,9 @@ Newest first. The PM adds a line for each decision.
 |---|---|---|
 | 2026-12-24 | 006 approved, with the recommended choices: takes go to the recordings; a sound that several tracks use is saved as a copy, not replaced; backup or sharing of a project later; **Save** is the main button. The edit tools stay hidden until a part is selected | [Design](design/006-projects.md#four-choices-that-need-you) |
 | 2026-12-24 | 006: a project keeps its own copy of each sound, so "replace" changes only that copy and base sounds stay intact. A **Save** button, plus a safety copy: work not saved is offered back after a crash or a closing. The weekly usage limit is ignored for this feature; design and approval come first | [006](#006-projects) |
+| 2026-12-24 | 007: autotune is built now, before projects (006) and unmix. It is a tool of the Edit tab, automatic first, then note by note, for singing voice, tenor sax and guitar melodies | [007](#007-autotune) |
+| 2026-12-24 | 007: built without the PO's approval of the design. The PM settles open points with the simplest choice and lists them on the pull request into `main`, which the PO reviews and merges | [007](#007-autotune) |
+| 2026-12-24 | 007: the weekly usage limit is ignored for this work, at 85% when it started; the 5-hour limit still applies | [007](#007-autotune) |
 | 2026-12-24 | 005, second round: the split into five tasks goes ahead without the PO's approval of the design. The PO is away and reviews the final result on the same pull request. The weekly usage limit is ignored for this work; the 5-hour limit still applies | [second round](#second-round-from-the-pos-review-of-2026-12-24) |
 | 2026-12-24 | 005, after the first version: the mix and the editor become one window; sounds are chosen with a picker; a start time must be faster to set. Saving a mix (a small file that refers to its sounds) is not the same as building the final audio file | [second round](#second-round-from-the-pos-review-of-2026-12-24) |
 | 2026-12-24 | Sounds are organized by folder or project. Base sounds are never changed. In a project, a sound is edited and saved back, and the user chooses to replace it or to save a copy. This will replace "every save makes a new recording" of 003 | [006](#006-projects) |

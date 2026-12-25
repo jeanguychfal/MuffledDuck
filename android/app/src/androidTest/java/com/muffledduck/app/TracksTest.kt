@@ -4,11 +4,14 @@ import android.Manifest
 import android.content.pm.ActivityInfo
 import android.util.Log
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.TouchInjectionScope
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -29,6 +32,10 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.Collections
 import java.util.concurrent.atomic.AtomicLong
+import kotlin.math.PI
+import kotlin.math.pow
+import kotlin.math.roundToInt
+import kotlin.math.sin
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
@@ -46,6 +53,18 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 private const val RATE = 48_000
+
+/** What is played by a melody of the autotune, as MIDI numbers: each 30 to 40 cents off a note. */
+private val PLAYED = listOf(57.35, 59.70, 62.30, 63.70)
+
+/** The frames from one note of a melody to the next, of which the last tenth of a second is silent. */
+private const val NOTE_FRAMES = RATE * 6 / 10
+
+/** The rows of the notes of the melody as they are first drawn: two more than the notes on each side. */
+private val ROWS = 55..66
+
+/** 4 minutes of the melody: its search is still running a while after it has started. */
+private const val LONG_MELODIES = 100
 
 /**
  * The window of the tracks through the whole app, on a device: the real library, files, player and microphone. The
@@ -110,6 +129,8 @@ class TracksTest {
         onMain {
             tracks.closePicker()
             tracks.pause()
+            // A search for notes, left by a test that failed, keeps the window open.
+            tracks.closeAutotune()
             tracks.leave()
             tracks.answer(Answer.Close)
         }
@@ -176,6 +197,35 @@ class TracksTest {
                 }
                 it.write(samples)
             }
+        }
+    }
+
+    /** A mono 24-bit recording of [times] the four notes of [PLAYED], each of 0.5 s with two harmonics. */
+    private fun melody(name: String, times: Int) {
+        val once = ByteArray(PLAYED.size * NOTE_FRAMES * 3)
+        val length = RATE / 2
+        val ramp = RATE / 100
+        PLAYED.forEachIndexed { note, midi ->
+            val step = 2 * PI * 440.0 * 2.0.pow((midi - 69) / 12) / RATE
+            for (i in 0 until length) {
+                val level = minOf(1.0, i.toDouble() / ramp, (length - i).toDouble() / ramp)
+                val sample = sin(step * i) + 0.5 * sin(2 * step * i) + 0.25 * sin(3 * step * i)
+                val value = (1_500_000 * level * sample).roundToInt()
+                val at = 3 * (note * NOTE_FRAMES + i)
+                once[at] = value.toByte()
+                once[at + 1] = (value shr 8).toByte()
+                once[at + 2] = (value shr 16).toByte()
+            }
+        }
+        val dataSize = times * once.size
+        val header = ByteBuffer.allocate(44).order(ByteOrder.LITTLE_ENDIAN)
+        header.put("RIFF".toByteArray()).putInt(36 + dataSize).put("WAVE".toByteArray())
+        header.put("fmt ".toByteArray()).putInt(16).putShort(1).putShort(1).putInt(RATE)
+        header.putInt(RATE * 3).putShort(3).putShort(24)
+        header.put("data".toByteArray()).putInt(dataSize)
+        File(folder, "$name.wav").outputStream().use { out ->
+            out.write(header.array())
+            repeat(times) { out.write(once) }
         }
     }
 
@@ -256,6 +306,25 @@ class TracksTest {
         tap("more_export", "the export dialog") { exists("export_dialog") }
         compose.tapOn("export_confirm")
     }
+
+    /** On the drawing of the notes: the middle of the note [index] of the melody, at the pitch [midi]. */
+    private fun TouchInjectionScope.onNote(index: Int, midi: Int): Offset {
+        val across = (index * NOTE_FRAMES + RATE / 4f) / (PLAYED.size * NOTE_FRAMES)
+        return Offset(width * across, height * (ROWS.last - midi + 0.5f) / ROWS.count())
+    }
+
+    /** A finger on the note [index], shown at [midi], dragged one semitone up. */
+    private fun dragNoteUp(index: Int, midi: Int) {
+        compose.settle()
+        compose.onNodeWithTag("notes_drawing").performTouchInput {
+            val from = onNote(index, midi)
+            // One row, and never less than 16 dp, past the slop.
+            val semitone = maxOf(height.toFloat() / ROWS.count(), 16.dp.toPx())
+            swipe(from, from - Offset(0f, semitone + viewConfiguration.touchSlop), 300)
+        }
+    }
+
+    private fun fixes(): List<Int?> = current().autotune!!.fixes.map { it.midi }
 
     /** The frames of a mono 24-bit file written by the app. */
     private fun framesOf(file: File): Long = (file.length() - 44) / 3
@@ -500,6 +569,133 @@ class TracksTest {
             assertEquals("the sound, the export and the take: ${newFiles()}", 3, newFiles().size)
             assertTrue(newFiles().toString(), newFiles().all { it.endsWith(".wav") })
             assertEquals(44 + 120L * RATE * 3, File(folder, "mix exported.wav").length())
+        }
+    }
+
+    @Test
+    fun aMelodyIsTunedHeardCutUndoneAndExported() {
+        melody("melody", 1)
+        val source = File(folder, "melody.wav")
+        val original = source.readBytes()
+        filesBefore = files() - "melody.wav"
+
+        openEditTab().use {
+            tap("edit_row_melody", "the window") { state().tracks.size == 1 && exists("waveform") }
+            tap("tracks_autotune", "the notes found and the autotune on") {
+                current().autotune?.on == true && exists("autotune_switch")
+            }
+            assertEquals(PLAYED.size, state().pitchMaps.values.single().notes.size)
+
+            // What happens while it plays is collected, as it may be over when Compose lets the test go on.
+            val positions = Collections.synchronizedSet(mutableSetOf<Long>())
+            val watching = CoroutineScope(Dispatchers.Unconfined)
+            watching.launch { tracks.cursor.collect { positions.add(it) } }
+            compose.tapOn("play_melody")
+            poll("the tuned melody heard to its end") { positions.any { it > 0 } && !state().playing }
+            watching.cancel()
+            assertNull(state().problem)
+            val heard = preview.readBytes()
+            assertFalse("the sound as recorded", heard.contentEquals(original))
+
+            tap("autotune_done", "the usual panel") { !state().autotuneOpen && !exists("autotune_switch") }
+            onMain { tracks.select(FrameRange(NOTE_FRAMES.toLong(), 2L * NOTE_FRAMES)) }
+            tap("tracks_cut", "the cut") { edits() == 1 && !state().busy }
+            assertEquals((PLAYED.size - 1L) * NOTE_FRAMES, current().numFrames)
+            tap("tracks_undo", "the undo of the cut") { edits() == 0 && !state().busy }
+            assertTrue(current().autotune?.on == true)
+
+            export()
+            waitUntil("the new recording") { state().exportedAs != null }
+            val saved = record.recordings.value!!.first()
+            assertArrayEquals("what was heard is what is exported", heard, saved.file.readBytes())
+            assertArrayEquals("the original has changed", original, source.readBytes())
+        }
+    }
+
+    /** Part 2: the drawing and the buttons of the notes, with the real library. */
+    @Test
+    fun aNoteIsCorrectedByHandHeardAndExported() {
+        melody("notes", 1)
+        val source = File(folder, "notes.wav")
+        val original = source.readBytes()
+        filesBefore = files() - "notes.wav"
+
+        openEditTab().use {
+            tap("edit_row_notes", "the window") { state().tracks.size == 1 && exists("waveform") }
+            tap("tracks_autotune", "the notes in the place of the waveform") {
+                current().autotune?.on == true && exists("notes_drawing")
+            }
+
+            // The second note, which goes to C4: a tap chooses it, + and a drag move it.
+            compose.onNodeWithTag("notes_drawing").performTouchInput { click(onNote(1, 60)) }
+            waitUntil("the note chosen") { exists("notes_name") }
+            compose.onNodeWithTag("notes_name").assertTextEquals("C4")
+            tap("notes_higher", "a semitone up") { fixes() == listOf(61) }
+            compose.onNodeWithTag("notes_name").assertTextEquals("C♯4")
+            dragNoteUp(1, 61)
+            waitUntil("another semitone up, by a drag") { fixes() == listOf(62) }
+            compose.onNodeWithTag("notes_name").assertTextEquals("D4")
+            tap("notes_original", "the note as played") { fixes() == listOf<Int?>(null) }
+            tap("notes_automatic", "the note automatic again") { fixes().isEmpty() }
+            tap("tracks_undo", "the undo") { fixes() == listOf<Int?>(null) }
+            tap("tracks_undo", "the second undo") { fixes() == listOf(62) }
+
+            // From the start, so that every position that is seen after it is one of the playback.
+            onMain {
+                tracks.removeSelection()
+                tracks.tap(0)
+            }
+            val positions = Collections.synchronizedSet(mutableSetOf<Long>())
+            val watching = CoroutineScope(Dispatchers.Unconfined)
+            watching.launch { tracks.cursor.collect { positions.add(it) } }
+            compose.tapOn("play_notes")
+            poll("the corrected melody heard to its end") { positions.any { it > 0 } && !state().playing }
+            watching.cancel()
+            assertNull(state().problem)
+            val heard = preview.readBytes()
+
+            export()
+            waitUntil("the new recording") { state().exportedAs != null }
+            val saved = record.recordings.value!!.first()
+            assertArrayEquals("what was heard is what is exported", heard, saved.file.readBytes())
+            assertArrayEquals("the original has changed", original, source.readBytes())
+        }
+    }
+
+    @Test
+    fun backAndATakeDuringASearchLeaveTheTrackAsItWas() {
+        melody("long melody", LONG_MELODIES)
+        filesBefore = files() - "long melody.wav"
+
+        openEditTab().use {
+            tap("edit_row_long melody", "the window") { state().tracks.size == 1 && exists("waveform") }
+            val before = current()
+
+            compose.tapOn("tracks_autotune")
+            poll("the search under way") { (state().finding ?: 0) > 0 }
+            // The handler of the back button is that of the composition that shows the search.
+            compose.drawFrame()
+            device.pressBack()
+            waitUntil("the usual panel, the search given up") { !state().autotuneOpen && state().finding == null }
+            assertEquals(before, current())
+            assertTrue(state().pitchMaps.isEmpty())
+
+            compose.tapOn("tracks_autotune")
+            poll("the search under way again") { (state().finding ?: 0) > 0 }
+            onMain { record.record() }
+            poll("1 s of the take") {
+                record.state.value.phase == TakePhase.Recording && record.state.value.elapsedSeconds >= 1
+            }
+            assertNull(state().finding)
+            assertEquals(before, current())
+            assertTrue(state().pitchMaps.isEmpty())
+            tap("record_strip_stop", "the take saved") { record.state.value.phase == TakePhase.Idle }
+            assertNull(state().problem)
+
+            // The panel is still there, and its switch searches anew.
+            compose.tapOn("autotune_switch")
+            waitUntil("the notes found and the autotune on", timeoutMs = 60_000) { current().autotune?.on == true }
+            assertEquals(PLAYED.size * LONG_MELODIES, state().pitchMaps.values.single().notes.size)
         }
     }
 }

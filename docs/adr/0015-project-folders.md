@@ -195,6 +195,39 @@ All on `audio-control`. `Disk` does each operation, so a test can stop at each o
 - **After a rename or a delete of a project**, as after making its folder, the folder of projects is synced.
 - **Delete of a damaged or newer project:** nobody knows whose the files are. On the PC it is refused (`canDelete` is false). On the phone, whose folder is private (`privateFolder`), everything in the folder goes, after the same rename; a link is deleted, never followed.
 
+### Autotune (007, task 006-11)
+
+A `[track]` whose sound has an autotune has these lines after its edits. The file, project or safety copy, is then
+`version=2`; without any, it stays `version=1`, byte for byte, and a version of the app without autotune reads it.
+
+```
+autotune=on
+key=11 minor
+strength=85
+a4=441500
+fix=500 62
+fix=90000 original
+```
+
+| Key | Meaning | Limit |
+|---|---|---|
+| `autotune` | The switch: `on` or `off`. Without it the track never had one, and the other lines are damage | once at most |
+| `key` | Tonic 0 = C to 11, and `major` or `minor`. Absent: all 12 notes | once at most |
+| `strength` | 0 to 100 | once |
+| `a4` | Thousandths of Hz | 430000 to 450000, once |
+| `fix` | A frame of the recording and a MIDI note, or `original`; in the order of the data, where the last wins | frame 0 to `frames`; note 0 to 127; 16000 lines (`MAX_FIXES`) |
+
+- The limit of fixes keeps 8 tracks within the 4 MB of the file. The app refuses a correction that would pass it.
+  Lines: the limit of a file of version 2 is higher by what the fixes need.
+- *What changes not saved compares* has the autotune too: all of it, switched off included.
+- **After a save** the notes found follow the copies of their sounds: nothing is searched again.
+- **Open and Continue:** the notes of every track with an autotune, on or off, are searched before the window is ready,
+  one recording after the other, with one percentage. The window can be left meanwhile; a take stops the search, which
+  starts again after it. A sound that did not open is not searched and keeps its autotune. If a search fails, the sound
+  is said as gone, and nothing with that track, switched on, is played or exported: it would be without its correction.
+- **Save this sound** writes the corrected sound; the track then has no autotune. It is enabled by edits, or by an
+  autotune that changes the sound; never while an autotune is on whose notes are not found.
+
 ### The safety copy
 
 - **Same format**, first line `MuffledDuck unsaved work`; `project=Jam` if there is one; each `[sound]` has `in=recordings` or `in=project Jam`. It has the listed sounds too, used or not. It holds no audio and no path. Its `saved` is that of the project as the window has it; 0 if it has none.
@@ -252,7 +285,7 @@ Everything is Kotlin, in `shared/`. Failures are values: only `Disk` throws, and
 sealed interface Place { data object Own : Place; data object Recordings : Place; data class Project(val name: String) : Place }   // Own: in a project file only
 data class SoundRef(val name: String, val file: String, val place: Place = Place.Own, val made: OwnedFile? = null)   // made: null if never made, and in a safety copy
 data class SavedTrack(val sound: Int, val sampleRate: Int, val recordedFrames: Long, val scale: Int, val edits: List<Edit>,        // sound: index from 0
-                      val start: Long, val levelDb: Int, val muted: Boolean)
+                      val start: Long, val levelDb: Int, val muted: Boolean, val autotune: Autotune? = null)
 data class OwnedFile(val file: String, val bytes: Long, val modifiedMs: Long)
 data class ProjectDocument(val work: String, val revision: Long, val savedAtMs: Long, val sounds: List<SoundRef>, val tracks: List<SavedTrack>,
                            val leftovers: List<OwnedFile> = emptyList(), val project: String? = null)                                // project: safety copy only

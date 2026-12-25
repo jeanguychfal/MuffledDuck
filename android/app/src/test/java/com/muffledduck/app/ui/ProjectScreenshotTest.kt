@@ -84,6 +84,7 @@ class ProjectScreenshotTest {
             app.audio, app.recorder, app.folder, app.calls, app.player, FakeRecordingSharer(),
             CoroutineScope(Dispatchers.Unconfined), Dispatchers.Unconfined, postToMain = { it() },
             previewFile = app.preview, trackEngine = engine,
+            importDispatcher = Dispatchers.Unconfined, pitchEngine = app.pitch,
             projectsFolder = app.projects, safetyFile = app.safety,
         )
     }
@@ -300,6 +301,19 @@ class ProjectScreenshotTest {
         page("project_changes_$size")
     }
 
+    /** 006 with 007: a track of a project whose autotune was turned on and not saved yet. */
+    private fun windowAutotune(size: String) {
+        window()
+        ui {
+            record.tracks.openAutotune(440f)
+            record.tracks.closeAutotune()
+        }
+        for (tag in listOf("tracks_save", "tracks_info", "tracks_autotune")) {
+            assertWhole(tag)
+        }
+        page("project_autotune_$size")
+    }
+
     private fun windowLargeText(size: String) {
         window(largeText = true)
         change()
@@ -424,6 +438,8 @@ class ProjectScreenshotTest {
     fun windowChangesSmallPortrait() = windowChanges("small_portrait")
     @Test @Config(qualifiers = RecordToolTest.SMALL_LANDSCAPE)
     fun windowChangesSmallLandscape() = windowChanges("small_landscape")
+    @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
+    fun windowAutotuneSmallPortrait() = windowAutotune("small_portrait")
     @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
     fun windowLargeTextSmallPortrait() = windowLargeText("small_portrait")
     @Test @Config(qualifiers = RecordToolTest.SMALL_LANDSCAPE)

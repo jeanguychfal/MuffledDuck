@@ -4,6 +4,7 @@ import com.muffledduck.app.projects.Make
 import com.muffledduck.app.projects.Place
 import com.muffledduck.app.projects.ProjectDocument
 import com.muffledduck.app.projects.ProjectSound
+import com.muffledduck.app.projects.ProjectText
 import com.muffledduck.app.projects.SaveOutcome
 import com.muffledduck.app.projects.SaveRequest
 import com.muffledduck.app.projects.SavedTrack
@@ -31,6 +32,7 @@ internal class ProjectWork(private val projects: File?) {
         val start: Long,
         val levelDb: Int,
         val muted: Boolean,
+        val autotune: Autotune?,
     )
 
     /** What the last [request] was made of, until [afterSave]. */
@@ -80,7 +82,7 @@ internal class ProjectWork(private val projects: File?) {
         check(!continued) { "opened comes before resumed" }
         this.name = name
         this.sounds = sounds
-        savedTracks = saved?.tracks?.map { written(sounds[it.sound].file, it.edits, it.start, it.levelDb, it.muted) }
+        savedTracks = saved?.tracks?.map { written(sounds[it.sound].file, it) }
         savedAtMs = saved?.savedAtMs ?: 0
     }
 
@@ -105,7 +107,7 @@ internal class ProjectWork(private val projects: File?) {
 
     /** True if Save would write other tracks than those of the last save. */
     fun isUnsaved(tracks: List<Track>): Boolean =
-        savedTracks != tracks.map { written(it.recording.file, it.edits, it.start, it.levelDb, it.muted) }
+        savedTracks != tracks.map { written(it.recording.file, saved(it, 0)) }
 
     /**
      * For the first save and Save as: the first track's name, or without a project that of the one whose folder has
@@ -148,7 +150,8 @@ internal class ProjectWork(private val projects: File?) {
      * Save as, which copies every sound.
      *
      * *Save this sound*: [written] is the sound worked out from the edits of the track [of], under its own shown name
-     * for a copy. With [replace] it takes the place of the track's sound, which no other track may use.
+     * for a copy. With [replace] it takes the place of the track's sound, which no other track may use. That track
+     * then has the autotune [kept].
      */
     fun request(
         name: String?,
@@ -157,6 +160,7 @@ internal class ProjectWork(private val projects: File?) {
         written: ProjectSound? = null,
         of: Int? = null,
         replace: Boolean = false,
+        kept: Autotune? = null,
     ): SaveRequest {
         val target = requireNotNull(name ?: this.name) { "no project to save into" }
         require((written == null) == (of == null)) { "a written sound and its track go together" }
@@ -185,7 +189,9 @@ internal class ProjectWork(private val projects: File?) {
         val saved = tracks.map { track ->
             if (written != null && track.id == of) {
                 val frames = requireNotNull(lengthAfter(track.recordedFrames, track.edits)) { "an edit is out" }
-                saved(track, entries.indexOf(written)).copy(recordedFrames = frames, edits = emptyList())
+                // What of its autotune is not in the written sound: see NoteRules.kept.
+                saved(track.copy(autotune = kept), entries.indexOf(written))
+                    .copy(recordedFrames = frames, edits = emptyList())
             } else {
                 saved(track, indexes.getValue(track.recording.file))
             }
@@ -228,9 +234,7 @@ internal class ProjectWork(private val projects: File?) {
         history.moved(files, added)
 
         val document = request.document(outcome.sounds.map { SoundRef(it.name, it.file.name) })
-        savedTracks = document.tracks.map {
-            written(outcome.sounds[it.sound].file, it.edits, it.start, it.levelDb, it.muted)
-        }
+        savedTracks = document.tracks.map { written(outcome.sounds[it.sound].file, it) }
         name = request.name
         savedAtMs = outcome.savedAtMs
         tidy.add(request.name)
@@ -238,8 +242,11 @@ internal class ProjectWork(private val projects: File?) {
         val tracks = made.tracks.map { track ->
             if (made.written != null && track.id == made.of) {
                 val new = outcome.sounds[request.sounds.indexOf(made.written)]
-                val frames = document.tracks[made.tracks.indexOf(track)].recordedFrames
-                track.copy(recording = new, recordedFrames = frames, edits = emptyList(), numFrames = frames)
+                val saved = document.tracks[made.tracks.indexOf(track)]
+                track.copy(
+                    recording = new, recordedFrames = saved.recordedFrames, edits = emptyList(),
+                    numFrames = saved.recordedFrames, autotune = saved.autotune,
+                )
             } else {
                 files[track.recording.file]?.let { track.copy(recording = it) } ?: track
             }
@@ -248,14 +255,16 @@ internal class ProjectWork(private val projects: File?) {
         return Moved(tracks, files)
     }
 
-    private fun written(file: File, edits: List<Edit>, start: Long, levelDb: Int, muted: Boolean): Written =
-        Written(file.path.lowercase(Locale.ROOT), edits, start, levelDb, muted)
+    private fun written(file: File, track: SavedTrack): Written =
+        Written(
+            file.path.lowercase(Locale.ROOT), track.edits, track.start, track.levelDb, track.muted, track.autotune,
+        )
 
     private fun saved(track: Track, sound: Int): SavedTrack =
         SavedTrack(
             sound, track.sampleRate, track.recordedFrames,
             (track.scale * 1000).roundToInt().coerceIn(1, LARGEST_SCALE),
-            track.edits, track.start, track.levelDb, track.muted,
+            track.edits, track.start, track.levelDb, track.muted, track.autotune?.let(ProjectText::held),
         )
 
     /** The name of the project whose folder has [file]; null: it is in none. */

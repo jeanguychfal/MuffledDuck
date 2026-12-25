@@ -8,6 +8,7 @@ import com.muffledduck.app.audio.NativeTunerEngine
 import com.muffledduck.app.createRecordController
 import com.muffledduck.app.edit.NativeImportEngine
 import com.muffledduck.app.record.CallMonitor
+import com.muffledduck.app.tracks.NativePitchEngine
 import com.muffledduck.app.tracks.NativeTrackEngine
 import com.muffledduck.app.ui.AppPlatform
 import com.muffledduck.app.ui.ToolContext
@@ -97,6 +98,7 @@ internal class PcApp(private val options: PcOptions, directories: PcDirectories,
             projectsFolder = File(directories.recordings, "Projects"),
             safetyFile = File(directories.data, "unsaved.muffledduck"),
             showFolder = projectFolderOpener(::openInFileManager, scope, log),
+            pitchEngine = NativePitchEngine(),
         )
         loop = PcLoop(audio, record, scope, frames, PcNative::sleptMs, ::drainNativeLog, keepAwake = PcNative::keepAwake)
         closing = Closing(

@@ -555,7 +555,7 @@ class SafetyCopyTest {
 
     @Test
     fun aCopyOfANewerVersionIsNotOfferedAndStays() {
-        val newer = ProjectText.write(document(1), TextKind.Unsaved).decodeToString().replace("version=1", "version=2")
+        val newer = ProjectText.write(document(1), TextKind.Unsaved).decodeToString().replace("version=1", "version=3")
         file.parentFile.mkdirs()
         file.writeText(newer)
         assertNull(safety().readAtStart())
@@ -565,7 +565,7 @@ class SafetyCopyTest {
 
     /** A copy of a newer version, after the start has read it. */
     private fun leftAtStart(safety: SafetyCopy): String {
-        val newer = ProjectText.write(document(1), TextKind.Unsaved).decodeToString().replace("version=1", "version=2")
+        val newer = ProjectText.write(document(1), TextKind.Unsaved).decodeToString().replace("version=1", "version=3")
         file.parentFile.mkdirs()
         file.writeText(newer)
         assertNull(safety.readAtStart())

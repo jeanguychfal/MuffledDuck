@@ -1,6 +1,7 @@
 package com.muffledduck.app.tracks
 
 import com.muffledduck.app.edit.FrameRange
+import com.muffledduck.app.fakes.pitchMap
 import com.muffledduck.app.record.Recording
 import java.io.File
 import org.junit.Assert.assertEquals
@@ -48,6 +49,7 @@ class TracksStateTest {
             state.copy(exporting = true),
             state.copy(blocked = true),
             state.copy(question = Question.Leave()),
+            state.copy(finding = 0),
         )
         for (other in off) {
             assertEquals(false, other.ready)
@@ -79,6 +81,83 @@ class TracksStateTest {
         assertEquals(false, muted.copy(only = true).canExport)
         val one = muted.copy(tracks = listOf(track(2, muted = true)), only = true)
         assertEquals("the switch is absent", false, one.canPlay)
+    }
+
+    @Test
+    fun theClarityIsThatOfTheRecordingOfTheCurrentTrack() {
+        assertNull("not searched", state.clarity)
+        val ofAnotherFile = mapOf(File("s1.wav") to pitchMap(recordedFrames = 48_000))
+        assertNull(state.copy(pitchMaps = ofAnotherFile).clarity)
+        fun clarity(map: PitchMap) = state.copy(pitchMaps = mapOf(File("s2.wav") to map)).clarity
+        fun map(clearSeconds: Double) =
+            pitchMap(recordedFrames = 48_000, soundSeconds = 10.0, clearSeconds = clearSeconds)
+        assertEquals(Clarity.None, clarity(pitchMap(recordedFrames = 48_000, midis = emptyList())))
+        assertEquals(Clarity.Few, clarity(map(4.9)))
+        assertEquals(Clarity.Good, clarity(map(5.0)))
+        assertNull("of what the file held before", clarity(pitchMap(recordedFrames = 47_999)))
+        assertNull("of another rate", clarity(pitchMap(sampleRate = 44_100, recordedFrames = 48_000)))
+        assertNull(state.copy(currentId = null).clarity)
+    }
+
+    /** The panel open on a track with its autotune and its notes. */
+    private fun withNotes(autotune: Autotune? = Autotune(), map: PitchMap = pitchMap(recordedFrames = 48_000)) =
+        state.copy(
+            tracks = listOf(track(1), track(2).copy(autotune = autotune)),
+            pitchMaps = mapOf(File("s2.wav") to map),
+            autotuneOpen = true,
+        )
+
+    /** Shown, can change. */
+    private fun notes(state: TracksState) = listOf(state.notesShown, state.notesCanChange)
+
+    private val absent = listOf(false, false)
+    private val dimmed = listOf(true, false)
+
+    @Test
+    fun theNotesAreShownAndCanChangeWithTheSwitchOn() {
+        assertEquals(listOf(true, true), notes(withNotes()))
+        assertEquals("no selection", listOf(true, true), notes(withNotes().copy(selection = null)))
+        assertEquals(listOf(true, true), notes(withNotes().copy(playing = true)))
+        val few = pitchMap(recordedFrames = 48_000, soundSeconds = 10.0, clearSeconds = 1.0)
+        assertEquals("few clear notes", listOf(true, true), notes(withNotes(map = few)))
+    }
+
+    @Test
+    fun withTheSwitchOffTheNotesAreShownButCannotChange() {
+        assertEquals(dimmed, notes(withNotes(Autotune(on = false))))
+    }
+
+    @Test
+    fun withoutAnAutotuneAClearNoteOrTheSearchDoneTheNotesAreNotShown() {
+        assertEquals("no autotune yet", absent, notes(withNotes(autotune = null)))
+        val noNote = pitchMap(recordedFrames = 48_000, midis = emptyList())
+        assertEquals("no clear note", absent, notes(withNotes(map = noNote)))
+        val finding = withNotes(autotune = null).copy(pitchMaps = emptyMap(), finding = 40)
+        assertEquals("finding the notes", absent, notes(finding))
+        // The file has another length than when it was searched: it is searched again.
+        assertEquals("of what the file held before", absent, notes(withNotes(map = pitchMap(recordedFrames = 47_999))))
+        assertEquals("not searched", absent, notes(withNotes().copy(pitchMaps = emptyMap())))
+    }
+
+    @Test
+    fun theNotesAreThoseOfTheCurrentTrackWhileThePanelIsOpen() {
+        assertEquals(absent, notes(withNotes().copy(autotuneOpen = false)))
+        assertEquals("a track without autotune", absent, notes(withNotes().copy(currentId = 1)))
+        assertEquals(absent, notes(withNotes().copy(currentId = null)))
+    }
+
+    @Test
+    fun theNotesCannotChangeWhileNothingCan() {
+        val off = listOf(
+            withNotes().copy(busy = true),
+            withNotes().copy(opening = true),
+            withNotes().copy(exporting = true),
+            withNotes().copy(blocked = true),
+            withNotes().copy(question = Question.Leave()),
+        )
+        for (other in off) {
+            assertEquals(dimmed, notes(other))
+        }
     }
 
     @Test

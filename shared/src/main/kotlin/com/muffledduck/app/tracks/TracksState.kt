@@ -2,6 +2,7 @@ package com.muffledduck.app.tracks
 
 import com.muffledduck.app.edit.FrameRange
 import com.muffledduck.app.record.Recording
+import java.io.File
 
 const val MAX_TRACKS = 8
 
@@ -106,15 +107,25 @@ data class TracksState(
      * its name, for the heading of the picker.
      */
     val soundsFrom: String? = null,
+    /** The notes found, of each recording searched. */
+    val pitchMaps: Map<File, PitchMap> = emptyMap(),
+    val autotuneOpen: Boolean = false,
+    /** The notes are being searched: how far, in percent; null: they are not. */
+    val finding: Int? = null,
+    /** The search is that of a window just opened, which can be left: no step waits for it. */
+    val searchingOpened: Boolean = false,
 ) {
     val current: Track? get() = tracks.firstOrNull { it.id == currentId }
 
     /** The whole time line, in ticks. */
     val whole: Long get() = Placing.whole(tracks)
 
+    /** Of the recording of the current track; null: not searched. */
+    val clarity: Clarity? get() = current?.let { pitchMaps.of(it)?.clarity }
+
     val ready: Boolean
-        get() = tracks.isNotEmpty() && !blocked && !opening && !exporting && !saving && !busy && question == null &&
-            naming == null
+        get() = tracks.isNotEmpty() && !blocked && !opening && !exporting && !saving && !busy && finding == null &&
+            question == null && naming == null
 
     val canTrim: Boolean
         get() = canFade && selection != FrameRange(0, current?.numFrames ?: 0)
@@ -145,9 +156,17 @@ data class TracksState(
 
     val canSaveAs: Boolean get() = ready && project != null && picked == null
 
-    /** *Save this sound*: the current track has edits and the window has a project. */
+    /**
+     * *Save this sound*: the window has a project, and the current track has edits or an autotune that changes its
+     * sound. Not with an autotune that is on and whose notes are not found: the sound would be written without it.
+     */
     val canSaveSound: Boolean
-        get() = ready && project != null && picked == null && current?.edits?.isNotEmpty() == true
+        get() {
+            val track = current ?: return false
+            val map = pitchMaps.of(track)
+            return ready && project != null && picked == null && !(track.autotune?.on == true && map == null) &&
+                (track.edits.isNotEmpty() || NoteRules.tuning(track.autotune, map) != null)
+        }
 
     /** Another track uses the sound of the current one: it cannot be replaced. */
     val soundShared: Boolean
@@ -155,4 +174,15 @@ data class TracksState(
             val file = current?.recording?.file ?: return false
             return tracks.count { it.recording.file == file } > 1
         }
+
+
+    /** The large view shows the notes of the current track. */
+    val notesShown: Boolean
+        get() {
+            val track = current ?: return false
+            return autotuneOpen && track.autotune != null && pitchMaps.of(track)?.notes?.isNotEmpty() == true
+        }
+
+    /** The notes shown can be moved: the switch is on. */
+    val notesCanChange: Boolean get() = notesShown && current?.autotune?.on == true && ready
 }

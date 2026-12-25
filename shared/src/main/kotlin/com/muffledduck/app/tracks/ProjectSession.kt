@@ -64,6 +64,9 @@ internal class ProjectSession(
 
         /** Replaces the window by [next], a project that was read; [unopened] has the sounds that are never opened. */
         fun show(next: TracksState, unopened: Set<File>)
+
+        /** Searches the notes of the tracks that have an autotune and no notes, one recording after the other. */
+        fun searchNotes()
     }
 
     /** A new one for each window. */
@@ -282,10 +285,14 @@ internal class ProjectSession(
 
     /**
      * True, and said, if [program] has a sound that could not be opened with its project: it is not to be opened by
-     * the player or an export either.
+     * the player or an export either. Nor is one whose autotune is on and whose notes could not be found: it would be
+     * heard without its correction.
      */
     fun refused(program: Program): Boolean {
-        val part = program.parts.find { it.file in unopened } ?: return false
+        val s = window.state
+        val unsearched = s.tracks.filter { it.autotune?.on == true && s.pitchMaps.of(it) == null }
+            .mapTo(mutableSetOf()) { it.recording.file }
+        val part = program.parts.find { it.file in unopened || it.file in unsearched } ?: return false
         log("tracks: a sound cannot be read")
         window.state = window.state.copy(problem = TracksProblem.SoundGone(part.name), savedAs = null)
         return true
@@ -366,7 +373,8 @@ internal class ProjectSession(
             )
         }
         val tracks = window.state.tracks
-        val request = work.request(name, isNew, tracks, written, worked?.track?.id, worked?.replace == true)
+        val kept = worked?.let { NoteRules.kept(it.track.autotune, window.state.pitchMaps.of(it.track)) }
+        val request = work.request(name, isNew, tracks, written, worked?.track?.id, worked?.replace == true, kept)
         val step = worked?.let { Step(tracks, it.track.id, it.selection, sounds = work.sounds) }
         after = then
         window.state = window.cleared(window.state).copy(saving = true, naming = null, question = null)
@@ -396,6 +404,7 @@ internal class ProjectSession(
         val part = MixPart(
             track.recording.file, track.sampleRate, track.recordedFrames, track.edits, startFrame = 0, levelDb = 0,
             name = track.recording.name,
+            tuning = NoteRules.tuning(track.autotune, window.state.pitchMaps.of(track)),
         )
         return Program(listOf(part), track.sampleRate, 0, Long.MAX_VALUE)
     }
@@ -435,7 +444,13 @@ internal class ProjectSession(
             problem = outcome.missing.takeIf { it.isNotEmpty() }
                 ?.let { TracksProblem.SoundGone(it.joinToString(", ")) },
         )
-        window.saved(next, moved.files, rewritten = step?.trackId)
+        // The notes found follow the copies, without a new search. A sound that was written has other notes.
+        val followed = moved.files.mapNotNull { (from, to) -> s.pitchMaps[from]?.let { to.file to it } }
+        val rewritten = step?.let { made -> moved.tracks.first { it.id == made.trackId }.recording.file }
+        val maps = s.pitchMaps + followed
+        window.saved(
+            next.copy(pitchMaps = rewritten?.let { maps - it } ?: maps), moved.files, rewritten = step?.trackId,
+        )
         protect()
         if (then != null) {
             window.closeAndGoOn(then)
@@ -499,5 +514,7 @@ internal class ProjectSession(
             soundsFrom = work.soundsFrom,
         )
         protect()
+        // Before they can be heard with their correction.
+        window.searchNotes()
     }
 }

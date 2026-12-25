@@ -21,6 +21,8 @@ Only these may change, plus the dev log `docs/devlog/008-03.md`. Short names as 
 
 Write the tests first: those that the ADR lists for this part, and the criteria below. The ADR has the API, the rules and the thresholds.
 
+Read `docs/devlog/006-11.md` first: what something new in a track must do to be kept in a project.
+
 A file of version 2 or older still opens. The limits against hostile files are in 0016. If the test with the real library cannot pass before 04 is merged, say it in the dev log and leave that test to 04; do not weaken it.
 
 ## Done when

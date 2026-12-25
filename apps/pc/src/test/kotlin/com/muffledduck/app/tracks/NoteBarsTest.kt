@@ -194,6 +194,16 @@ class NoteBarsTest {
     }
 
     @Test
+    fun aFixMadeForMarksThatAreNotWholeNumbersIsFoundAgain() {
+        // One mark at 10.7: its frame is 11, also that of the fix.
+        val notes = listOf(FoundNote(0, 1, 60.3, joined = false))
+        val between = PitchMap(48_000, 480_000, doubleArrayOf(10.7), floatArrayOf(200f), notes, 10.0, 10.0)
+        val autotune = NoteBars.moved(setOf(0), 1, track(), between)!!
+        assertEquals(BarKind.ByHand, NoteBars.of(track(autotune), between).single().kind)
+        assertPitches(listOf(61.0), NoteBars.of(track(autotune), between).heard())
+    }
+
+    @Test
     fun aNoteStopsFiveSemitonesFromWhatWasPlayed() {
         // Played 60.3: from 55 to 65. Played 63.8: from 59 to 69.
         assertEquals(listOf(fix(0, 65)), fixes(setOf(0), 12))
@@ -230,5 +240,43 @@ class NoteBarsTest {
         assertNull(moved(setOf(0), 0))
         assertNull(moved(emptySet(), 1))
         assertNull(NoteBars.moved(setOf(0), 1, track(null), map))
+    }
+
+    private fun original(notes: Set<Int>, autotune: Autotune = Autotune()) =
+        NoteBars.original(notes, track(autotune), map)
+
+    private fun automatic(notes: Set<Int>, autotune: Autotune = Autotune()) =
+        NoteBars.automatic(notes, track(autotune), map)
+
+    @Test
+    fun originalPutsAFixWithoutANoteAtTheMiddleOfEachNote() {
+        val autotune = Autotune(key = MusicalKey(2, minor = false), strength = 80, a4Hz = 442f)
+        assertEquals(autotune.copy(fixes = listOf(fix(0, null), fix(2, null))), original(setOf(2, 0), autotune))
+        val cut = NoteBars.original(setOf(0), track(Autotune(), cut(50_000, 90_001)), map)
+        assertEquals("of the whole note, also if a part was cut", listOf(fix(0, null)), cut?.fixes)
+    }
+
+    @Test
+    fun originalAndAutomaticReplaceTheOlderFixesOfTheirNotesOnly() {
+        val inNoNote = NoteFix(5, 70)
+        val old = listOf(NoteFix(31_000, 50), inNoNote, fix(1, 65), NoteFix(89_000, 62))
+        assertEquals(listOf(inNoNote, fix(1, 65), fix(0, null)), original(setOf(0), Autotune(fixes = old))?.fixes)
+        assertEquals(listOf(inNoNote, fix(1, 65)), automatic(setOf(0), Autotune(fixes = old))?.fixes)
+        val some = Autotune(fixes = listOf(fix(0, null), inNoNote))
+        assertEquals("one already original", listOf(inNoNote, fix(0, null), fix(1, null)),
+            original(setOf(0, 1), some)?.fixes)
+        assertEquals("one without a fix", listOf(inNoNote), automatic(setOf(0, 1), some)?.fixes)
+    }
+
+    @Test
+    fun originalAndAutomaticGiveNullWhenNothingChanges() {
+        assertNull(original(setOf(0, 1), Autotune(fixes = listOf(fix(0, null), fix(1, null)))))
+        assertNull("the last fix is the one that counts",
+            original(setOf(0), Autotune(fixes = listOf(NoteFix(31_000, 50), fix(0, null)))))
+        assertNull(automatic(setOf(0, 1), Autotune(fixes = listOf(fix(2, 65), NoteFix(5, 70)))))
+        assertNull(original(emptySet()))
+        assertNull(automatic(emptySet(), Autotune(fixes = listOf(fix(0, 65)))))
+        assertNull(NoteBars.original(setOf(0), track(null), map))
+        assertNull(NoteBars.automatic(setOf(0), track(null), map))
     }
 }

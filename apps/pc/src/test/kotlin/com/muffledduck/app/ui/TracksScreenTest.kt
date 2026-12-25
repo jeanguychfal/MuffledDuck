@@ -1147,7 +1147,9 @@ class TracksProjectScreenTest {
             click("more_export")
             engine.held = true
             click("export_confirm")
-            text("tracks_save", "Exporting…")
+            // Export is in ⋮: the second line says that it runs, and the bar keeps its words.
+            text("tracks_info", "Exporting…")
+            text("tracks_save", "Save")
             disabled("tracks_save", "tracks_more", "tracks_back", "tracks_add")
             onOneLine(ui, "exporting")
             engine.release()

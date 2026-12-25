@@ -37,6 +37,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.muffledduck.app.edit.ImportPhase
@@ -52,6 +53,7 @@ import com.muffledduck.app.ui.edit.importError
 import com.muffledduck.app.ui.phrase
 import com.muffledduck.app.ui.record.ShowNewTake
 import com.muffledduck.app.ui.record.takeTime
+import com.muffledduck.app.ui.tuner.dimColor
 
 private val PICKER_WIDTH = 480.dp
 
@@ -98,8 +100,16 @@ private fun Choices(context: ToolContext, onCancel: () -> Unit) {
     val full = state.tracks.size + picked.size >= MAX_TRACKS
     val idle = importing.phase == ImportPhase.Idle
     val listState = rememberLazyListState()
-    // What was just imported is first, and is shown.
-    ShowNewTake(recordings, listState)
+    // In a project, or with the sounds of a damaged one, those are above the recordings, under a heading each (006).
+    val heading = if (state.project != null) {
+        phrase(Phrases.pickerInProject)
+    } else {
+        state.soundsFrom?.let { phrase(Phrases.pickerInDamaged, it) }
+    }
+    val kept = if (heading == null) emptyList() else state.projectSounds
+    // What was just imported is first of the recordings, and is shown: the title of them comes after the item of the
+    // top, the heading of the project and its sounds.
+    ShowNewTake(recordings, listState, if (kept.isEmpty()) 0 else kept.size + 2)
     Column(Modifier.fillMaxSize().padding(horizontal = EDGE, vertical = 8.dp)) {
         LazyColumn(Modifier.fillMaxWidth().weight(1f).testTag("picker_list"), state = listState) {
             item(key = "picker top") {
@@ -141,6 +151,22 @@ private fun Choices(context: ToolContext, onCancel: () -> Unit) {
                     }
                 }
             }
+            if (heading != null && kept.isNotEmpty()) {
+                item(key = "/project") { Heading(heading, "picker_in_project") }
+                items(kept, key = { "project/${it.file.path}" }) { sound ->
+                    val ticked = picked.any { it.file == sound.file }
+                    // A sound whose length is not known cannot be read.
+                    val readable = sound.durationMs != null
+                    Choice(
+                        sound, ticked,
+                        enabled = !state.blocked && readable && (ticked || !full),
+                        tag = "pick_project_${sound.name}",
+                        note = if (readable) null else phrase(Phrases.tracksCannotOpen, sound.name),
+                        noteTag = "pick_note_${sound.name}",
+                    ) { tracks.toggle(sound) }
+                }
+                item(key = "/recordings") { Heading(phrase(Phrases.recordingsTitle), "picker_recordings") }
+            }
             // Null until the folder has been read: nothing is known to be empty yet.
             val list = recordings ?: return@LazyColumn
             if (list.isEmpty()) {
@@ -172,14 +198,33 @@ private fun Choices(context: ToolContext, onCancel: () -> Unit) {
     }
 }
 
-/** A recording with its box. */
+/** Over the sounds of one origin. */
 @Composable
-private fun Choice(recording: Recording, ticked: Boolean, enabled: Boolean, onToggle: () -> Unit) {
+private fun Heading(text: String, tag: String) {
+    Text(
+        text,
+        modifier = Modifier.fillMaxWidth().padding(top = 8.dp).semantics { heading() }.testTag(tag),
+        style = MaterialTheme.typography.titleSmall,
+        color = MaterialTheme.colorScheme.primary,
+    )
+}
+
+/** A sound with its box; [note] says under it why it cannot be ticked. */
+@Composable
+private fun Choice(
+    recording: Recording,
+    ticked: Boolean,
+    enabled: Boolean,
+    tag: String = "pick_${recording.name}",
+    note: String? = null,
+    noteTag: String = "",
+    onToggle: () -> Unit,
+) {
     val duration = recording.durationMs?.let { takeTime((it / 1000).toInt()) }
     val label = if (duration == null) recording.name else phrase(Phrases.tracksPickerRow, recording.name, duration)
     Row(
         Modifier.fillMaxWidth()
-            .testTag("pick_${recording.name}")
+            .testTag(tag)
             .toggleable(value = ticked, enabled = enabled, role = Role.Checkbox, onValueChange = { onToggle() })
             .semantics { contentDescription = label }
             .heightIn(min = 48.dp),
@@ -197,5 +242,13 @@ private fun Choice(recording: Recording, ticked: Boolean, enabled: Boolean, onTo
                 style = MaterialTheme.typography.bodyMedium,
             )
         }
+    }
+    if (note != null) {
+        Text(
+            note,
+            modifier = Modifier.padding(start = 36.dp, bottom = 4.dp).testTag(noteTag),
+            style = MaterialTheme.typography.bodySmall,
+            color = dimColor(),
+        )
     }
 }

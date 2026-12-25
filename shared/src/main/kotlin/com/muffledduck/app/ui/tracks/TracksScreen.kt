@@ -85,12 +85,18 @@ internal fun TracksScreen(context: ToolContext, landscape: Boolean) {
     var dragged by remember { mutableStateOf<Long?>(null) }
     var exportAsked by rememberSaveable(key = "tracks_export") { mutableStateOf(false) }
     var timeAsked by rememberSaveable(key = "tracks_time") { mutableStateOf<Int?>(null) }
+    var soundAsked by rememberSaveable(key = "tracks_sound") { mutableStateOf<Int?>(null) }
     // As in ForgetDialogs, while the first recording is being opened.
     if (state.tracks.isEmpty()) {
         LaunchedEffect(Unit) {
             exportAsked = false
             timeAsked = null
+            soundAsked = null
         }
+    }
+    // Where there are projects, a take closes the dialogs (006).
+    if (state.blocked && state.hasProjects) {
+        LaunchedEffect(Unit) { exportAsked = false }
     }
     val picking = state.picked != null
     if (state.tracks.isNotEmpty() || state.opening) {
@@ -101,7 +107,11 @@ internal fun TracksScreen(context: ToolContext, landscape: Boolean) {
         val window = if (picking) Modifier.fillMaxSize().clearAndSetSemantics {} else Modifier.fillMaxSize()
         Box(window) {
             val bar = @Composable { time: @Composable () -> Unit ->
-                TopBar(context, state, time, onExport = { exportAsked = true })
+                TopBar(
+                    context, state, time,
+                    onExport = { exportAsked = true },
+                    onSaveSound = { soundAsked = state.currentId },
+                )
             }
             val panel = @Composable {
                 TrackPanel(tracks, state, dragged, landscape, onTypeTime = { timeAsked = it })
@@ -163,6 +173,14 @@ internal fun TracksScreen(context: ToolContext, landscape: Boolean) {
     if (exportAsked && state.tracks.isNotEmpty()) {
         ExportDialog(context, state, onDismiss = { exportAsked = false })
     }
+    val sound = soundAsked
+    if (sound != null && state.tracks.isNotEmpty()) {
+        SoundDialog(tracks, state, sound, onDismiss = { soundAsked = null })
+    }
+    val naming = state.naming
+    if (naming != null) {
+        NameDialog(tracks, state, naming)
+    }
     Questions(tracks, state)
 }
 
@@ -174,9 +192,11 @@ internal fun TracksScreen(context: ToolContext, landscape: Boolean) {
 internal fun ForgetDialogs() {
     var exportAsked by rememberSaveable(key = "tracks_export") { mutableStateOf(false) }
     var timeAsked by rememberSaveable(key = "tracks_time") { mutableStateOf<Int?>(null) }
+    var soundAsked by rememberSaveable(key = "tracks_sound") { mutableStateOf<Int?>(null) }
     LaunchedEffect(Unit) {
         exportAsked = false
         timeAsked = null
+        soundAsked = null
     }
 }
 
@@ -233,16 +253,26 @@ private fun Shares(
     }
 }
 
-/** ←, then what [time] puts beside it, and at the end Add a track, Undo and Export: on two lines where one is short. */
+/**
+ * ←, then what [time] puts beside it, and at the end Add a track, Undo and Export: on two lines where one is short.
+ * Where there are projects, Save is in the place of Export, which is in the ⋮ after it.
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun TopBar(context: ToolContext, state: TracksState, time: @Composable () -> Unit, onExport: () -> Unit) {
+private fun TopBar(
+    context: ToolContext,
+    state: TracksState,
+    time: @Composable () -> Unit,
+    onExport: () -> Unit,
+    onSaveSound: () -> Unit,
+) {
     val tracks = context.record.tracks
+    val projects = state.hasProjects
     Row(
-        Modifier.fillMaxWidth().padding(start = 4.dp, end = 12.dp, top = 4.dp),
+        Modifier.fillMaxWidth().padding(start = 4.dp, end = if (projects) 4.dp else 12.dp, top = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        val leaves = !state.blocked && !state.exporting
+        val leaves = !state.blocked && !state.exporting && !state.saving
         IconAction(phrase(Phrases.tracksClose), "tracks_back", leaves, tracks::leave) { color ->
             val line = 2.dp.toPx()
             val tip = Offset(0f, size.height / 2)
@@ -252,7 +282,9 @@ private fun TopBar(context: ToolContext, state: TracksState, time: @Composable (
         }
         time()
         if (state.tracks.isNotEmpty()) {
-            FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
+            // Closer with ⋮ beside them: at 360 dp they stay on one line, also while Save reads "Saving…".
+            val between = if (projects) 4.dp else 8.dp
+            FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(between, Alignment.End)) {
                 OutlinedButton(
                     onClick = {
                         context.record.importer.clearMessage()
@@ -272,24 +304,44 @@ private fun TopBar(context: ToolContext, state: TracksState, time: @Composable (
                 ) {
                     Text(phrase(Phrases.editUndo))
                 }
-                Button(
-                    onClick = onExport,
-                    enabled = state.canExport,
-                    contentPadding = NARROW_PADDING,
-                    modifier = Modifier.testTag("tracks_export"),
-                ) {
-                    Text(phrase(if (state.exporting) Phrases.tracksExporting else Phrases.tracksExport))
+                if (projects) {
+                    Button(
+                        onClick = tracks::save,
+                        enabled = state.canSave,
+                        contentPadding = NARROW_PADDING,
+                        modifier = Modifier.testTag("tracks_save"),
+                    ) {
+                        Text(phrase(if (state.saving) Phrases.saveWorking else Phrases.renameSave))
+                    }
+                } else {
+                    Button(
+                        onClick = onExport,
+                        enabled = state.canExport,
+                        contentPadding = NARROW_PADDING,
+                        modifier = Modifier.testTag("tracks_export"),
+                    ) {
+                        Text(phrase(if (state.exporting) Phrases.tracksExporting else Phrases.tracksExport))
+                    }
                 }
+            }
+            if (projects) {
+                MoreMenu(state, onExport, onSaveSound, onSaveAs = tracks::saveAs)
             }
         }
     }
 }
 
-/** The first that applies: a take, opening, an error, exported, too loud, the selection, the hint. */
+/**
+ * The first that applies: a take, opening, how far a long save or an export is, an error, saved or exported, too loud,
+ * the selection, then the project and whether it has changes, or without one the hint.
+ */
 @Composable
 private fun SecondLine(state: TracksState) {
     val problem = state.problem
     val exported = state.exportedAs
+    val saved = state.savedAs?.let { phrase(Phrases.saveDone, it) }
+    val percent = state.savingPercent.takeIf { state.saving }
+    val project = state.project
     val turnedDown = if (state.turnedDownDb > 0) phrase(Phrases.tracksTurnedDown, state.turnedDownDb) else null
     val selection = state.selection
     val track = state.current
@@ -298,26 +350,40 @@ private fun SecondLine(state: TracksState) {
         phrase(Phrases.stopToEdit)
     } else if (state.opening) {
         phrase(Phrases.editorOpening)
+    } else if (percent != null) {
+        phrase(Phrases.saveWorkingPercent, percent)
+    } else if (state.exporting && state.hasProjects) {
+        // Export is in ⋮ there: no button of the bar can say it.
+        phrase(Phrases.tracksExporting)
     } else if (problem != null) {
         color = if (problem == TracksProblem.NotSaved) TunerColors.Off else MaterialTheme.colorScheme.error
-        when (problem) {
+        val message = when (problem) {
             TracksProblem.CannotPlay -> phrase(Phrases.playbackFailed)
             TracksProblem.NotSaved -> phrase(Phrases.editorNotSaved)
             is TracksProblem.SoundGone -> phrase(Phrases.tracksSoundGone, problem.name)
             TracksProblem.TooLoud -> phrase(Phrases.soundTooLoud)
             is TracksProblem.ProjectNewer -> phrase(Phrases.projectNewer, problem.name)
         }
+        // A save with a sound whose file is missing says both.
+        listOfNotNull(saved.takeIf { problem is TracksProblem.SoundGone }, message).joinToString(" ")
     } else if (state.cannotOpen.isNotEmpty()) {
         color = MaterialTheme.colorScheme.error
         phrase(Phrases.tracksCannotOpen, state.cannotOpen.joinToString(", "))
     } else if (exported != null) {
         listOfNotNull(phrase(Phrases.tracksExportedAs, exported), turnedDown).joinToString(" ")
+    } else if (saved != null) {
+        listOfNotNull(saved, turnedDown).joinToString(" ")
     } else if (turnedDown != null) {
         turnedDown
     } else if (selection != null && track != null) {
         val first = track.start + TimeLine.ticks(selection.first, track.sampleRate)
         val end = track.start + TimeLine.ticks(selection.end, track.sampleRate)
         phrase(Phrases.editorSelected, TimeLine.text(first), TimeLine.text(end))
+    } else if (project != null && state.unsaved) {
+        phrase(Phrases.saveNotSaved, project)
+    } else if (project != null) {
+        color = dimColor()
+        project
     } else {
         color = dimColor()
         phrase(if (state.tracks.size > 1) Phrases.tracksHintSeveral else Phrases.tracksHintOne)

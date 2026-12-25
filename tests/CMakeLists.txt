@@ -49,7 +49,8 @@ md_add_module_tests(profiles
   LINK muffledduck::profiles)
 
 md_add_module_tests(edit
-  SOURCES EditedSoundTest.cpp EditSessionTest.cpp PeaksTest.cpp RepeatLayerTest.cpp
+  SOURCES EditedSoundTest.cpp EditSessionTest.cpp GainLayerTest.cpp LoudnessMeterTest.cpp PeaksTest.cpp
+    RepeatLayerTest.cpp
   LINK muffledduck::edit)
 
 md_add_module_tests(mix

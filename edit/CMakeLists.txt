@@ -3,6 +3,7 @@ add_library(md_edit
   include/muffledduck/edit/Edit.hpp
   include/muffledduck/edit/EditedSound.hpp
   include/muffledduck/edit/EditSession.hpp
+  include/muffledduck/edit/LoudnessMeter.hpp
   include/muffledduck/edit/Peaks.hpp
   src/CutLayer.cpp
   src/CutLayer.hpp
@@ -10,6 +11,9 @@ add_library(md_edit
   src/EditSession.cpp
   src/FadeLayer.cpp
   src/FadeLayer.hpp
+  src/GainLayer.cpp
+  src/GainLayer.hpp
+  src/LoudnessMeter.cpp
   src/Peaks.cpp
   src/RepeatLayer.cpp
   src/RepeatLayer.hpp

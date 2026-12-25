@@ -23,6 +23,8 @@ class ProjectCrashTest {
         /** Makes what is there before, and answers the action. */
         val prepare: (ProjectWorld) -> (ProjectStore) -> Unit,
         val private: Boolean = false,
+        /** A file of "Jam" that the user wrote, and that stays whatever happens. */
+        val theirs: String? = null,
     )
 
     private fun jam(world: ProjectWorld): SaveOutcome.Saved {
@@ -115,17 +117,83 @@ class ProjectCrashTest {
         override fun syncFolder(folder: File) = Unit
     }
 
+    private val usersSound = "the user's own sound, longer than any of ours"
+
+    /** Guitar, used, and sax, unused; the user's file where sax was [missing] or in place of the one the app made. */
+    private fun users(world: ProjectWorld, missing: Boolean): SaveOutcome.Saved {
+        val sax = world.recording("sax")
+        if (missing) {
+            sax.file.delete()
+        }
+        val saved = world.save(
+            world.store(unflushed),
+            world.request("Jam", listOf(world.copy("guitar"), world.copy("sax", sax)), used = listOf(0)),
+        )
+        world.file("Jam", "sax.wav").writeText(usersSound)
+        return saved
+    }
+
+    private fun replacingSax(world: ProjectWorld, first: SaveOutcome.Saved) = world.request(
+        "Jam",
+        listOf(world.keep(first.sounds[0]), world.write("sax", "edited")),
+        isNew = false,
+        used = listOf(0),
+        revision = 2,
+    )
+
+    private fun replaceAndTidy(missing: Boolean) = Scenario({ world ->
+        val request = replacingSax(world, users(world, missing))
+        val action: (ProjectStore) -> Unit = { store ->
+            store.save(request) {}
+            store.tidy("Jam")
+        }
+        action
+    }, theirs = "sax.wav")
+
+    private fun undoOfTheirs(missing: Boolean) = Scenario({ world ->
+        val first = users(world, missing)
+        world.save(world.store(unflushed), replacingSax(world, first))
+        saving(
+            world.request(
+                "Jam",
+                first.sounds.map { world.keep(it) },
+                isNew = false,
+                used = listOf(0),
+                revision = 3,
+            ),
+        )
+    }, theirs = "sax.wav")
+
+    private fun removeOfTheirs(missing: Boolean) = Scenario({ world ->
+        users(world, missing)
+        val action: (ProjectStore) -> Unit = { it.removeUnused("Jam") }
+        action
+    })
+
+    private fun deleteOfTheirs(missing: Boolean) = Scenario({ world ->
+        users(world, missing)
+        val action: (ProjectStore) -> Unit = { it.delete("Jam") }
+        action
+    })
+
     private var worlds = 0
 
     private fun world() = ProjectWorld(temporary.newFolder("world${worlds++}"))
 
-    /** What opens: for each project, its document but the time and the leftovers, and what its sounds hold. */
+    /**
+     * What opens: for each project, its document but the times, which differ from one world to the next, and the
+     * leftovers; and what its sounds hold.
+     */
     private fun view(world: ProjectWorld, private: Boolean): Map<String, String> {
         val store = world.store(unflushed, private)
         return store.list().associate { entry ->
             entry.name to when (val opened = store.open(entry.name)) {
                 is OpenedProject.Read -> {
-                    val document = opened.document.copy(savedAtMs = 0, leftovers = emptyList())
+                    val document = opened.document.copy(
+                        savedAtMs = 0,
+                        leftovers = emptyList(),
+                        sounds = opened.document.sounds.map { it.copy(made = it.made?.copy(modifiedMs = 0)) },
+                    )
                     val sounds = opened.sounds.map { if (it.file.isFile) it.file.readText() else "missing" }
                     "$document $sounds"
                 }
@@ -135,8 +203,11 @@ class ProjectCrashTest {
     }
 
     /** After a recovery: nothing of the app is left that no project lists, and no leftover. */
-    private fun checkClean(world: ProjectWorld, private: Boolean, at: String) {
-        val users = setOf("mine.wav", "notes.txt", "takes")
+    private fun checkClean(world: ProjectWorld, private: Boolean, at: String, theirs: String?) {
+        val users = setOf("mine.wav", "notes.txt", "takes") + listOfNotNull(theirs)
+        if (theirs != null) {
+            assertEquals("$at: the user's sound", usersSound, world.file("Jam", theirs).readText())
+        }
         for (folder in world.projects.listFiles().orEmpty()) {
             val names = folder.list()!!.toSet() - users
             if (folder.name == "Jam" && File(folder, "notes.txt").exists()) {
@@ -148,7 +219,8 @@ class ProjectCrashTest {
                 val read = ProjectText.read(File(folder, project).readBytes(), TextKind.Project)
                 if (read is ReadText.Read) {
                     assertEquals("$at: leftovers", emptyList<OwnedFile>(), read.document.leftovers)
-                    assertEquals("$at: files", read.document.sounds.map { it.file }.toSet() + project, names)
+                    val listed = read.document.sounds.map { it.file }.toSet() + project - listOfNotNull(theirs).toSet()
+                    assertEquals("$at: files", listed, names)
                 } else {
                     assertTrue("$at: a damaged project of the phone", private)
                 }
@@ -222,7 +294,7 @@ class ProjectCrashTest {
         world.store(recovery, scenario.private).recover(null)
         val now = view(world, scenario.private)
         assertTrue("$name: neither before nor after: $now", now == before || now == after)
-        checkClean(world, scenario.private, name)
+        checkClean(world, scenario.private, name, scenario.theirs)
         world.root.deleteRecursively()
         return recovery.operations.size
     }
@@ -275,10 +347,34 @@ class ProjectCrashTest {
             }
             world.store(unflushed, scenario.private).recover(null)
             assertEquals(name, after, view(world, scenario.private))
-            checkClean(world, scenario.private, name)
+            checkClean(world, scenario.private, name, scenario.theirs)
             world.root.deleteRecursively()
         }
     }
+
+    @Test
+    fun aReplaceAndTidyWithAUsersFileWhereASoundWasMissing() = everyStop(replaceAndTidy(true))
+
+    @Test
+    fun aReplaceAndTidyWithAUsersFileInPlaceOfASound() = everyStop(replaceAndTidy(false))
+
+    @Test
+    fun anUndoWithAUsersFileWhereASoundWasMissing() = everyStop(undoOfTheirs(true))
+
+    @Test
+    fun anUndoWithAUsersFileInPlaceOfASound() = everyStop(undoOfTheirs(false))
+
+    @Test
+    fun aRemoveOfUnusedWithAUsersFileWhereASoundWasMissing() = everyStop(removeOfTheirs(true))
+
+    @Test
+    fun aRemoveOfUnusedWithAUsersFileInPlaceOfASound() = everyStop(removeOfTheirs(false))
+
+    @Test
+    fun aDeleteWithAUsersFileWhereASoundWasMissing() = everyStop(deleteOfTheirs(true))
+
+    @Test
+    fun aDeleteWithAUsersFileInPlaceOfASound() = everyStop(deleteOfTheirs(false))
 
     @Test
     fun aFailureInAFirstSave() = everyFailure(firstSave)

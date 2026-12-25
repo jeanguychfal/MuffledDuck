@@ -22,6 +22,9 @@ private const val MOST_SOUNDS = 1000
 private const val SPARE_BYTES = 1_000_000L
 private const val PERCENT_ABOVE = 300_000_000L
 
+/** At least as long as any size or time: the limits of a project file are checked before the files are there. */
+private const val MOST = 999_999_999_999_999_999L
+
 /** The temporary files that a save makes: no other file is taken for one. */
 private val temporary = Regex("""new-\d+\.wav\.saving|project\.muffledduck\.saving|save\.muffledduck\.saving""")
 
@@ -65,6 +68,7 @@ class ProjectStore(
 
     /** A sound of a save: the file that it will have, and the one that it is written in first. */
     private class Planned(val sound: ProjectSound, val name: String, val file: String) {
+        var made: OwnedFile? = null
         var temporary: File? = null
         var missing = false
     }
@@ -155,13 +159,17 @@ class ProjectStore(
                 throw Refused("no space for $bytes bytes")
             }
             val refs = planned.map { SoundRef(it.name, it.file) }
-            val document = request.document(refs).copy(
+            var document = request.document(refs).copy(
                 savedAtMs = now().coerceAtLeast(0),
                 leftovers = leftovers(project, former, refs),
                 project = null,
             )
-            val text = ProjectText.write(document, TextKind.Project)
-            if (!holds(text, document)) {
+            // With the longest that a new file can be recorded as: none is there yet.
+            val longest = planned.map {
+                val isNew = it.sound.make != Make.Keep && !it.missing
+                SoundRef(it.name, it.file, made = if (isNew) OwnedFile(it.file, MOST, MOST) else it.made)
+            }
+            if (!holds(document.copy(sounds = longest))) {
                 throw Refused("past a limit of the project file")
             }
             // 1
@@ -169,6 +177,7 @@ class ProjectStore(
             written = true
             if (request.isNew) {
                 makeProjectFolder(request.name)
+                disk.syncFolder(folder)
             }
             disk.write(File(project, JOURNAL), ProjectText.writeJournal(emptyList()))
             // 2
@@ -214,7 +223,10 @@ class ProjectStore(
             }
             // 3
             step = 3
-            val made = planned.mapNotNull { item -> item.temporary?.let { owned(it, item.file) } }
+            for (item in planned) {
+                item.temporary?.let { item.made = owned(it, item.file) }
+            }
+            val made = planned.filter { it.temporary != null }.mapNotNull { it.made }
             replaceSynced(File(project, JOURNAL_SAVING), File(project, JOURNAL), ProjectText.writeJournal(made))
             disk.syncFolder(project)
             // 4
@@ -226,7 +238,8 @@ class ProjectStore(
             val sounds = planned.map { savedSound(project, it) }
             // 5
             step = 5
-            val temp = writeProjectTemporary(project, text, document)
+            document = document.copy(sounds = planned.map { SoundRef(it.name, it.file, made = it.made) })
+            val temp = writeProjectTemporary(project, document)
             // 6
             step = 6
             disk.replace(temp, File(project, PROJECT))
@@ -286,6 +299,7 @@ class ProjectStore(
                 disk.delete(File(folder, other))
             }
             disk.rename(project, File(folder, target))
+            syncProjects()
             true
         } catch (e: IOException) {
             log("not renamed: ${described(e)}")
@@ -308,6 +322,7 @@ class ProjectStore(
         return try {
             if (read !is ReadText.Read && !isFolder(project)) {
                 disk.delete(project) // A link: what it leads to stays.
+                syncProjects()
                 return true
             }
             if (read is ReadText.Read) {
@@ -343,13 +358,12 @@ class ProjectStore(
             },
         )
         return try {
-            val text = ProjectText.write(kept, TextKind.Project)
-            if (!holds(text, kept)) {
+            if (!holds(kept)) {
                 log("unused sounds not removed: past a limit of the project file")
                 return false
             }
             removeTemporaries(project)
-            replaceProject(project, text, kept)
+            replaceProject(project, kept)
             tidy(name)
             true
         } catch (e: IOException) {
@@ -411,6 +425,10 @@ class ProjectStore(
         val names = kept.map { it.name }.toMutableList()
         val files = (entries(project) + listed + kept.map { it.file.name }).toMutableList()
         val listedFolded = listed.map(::folded).toSet()
+        // What was recorded of each file when the app made it: never what is there now.
+        val recorded = former?.let { document ->
+            document.leftovers.filter(::isRecord) + document.sounds.mapNotNull { it.made }
+        }.orEmpty().associateBy { folded(it.file) }
         return request.sounds.map { sound ->
             val recording = sound.recording
             val planned = if (sound.make == Make.Keep) {
@@ -420,8 +438,10 @@ class ProjectStore(
                 if (former == null || !ours) {
                     throw Refused("a sound to keep is not the project's")
                 }
-                Planned(sound, recording.name, recording.file.name)
-                    .apply { missing = !isOrdinary(recording.file) }
+                Planned(sound, recording.name, recording.file.name).apply {
+                    made = recorded[folded(file)]?.copy(file = file)
+                    missing = !isOrdinary(recording.file)
+                }
             } else {
                 val name = RecordingNames.firstFree(shown(recording.name), names)
                 names.add(name)
@@ -453,19 +473,25 @@ class ProjectStore(
             is Make.Write -> make.bytes
         }
 
-    /** The files that the project made and that are not among the sounds to save. */
+    /**
+     * The files that the project made and that are not among the sounds to save, with what was recorded of them. A sound
+     * that the app never made, at whose name there is now a file, stays listed with no record, so that Undo finds it;
+     * that file matches nothing, and is never deleted as a leftover.
+     */
     private fun leftovers(project: File, former: ProjectDocument?, sounds: List<SoundRef>): List<OwnedFile> {
         if (former == null) {
             return emptyList()
         }
         val kept = sounds.map { folded(it.file) }.toSet()
-        val before = former.leftovers.filter { folded(it.file) !in kept && isOrdinary(find(project, it.file)) }
         val dropped = former.sounds.filter { folded(it.file) !in kept }.mapNotNull {
-            val file = find(project, it.file)
-            if (isOrdinary(file)) owned(file, file.name) else null
+            it.made ?: noRecord(it.file).takeIf { _ -> exists(find(project, it.file)) }
         }
-        return before + dropped
+        return former.leftovers.filter { folded(it.file) !in kept } + dropped
     }
+
+    private fun noRecord(file: String) = OwnedFile(file, 0, 0)
+
+    private fun isRecord(file: OwnedFile): Boolean = file != noRecord(file.file)
 
     private fun makeProjectFolder(name: String) {
         val project = File(folder, name)
@@ -487,9 +513,10 @@ class ProjectStore(
         return Recording(item.name, file, size, duration)
     }
 
-    /** True if [text] is read as [document]. */
-    private fun holds(text: ByteArray, document: ProjectDocument): Boolean =
-        (ProjectText.read(text, TextKind.Project) as? ReadText.Read)?.document == document
+    /** True if a project file of [document] is read as it. */
+    private fun holds(document: ProjectDocument): Boolean =
+        (ProjectText.read(ProjectText.write(document, TextKind.Project), TextKind.Project) as? ReadText.Read)
+            ?.document == document
 
     /** [to] is replaced by a file of [bytes], written and synced as [temp]. */
     private fun replaceSynced(temp: File, to: File, bytes: ByteArray) {
@@ -500,10 +527,10 @@ class ProjectStore(
     }
 
     /** The new project file, written, synced and read back: it must be [document]. */
-    private fun writeProjectTemporary(project: File, text: ByteArray, document: ProjectDocument): File {
+    private fun writeProjectTemporary(project: File, document: ProjectDocument): File {
         val temp = File(project, PROJECT_SAVING)
         remove(temp)
-        disk.write(temp, text)
+        disk.write(temp, ProjectText.write(document, TextKind.Project))
         disk.sync(temp)
         if ((read(temp) as? ReadText.Read)?.document != document) {
             throw IOException("the project file is not as written")
@@ -511,8 +538,8 @@ class ProjectStore(
         return temp
     }
 
-    private fun replaceProject(project: File, text: ByteArray, document: ProjectDocument) {
-        disk.replace(writeProjectTemporary(project, text, document), File(project, PROJECT))
+    private fun replaceProject(project: File, document: ProjectDocument) {
+        disk.replace(writeProjectTemporary(project, document), File(project, PROJECT))
         disk.syncFolder(project)
     }
 
@@ -588,7 +615,7 @@ class ProjectStore(
         }
         val tidied = document.copy(leftovers = left)
         removeTemporaries(project)
-        replaceProject(project, ProjectText.write(tidied, TextKind.Project), tidied)
+        replaceProject(project, tidied)
         log("tidied: $deleted deleted, ${left.size} left")
         return true
     }
@@ -621,6 +648,16 @@ class ProjectStore(
         disk.delete(deleting)
         if (isEmptyFolder(project)) {
             disk.delete(project)
+            syncProjects()
+        }
+    }
+
+    /** After a rename or a delete, which is done: a failure is only logged. */
+    private fun syncProjects() {
+        try {
+            disk.syncFolder(folder)
+        } catch (e: IOException) {
+            log("the folder of projects not synced: ${described(e)}")
         }
     }
 
@@ -803,7 +840,7 @@ class ProjectStore(
 
     /** True if [file] is the one that the app made: an ordinary file with the size and time of [listed]. */
     private fun isAsListed(file: File, listed: OwnedFile): Boolean =
-        isOrdinary(file) && owned(file, listed.file) == listed
+        isRecord(listed) && isOrdinary(file) && owned(file, listed.file) == listed
 
     private fun freeBytes(): Long {
         var at: File? = folder.absoluteFile

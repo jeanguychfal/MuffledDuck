@@ -167,7 +167,9 @@ class ProjectStoreTest {
         assertEquals(emptyList<String>(), saved.missing)
 
         val opened = store.open("Jam") as OpenedProject.Read
-        assertEquals(listOf(SoundRef("guitar", "guitar.wav")), opened.document.sounds)
+        val copy = world.file("Jam", "guitar.wav")
+        val made = OwnedFile("guitar.wav", copy.length(), copy.lastModified())
+        assertEquals(listOf(SoundRef("guitar", "guitar.wav", made = made)), opened.document.sounds)
         assertEquals(List(3) { world.track(0) }, opened.document.tracks)
         assertTrue(opened.document.savedAtMs >= 1_000_000)
         assertEquals(saved.sounds, opened.sounds)
@@ -434,6 +436,7 @@ class ProjectStoreTest {
         assertEquals(
             listOf(
                 "makeFolder Jam",
+                "syncFolder Projects",
                 "write save.muffledduck",
                 "copy guitar.wav new-1.wav.saving",
                 "sync new-1.wav.saving",
@@ -442,6 +445,142 @@ class ProjectStoreTest {
             ) + commit,
             disk.operations,
         )
+    }
+
+    @Test
+    fun theFolderOfProjectsIsSyncedAfterARenameAndADelete() {
+        saveJam("guitar")
+        val disk = FakeDisk(SystemDisk())
+        val store = world.store(disk)
+        assertTrue(store.rename("Jam", "Blues"))
+        assertEquals(listOf("rename Jam Blues", "syncFolder Projects"), disk.operations)
+        disk.operations.clear()
+        assertTrue(store.delete("Blues"))
+        assertEquals(
+            listOf(
+                "rename project.muffledduck project.muffledduck.deleting",
+                "syncFolder Blues",
+                "delete guitar.wav",
+                "delete project.muffledduck.deleting",
+                "delete Blues",
+                "syncFolder Projects",
+            ),
+            disk.operations,
+        )
+    }
+
+    // Files that are not as the app made them
+
+    private val theirs = "the user's own sound, longer than any of ours"
+
+    private class Users(val world: ProjectWorld, val store: ProjectStore, val first: SaveOutcome.Saved)
+
+    /**
+     * Two projects "Jam", of guitar, used, and sax, unused. The user put a file where sax was missing from the start,
+     * and one in place of the sax that the app made.
+     */
+    private fun users(): List<Users> =
+        listOf(true, false).map { missing ->
+            val world = ProjectWorld(temporary.newFolder())
+            val store = world.store()
+            val sax = world.recording("sax")
+            if (missing) {
+                sax.file.delete()
+            }
+            val request = world.request(
+                "Jam",
+                listOf(world.copy("guitar"), world.copy("sax", sax)),
+                used = listOf(0),
+            )
+            val first = world.save(store, request)
+            world.file("Jam", "sax.wav").writeText(theirs)
+            Users(world, store, first)
+        }
+
+    private fun Users.sax() = world.file("Jam", "sax.wav")
+
+    private fun Users.save(vararg sounds: ProjectSound): SaveOutcome.Saved =
+        world.save(store, world.request("Jam", sounds.toList(), isNew = false, used = listOf(0)))
+
+    private fun Users.replaceSax() = save(world.keep(first.sounds[0]), world.write("sax", "edited"))
+
+    private fun Users.undo() = save(world.keep(first.sounds[0]), world.keep(first.sounds[1]))
+
+    @Test
+    fun aChangedSoundIsOpenedAndASaveKeepsWhatWasRecorded() {
+        for (users in users()) {
+            val made = users.world.read("Jam").sounds[1].made
+            val opened = users.store.open("Jam") as OpenedProject.Read
+            assertEquals(theirs.length.toLong(), opened.sounds[1].durationMs)
+            users.undo()
+            assertEquals(made, users.world.read("Jam").sounds[1].made)
+        }
+    }
+
+    @Test
+    fun replaceAndTidyKeepTheUsersFile() {
+        for (users in users()) {
+            users.replaceSax()
+            users.store.tidy("Jam")
+            assertEquals(theirs, users.sax().readText())
+            assertEquals(emptyList<OwnedFile>(), users.world.read("Jam").leftovers)
+        }
+    }
+
+    @Test
+    fun undoAndSaveKeepTheUsersFileAndWhatWasRecorded() {
+        for (users in users()) {
+            val made = users.world.read("Jam").sounds[1].made
+            users.replaceSax()
+            users.undo()
+            assertEquals(made, users.world.read("Jam").sounds[1].made)
+            users.store.tidy("Jam")
+            assertEquals(theirs, users.sax().readText())
+            users.replaceSax()
+            users.store.tidy("Jam")
+            assertEquals(theirs, users.sax().readText())
+        }
+    }
+
+    @Test
+    fun aFileThatReplacedANewSoundStaysAfterAnUndo() {
+        for (users in users()) {
+            val replaced = users.replaceSax()
+            replaced.sounds[1].file.writeText(theirs)
+            users.undo()
+            users.store.tidy("Jam")
+            assertEquals(theirs, replaced.sounds[1].file.readText())
+        }
+    }
+
+    @Test
+    fun removeUnusedRemovesTheSoundsThatItNames() {
+        for (users in users()) {
+            assertTrue(users.store.removeUnused("Jam"))
+            assertFalse(users.sax().exists())
+        }
+    }
+
+    @Test
+    fun deleteRemovesTheSoundsThatItNames() {
+        for (users in users()) {
+            assertTrue(users.store.delete("Jam"))
+            assertFalse(users.world.folder("Jam").exists())
+        }
+    }
+
+    @Test
+    fun whatNoQuestionNamesStaysThroughRemoveUnusedAndDelete() {
+        for (users in users()) {
+            users.save(users.world.keep(users.first.sounds[0]), users.world.write("sax", "edited"), users.world.copy("drums"))
+            assertTrue(users.store.removeUnused("Jam"))
+            assertEquals(theirs, users.sax().readText())
+        }
+        for (users in users()) {
+            users.replaceSax()
+            assertTrue(users.store.delete("Jam"))
+            assertEquals(theirs, users.sax().readText())
+        }
     }
 
     // Opening and listing
@@ -727,7 +866,7 @@ class ProjectStoreTest {
         assertTrue(store.removeUnused("Jam"))
         assertEquals(listOf("a.wav", "c.wav", project), world.names("Jam"))
         val after = world.read("Jam")
-        assertEquals(listOf(SoundRef("a", "a.wav"), SoundRef("c", "c.wav")), after.sounds)
+        assertEquals(listOf(saved.sounds[0], saved.sounds[2]), after.sounds)
         assertEquals(listOf(1, 0, 1), after.tracks.map { it.sound })
         assertEquals(saved.tracks.map { it.start }, after.tracks.map { it.start })
         assertEquals(saved.savedAtMs, after.savedAtMs)

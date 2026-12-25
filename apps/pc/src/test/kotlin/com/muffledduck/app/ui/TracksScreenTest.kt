@@ -1109,7 +1109,8 @@ class TracksProjectScreenTest {
         assertTrue("$what: ${across.last().right}", across.last().right <= bounds("tracks").right)
         // Nothing is squeezed: a button keeps its size, and its word one line.
         for (tag in tags) {
-            assertTrue("$what: $tag ${bounds(tag)}", (bounds(tag).right - bounds(tag).left) >= 48.dp)
+            // A Material icon button is 40 dp, with 48 dp of layout around it.
+            assertTrue("$what: $tag ${bounds(tag)}", (bounds(tag).right - bounds(tag).left) >= 40.dp)
             assertTrue("$what: $tag ${bounds(tag)}", (bounds(tag).bottom - bounds(tag).top) < 56.dp)
         }
     }
@@ -1212,6 +1213,9 @@ class TracksProjectScreenTest {
             text("tracks_info", "guitar_E2 · changes not saved")
             enabled("tracks_save")
             click("tracks_undo")
+            // Undo gives the selection back.
+            tracks.removeSelection()
+            waitForIdle()
             text("tracks_info", "guitar_E2")
             disabled("tracks_save")
             fade(ui)
@@ -1303,8 +1307,7 @@ class TracksProjectScreenTest {
             onNodeWithTag("more_save_as").assertTextContains("Save as…")
             enabled("more_export")
             disabled("more_save_sound", "more_save_as")
-            text("more_save_sound_note", "Save the project first.")
-            text("more_save_as_note", "Save the project first.")
+            text("more_save_note", "Save the project first.")
             assertTrue(bounds("more_export").top < bounds("more_save_sound").top)
             assertTrue(bounds("more_save_sound").top < bounds("more_save_as").top)
         }
@@ -1315,7 +1318,7 @@ class TracksProjectScreenTest {
         with(ui) {
             saved(ui)
             click("tracks_more")
-            gone("more_save_sound_note", "more_save_as_note")
+            gone("more_save_note")
             enabled("more_export", "more_save_as")
             disabled("more_save_sound")
             click("more_save_as")
@@ -1649,6 +1652,35 @@ class TracksProjectScreenTest {
                     onNodeWithTag("sound_note").performScrollTo().assertIsDisplayed()
                     picture("large_sound_$size")
                 }
+            }
+        }
+    }
+
+    /** As far as the window of today keeps them with that text (005). */
+    @Test
+    fun theLargeViewIsStillThereWithLargeTextInBothDirections() {
+        for ((width, height) in listOf(360 to 640, 640 to 360)) {
+            onTheWindow(width, height, open = listOf("guitar_E2", "sax solo", "drums"), fontScale = 1.5f) { ui ->
+                with(ui) {
+                    saved(ui)
+                    fade(ui)
+                    for (tag in listOf("tracks_save", "tracks_more", "tracks_info", "waveform", "navigator")) {
+                        onNodeWithTag(tag).assertIsDisplayed()
+                    }
+                    picture("text150_${width}x$height")
+                }
+            }
+        }
+    }
+
+    /** To compare with the large pictures: the window where nothing is saved. */
+    @Test
+    fun picturesOfTodaysWindowWithLargeText() {
+        for ((width, height) in listOf(360 to 640, 640 to 360)) {
+            val window = TracksApp()
+            window.fontScale = 2f
+            window.run(width, height, open = listOf("guitar_E2", "sax solo")) {
+                with(window) { picture("today_large_window_${width}x$height") }
             }
         }
     }

@@ -29,6 +29,8 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
@@ -70,15 +72,12 @@ internal fun MoreMenu(state: TracksState, onExport: () -> Unit, onSaveSound: () 
                 open = false
                 action()
             }
-            val first = state.project == null
             MenuItem(Phrases.saveExport, "more_export", state.canExport) { choose(onExport) }
-            if (first) {
-                MenuNote(phrase(Phrases.soundSaveFirst), "more_save_sound_note")
+            // Once, over the two items that wait for it.
+            if (state.project == null) {
+                MenuNote(phrase(Phrases.soundSaveFirst), "more_save_note")
             }
             MenuItem(Phrases.soundSave, "more_save_sound", state.canSaveSound) { choose(onSaveSound) }
-            if (first) {
-                MenuNote(phrase(Phrases.soundSaveFirst), "more_save_as_note")
-            }
             MenuItem(Phrases.saveAs, "more_save_as", state.canSaveAs) { choose(onSaveAs) }
         }
     }
@@ -94,7 +93,7 @@ private fun MenuItem(label: Phrase, tag: String, enabled: Boolean, onClick: () -
     )
 }
 
-/** Why the item under it is disabled. */
+/** Why the items under it are disabled. */
 @Composable
 private fun MenuNote(text: String, tag: String) {
     Text(
@@ -123,10 +122,10 @@ internal fun NameDialog(tracks: TracksController, state: TracksState, naming: Na
     AlertDialog(
         onDismissRequest = tracks::cancelNaming,
         modifier = Modifier.testTag("save_dialog"),
-        title = { Text(phrase(Phrases.saveAsTitle)) },
         text = {
-            // Scrolls where the dialog has too little height for it, as that of Rename.
+            // Scrolls where the dialog has too little height for it, its title included.
             Column(Modifier.verticalScroll(rememberScrollState())) {
+                Title(phrase(Phrases.saveAsTitle))
                 NameField(typed, { typed = limited(typed, it) }, problem, "save_name", focus, confirm)
                 NameProblemText(problem, Phrases.projectNameUsed, "save_problem")
                 Text(
@@ -183,9 +182,10 @@ internal fun SoundDialog(tracks: TracksController, state: TracksState, id: Int, 
     AlertDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier.testTag("sound_dialog"),
-        title = { Text(phrase(Phrases.soundSaveTitle, track.recording.name)) },
         text = {
+            // The title scrolls too: with large text on a low screen it left the choices no height.
             Column(Modifier.verticalScroll(rememberScrollState())) {
+                Title(phrase(Phrases.soundSaveTitle, track.recording.name))
                 Choice(phrase(Phrases.soundSaveCopy), !replace, "sound_copy") { replaceChosen = false }
                 NameField(
                     typed, { typed = limited(typed, it) }, problem, "sound_name", focus = null, confirm,
@@ -221,6 +221,16 @@ internal fun SoundDialog(tracks: TracksController, state: TracksState, id: Int, 
                 Text(phrase(Phrases.dialogCancel))
             }
         },
+    )
+}
+
+@Composable
+private fun Title(text: String) {
+    Text(
+        text,
+        modifier = Modifier.padding(bottom = 16.dp).semantics { heading() },
+        style = MaterialTheme.typography.headlineSmall,
+        color = MaterialTheme.colorScheme.onSurface,
     )
 }
 

@@ -2,6 +2,9 @@ package com.muffledduck.app.ui.tracks
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -31,6 +34,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -108,7 +112,7 @@ internal fun TracksScreen(context: ToolContext, landscape: Boolean) {
         Box(window) {
             val bar = @Composable { time: @Composable () -> Unit ->
                 TopBar(
-                    context, state, time,
+                    context, state, landscape, time,
                     onExport = { exportAsked = true },
                     onSaveSound = { soundAsked = state.currentId },
                 )
@@ -262,16 +266,15 @@ private fun Shares(
 private fun TopBar(
     context: ToolContext,
     state: TracksState,
+    landscape: Boolean,
     time: @Composable () -> Unit,
     onExport: () -> Unit,
     onSaveSound: () -> Unit,
 ) {
     val tracks = context.record.tracks
     val projects = state.hasProjects
-    Row(
-        Modifier.fillMaxWidth().padding(start = 4.dp, end = if (projects) 4.dp else 12.dp, top = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+    val bar = Modifier.fillMaxWidth().padding(start = 4.dp, end = if (projects) 4.dp else 12.dp, top = 4.dp)
+    val back = @Composable {
         val leaves = !state.blocked && !state.exporting && !state.saving
         IconAction(phrase(Phrases.tracksClose), "tracks_back", leaves, tracks::leave) { color ->
             val line = 2.dp.toPx()
@@ -280,52 +283,81 @@ private fun TopBar(
             drawLine(color, tip, Offset(size.width / 2, 0f), line)
             drawLine(color, tip, Offset(size.width / 2, size.height), line)
         }
-        time()
-        if (state.tracks.isNotEmpty()) {
-            // Closer with ⋮ beside them: at 360 dp they stay on one line, also while Save reads "Saving…".
-            val between = if (projects) 4.dp else 8.dp
-            FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(between, Alignment.End)) {
-                OutlinedButton(
-                    onClick = {
-                        context.record.importer.clearMessage()
-                        tracks.openPicker()
-                    },
-                    enabled = state.canAdd,
-                    contentPadding = NARROW_PADDING,
-                    modifier = Modifier.testTag("tracks_add"),
-                ) {
-                    Text(phrase(Phrases.tracksAdd))
-                }
-                OutlinedButton(
-                    onClick = tracks::undo,
-                    enabled = state.canUndo,
-                    contentPadding = NARROW_PADDING,
-                    modifier = Modifier.testTag("tracks_undo"),
-                ) {
-                    Text(phrase(Phrases.editUndo))
-                }
-                if (projects) {
-                    Button(
-                        onClick = tracks::save,
-                        enabled = state.canSave,
-                        contentPadding = NARROW_PADDING,
-                        modifier = Modifier.testTag("tracks_save"),
-                    ) {
-                        Text(phrase(if (state.saving) Phrases.saveWorking else Phrases.renameSave))
-                    }
-                } else {
-                    Button(
-                        onClick = onExport,
-                        enabled = state.canExport,
-                        contentPadding = NARROW_PADDING,
-                        modifier = Modifier.testTag("tracks_export"),
-                    ) {
-                        Text(phrase(if (state.exporting) Phrases.tracksExporting else Phrases.tracksExport))
-                    }
-                }
+    }
+    // With ⋮ after them, closer and narrower: at 360 dp they stay on one line, also while Save reads "Saving…".
+    val between = if (projects) 4.dp else 8.dp
+    val padding = if (projects) PaddingValues(horizontal = 8.dp) else NARROW_PADDING
+    val buttons = @Composable { modifier: Modifier ->
+        FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(between, Alignment.End)) {
+            OutlinedButton(
+                onClick = {
+                    context.record.importer.clearMessage()
+                    tracks.openPicker()
+                },
+                enabled = state.canAdd,
+                contentPadding = padding,
+                modifier = Modifier.testTag("tracks_add"),
+            ) {
+                Text(phrase(Phrases.tracksAdd))
+            }
+            OutlinedButton(
+                onClick = tracks::undo,
+                enabled = state.canUndo,
+                contentPadding = padding,
+                modifier = Modifier.testTag("tracks_undo"),
+            ) {
+                Text(phrase(Phrases.editUndo))
             }
             if (projects) {
-                MoreMenu(state, onExport, onSaveSound, onSaveAs = tracks::saveAs)
+                Button(
+                    onClick = tracks::save,
+                    enabled = state.canSave,
+                    contentPadding = padding,
+                    modifier = Modifier.testTag("tracks_save"),
+                ) {
+                    Text(phrase(if (state.saving) Phrases.saveWorking else Phrases.renameSave))
+                }
+            } else {
+                Button(
+                    onClick = onExport,
+                    enabled = state.canExport,
+                    contentPadding = padding,
+                    modifier = Modifier.testTag("tracks_export"),
+                ) {
+                    Text(phrase(if (state.exporting) Phrases.tracksExporting else Phrases.tracksExport))
+                }
+            }
+        }
+    }
+    val more = @Composable {
+        if (projects && state.tracks.isNotEmpty()) {
+            MoreMenu(state, onExport, onSaveSound, onSaveAs = tracks::saveAs)
+        }
+    }
+    val fontScale = LocalDensity.current.fontScale
+    BoxWithConstraints {
+        // With large text in a narrow window, there is too little room for the buttons beside the time: they go under
+        // it, on the whole width. Without projects the bar is as it was.
+        if (projects && landscape && maxWidth < 200.dp + 225.dp * fontScale) {
+            Column(bar) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    back()
+                    time()
+                    Spacer(Modifier.weight(1f))
+                    more()
+                }
+                if (state.tracks.isNotEmpty()) {
+                    buttons(Modifier.fillMaxWidth())
+                }
+            }
+        } else {
+            Row(bar, verticalAlignment = Alignment.CenterVertically) {
+                back()
+                time()
+                if (state.tracks.isNotEmpty()) {
+                    buttons(Modifier.weight(1f))
+                    more()
+                }
             }
         }
     }

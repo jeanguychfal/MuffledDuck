@@ -28,6 +28,14 @@ Write the tests first. The ADR has the formulas, the signatures and the threshol
 
 **AC22 grew after this file was written:** the checks by hand in `docs/TESTING_ON_PC.md` include held notes sung on a, e, i, o and u, low and high (see the design).
 
+**From the review of 007-05, to do first:**
+
+- `PT/tracks/NativeAutotuneTest.kt`: a recording at 44.1 kHz with strength 100, pitch checked in the written sound. A map rate fixed at 48000 in `TrackJni.cpp` must fail it.
+- `S/tracks/{Program,TracksController}.kt`: a map of `pitchMaps` is used only if its `sampleRate` and `recordedFrames` are the track's; if not, the notes are searched again. Case: a file overwritten outside the app, then added again. Tests with the fakes.
+- `S/tracks/NoteSearch.kt`: a `result()` that throws is a failed search, not a crash of the app. Test with the fakes.
+
+These files and their tests are added to the list above.
+
 ## Done when
 
 - [ ] Criteria: AC14, AC15, AC17; prepares AC22.

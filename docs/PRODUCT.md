@@ -202,6 +202,7 @@ Newest first. The PM adds a line for each decision.
 
 | Date | Decision | Details |
 |---|---|---|
+| 2026-12-25 | 008: the team goes on through all parts without a review by the Product Owner between them. At the end, the Production Manager opens the pull request into `main` and asks for the review once all its tests pass. The Product Owner still merges | [ADR 0016](adr/0016-sound-tools.md#tasks) |
 | 2026-12-25 | 008, listening tests accepted: the sound at other tempos (008-14) "seems fine", the match "is really fine". The Tempo and Match screens may be built | [ADR 0018](adr/0018-tempo-by-splices.md), [ADR 0019](adr/0019-automatic-tempo.md) |
 | 2026-12-25 | 008, listening test: the ticks on the beats and the matched files "seem fine". The matched pairs were a recording and its own slowed copy, not two performances. The sound at other tempos (008-14) is not judged yet | [ADR 0019](adr/0019-automatic-tempo.md) |
 | 2026-12-25 | 008: the 80% usage limits are ignored for this work, the 5-hour one and the weekly one. Still at most 2 developers at a time | [008](#008-sound-tools) |

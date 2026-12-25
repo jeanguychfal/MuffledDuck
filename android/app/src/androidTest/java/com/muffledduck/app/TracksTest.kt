@@ -4,11 +4,14 @@ import android.Manifest
 import android.content.pm.ActivityInfo
 import android.util.Log
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.TouchInjectionScope
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -56,6 +59,9 @@ private val PLAYED = listOf(57.35, 59.70, 62.30, 63.70)
 
 /** The frames from one note of a melody to the next, of which the last tenth of a second is silent. */
 private const val NOTE_FRAMES = RATE * 6 / 10
+
+/** The rows of the notes of the melody as they are first drawn: two more than the notes on each side. */
+private val ROWS = 55..66
 
 /** 4 minutes of the melody: its search is still running a while after it has started. */
 private const val LONG_MELODIES = 100
@@ -297,6 +303,25 @@ class TracksTest {
         tap("tracks_export", "the export dialog") { exists("export_dialog") }
         compose.tapOn("export_confirm")
     }
+
+    /** On the drawing of the notes: the middle of the note [index] of the melody, at the pitch [midi]. */
+    private fun TouchInjectionScope.onNote(index: Int, midi: Int): Offset {
+        val across = (index * NOTE_FRAMES + RATE / 4f) / (PLAYED.size * NOTE_FRAMES)
+        return Offset(width * across, height * (ROWS.last - midi + 0.5f) / ROWS.count())
+    }
+
+    /** A finger on the note [index], shown at [midi], dragged one semitone up. */
+    private fun dragNoteUp(index: Int, midi: Int) {
+        compose.settle()
+        compose.onNodeWithTag("notes_drawing").performTouchInput {
+            val from = onNote(index, midi)
+            // One row, and never less than 16 dp, past the slop.
+            val semitone = maxOf(height.toFloat() / ROWS.count(), 16.dp.toPx())
+            swipe(from, from - Offset(0f, semitone + viewConfiguration.touchSlop), 300)
+        }
+    }
+
+    private fun fixes(): List<Int?> = current().autotune!!.fixes.map { it.midi }
 
     /** The frames of a mono 24-bit file written by the app. */
     private fun framesOf(file: File): Long = (file.length() - 44) / 3
@@ -575,6 +600,56 @@ class TracksTest {
             assertEquals((PLAYED.size - 1L) * NOTE_FRAMES, current().numFrames)
             tap("tracks_undo", "the undo of the cut") { edits() == 0 && !state().busy }
             assertTrue(current().autotune?.on == true)
+
+            export()
+            waitUntil("the new recording") { state().exportedAs != null }
+            val saved = record.recordings.value!!.first()
+            assertArrayEquals("what was heard is what is exported", heard, saved.file.readBytes())
+            assertArrayEquals("the original has changed", original, source.readBytes())
+        }
+    }
+
+    /** Part 2: the drawing and the buttons of the notes, with the real library. */
+    @Test
+    fun aNoteIsCorrectedByHandHeardAndExported() {
+        melody("notes", 1)
+        val source = File(folder, "notes.wav")
+        val original = source.readBytes()
+        filesBefore = files() - "notes.wav"
+
+        openEditTab().use {
+            tap("edit_row_notes", "the window") { state().tracks.size == 1 && exists("waveform") }
+            tap("tracks_autotune", "the notes in the place of the waveform") {
+                current().autotune?.on == true && exists("notes_drawing")
+            }
+
+            // The second note, which goes to C4: a tap chooses it, + and a drag move it.
+            compose.onNodeWithTag("notes_drawing").performTouchInput { click(onNote(1, 60)) }
+            waitUntil("the note chosen") { exists("notes_name") }
+            compose.onNodeWithTag("notes_name").assertTextEquals("C4")
+            tap("notes_higher", "a semitone up") { fixes() == listOf(61) }
+            compose.onNodeWithTag("notes_name").assertTextEquals("C♯4")
+            dragNoteUp(1, 61)
+            waitUntil("another semitone up, by a drag") { fixes() == listOf(62) }
+            compose.onNodeWithTag("notes_name").assertTextEquals("D4")
+            tap("notes_original", "the note as played") { fixes() == listOf<Int?>(null) }
+            tap("notes_automatic", "the note automatic again") { fixes().isEmpty() }
+            tap("tracks_undo", "the undo") { fixes() == listOf<Int?>(null) }
+            tap("tracks_undo", "the second undo") { fixes() == listOf(62) }
+
+            // From the start, so that every position that is seen after it is one of the playback.
+            onMain {
+                tracks.removeSelection()
+                tracks.tap(0)
+            }
+            val positions = Collections.synchronizedSet(mutableSetOf<Long>())
+            val watching = CoroutineScope(Dispatchers.Unconfined)
+            watching.launch { tracks.cursor.collect { positions.add(it) } }
+            compose.tapOn("play_notes")
+            poll("the corrected melody heard to its end") { positions.any { it > 0 } && !state().playing }
+            watching.cancel()
+            assertNull(state().problem)
+            val heard = preview.readBytes()
 
             export()
             waitUntil("the new recording") { state().exportedAs != null }

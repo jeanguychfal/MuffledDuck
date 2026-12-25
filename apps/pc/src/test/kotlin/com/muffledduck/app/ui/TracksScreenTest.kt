@@ -77,6 +77,7 @@ import kotlin.math.sign
 private const val RATE = 48_000L
 private const val SECOND = TICKS_PER_SECOND.toLong()
 private const val HINT_ONE = "Drag on the waveform to trim, cut or fade."
+private const val LONG_EXPORT = "guitar_E2 edited with its autotune"
 private const val HINT_SEVERAL = "Waveform: drag to select. Track: drag to move."
 private const val NOTES_HINT = "Tap a note. \u25b6 to hear, switch off to compare."
 private const val OFF_HINT = "Switched off: the original is heard."
@@ -1152,8 +1153,11 @@ class TracksScreenTest {
                 waitForIdle()
                 if (exported) {
                     click("tracks_export")
+                    // What is said of it takes two lines with the fonts of every system: with the proposed name, it
+                    // takes one with those of Windows, and the view would not move.
+                    onNodeWithTag("export_name").performTextReplacement(LONG_EXPORT)
                     click("export_confirm")
-                    assertEquals("guitar_E2 edited", state.exportedAs)
+                    assertEquals(LONG_EXPORT, state.exportedAs)
                 }
                 val before = drawing("notes_drawing")
                 val to = onD4(by)

@@ -28,6 +28,9 @@ Write the tests first. The ADR has the formulas, the signatures and the threshol
 - Tests: pieces against the lengths and samples of `FakeTrackEngine` for ten mixed edits; a note cut in two, removed, trimmed; the limit of several notes
 - The limit of a correction by hand, `round(played)` - 5 to + 5, has no function and no test before this task (review of 007-04): `NoteBars.moved` holds it.
 
+**From the review of 007-09, to do first:** `TracksStateTest`, the "map of another file" case: give that map the rate and length
+of the track (`recordedFrames = 48_000`), so that only its file makes it another one. The test file is added to the list above.
+
 ## Done when
 
 - [ ] Criteria: AC23, AC25, AC26 (the limit), AC29.

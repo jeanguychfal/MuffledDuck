@@ -26,6 +26,13 @@ Write the tests first. The ADR has the formulas, the signatures and the threshol
 
 - The rows of the ADR's Tests that concern these files.
 
+**From the review of 007-09:**
+
+- `AD/TracksTest.kt`, back during a search: `compose.drawFrame()` before `pressBack`; look at the time of a full search on the
+  emulator and leave a clear margin under the 60 s limit.
+- `docs/TESTING_ON_PC.md`: "the screen stays on" cannot be seen in a search of a few seconds: use a long recording or drop it.
+- `docs/ARCHITECTURE.md`: closing the PC window ends the process; it does not give the search up.
+
 ## Done when
 
 - [ ] Criteria: Prepares AC33.

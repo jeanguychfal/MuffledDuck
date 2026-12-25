@@ -102,9 +102,24 @@ class NativeTracksTest {
         val path = sound.file.absolutePath.toByteArray()
         val target = File(folder, "out")
 
-        for (edits in listOf(longArrayOf(0, 0), longArrayOf(4, 0, 24_000), longArrayOf(-1, 0, 24_000))) {
-            assertNull(native("nativeRead").invoke(null, path, edits, LongArray(4)))
+        // Each edit is kind, first, end, count and then count numbers: two for a Repeat, none for the others.
+        val bytes = sound.file.readBytes()
+        val refusedEdits = listOf(
+            longArrayOf(0, 0), longArrayOf(0, 0, 24_000), // too few numbers
+            longArrayOf(5, 0, 24_000, 0), longArrayOf(-1, 0, 24_000, 0), // no such kind
+            longArrayOf(4, 0, 24_000, 0), longArrayOf(4, 0, 24_000, 1, 1), // a Repeat without its two numbers
+            longArrayOf(4, 0, 24_000, 3, 1, 24_000, 0), longArrayOf(1, 0, 24_000, 2, 1, 24_000),
+            longArrayOf(4, 0, 24_000, 2, 1), longArrayOf(1, 0, 24_000, -1), longArrayOf(1, 0, 24_000, Long.MAX_VALUE),
+            longArrayOf(4, 0, 24_000, 2, -1, 24_000), longArrayOf(4, 0, 24_000, 2, 1, -1),
+            longArrayOf(4, 0, 24_000, 2, 4_294_967_297, 24_000), // 1 once cut to 32 bits
+        )
+        for (edits in refusedEdits) {
+            assertNull(edits.contentToString(), native("nativeRead").invoke(null, path, edits, LongArray(4)))
         }
+        val facts = LongArray(4)
+        assertNotNull(native("nativeRead").invoke(null, path, longArrayOf(4, 0, 24_000, 2, 2, 30_000), facts))
+        assertEquals(108_000L, facts[2])
+        assertArrayEquals(bytes, sound.file.readBytes())
 
         fun open(
             rates: IntArray = intArrayOf(48_000),
@@ -125,7 +140,7 @@ class NativeTracksTest {
             open(starts = longArrayOf()), open(levels = floatArrayOf()), open(rates = intArrayOf(-1)),
             open(frames = longArrayOf(-1)), open(starts = longArrayOf(-1)), open(rate = -1), open(first = -1),
             open(end = -1), open(edits = arrayOf(longArrayOf(0, 0))),
-            open(edits = arrayOf(longArrayOf(4, 0, 24_000))), open(edits = arrayOf(longArrayOf(1, -1, 24_000))),
+            open(edits = arrayOf(longArrayOf(4, 0, 24_000, 0))), open(edits = arrayOf(longArrayOf(1, -1, 24_000, 0))),
         )
 
         assertEquals(List(refused.size) { 0L }, refused)
@@ -417,6 +432,146 @@ class NativeTracksTest {
         assertTrue("$ms ms", ms < 3_000)
         assertEquals(48_000, rateOf(target))
     }
+
+    /** AC5 and AC6, in the file that is exported. */
+    @Test
+    fun aRepeatedPartIsExportedWithItsCopiesExactSilenceAndShortJoints() {
+        for (rate in listOf(48_000, 44_100)) {
+            val h = (rate + 100) / 200 // 5 ms
+            val values = IntArray(2 * rate) { noise(2 * rate)[it] / 4 }
+            val only = track(recording("$ODD_NAME noise $rate", rate, values))
+            val bytes = only.recording.file.readBytes()
+            val part = FrameRange(rate / 2L, rate.toLong())
+            val length = (part.end - part.first).toInt()
+            for (gap in listOf(0, 1, h, rate / 4)) {
+                val every = length + gap
+                val target = File(folder, "out")
+
+                write(programOf(listOf(edited(only, repeat(part, 3, every.toLong()))))!!, target)
+
+                val result = samplesOf(target)
+                val label = "$rate Hz, gap $gap"
+                assertEquals(label, values.size + 3 * every, result.size)
+                val first = part.first.toInt()
+                val end = part.end.toInt()
+                assertArrayEquals(label, values.copyOfRange(0, end - h), result.copyOfRange(0, end - h))
+                assertArrayEquals(
+                    label,
+                    values.copyOfRange(end + h, values.size),
+                    result.copyOfRange(end + 3 * every + h, result.size),
+                )
+                for (copy in 1..3) {
+                    val start = first + copy * every
+                    assertArrayEquals(
+                        "$label, copy $copy",
+                        values.copyOfRange(first + h, end - h),
+                        result.copyOfRange(start + h, start + length - h),
+                    )
+                    if (gap > 2 * h) {
+                        val silence = result.copyOfRange(start - gap + h, start - h)
+                        assertTrue("$label, copy $copy", silence.all { it == 0 })
+                    }
+                }
+            }
+            assertArrayEquals(bytes, only.recording.file.readBytes())
+        }
+    }
+
+    /** A part that starts in the first 5 ms, and a gap of one frame: the two clicks of the first rules. */
+    @Test
+    fun noJointOfARepeatedToneIsAClickInTheExport() {
+        for (rate in listOf(48_000, 44_100)) {
+            val only = track(recording("tone $rate", rate, tone(rate, 220.0, 0.5, rate)))
+            val largest = largestStep(tone(rate, 220.0, 0.5, rate))
+            for (first in listOf(0L, 25L, 125L, rate / 4L)) {
+                for (gap in listOf(0, 1, 20, rate / 10)) {
+                    val part = FrameRange(first, first + rate / 2)
+                    val every = rate / 2L + gap
+                    val target = File(folder, "out")
+
+                    write(programOf(listOf(edited(only, repeat(part, 2, every))))!!, target)
+
+                    val result = samplesOf(target)
+                    // A copy of the start of the sound starts as the sound starts.
+                    if (first == 0L) {
+                        for (copy in 1..2) {
+                            result[(copy * every).toInt() - 1] = result[(copy * every).toInt()]
+                        }
+                    }
+                    val step = largestStep(result)
+                    assertTrue("$rate Hz, first $first, gap $gap: $step for $largest", step <= 1.2 * largest)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun aRefusedRepeatGivesNullAndTheLogNamesNoFile() {
+        val sound = recording(ODD_NAME, 48_000, IntArray(48_000) { 100 })
+        val bytes = sound.file.readBytes()
+        val part = FrameRange(0, 24_000)
+        val refused = listOf(
+            repeat(part, 0, 24_000), repeat(part, 100, 24_000), repeat(part, 1, 23_999),
+            repeat(part, 99, 48_000L * 60), repeat(FrameRange(0, 2_399), 1, 24_000),
+        )
+
+        for (edit in refused) {
+            assertNull("$edit", engine.read(sound.file, listOf(edit)))
+        }
+
+        assertEquals(List(refused.size) { "error: track cannot be read: std::invalid_argument" }, nativeLines())
+        assertArrayEquals(bytes, sound.file.readBytes())
+    }
+
+    /**
+     * The shape that is drawn from memory against the one read from the file: never lower, and never more than the
+     * loudest of the peak itself and its two neighbours. Left out: the groups within 5 ms of a joint, since
+     * Shapes.repeated does not know the blends and fades there, and the real peak can be higher or lower.
+     */
+    @Test
+    fun theShapeWorkedOutFromMemoryAgreesWithTheFileAwayFromTheJoints() {
+        val rate = 48_000
+        val h = 240L
+        // A quiet floor with a click every 1 000 frames, away from the ends of the part.
+        val values = IntArray(2 * rate) { if (it % 1_000 == 500) 4_000_000 + it else 1_000 + it % 7 }
+        val sound = recording("clicks", rate, values)
+        val whole = engine.read(sound.file, emptyList())!!
+        for ((part, every) in listOf(
+            FrameRange(10_000, 30_000) to 20_000L,
+            FrameRange(10_000, 30_000) to 20_001L,
+            FrameRange(10_000, 30_000) to 33_333L,
+            FrameRange(48_000, 96_000) to 50_017L,
+        )) {
+            val edit = repeat(part, 3, every)
+            val drawn = Shapes.repeated(whole.peaks, whole.numFrames, edit)
+
+            val real = engine.read(sound.file, listOf(edit))!!.peaks
+
+            assertEquals(real.size, drawn.size)
+            val gap = every - (part.end - part.first)
+            val joints = (1..3).flatMap { copy ->
+                val start = part.first + copy * every
+                listOf(start - gap, start)
+            }
+            var compared = 0
+            for (group in real.indices) {
+                if (joints.any { 64L * group < it + h && 64L * group + 64 > it - h }) {
+                    continue
+                }
+                compared++
+                val label = "$part every $every, peak $group: ${drawn[group]} for ${real[group]}"
+                assertTrue(label, drawn[group] >= real[group])
+                val near = maxOf(0, group - 1)..minOf(real.size - 1, group + 1)
+                assertTrue(label, drawn[group] <= near.maxOf { real[it] })
+            }
+            assertTrue("$compared of ${real.size}", compared > real.size * 9 / 10)
+        }
+    }
+
+    private fun repeat(part: FrameRange, copies: Int, every: Long) = Edit(EditKind.Repeat, part, copies, every)
+
+    private fun largestStep(samples: IntArray): Int =
+        (1 until samples.size).maxOf { abs(samples[it] - samples[it - 1]) }
 
     private fun track(recording: Recording): Track {
         val shape = engine.read(recording.file, emptyList())!!

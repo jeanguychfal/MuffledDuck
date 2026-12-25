@@ -140,6 +140,48 @@ class NativeProjectsTest {
         assertArrayEquals(before, export("after"))
     }
 
+    /** 008, AC11: the copies are the same after the project is closed and opened. */
+    @Test
+    fun theExportOfARepeatedProjectOpenedAgainIsTheSameFileByteForByte() {
+        recording(ODD_NAME, 48_000, 3 * 48_000, 3_000_000)
+        recording("sax", 44_100, 2 * 44_100, 5_000_000)
+        start()
+        add(listOf(ODD_NAME, "sax"))
+        val (first, second) = tracks.state.value.tracks
+        // With silence between the copies, then a cut across one of them.
+        repeatPart(first, FrameRange(24_000, 72_000), 3, TICKS_PER_SECOND * 5L / 4)
+        edit(first, EditKind.Cut, 90_000, 130_000)
+        // The whole of the other one, at its own rate, with no gap.
+        repeatPart(second, FrameRange(0, 2 * 44_100), 2, TICKS_PER_SECOND * 2L)
+        val before = export("before")
+        val shown = tracks.state.value.tracks
+        assertEquals(
+            listOf(listOf(EditKind.Repeat, EditKind.Cut), listOf(EditKind.Repeat)),
+            shown.map { track -> track.edits.map { it.kind } },
+        )
+
+        saveFirst("Jam")
+        tracks.leave()
+        run()
+        tracks.openProject("Jam")
+        run()
+
+        assertNull(tracks.state.value.problem)
+        assertEquals(shown.map { it.edits to it.numFrames }, tracks.state.value.tracks.map { it.edits to it.numFrames })
+        assertArrayEquals(before, export("after"))
+    }
+
+    /** As in the window: the part is selected, the tool is opened, set and closed. [every] is in ticks. */
+    private fun repeatPart(track: Track, part: FrameRange, copies: Int, every: Long) {
+        tracks.choose(track.id)
+        tracks.select(part)
+        tracks.openRepeat()
+        tracks.setCopies(copies)
+        tracks.setEvery(every)
+        tracks.closeTool()
+        run()
+    }
+
     /** Notes 40 cents high, with harmonics, so that the autotune has what to correct. */
     private fun melody(name: String) {
         val rate = 48_000

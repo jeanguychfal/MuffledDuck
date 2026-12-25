@@ -39,8 +39,8 @@ internal fun programOf(
     var first = frame(heard.minOf { it.start })
     var end = Long.MAX_VALUE
     if (selection != null) {
-        first = frame(current.start + TimeLine.ticks(selection.first, current.sampleRate))
-        end = frame(current.start + TimeLine.ticks(selection.end, current.sampleRate))
+        first = frame(current.ticksAt(selection.first))
+        end = frame(current.ticksAt(selection.end))
         // The mixer refuses an empty range: nothing is heard after the last sound.
         if (first >= minOf(end, frame(heard.maxOf { it.end }))) {
             return null

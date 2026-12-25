@@ -4,6 +4,7 @@ import com.muffledduck.app.edit.EditKind
 import com.muffledduck.app.edit.FrameRange
 import com.muffledduck.app.fakes.FakeTrackEngine
 import java.io.File
+import kotlin.random.Random
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -18,6 +19,12 @@ private fun cut(first: Long, end: Long) = Edit(EditKind.Cut, FrameRange(first, e
 private fun fadeIn(first: Long, end: Long) = Edit(EditKind.FadeIn, FrameRange(first, end))
 
 private fun fadeOut(first: Long, end: Long) = Edit(EditKind.FadeOut, FrameRange(first, end))
+
+private fun repeat(first: Long, end: Long, copies: Int, every: Long = end - first) =
+    Edit(EditKind.Repeat, FrameRange(first, end), copies, every)
+
+/** In [samples], a frame of silence between copies. */
+private const val SILENCE = -1L
 
 class EditedTimeTest {
     @get:Rule
@@ -71,6 +78,73 @@ class EditedTimeTest {
             EditKind.Trim -> sound.subList(first, end)
             EditKind.Cut -> sound.subList(0, first) + sound.subList(end, sound.size)
             EditKind.FadeIn, EditKind.FadeOut -> sound
+            EditKind.Repeat -> {
+                val part = sound.subList(first, end)
+                val gap = List(edit.every.toInt() - part.size) { SILENCE }
+                sound.subList(0, end) + (1..edit.copies).flatMap { gap + part } + sound.subList(end, sound.size)
+            }
+        }
+    }
+
+    @Test
+    fun aRepeatGivesThePartOnceForEachCopyAndMovesTheRest() {
+        assertEquals(
+            listOf(
+                Piece(0, 0, 30_000),
+                Piece(10_000, 30_000, 20_000),
+                Piece(10_000, 50_000, 20_000),
+                Piece(30_000, 70_000, RECORDED - 30_000),
+            ),
+            pieces(repeat(10_000, 30_000, copies = 2)),
+        )
+    }
+
+    @Test
+    fun theSilenceBetweenCopiesIsNoPiece() {
+        assertEquals(
+            listOf(Piece(0, 0, 30_000), Piece(10_000, 35_000, 20_000), Piece(30_000, 55_000, RECORDED - 30_000)),
+            pieces(repeat(10_000, 30_000, copies = 1, every = 25_000)),
+        )
+    }
+
+    @Test
+    fun aRepeatOfACopyAndACutAcrossAJointCountTheCopies() {
+        val edits = arrayOf(repeat(10_000, 30_000, copies = 1), cut(20_000, 40_000), repeat(0, 20_000, copies = 1))
+        assertEquals(
+            listOf(
+                Piece(0, 0, 20_000), Piece(0, 20_000, 20_000), Piece(20_000, 40_000, 10_000),
+                Piece(30_000, 50_000, RECORDED - 30_000),
+            ),
+            pieces(*edits),
+        )
+    }
+
+    @Test
+    fun thePiecesHaveTheSamplesOfRandomEditsWithRepeats() {
+        val random = Random(8)
+        repeat(30) { run ->
+            var sound = (0 until RECORDED).toList()
+            val edits = mutableListOf<Edit>()
+            for (step in 0 until 6) {
+                val first = random.nextInt(sound.size - 3_000).toLong()
+                val end = first + 2_400 + random.nextInt(minOf(60_000, sound.size - first.toInt() - 2_400))
+                val edit = when (random.nextInt(3)) {
+                    0 -> cut(first, end)
+                    else -> repeat(first, end, 1 + random.nextInt(3), end - first + random.nextInt(2) * 500)
+                }
+                edits.add(edit)
+                sound = samples(edits)
+                val pieces = EditedTime.pieces(RECORDED, edits)
+                val drawn = MutableList(sound.size) { SILENCE }
+                for (piece in pieces) {
+                    for (i in 0 until piece.length) {
+                        drawn[(piece.first + i).toInt()] = piece.recorded + i
+                    }
+                }
+                assertEquals("run $run after $edits", sound, drawn)
+                assertEquals("in order", pieces.map { it.first }.sorted(), pieces.map { it.first })
+                assertEquals("run $run", sound.size.toLong(), lengthAfter(RECORDED, edits))
+            }
         }
     }
 

@@ -178,6 +178,14 @@ class TracksControllerTest {
     }
 
     @Test
+    fun nothingOffersRepeatAsACommandOfTheSelection() {
+        open()
+        apply(EditKind.Repeat, 1, 2)
+        assertEquals(emptyList<Edit>(), current.edits)
+        assertFalse(state.canUndo)
+    }
+
+    @Test
     fun withoutASearchAutotuneSaysThatTheSoundCannotBeRead() {
         open()
         tracks.openAutotune(440f)

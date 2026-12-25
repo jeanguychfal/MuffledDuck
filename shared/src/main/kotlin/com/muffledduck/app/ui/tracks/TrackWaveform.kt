@@ -51,6 +51,9 @@ import com.muffledduck.app.tracks.TICKS_PER_SECOND
 import com.muffledduck.app.tracks.TimeLine
 import com.muffledduck.app.tracks.Track
 import com.muffledduck.app.tracks.TracksState
+import com.muffledduck.app.tracks.frameAt
+import com.muffledduck.app.tracks.frames
+import com.muffledduck.app.tracks.ticksAt
 import com.muffledduck.app.ui.Phrase
 import com.muffledduck.app.ui.Phrases
 import com.muffledduck.app.ui.phrase
@@ -84,12 +87,6 @@ internal class Actions(
 
 /** Whether touches do anything. */
 private val TracksState.touchable: Boolean get() = ready && current != null
-
-/** The time of [frame] of the sound of this track, on the time line. */
-internal fun Track.ticksAt(frame: Long): Long = start + TimeLine.ticks(frame, sampleRate)
-
-/** The frame of the sound of this track at [ticks] of the time line: below 0 or past the end where it has no sound. */
-internal fun Track.frameAt(ticks: Long): Long = TimeLine.frames(ticks - start, sampleRate)
 
 /**
  * The current track at its place in time, under the times of the two ends of the view, with the selection, its grips and
@@ -387,7 +384,7 @@ internal class Drag(
         val range = range(scope, position.x, state) ?: return
         val drawn = maxOf(1f, scope.size.width - 2 * with(scope) { TIME_MARGIN.toPx() })
         val near = with(scope) { SNAP.toPx() } / drawn * (state.view.end - state.view.first)
-        val within = TimeLine.frames(near.toLong(), track.sampleRate)
+        val within = track.frames(near.toLong())
         val snapped = Selections.snapped(range, within, track.numFrames, track.minFrames)
         send(
             when (grip) {

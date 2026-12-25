@@ -86,6 +86,7 @@ object ProjectText {
         EditKind.Cut to "cut",
         EditKind.FadeIn to "fadein",
         EditKind.FadeOut to "fadeout",
+        EditKind.Repeat to "repeat",
     )
 
     /**
@@ -473,6 +474,7 @@ object ProjectText {
             EditKind.Trim -> selected
             EditKind.Cut -> length - selected
             EditKind.FadeIn, EditKind.FadeOut -> length
+            EditKind.Repeat -> length + edit.copies * edit.every
         }
     }
 

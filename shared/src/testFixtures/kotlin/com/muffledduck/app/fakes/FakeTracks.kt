@@ -99,6 +99,7 @@ class FakeTrackEngine(
                 EditKind.Trim -> end - first
                 EditKind.Cut -> length - (end - first)
                 EditKind.FadeIn, EditKind.FadeOut -> length
+                EditKind.Repeat -> length + edit.copies * edit.every
             }
         }
         return length

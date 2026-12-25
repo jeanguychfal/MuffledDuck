@@ -483,6 +483,8 @@ class TracksController(
             EditKind.Trim -> s.canTrim
             EditKind.Cut -> s.canCut
             EditKind.FadeIn, EditKind.FadeOut -> s.canFade
+            // It needs its copies: not a command of the selection.
+            EditKind.Repeat -> false
         }
         if (!allowed) {
             return
@@ -741,7 +743,7 @@ class TracksController(
         s.current?.let { programOf(s.tracks, it, s.only, s.selection, s.pitchMaps) }
 
     /** The time of a frame of the edited sound of [track]. */
-    private fun timeOf(track: Track, frame: Long): Long = track.start + TimeLine.ticks(frame, track.sampleRate)
+    private fun timeOf(track: Track, frame: Long): Long = track.ticksAt(frame)
 
     /** What a step, a selection or an export says is over. */
     private fun cleared(s: TracksState): TracksState =
@@ -1089,7 +1091,7 @@ class TracksController(
             EditKind.Trim -> altered.start
             // 1 s before the joint, so that play lets the user hear it.
             EditKind.Cut -> timeOf(altered, maxOf(0L, range.first - altered.sampleRate))
-            EditKind.FadeIn, EditKind.FadeOut -> timeOf(altered, range.first)
+            EditKind.FadeIn, EditKind.FadeOut, EditKind.Repeat -> timeOf(altered, range.first)
         }.coerceIn(0, whole)
         shapeEdits[track.id] = altered.edits
         _cursor.value = cursor

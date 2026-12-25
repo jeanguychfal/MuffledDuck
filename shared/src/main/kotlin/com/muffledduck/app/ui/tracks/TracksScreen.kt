@@ -55,6 +55,7 @@ import com.muffledduck.app.tracks.TimeLine
 import com.muffledduck.app.tracks.TracksController
 import com.muffledduck.app.tracks.TracksProblem
 import com.muffledduck.app.tracks.TracksState
+import com.muffledduck.app.tracks.ticksAt
 import com.muffledduck.app.ui.Phrases
 import com.muffledduck.app.ui.SystemBack
 import com.muffledduck.app.ui.ToolContext
@@ -458,8 +459,8 @@ private fun SecondLine(state: TracksState, chosen: ChosenNotes? = null, draggedB
     } else if (turnedDown != null) {
         turnedDown
     } else if (selection != null && track != null) {
-        val first = track.start + TimeLine.ticks(selection.first, track.sampleRate)
-        val end = track.start + TimeLine.ticks(selection.end, track.sampleRate)
+        val first = track.ticksAt(selection.first)
+        val end = track.ticksAt(selection.end)
         phrase(Phrases.editorSelected, TimeLine.text(first), TimeLine.text(end))
     } else if (clarity == Clarity.Few) {
         phrase(Phrases.autotuneFewClearNotes)

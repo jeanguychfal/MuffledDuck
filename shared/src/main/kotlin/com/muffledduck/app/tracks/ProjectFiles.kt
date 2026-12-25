@@ -238,8 +238,8 @@ class ProjectFiles internal constructor(
     }
 
     /**
-     * A sound of the safety copy that no project file gives. A link in a project is no sound of it. [track]: one that uses
-     * it, which has its length; a sound of no track is read for it.
+     * A sound of the safety copy that no project file gives. A link in a project is no sound of it. [track]: one
+     * that uses it, which has its length; a sound of no track is read for it.
      */
     private fun found(ref: SoundRef, file: File, track: SavedTrack?, engine: TrackEngine): Recording {
         val there = if (ref.place is Place.Project) {

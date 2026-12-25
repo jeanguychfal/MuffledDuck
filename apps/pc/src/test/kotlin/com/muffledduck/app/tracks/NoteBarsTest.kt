@@ -142,6 +142,10 @@ class NoteBarsTest {
         assertEquals(53..74, NoteBars.rows(moved, view))
         // The pitch played counts, though the bar is elsewhere: 67 played, 62 heard.
         assertEquals(58..69, NoteBars.rows(bars(Autotune(fixes = listOf(fix(3, 62)))), view))
+        // Note 0 alone, moved up: 60.3 played, 65 heard.
+        assertEquals(58..67, NoteBars.rows(bars(Autotune(fixes = listOf(fix(0, 65)))), FrameRange(0, 100_000)))
+        val justAbove = pitchMap(midis = listOf(60.0, 67.0000001))
+        assertEquals("in tune within a rounding", 58..69, NoteBars.rows(NoteBars.of(track(), justAbove), view))
     }
 
     @Test
@@ -178,6 +182,8 @@ class NoteBarsTest {
         assertEquals("the target of the key", listOf(fix(0, 60)), fixes(setOf(0), -1, dMajor))
         assertEquals("from the fix", listOf(fix(0, 64)), fixes(setOf(0), 2, Autotune(fixes = listOf(fix(0, 62)))))
         assertEquals("played 63.8", listOf(fix(2, 65)), fixes(setOf(2), 1, Autotune(fixes = listOf(fix(2, null)))))
+        val original = dMajor.copy(fixes = listOf(fix(0, null)))
+        assertEquals("the note played, not the target", listOf(fix(0, 61)), fixes(setOf(0), 1, original))
     }
 
     @Test

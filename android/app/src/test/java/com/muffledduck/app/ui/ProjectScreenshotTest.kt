@@ -308,7 +308,7 @@ class ProjectScreenshotTest {
             record.tracks.openAutotune(440f)
             record.tracks.closeAutotune()
         }
-        for (tag in listOf("tracks_save", "tracks_info", "tracks_autotune")) {
+        for (tag in listOf("tracks_save", "tracks_info", "tracks_tools")) {
             assertWhole(tag)
         }
         page("project_autotune_$size")

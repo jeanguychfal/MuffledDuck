@@ -24,6 +24,7 @@ import com.muffledduck.app.record.Recording
 import com.muffledduck.app.record.TakePhase
 import com.muffledduck.app.tracks.Answer
 import com.muffledduck.app.tracks.TICKS_PER_SECOND
+import com.muffledduck.app.tracks.Tool
 import com.muffledduck.app.tracks.Track
 import com.muffledduck.app.tracks.TracksState
 import java.io.File
@@ -173,6 +174,12 @@ class TracksTest {
     private fun tap(tag: String, what: String, done: () -> Boolean) {
         compose.tapOn(tag)
         waitUntil("$what, after a tap on $tag", condition = done)
+    }
+
+    /** Tools, then Autotune. */
+    private fun openAutotune() {
+        tap("tracks_tools", "the menu of the tools") { exists("tools_autotune") }
+        compose.tapOn("tools_autotune")
     }
 
     /** A mono 24-bit recording of a square wave of about 200 Hz, or of silence, with the header of the library. */
@@ -581,7 +588,8 @@ class TracksTest {
 
         openEditTab().use {
             tap("edit_row_melody", "the window") { state().tracks.size == 1 && exists("waveform") }
-            tap("tracks_autotune", "the notes found and the autotune on") {
+            tap("tracks_tools", "the menu of the tools") { exists("tools_autotune") }
+            tap("tools_autotune", "the notes found and the autotune on") {
                 current().autotune?.on == true && exists("autotune_switch")
             }
             assertEquals(PLAYED.size, state().pitchMaps.values.single().notes.size)
@@ -597,7 +605,7 @@ class TracksTest {
             val heard = preview.readBytes()
             assertFalse("the sound as recorded", heard.contentEquals(original))
 
-            tap("autotune_done", "the usual panel") { !state().autotuneOpen && !exists("autotune_switch") }
+            tap("autotune_done", "the usual panel") { state().tool != Tool.Autotune && !exists("autotune_switch") }
             onMain { tracks.select(FrameRange(NOTE_FRAMES.toLong(), 2L * NOTE_FRAMES)) }
             tap("tracks_cut", "the cut") { edits() == 1 && !state().busy }
             assertEquals((PLAYED.size - 1L) * NOTE_FRAMES, current().numFrames)
@@ -622,7 +630,8 @@ class TracksTest {
 
         openEditTab().use {
             tap("edit_row_notes", "the window") { state().tracks.size == 1 && exists("waveform") }
-            tap("tracks_autotune", "the notes in the place of the waveform") {
+            tap("tracks_tools", "the menu of the tools") { exists("tools_autotune") }
+            tap("tools_autotune", "the notes in the place of the waveform") {
                 current().autotune?.on == true && exists("notes_drawing")
             }
 
@@ -671,16 +680,16 @@ class TracksTest {
             tap("edit_row_long melody", "the window") { state().tracks.size == 1 && exists("waveform") }
             val before = current()
 
-            compose.tapOn("tracks_autotune")
+            openAutotune()
             poll("the search under way") { (state().finding ?: 0) > 0 }
             // The handler of the back button is that of the composition that shows the search.
             compose.drawFrame()
             device.pressBack()
-            waitUntil("the usual panel, the search given up") { !state().autotuneOpen && state().finding == null }
+            waitUntil("the usual panel, the search given up") { state().tool != Tool.Autotune && state().finding == null }
             assertEquals(before, current())
             assertTrue(state().pitchMaps.isEmpty())
 
-            compose.tapOn("tracks_autotune")
+            openAutotune()
             poll("the search under way again") { (state().finding ?: 0) > 0 }
             onMain { record.record() }
             poll("1 s of the take") {

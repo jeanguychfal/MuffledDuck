@@ -233,7 +233,7 @@ class TracksAndTakesTest {
         hear()
         stopTake()
         assertEquals(before, state.current)
-        assertTrue(state.autotuneOpen)
+        assertEquals(Tool.Autotune, state.tool)
     }
 
     @Test

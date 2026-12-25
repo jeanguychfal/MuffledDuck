@@ -686,7 +686,7 @@ class ScreenshotTest {
     /**
      * Shows the window, does [prepare], and captures it. Nothing of [whole] is cut off, and at the normal text size the
      * waveform keeps [waveform] dp. [drawing] is what the large view draws with: the waveform, or the notes. [after]
-     * is what needs the notes that [prepare] asked to be found.
+     * is what needs the notes that [prepare] asked to be found, and [opened] what is touched then.
      */
     @OptIn(ExperimentalRoborazziApi::class)
     private fun captureTracks(
@@ -697,6 +697,7 @@ class ScreenshotTest {
         whole: List<String> = listOf("tracks_back", "tracks_add", "tracks_export", "tracks_info", "navigator"),
         drawing: String = "waveform",
         after: (RecordController) -> Unit = {},
+        opened: () -> Unit = {},
         prepare: (TestApp, RecordController) -> Unit,
     ) {
         val (app, record) = tracksApp()
@@ -719,6 +720,7 @@ class ScreenshotTest {
         compose.waitUntil(5000) { record.tracks.state.value.finding == null }
         compose.runOnUiThread { after(record) }
         compose.waitForIdle()
+        opened()
         for (tag in whole) {
             assertWhole(tag)
         }
@@ -742,6 +744,57 @@ class ScreenshotTest {
         record.openTracks("sax solo")
         record.tracks.select(FrameRange(4L * 48_000, 9L * 48_000))
     }
+
+    // Tools and Repeat (008, AC12).
+
+    private val panelOfRepeat = listOf(
+        "repeat_copies_minus", "repeat_copies", "repeat_copies_plus", "repeat_every_minus", "repeat_every",
+        "repeat_every_plus", "repeat_done",
+    )
+
+    /** The menu is a window of its own. */
+    private fun tracksToolsMenu(size: String) = captureTracks(
+        "tracks_tools_menu_$size", dialog = true, whole = emptyList(), waveform = null,
+        opened = {
+            // In landscape, the column of the panel scrolls to it.
+            compose.onNodeWithTag("tracks_tools").performScrollTo().performClick()
+            compose.waitForIdle()
+            for (tag in listOf("tools_repeat", "tools_autotune")) {
+                compose.onNodeWithTag(tag).assertIsDisplayed()
+            }
+        },
+    ) { _, record -> record.openTracks("sax solo") }
+
+    /** Three copies of a part of the second track. */
+    private fun repeat(record: RecordController) {
+        record.openTracks("sax solo")
+        record.tracks.select(FrameRange(4L * 48_000, 9L * 48_000))
+        record.tracks.openRepeat()
+        record.tracks.setCopies(3)
+    }
+
+    private fun tracksRepeat(size: String) = captureTracks(
+        "tracks_repeat_$size", whole = listOf("tracks_back", "tracks_info", "navigator") + panelOfRepeat,
+    ) { _, record -> repeat(record) }
+
+    private fun tracksRepeatLargeText(size: String) =
+        captureTracks("tracks_repeat_large_text_$size", waveform = null, largeText = true, whole = emptyList()) {
+                _, record ->
+            repeat(record)
+        }
+
+    @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
+    fun tracksToolsMenuSmallPortrait() = tracksToolsMenu("small_portrait")
+    @Test @Config(qualifiers = RecordToolTest.SMALL_LANDSCAPE)
+    fun tracksToolsMenuSmallLandscape() = tracksToolsMenu("small_landscape")
+    @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
+    fun tracksRepeatSmallPortrait() = tracksRepeat("small_portrait")
+    @Test @Config(qualifiers = RecordToolTest.SMALL_LANDSCAPE)
+    fun tracksRepeatSmallLandscape() = tracksRepeat("small_landscape")
+    @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
+    fun tracksRepeatLargeTextSmallPortrait() = tracksRepeatLargeText("small_portrait")
+    @Test @Config(qualifiers = RecordToolTest.SMALL_LANDSCAPE)
+    fun tracksRepeatLargeTextSmallLandscape() = tracksRepeatLargeText("small_landscape")
 
     private fun tracksEight(size: String) =
         captureTracks("tracks_eight_$size", waveform = if (size == "small_portrait") 140f else 120f) { _, record ->

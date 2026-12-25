@@ -180,6 +180,22 @@ class TracksTest {
         assertEquals(TracksState(), state)
     }
 
+    /** 008: the back button does what Done does. */
+    @Test
+    fun backClosesTheRepeatToolAndKeepsTheCopies() {
+        show()
+        click("tracks_tools")
+        click("tools_repeat")
+        compose.onNodeWithTag("repeat_done").assertIsDisplayed()
+        back()
+        compose.onNodeWithTag("repeat_done").assertDoesNotExist()
+        compose.onNodeWithTag("question_leave").assertDoesNotExist()
+        assertEquals(1, state.tracks.single().edits.size)
+        assertNull(state.selection)
+        back()
+        compose.onNodeWithTag("question_leave").assertIsDisplayed()
+    }
+
     @Test
     fun backWithTheQuestionOpenClosesTheQuestionOnly() {
         show("sax solo")
@@ -497,7 +513,7 @@ class TracksTest {
         val controls = listOf(
             "tracks_back", "tracks_add", "tracks_undo", "tracks_export", "zoom_in", "zoom_out", "play_guitar_E2",
             "tracks_start_minus", "tracks_start", "tracks_start_plus", "tracks_start_here", "tracks_mute",
-            "tracks_remove", "tracks_autotune",
+            "tracks_remove", "tracks_tools",
         )
         for (tag in controls) {
             compose.onNodeWithTag(tag).assertTouchHeightIsEqualTo(48.dp)

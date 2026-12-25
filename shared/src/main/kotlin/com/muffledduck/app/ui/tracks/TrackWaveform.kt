@@ -22,6 +22,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.PointerEventType
@@ -74,6 +75,7 @@ private val GRIP_REACH = 24.dp
 private val SNAP = 8.dp
 private val BORDER = 2.dp
 private const val NOTCH_ZOOM = 1.25
+private val DOT = 4.dp
 private const val SELECTION_ALPHA = 0.25f
 
 internal enum class Edge { Start, End }
@@ -146,6 +148,7 @@ internal fun TrackWaveform(
                 )
                 Spacer(
                     Modifier.fillMaxSize().drawBehind {
+                        drawJoints(state, track, cursorColor)
                         drawCursor(state.view, at.value, cursorColor)
                         drawGrips(state, track, primary)
                     },
@@ -193,9 +196,26 @@ internal fun DrawScope.drawCursor(view: FrameRange, ticks: Long, color: Color) {
     drawRect(color, Offset(x - CURSOR_WIDTH.toPx() / 2, 0f), Size(CURSOR_WIDTH.toPx(), size.height))
 }
 
+/** A dotted line where each copy of the open Repeat tool starts. */
+private fun DrawScope.drawJoints(state: TracksState, track: Track, color: Color) {
+    val repeat = state.repeat ?: return
+    val geometry = geometry(state.view)
+    val dots = PathEffect.dashPathEffect(floatArrayOf(DOT.toPx(), DOT.toPx()))
+    for (copy in 1..repeat.copies) {
+        val ticks = track.ticksAt(repeat.part.first + copy * repeat.every)
+        if (ticks in state.view.first..state.view.end) {
+            val x = geometry.xOf(ticks)
+            drawLine(color, Offset(x, 0f), Offset(x, size.height), BORDER.toPx(), pathEffect = dots)
+        }
+    }
+}
+
+/** The selection that the grips change: none while the Repeat tool is open, where it is the part and its copies. */
+private val TracksState.gripped: FrameRange? get() = selection.takeIf { repeat == null }
+
 /** The borders of the selection and their grips, each only if it is in the view. */
 private fun DrawScope.drawGrips(state: TracksState, track: Track, color: Color) {
-    val selection = state.selection ?: return
+    val selection = state.gripped ?: return
     val geometry = geometry(state.view)
     val radius = GRIP_RADIUS.toPx()
     for (edge in Edge.entries) {
@@ -220,7 +240,7 @@ private fun DrawScope.drawGrips(state: TracksState, track: Track, color: Color) 
 
 /** The grip to move from [position]: one within reach, the nearer of two. */
 private fun AwaitPointerEventScope.gripAt(state: TracksState, position: Offset): Edge? {
-    val selection = state.selection ?: return null
+    val selection = state.gripped ?: return null
     val track = state.current ?: return null
     val geometry = WaveformGeometry(state.view, size.width.toFloat(), TIME_MARGIN.toPx())
     val radius = GRIP_RADIUS.toPx()
@@ -402,7 +422,8 @@ internal class Drag(
             return
         }
         changed = false
-        val old = start.selection
+        // A drag ends the Repeat tool as Done does, which leaves no selection.
+        val old = start.gripped
         sent = if (grip == null) null else old
         if (old != null) {
             actions.select(old)

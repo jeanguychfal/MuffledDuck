@@ -273,9 +273,10 @@ class ProjectTextTest {
 
     @Test
     fun aNewerVersionIsToldApart() {
-        assertEquals(ReadText.Newer, read(with("version=1", "version=3")))
+        assertEquals(ReadText.Newer, read(with("version=1", "version=4")))
+        assertEquals(ReadText.Newer, read(with("version=1", "version=5")))
         // What a newer version holds is not judged.
-        assertEquals(ReadText.Newer, read("MuffledDuck project\nversion=3\nsomething\n[new]\nend\n"))
+        assertEquals(ReadText.Newer, read("MuffledDuck project\nversion=4\nsomething\n[new]\nend\n"))
         assertEquals(ReadText.Newer, read("MuffledDuck unsaved work\nversion=7\nend\n", TextKind.Unsaved))
         assertDamaged(with("version=1", "version=0"))
         assertDamaged(with("version=1", "version=1.5"))
@@ -414,9 +415,139 @@ class ProjectTextTest {
         assertDamaged(second("trim 0 100 200"))
         assertDamaged(second("trim  0 100"))
         for (kind in EditKind.entries) {
-            val one = document.copy(tracks = listOf(document.tracks[0].copy(edits = listOf(Edit(kind, FrameRange(1, 7))))))
+            val edit = if (kind == EditKind.Repeat) repeat(1, 2401, 2, 2500) else Edit(kind, FrameRange(1, 7))
+            val one = document.copy(tracks = listOf(document.tracks[0].copy(edits = listOf(edit))))
             assertEquals(one, document(ProjectText.write(one, TextKind.Project).decodeToString()))
         }
+    }
+
+    private fun repeat(first: Long, end: Long, copies: Int, every: Long): Edit =
+        Edit(EditKind.Repeat, FrameRange(first, end), copies, every)
+
+    /** [document] with a Repeat, a silence between its copies, after the edits of its second track. */
+    private val repeated: ProjectDocument = document.copy(
+        tracks = listOf(
+            document.tracks[0],
+            document.tracks[1].copy(edits = document.tracks[1].edits + repeat(4410, 8820, 3, 5000)),
+        ),
+    )
+
+    @Test
+    fun aRepeatIsWrittenAndReadInAFileOfVersion3() {
+        val text = written(repeated)
+        assertTrue(text.startsWith("MuffledDuck project\nversion=3\n"))
+        assertTrue(text.contains("edit=fadein 0 22050\nedit=repeat 4410 8820 3 5000\n"))
+        val read = read(text) as ReadText.Read
+        assertEquals(repeated, read.document)
+        assertEquals(0, read.ignored)
+        val copy = unsaved.copy(tracks = repeated.tracks)
+        val safety = ProjectText.write(copy, TextKind.Unsaved).decodeToString()
+        assertTrue(safety.startsWith("MuffledDuck unsaved work\nversion=3\n"))
+        assertEquals(copy, document(safety, TextKind.Unsaved))
+    }
+
+    @Test
+    fun aRepeatAndAnAutotuneAreInOneFileOfVersion3() {
+        val both = repeated.copy(tracks = listOf(repeated.tracks[0].copy(autotune = tuned), repeated.tracks[1]))
+        val text = written(both)
+        assertTrue(text.startsWith("MuffledDuck project\nversion=3\n"))
+        assertEquals(both, document(text))
+    }
+
+    @Test
+    fun aFileOfVersion2IsReadAndWrittenByteForByte() {
+        val text = tunedText
+        assertTrue(text.startsWith("MuffledDuck project\nversion=2\n"))
+        assertEquals(text, written(document(text)))
+    }
+
+    @Test
+    fun aRepeatInAFileOfAnOlderVersionIsDamaged() {
+        val text = written(repeated)
+        assertDamaged(with("version=3", "version=1", text))
+        assertDamaged(with("version=3", "version=2", text))
+    }
+
+    @Test
+    fun aRepeatWithoutItsCopiesIsDamaged() {
+        val text = written(repeated)
+        for (line in listOf(
+            "edit=repeat 0 100", "edit=repeat 4410 8820", "edit=repeat 4410 8820 3", "edit=repeat 4410 8820 3 5000 1",
+            "edit=repeat 4410 8820  5000", "edit=repeat 4410 8820 x 5000", "edit=repeat 4410 8820 3 x",
+        )) {
+            assertDamaged(with("edit=repeat 4410 8820 3 5000", line, text))
+        }
+        // The other kinds have none.
+        assertDamaged(with("edit=fadein 0 22050", "edit=fadein 0 22050 3 30000", text))
+    }
+
+    /** A project whose only track has [frames] frames at [rate] and the [edits]. */
+    private fun edited(rate: Int, frames: Long, vararg edits: Edit): String {
+        val track = document.tracks[0].copy(sampleRate = rate, recordedFrames = frames, edits = edits.toList())
+        return written(document.copy(tracks = listOf(track)))
+    }
+
+    @Test
+    fun aRepeatedRangeLasts50MillisecondsOrMoreAndIsInTheSound() {
+        for ((rate, shortest) in listOf(48_000 to 2400L, 44_100 to 2205L, 44_110 to 2206L)) {
+            assertRead(edited(rate, 10_000, repeat(100, 100 + shortest, 1, shortest)))
+            assertDamaged(edited(rate, 10_000, repeat(100, 99 + shortest, 1, shortest)))
+        }
+        assertRead(edited(48_000, 10_000, repeat(7600, 10_000, 1, 2400)))
+        assertDamaged(edited(48_000, 10_000, repeat(7601, 10_001, 1, 2400)))
+        assertDamaged(edited(48_000, 10_000, repeat(-1, 2400, 1, 2401)))
+    }
+
+    @Test
+    fun aRepeatHas1To99Copies() {
+        for (copies in listOf(1, 99)) {
+            assertRead(edited(48_000, 10_000, repeat(0, 2400, copies, 2400)))
+        }
+        for (copies in listOf(-1, 0, 100)) {
+            assertDamaged(edited(48_000, 10_000, repeat(0, 2400, copies, 2400)))
+        }
+    }
+
+    @Test
+    fun theCopiesDoNotStartCloserThanThePartIsLong() {
+        val text = edited(48_000, 10_000, repeat(0, 3000, 2, 3000))
+        assertRead(text)
+        assertDamaged(edited(48_000, 10_000, repeat(0, 3000, 2, 2999)))
+        assertDamaged(edited(48_000, 10_000, repeat(0, 3000, 2, -3000)))
+        // Past 31 minutes, and numbers whose product with the copies would not fit.
+        for (every in listOf("89280001", "999999999999999999", "9999999999999999999")) {
+            assertDamaged(with("edit=repeat 0 3000 2 3000", "edit=repeat 0 3000 2 $every", text))
+        }
+    }
+
+    @Test
+    fun aRepeatedSoundLasts31MinutesAtMost() {
+        val longest = 1860L * 48_000
+        assertRead(edited(48_000, 2400, repeat(0, 2400, 1, longest - 2400)))
+        assertDamaged(edited(48_000, 2400, repeat(0, 2400, 1, longest - 2399)))
+        // The sound and 99 times the distance between the copies.
+        val rest = longest - 99 * 900_000L
+        assertRead(edited(48_000, rest, repeat(0, 2400, 99, 900_000)))
+        assertDamaged(edited(48_000, rest + 1, repeat(0, 2400, 99, 900_000)))
+    }
+
+    @Test
+    fun theLengthIsLimitedAfterEveryEdit() {
+        // 100 s, and then 99 copies of them.
+        val once = repeat(0, 48_000, 99, 48_000)
+        val twice = repeat(0, 4_800_000, 99, 4_800_000)
+        assertRead(edited(48_000, 48_000, once))
+        assertDamaged(edited(48_000, 48_000, once, twice))
+        // Also if a later edit would take most of it away again.
+        assertDamaged(edited(48_000, 48_000, once, twice, Edit(EditKind.Trim, FrameRange(0, 10))))
+    }
+
+    @Test
+    fun theEditsAfterARepeatCountItsCopies() {
+        val copies = repeat(0, 2400, 2, 3000)
+        assertRead(edited(48_000, 10_000, copies, Edit(EditKind.Trim, FrameRange(15_000, 16_000))))
+        assertDamaged(edited(48_000, 10_000, copies, Edit(EditKind.Trim, FrameRange(15_000, 16_001))))
+        assertRead(edited(48_000, 10_000, copies, repeat(13_600, 16_000, 1, 2400)))
     }
 
     private fun written(changed: ProjectDocument): String =
@@ -617,7 +748,7 @@ class ProjectTextTest {
         }
         assertDamaged(with("version=1", "version=1\n" + "a=\n".repeat(1_000_000)))
         // A newer version may hold more.
-        assertEquals(ReadText.Newer, read("MuffledDuck project\nversion=3\n" + "a=\n".repeat(100_000) + "end\n"))
+        assertEquals(ReadText.Newer, read("MuffledDuck project\nversion=4\n" + "a=\n".repeat(100_000) + "end\n"))
     }
 
     @Test
@@ -636,8 +767,11 @@ class ProjectTextTest {
 
     @Test
     fun randomChangesOfBytesGetAnAnswer() {
-        val random = Random(20261224)
-        val original = example.encodeToByteArray()
+        changedAtRandom(example.encodeToByteArray(), Random(20261224))
+        changedAtRandom(ProjectText.write(repeated, TextKind.Project), Random(20261225))
+    }
+
+    private fun changedAtRandom(original: ByteArray, random: Random) {
         repeat(10_000) {
             var bytes = original.copyOf()
             repeat(1 + random.nextInt(6)) {

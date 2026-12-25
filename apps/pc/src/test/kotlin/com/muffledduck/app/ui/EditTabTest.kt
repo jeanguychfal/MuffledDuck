@@ -1341,7 +1341,7 @@ class EditTabProjectsTest {
         save("New", "drums")
         save("Gone", "drums")
         val file = projectFile("New")
-        file.writeText(file.readText().replaceFirst("version=1", "version=3"))
+        file.writeText(file.readText().replaceFirst("version=1", "version=99"))
     }) {
         click("project_New")
         onNodeWithTag("edit_problem")
@@ -1612,7 +1612,7 @@ class EditTabProjectsTest {
         }
         onTheFirstScreen(seed = pictured) {
             val file = projectFile("Jam")
-            file.writeText(file.readText().replaceFirst("version=1", "version=3"))
+            file.writeText(file.readText().replaceFirst("version=1", "version=99"))
             click("project_Jam")
             print("newer")
             File(app.projects, "Blues in E").deleteRecursively()

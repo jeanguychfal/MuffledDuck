@@ -82,15 +82,21 @@ Kept by the Production Manager. Status: `Waiting` · `Todo` · `Ready` · `In pr
 | [007-12](007-autotune/12-note-view.md) | 007-autotune | Large view with notes | 007-10 | Merged | [PR 84](https://github.com/jeanguychfal/MuffledDuck/pull/84) |
 | [007-13](007-autotune/13-window-part-2.md) | 007-autotune | The window with notes | 007-11, 007-12 | Merged | [PR 86](https://github.com/jeanguychfal/MuffledDuck/pull/86) |
 | [007-14](007-autotune/14-part-2-complete.md) | 007-autotune | Part 2 complete in both apps | 007-13 | Merged | [PR 88](https://github.com/jeanguychfal/MuffledDuck/pull/88) |
-| [008-01](008-sound-tools/01-repeat-layer.md) | 008-sound-tools | The Repeat edit in the native library | none | Ready | `task/008-sound-tools-01` |
+| [008-01](008-sound-tools/01-repeat-layer.md) | 008-sound-tools | The Repeat edit in the native library | none | In progress | `task/008-sound-tools-01` |
 | [008-02](008-sound-tools/02-data.md) | 008-sound-tools | Repeat as data, and time through copies | none | Merged | `task/008-sound-tools-02` |
-| [008-03](008-sound-tools/03-project-file.md) | 008-sound-tools | Project file, version 3 | 008-02 | In review | `task/008-sound-tools-03` |
+| [008-03](008-sound-tools/03-project-file.md) | 008-sound-tools | Project file, version 3 | 008-02 | Merged | `task/008-sound-tools-03` |
 | [008-04](008-sound-tools/04-bridge.md) | 008-sound-tools | Repeat with the real library | 008-01, 008-02 | Waiting | `task/008-sound-tools-04` |
-| [008-05](008-sound-tools/05-repeat-tool.md) | 008-sound-tools | The Repeat tool | 008-02 | Ready | `task/008-sound-tools-05` |
+| [008-05](008-sound-tools/05-repeat-tool.md) | 008-sound-tools | The Repeat tool | 008-02 | In review | `task/008-sound-tools-05` |
 | [008-06](008-sound-tools/06-window.md) | 008-sound-tools | The window: Tools and Repeat | 008-05 | Waiting | `task/008-sound-tools-06` |
 | [008-07](008-sound-tools/07-both-apps.md) | 008-sound-tools | Repeat complete in both apps | 008-03, 008-04, 008-06 | Waiting | `task/008-sound-tools-07` |
 | [008-14](008-sound-tools/14-tempo-library.md) | 008-sound-tools | Tempo library, and the `stretch` command | none | Merged | `task/008-sound-tools-14` |
 | [008-23](008-sound-tools/23-beat-library.md) | 008-sound-tools | Beat library, and the `match` command | 008-14 | In progress | `task/008-sound-tools-23` |
-| [008-08 to 13, 20](../adr/0016-sound-tools.md#tasks) | 008-sound-tools | Part 2, Volume: 7 tasks, files written when part 1 is merged | 008-07 | Waiting | |
-| [008-15 to 19, 21, 22](../adr/0016-sound-tools.md#tasks) | 008-sound-tools | Part 3, Tempo: 6 tasks, and 22 if needed | 008-13, the PO accepts the sound of 008-14 | Waiting | |
-| [008-24 to 28](../adr/0016-sound-tools.md#tasks) | 008-sound-tools | Part 4, Automatic tempo: 5 tasks | 008-19, the PO accepts the beats of 008-23 | Waiting | |
+| [008-08](008-sound-tools/08-volume-layer.md) | 008-sound-tools | The Volume edit and the loudness of a sound | 008-07 | Waiting | `task/008-sound-tools-08` |
+| [008-09](008-sound-tools/09-volume-data.md) | 008-sound-tools | Volume as data, the sound finder, project file version 4 | 008-07 | Waiting | `task/008-sound-tools-09` |
+| [008-10](008-sound-tools/10-volume-bridge.md) | 008-sound-tools | Volume with the real library | 008-08, 008-09 | Waiting | `task/008-sound-tools-10` |
+| [008-11](008-sound-tools/11-volume-tool.md) | 008-sound-tools | The Volume tool | 008-09 | Waiting | `task/008-sound-tools-11` |
+| [008-12](008-sound-tools/12-volume-window.md) | 008-sound-tools | The window: Volume | 008-11 | Waiting | `task/008-sound-tools-12` |
+| [008-20](008-sound-tools/20-save-turned-down.md) | 008-sound-tools | Save this sound turned down when it is too loud | 008-10, 008-12 | Waiting | `task/008-sound-tools-20` |
+| [008-13](008-sound-tools/13-volume-both-apps.md) | 008-sound-tools | Volume complete in both apps | 008-20 | Waiting | `task/008-sound-tools-13` |
+| [008-15 to 19, 21, 22](../adr/0016-sound-tools.md#tasks) | 008-sound-tools | Part 3, Tempo: 6 tasks, and 22 if needed | 008-13 | Waiting | |
+| [008-24 to 28](../adr/0016-sound-tools.md#tasks) | 008-sound-tools | Part 4, Automatic tempo: 5 tasks | 008-19, 008-23 | Waiting | |

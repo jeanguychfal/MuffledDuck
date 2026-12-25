@@ -321,6 +321,62 @@ class SafetyCopyTest {
         assertEquals(document(2), atNextStart())
     }
 
+    /** The copy that was given up is replaced, not deleted: what is there then is the new work. */
+    @Test
+    fun aCopyThatReplacedTheGivenUpOneStaysThoughNeitherDeletedNorSynced() {
+        val failing = object : Disk by disk {
+            var fails = false
+
+            override fun write(file: File, bytes: ByteArray) {
+                if (fails && bytes.isEmpty()) {
+                    throw IOException("held")
+                }
+                disk.write(file, bytes)
+            }
+
+            override fun delete(file: File) {
+                if (fails) {
+                    throw IOException("held")
+                }
+                disk.delete(file)
+            }
+
+            override fun sync(file: File) {
+                if (fails) {
+                    throw IOException("not synced")
+                }
+                disk.sync(file)
+            }
+        }
+        val safety = safety(on = failing)
+        safety.changed(document(1))
+        pass(1000)
+        failing.fails = true
+        safety.changed(null)
+        safety.changed(document(2))
+        queue.runAll()
+        assertEquals(document(2), atNextStart())
+        failing.fails = false
+        val done = disk.operations.size
+        safety.flush()
+        queue.runAll()
+        val again = disk.operations.drop(done)
+        assertTrue(again.toString(), again.isNotEmpty() && "delete unsaved.muffledduck" !in again)
+        assertEquals(document(2), atNextStart())
+    }
+
+    /** Without it, a power cut could bring a copy that was given up back. */
+    @Test
+    fun theFolderIsSyncedAfterTheDeletion() {
+        val safety = safety()
+        safety.changed(document(1))
+        pass(1000)
+        val done = disk.operations.size
+        safety.changed(null)
+        queue.runAll()
+        assertEquals(listOf("delete unsaved.muffledduck", "syncFolder data of Zoé"), disk.operations.drop(done))
+    }
+
     @Test
     fun aFailedWritingIsLoggedAndTheNextChangeTriesAgain() {
         val safety = safety()
@@ -524,6 +580,23 @@ class SafetyCopyTest {
         safety.changed(document(1, name = "sax\tsolo\n"))
         pass(1000)
         assertEquals(document(1, name = "sax-solo-"), atNextStart())
+    }
+
+    /** A recording put in the folder by hand: the window that uses it has a safety copy all the same (AC12). */
+    @Test
+    fun aRecordingWithANameThatTheAppWouldNotGiveIsKeptAsItIs() {
+        val safety = safety()
+        safety.changed(document(1))
+        pass(1000)
+        for ((file, shown) in listOf(".beat.wav" to ".beat", "a\u0085b.wav" to "a-b", ".wav" to "sound")) {
+            val work = document(2)
+            val name = file.removeSuffix(".wav")
+            safety.changed(work.copy(sounds = listOf(SoundRef(name, file, Place.Recordings), work.sounds[1])))
+            pass(1000)
+            val expected = work.copy(sounds = listOf(SoundRef(shown, file, Place.Recordings), work.sounds[1]))
+            assertEquals(expected, atNextStart())
+        }
+        assertEquals(emptyList<String>(), lines)
     }
 
     @Test

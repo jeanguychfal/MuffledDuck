@@ -210,14 +210,14 @@ class SafetyCopy(
     }
 
     /**
-     * A shown name with a control character gets "-" in its place. The sounds are made again from these three values:
-     * a safety copy holds nothing else of a sound.
+     * A shown name with a control character gets "-" in its place, and the empty one of a file ".wav" is "sound".
+     * The sounds are made again from these three values: a safety copy holds nothing else of a sound.
      */
     private fun shown(document: ProjectDocument): ProjectDocument =
         document.copy(
             sounds = document.sounds.map { sound ->
                 val kept = sound.name.map { if (it.isISOControl()) '-' else it }.joinToString("")
-                SoundRef(kept, sound.file, sound.place)
+                SoundRef(kept.ifEmpty { "sound" }, sound.file, sound.place)
             },
         )
 

@@ -429,14 +429,36 @@ class ProjectTextTest {
             assertDamaged(with("file=sax solo.wav", "file=$name.wav"))
         }
         val bad = listOf(
-            "../x.wav", "..\\x.wav", "a/b.wav", "a\\b.wav", "/x.wav", "C:x.wav", ".x.wav", ".wav", "..", "x.mp3",
-            "x.wav.", "x.wav ", "a\tb.wav", "a".repeat(252) + ".wav",
+            "../x.wav", "..\\x.wav", "a/b.wav", "a\\b.wav", "/x.wav", "C:x.wav", "..", "x.mp3",
+            "x.wav.", "x.wav ", "a\tb.wav", "a\u0000b.wav", "a\nb.wav", "a\rb.wav", "a\u001fb.wav",
+            "a".repeat(252) + ".wav",
         )
         for (place in places) {
             for (file in bad) {
                 val elsewhere = unsaved.copy(sounds = listOf(SoundRef("a", file, place), unsaved.sounds[1]))
                 assertDamaged(ProjectText.write(elsewhere, TextKind.Unsaved).decodeToString(), TextKind.Unsaved)
             }
+        }
+    }
+
+    /** What a folder can list is what a recording can be called: the safety copy holds it as it is. */
+    @Test
+    fun aSoundElsewhereCanHaveANameThatTheAppWouldNotGive() {
+        val names = listOf(
+            ".beat.wav", ".wav", "..wav", "a\u0080b.wav", "a\u0085b.wav", "a\u009fb.wav", "a\u007fb.wav",
+            " x .wav", "a=b.wav", "[x].wav", ".X.WAV", "a".repeat(251) + ".wav",
+        )
+        for (place in listOf(Place.Recordings, Place.Project("Jam"))) {
+            for (file in names) {
+                val elsewhere = unsaved.copy(sounds = listOf(SoundRef("a", file, place), unsaved.sounds[1]))
+                val text = ProjectText.write(elsewhere, TextKind.Unsaved).decodeToString()
+                assertEquals(elsewhere, document(text, TextKind.Unsaved))
+            }
+        }
+        // The files that a project makes keep their rules.
+        for (file in listOf(".beat.wav", ".wav", "a\u0085b.wav")) {
+            assertDamaged(with("file=guitar_E2.wav", "file=$file"))
+            assertDamaged(with("file=sax solo.wav", "file=$file"))
         }
     }
 

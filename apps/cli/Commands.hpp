@@ -20,6 +20,8 @@ int runTuner(Arguments& args);
 int runProcess(Arguments& args);
 /// `stretch IN.wav FOLDER`: the same seconds of a take at several tempos, to listen to (ADR 0018).
 int runStretch(Arguments& args);
+/// `match REFERENCE.wav [TRACK.wav] FOLDER`: the beats of the takes and two takes matched, to listen to (ADR 0019).
+int runMatch(Arguments& args);
 
 // Files that the Product Owner listens to, of `stretch` and of `match` (ADR 0018 and 0019).
 struct TrialFile {

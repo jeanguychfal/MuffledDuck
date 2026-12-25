@@ -29,6 +29,9 @@ Write the tests first. The ADR has the formulas, the signatures and the threshol
 - AC29 with the real library also checks `EditedTime.pieces`: after a *Trim* and a *Cut*, without autotune, the samples are those of the pieces, further than 5 ms from each joint (the library blends there)
 - With the switch off, no autotune, or during a search, the three commands change nothing and make no step
 
+**From the review of 007-10, to do first:** `NoteBarsTest`, a note whose marks are not whole numbers (one mark at 10.7): the fix
+made by `moved` is found again. `toLong()` in place of `roundToLong()` must fail it.
+
 ## Done when
 
 - [ ] Criteria: AC24, AC27 to AC30.

@@ -28,6 +28,9 @@ Write the tests first. The ADR has the formulas, the signatures and the threshol
 - Count a drag from where it is recognized ([005-12](../../devlog/005-12.md))
 - Tests, switch off: bars dimmed, a vertical drag on a bar never calls `onMove`, a tap and a sideways drag do what they do on the waveform
 
+**From the review of 007-10:** `NoteBars.of` takes up to 51 ms for 2000 notes with 2000 fixes on a computer. Keep the bars
+(`remember`, with the track and the map as keys); never compute them at each redraw or step of a drag.
+
 ## Done when
 
 - [ ] Criteria: AC23, AC25, AC26, AC31.

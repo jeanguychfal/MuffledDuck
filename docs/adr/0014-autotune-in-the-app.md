@@ -100,6 +100,8 @@ TracksController ─┬─ pitchMaps: File → PitchMap         found once for e
 - A note already past its limit of 5 (A4 changed since) goes no further, and may come back.
 - Names: each row if it is 14 dp high or more; otherwise every `ceil(14 dp / height)`-th.
 - **A drag on a bar** (or within 24 dp above or below it), past the slop, more vertical than horizontal, moves: `round(-dy / max(row height, 16 dp))` semitones, counted from where it was recognized, sent on release. If that note is not chosen, it is first selected. Any other drag selects; two fingers and the wheel are those of the waveform.
+- **Gestures are written once, in `TrackWaveform.kt`.** `Modifier.gestures` keeps the loop (one finger, two fingers, a touch taken away) and is given what makes the drag: `internal interface FingerDrag { move, release, putBack, end }`. `Drag` is the one of the waveform. `NoteDrag` holds a `Drag(grip = null)` and only adds the vertical move and the tap on a bar; choosing the bar under the finger goes through that `Drag`, so that its `putBack` also undoes it.
+  `Spoken` takes its tag and a list of actions to put first. `isStill`, `ticksAt` and `frameAt` become `internal`. What the waveform does must not change: its tests pass as they are.
 
 ## API
 
@@ -164,10 +166,13 @@ internal data class Piece(val recorded: Long, val first: Long, val length: Long)
 internal object EditedTime { fun pieces(recordedFrames: Long, edits: List<Edit>): List<Piece> }
 internal enum class BarKind { Automatic, ByHand, Original }
 internal data class NoteBar(val note: Int, val range: FrameRange, val played: Double, val heard: Double, val kind: BarKind)
+/** What a move by hand can do. from: note to the MIDI number it is moved from. by: semitones they can all go, always with 0; 0..0 without a note or an autotune. */
+internal data class Reach(val from: Map<Int, Int>, val by: IntRange)
 internal object NoteBars {
     fun of(track: Track, map: PitchMap): List<NoteBar>                         // in order of time
     fun chosen(bars: List<NoteBar>, selection: FrameRange?): Set<Int>          // notes
     fun rows(bars: List<NoteBar>, view: FrameRange): IntRange                  // view: frames of the edited sound
+    fun reach(notes: Set<Int>, track: Track, map: PitchMap): Reach                  // in one pass; `moved` uses it, and the drag once, when it is recognized
     fun moved(notes: Set<Int>, by: Int, track: Track, map: PitchMap): Autotune?     // null: nothing changes
     fun original(notes: Set<Int>, track: Track, map: PitchMap): Autotune?           // the same; both are added by task 11
     fun automatic(notes: Set<Int>, track: Track, map: PitchMap): Autotune?
@@ -321,7 +326,7 @@ Until 09 the search has no real engine in the apps: **Autotune** answers that th
 
 **12 Large view with notes**, and all the texts of part 2. Needs 10. AC23, AC25, AC26, AC31.
 - Create `S/ui/tracks/TrackNotes.kt`, `PT/ui/TrackNotesTest.kt`
-- Change `S/ui/tracks/TrackWaveform.kt` (only: two fingers, wheel, times, cursor become `internal`), `S/ui/Phrases.kt`
+- Change `S/ui/tracks/TrackWaveform.kt` (only to share its gestures, spoken node, times and cursor, see [the bars](#part-2-the-bars)), `S/tracks/NoteBars.kt` and `PT/tracks/NoteBarsTest.kt` (`reach`), `S/ui/Phrases.kt`
 - Count a drag from where it is recognized ([005-12](../devlog/005-12.md))
 - Tests, switch off: bars dimmed, a vertical drag on a bar never calls `onMove`, a tap and a sideways drag do what they do on the waveform
 

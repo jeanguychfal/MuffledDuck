@@ -112,13 +112,11 @@ void expectScales(std::uint32_t rate, double first, double length) {
     }
 }
 
-/// The 66 cases of ADR 0013: the high scale is not one of them at 8 kHz.
+/// The 66 cases of ADR 0013, and the high scale at 8 kHz, which holds with notes of this length.
 TEST(PitchAnalysis, FindsTheEightNotesOfAScaleWithinThreeCents) {
     for (const std::uint32_t rate : {8000u, 44100u, 48000u, 96000u}) {
         for (const double first : {40.0, 55.0, 69.0}) {
-            if (rate > 8000u || first < 69.0) {
-                expectScales(rate, first, 0.5);
-            }
+            expectScales(rate, first, 0.5);
         }
     }
 }
@@ -296,6 +294,15 @@ double soundSecondsWithAQuietSecond(float level) {
 TEST(PitchAnalysis, CountsAsSoundWhatIsAboveThreePercentOfTheLoudFrames) {
     EXPECT_NEAR(soundSecondsWithAQuietSecond(0.2f * 0.025f), 1.0, 0.03);
     EXPECT_NEAR(soundSecondsWithAQuietSecond(0.2f * 0.035f), 2.0, 0.03);
+}
+
+TEST(PitchAnalysis, CountsEachFrameOfSoundForTheTimeFromItToTheNext) {
+    // At 8050 Hz a frame is 81 samples, not 10 ms: 10 s of a tone are 994 frames of it.
+    std::vector<float> samples(80500);
+    for (std::size_t n = 0; n < samples.size(); ++n) {
+        samples[n] = static_cast<float>(0.2 * std::sin(2.0 * std::numbers::pi * 200.0 * static_cast<double>(n) / 8050.0));
+    }
+    EXPECT_NEAR(analyze(std::move(samples), 8050).soundSeconds, 994 * 81 / 8050.0, 1e-9);
 }
 
 TEST(PitchAnalysis, CountsNoSoundUnderARmsOfOneThousandth) {

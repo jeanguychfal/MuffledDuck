@@ -156,6 +156,22 @@ TEST(NoteSplitter, WeighsEachPitchByTheLengthOfItsPeriod) {
     EXPECT_NEAR(notes[0].midi, 60.0 + 0.3 * 0.06 / 0.30, 0.005);
 }
 
+TEST(NoteSplitter, WeighsTheMedianByTheLengthOfEachPeriod) {
+    // 0.18 s at 60 in 18 marks, then 50 ms at 62 in 25 marks: most marks are at 62, most of the time is at 60.
+    const std::vector<Note> notes = Line{}.add(18, 60.0).add(25, 62.0, 0.002).split();
+    ASSERT_EQ(notes.size(), 1u);
+    EXPECT_NEAR(notes[0].midi, 60.0, 1e-5);
+}
+
+TEST(NoteSplitter, MergesCloseNeighboursBeforeItJoinsAShortPiece) {
+    // The short piece at 62 is 1.62 from 60.38 and 1.7 from 63.7. But 60 and 60.38 are first one note, at 60.09, which
+    // is 1.91 away: the short piece joins the note after it.
+    const std::vector<Note> notes = Line{}.add(200, 60.0).add(60, 60.38).add(5, 62.0).add(60, 63.7).split();
+    ASSERT_EQ(notes.size(), 2u);
+    expectCovers(notes, 0, 325);
+    EXPECT_EQ(notes[1].firstMark, 260u);
+}
+
 TEST(NoteSplitter, KeepsAVibratoInOneNote) {
     for (const double cents : {50.0, 100.0}) {
         for (const double hz : {4.5, 5.5, 7.0}) {

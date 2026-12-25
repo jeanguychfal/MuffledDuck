@@ -6,7 +6,7 @@ Status: plan v1 (real-time tuner and live spectrum) implemented. The plan and it
 ## Layers
 
 ```
-Front ends  apps/cli (pitch, tuner)  ·  apps/desktop (ImGui)  ·  android/ and apps/pc (Compose + JNI)
+Front ends  apps/cli (pitch, tuner, stretch, match)  ·  apps/desktop (ImGui)  ·  android/ and apps/pc (Compose + JNI)
                   │
 Bridge      bridge/  TunerHost · ToneRenderer · ClipRenderer · readTrack · SoundImport · MixWriter · PitchFinder,
                   │  behind the JNI of the two Compose apps
@@ -21,9 +21,11 @@ Analysis    profiles/  guitar · tenor sax (B♭): ranges, windows, transpositio
                        SpectrumAnalyzer · SignalGenerator      (pure: no I/O, no threads, no UI)
 
 Plugins     plugins/gain (future: plugins/<name>)  ── each implements core::IAudioProcessor
-Editing     edit/  editedSound (trim, cut, fades) · EditSession · peaks          (no file, no thread, no UI)
+Editing     edit/  editedSound (trim, cut, fades, repeat) · EditSession · peaks  (no file, no thread, no UI)
 Mixing      mix/   MixSource (the sum) · ResampledSource (to a higher rate)     (no file, no thread, no UI)
 Autotune    tune/  PitchAnalysis (the notes of a sound) · TunedSource (moves them) (no file, no thread, no UI)
+Tempo       tempo/  TempoSource (slower or faster, same pitch, by splices)      (no file, no thread, no UI)
+Beat        beat/  Rises · findBeats (the beats of a sound) · match (tempo and place of two) (no file, no thread, no UI)
 I/O         io/  WAV read and write, whole or in blocks (WavReader, WavAppender)
                  openSoundFile: WAV, MP3, FLAC, read once (miniaudio; a library of its own, md_io_sound)
 Core        core/  IAudioProcessor · ISampleSource · ProcessorChain · AudioBuffer(View) · LinearSmoother · Decibels
@@ -31,8 +33,8 @@ Core        core/  IAudioProcessor · ISampleSource · ProcessorChain · AudioBu
 ```
 
 Dependencies only point **down**. `dsp` and `core` depend on nothing but the C++ standard library;
-`profiles` depends on `dsp`; `engine` on `dsp`, `profiles` and the `audio` interfaces; `edit` and `mix` on
-`core` alone, and `tune` on `core` and `dsp` (they read sound through `core::ISampleSource`, which `io::WavReader`
+`profiles` depends on `dsp`; `engine` on `dsp`, `profiles` and the `audio` interfaces; `edit`, `mix` and `tempo` on
+`core` alone, and `tune` and `beat` on `core` and `dsp` (they read sound through `core::ISampleSource`, which `io::WavReader`
 behind `bridge::readTrack`, `bridge::MixWriter` and `bridge::PitchFinder` provides); `bridge` joins them for the apps (`SoundImport` reads an `io::ISoundStream` and writes
 with `io::WavAppender`, as `MixWriter` does). No library knows about a front end. The engine does not know where audio comes from: the microphone on the
 desktop (miniaudio) and on Android (Oboe) are two small adapters behind `audio::IAudioSource`.

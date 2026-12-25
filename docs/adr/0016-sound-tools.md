@@ -48,14 +48,20 @@ AC31 is then true by construction: the tempo never sees which edits were made be
 
 `RepeatLayer(below, range, copies, every)`, with `L = end - first`, `h` = 5 ms, `after = below.numFrames() - end`. Its length is `below + copies * every`. Copy `k` (1 to `copies`) starts at `J = first + k * every`. Up to `end` it is `below`; from `end + copies * every` on, what follows.
 
-| | Between two of the parts, at each `J` |
-|---|---|
-| **No gap** (`every == L`), `first >= h` | For `d` from `-h` to `a - 1`, `a = min(h, after)`: `w = (d + h + 0.5) / (h + a)`, `(1 - w) * below(end + d) + w * below(first + d)`. The blend of `CutLayer`, also at the end of the sound |
-| **No gap**, `first < h` | The part before fades to 0 in its last `h`, `(-d - 0.5) / h`. **The copy starts as the sound itself starts**: an attack at frame 0 is not softened |
-| **Gap** (`every > L`) | `r = min(h, gap / 2)`. After the part, `r` frames of what follows it, fading out; if there are fewer, the part fades in its last `h`. Before the copy, `r` frames of what precedes it, fading in; if there are fewer, none. Silence between |
+At each `J`, with `gap = every - L`, `a = min(h, after)`, `b = min(h, first)`, and `d` counted from `J`: the part goes on for `a` frames past its end, `out(d) = below(end + gap + d)` for `d < a - gap`, and the copy begins `b` frames early, `in(d) = below(first + d)` for `d >= -b`. They share `n = a + b - gap` frames (`n <= 0`: none).
 
+| | Around each `J` |
+|---|---|
+| **`first == 0`** | `out` fades to 0 in the `h` frames that end at `e = min(a - gap, 0)`: `(e - d - 0.5) / h`. Silence from `e` to `J`. **The copy starts as the sound itself starts**: an attack at frame 0 is not softened |
+| **`first > 0`, `n >= h`** (no gap, or a short one) | For `d` from `-b` to `a - gap - 1`: `w = (d + b + 0.5) / n`, `(1 - w) * out(d) + w * in(d)`. With no gap, the blend of `CutLayer` |
+| **`first > 0`, `n < h`** | `out` fades to 0 in its last `h` frames, those that end at `a - gap`; `in` fades in over its first `h`, from `-b`. Where both are, they are added; where neither is, silence |
+
+- So a fade never takes less than 5 ms, whatever the gap and wherever the part is, and never reaches more than 5 ms into the part or the copy, nor more than 5 ms into the gap from each side: AC5 and AC6 hold as written.
 - What follows the last copy joins it as it did the part: no joint.
-- Checked with a throwaway script on a steady tone, seven cases of the table: exact length, no step above 1.00 times that of the tone.
+- **Corrected after the review of task 01.** The first table shared a short gap in two (`r = gap / 2`) and started a copy without a fade when `0 < first < h`. Both clicked: on a tone of 220 Hz a gap of 1 frame gave a step 34.7 times that of the tone, and `first` = 25 or 125 gave 15.9 times at 480 Hz. The corrected table gives 1.0 for the same cases.
+- Checked with a throwaway script: 4 rates from 8 to 192 kHz, tones of 110 to 1000 Hz at three phases, whole periods or not, gaps of 0 to more than 10 ms, `first` and `after` from 0 to 15 ms. The largest step, in times that of the tone: 1.30 at 110 Hz, 1.14 at 220 Hz, 1.07 at 480 Hz (a fade of 5 ms has its own slope, which counts more on a low tone). The joint is never louder than the tone.
+- **No snap in the tool.** The time shown is rounded to 0.01 s, so typing 2.00 for a part of 95 999 frames gives a gap of 1 frame. That gap is now a blend like any other, 1 frame late, and `every` stays what was asked, from the tool or from a project file.
+- Known limit: a part that starts within 5 ms of the start of the sound, but not at frame 0, has the first 5 ms of its copies faded in. An attack there is softened; selected from frame 0, it is not.
 - **Each layer keeps its joint** (at most 10 ms, read once, at the first read), **`CutLayer` too, which must be changed.** Without it, a joint reads two joints of the layer below, and a file made on purpose with 1000 repeats and cuts would never finish.
 - Refused by `EditSession::apply`: a range shorter than `minFrames()`, copies outside 1 to 99, `every < L`, a result over 1860 s.
 
@@ -208,7 +214,7 @@ Task 02 makes them all use the four functions above, without a change in what th
 
 | Where | What |
 |---|---|
-| **`md_tests_edit`** | `RepeatLayer`: every row of the table: length exact, samples of each copy `==` those of the part but for 5 ms at the joints, silence exactly 0; steps at most 1.1 times those of a steady tone of whole periods; blocks of 1, 77, 1000 and backwards `==`; each refusal. **60 levels of Repeat then Cut, each on the joints of the one below: read to the end** (without the kept joint, 2^30 reads) |
+| **`md_tests_edit`** | `RepeatLayer`: every row of the table: length exact, samples of each copy `==` those of the part but for 5 ms at the joints, silence exactly 0; steps at most 1.1 times those of a steady tone of whole periods; **steps at most 1.2 times those of a 220 Hz tone, at 48 and 44.1 kHz, joined at its peak and at half a period, for gaps of 0, 1, 2, 4, 20, 48, 96, `h - 1`, `h`, `2h - 1`, `2h` and 7000 frames, each with `first` = 0, 1, 25, 125, `h - 1`, `h` and `after` = 0, `h / 2`, `h`** (for `first` = 0, the step onto frame 0 itself is left out; task 04); blocks of 1, 77, 1000 and backwards `==`; each refusal. **60 levels of Repeat then Cut, each on the joints of the one below: read to the end** (without the kept joint, 2^30 reads) |
 | **`PT/tracks/`** | AC3, AC4, AC7 to AC10, `Shapes` against the peaks of the real library (never lower; at most those of the two neighbours), every rule of the tools, `Step.use`, no call of `read` for a copy more |
 | **`ProjectTextTest`** | Each version written only when needed; files of 006 and 007 byte for byte; each limit at its edge and one past it; 99 of 99 copies; 10 000 random changes: an answer, no exception. An app that knows version 3 answers *Newer* for 4 and 5 |
 | **Real library** | AC5, AC6, AC11: export before and after a save, byte for byte. A graph drawn from memory, then read from the file |
@@ -300,7 +306,7 @@ Part 4  14 ─► 23 beats, CLI ★ ─► the PO accepts the beats ─► 24
 | 01 | `RepeatLayer`, the kept joint | `edit` | AC5, AC6; lengths of AC4 | |
 | 02 | Data: the kind, the four functions of time, shapes, pieces, bisection | `shared`: `tracks`, time in `ui/tracks` | AC4, AC10 | |
 | 03 | Project file, version 3 | `shared`: `projects` | AC11 (file) | 02; its test with the real library waits for 04 |
-| 04 | JNI, with the real library | `bridge`, `shared` | AC5, AC6, AC11 (export), on the real library | 01, 02 |
+| 04 | JNI, with the real library; the corrected joints of `RepeatLayer` | `bridge`, `shared`, `edit` | AC5, AC6, AC11 (export), on the real library | 01, 02 |
 | 05 | Repeat tool, `Tool`, `Step.use` | `shared`: `tracks` | AC2 (state), AC3, AC4, AC7, AC8, AC9 | 02 |
 | 06 | Window: Tools, Repeat, texts of part 1 | **Tracks window**, panel and large view | AC1, AC2, AC3, AC7, AC12 | 05 |
 | 07 | Both apps, whole-app tests, documents | `android`, `apps/pc` | AC11, AC12; **AC13 by the PO** | 03, 04, 06 |
@@ -333,7 +339,7 @@ Part 4  14 ─► 23 beats, CLI ★ ─► the PO accepts the beats ─► 24
 | 01 | New `edit/include/muffledduck/edit/Edit.hpp`, `edit/src/RepeatLayer.{hpp,cpp}`, `C/edit/RepeatLayerTest.cpp`; `edit/include/muffledduck/edit/{EditSession,EditedSound}.hpp`, `edit/src/{EditSession,EditedSound,CutLayer}.cpp`, `edit/src/CutLayer.hpp`, `edit/CMakeLists.txt`, `C/CMakeLists.txt`, `C/edit/EditSessionTest.cpp`, `bridge/include/muffledduck/bridge/TrackSound.hpp` |
 | 02 | New `S/tracks/Shapes.kt`, `PT/tracks/ShapesTest.kt`; `S/edit/FrameRange.kt`, `S/tracks/{Track,Placing,Program,EditedTime,NoteBars,TrackPlayer}.kt`, `S/tracks/TracksController.kt` (`when`, `timeOf`), `S/ui/tracks/{TrackWaveform,TrackLanes,TrackNotes,TracksScreen}.kt` (only time) and their tests |
 | 03 | `S/projects/ProjectText.kt`, `PT/projects/{ProjectTextTest,NativeProjectsTest}.kt` |
-| 04 | `bridge/jni/TrackJni.cpp`, `S/tracks/NativeTrackEngine.kt`, `C/bridge/{TrackSound,MixWriter}Test.cpp`, `PT/tracks/NativeTracksTest.kt` |
+| 04 | `edit/src/RepeatLayer.{hpp,cpp}`, `C/edit/RepeatLayerTest.cpp`; `bridge/jni/TrackJni.cpp`, `S/tracks/NativeTrackEngine.kt`, `C/bridge/{TrackSound,MixWriter}Test.cpp`, `PT/tracks/NativeTracksTest.kt`, `PT/projects/NativeProjectsTest.kt` |
 | 05 | New `S/tracks/{ToolWindow,RepeatTool}.kt`, `PT/tracks/RepeatToolTest.kt`; `S/tracks/{TracksController,TracksState,TrackHistory,ProjectWork}.kt`, `F/fakes/FakeTracks.kt`, `PT/tracks/{TrackHistory,TracksController,AutotuneController}Test.kt` |
 | 06 | New `S/ui/tracks/{ToolsMenu,RepeatPanel}.kt`, `PT/ui/RepeatPanelTest.kt`; `S/ui/tracks/{TrackPanel,TracksScreen,TrackWaveform,WaveShape,TrackDialogs}.kt`, `S/ui/Phrases.kt`, `PT/ui/*`, `AT/ui/{Tracks,Autotune,Screenshot}Test.kt`, `screenshots.sha256` |
 | 07 | `PT/pc/PcTracksTest.kt`, `AD/TracksTest.kt`, `docs/TESTING_ON_PC.md` |

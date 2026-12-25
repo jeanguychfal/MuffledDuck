@@ -5,6 +5,7 @@ import com.muffledduck.app.createRecordController
 import com.muffledduck.app.fakes.FakeCallMonitor
 import com.muffledduck.app.fakes.FakeFilePlayer
 import com.muffledduck.app.fakes.FakeImportEngine
+import com.muffledduck.app.fakes.FakePitchEngine
 import com.muffledduck.app.fakes.FakeRecorderEngine
 import com.muffledduck.app.fakes.FakeRecordingSharer
 import com.muffledduck.app.fakes.FakeToneEngine
@@ -35,6 +36,7 @@ class TestApp(settings: Settings = Settings(), withProjects: Boolean = false, sh
     val folder: File = Files.createTempDirectory("recordings").toFile()
     val preview = File(Files.createTempDirectory("preview").toFile(), "preview.wav")
     val tracking = FakeTrackEngine()
+    val pitch = FakePitchEngine()
     val importing = FakeImportEngine()
     val importCopies: File = Files.createTempDirectory("import").toFile()
     val projects = File(folder, "Projects")
@@ -44,7 +46,7 @@ class TestApp(settings: Settings = Settings(), withProjects: Boolean = false, sh
         engineDispatcher = Dispatchers.Unconfined, postToMain = { it() },
         previewFile = preview,
         importEngine = importing, importCopies = importCopies, importDispatcher = Dispatchers.Unconfined,
-        trackEngine = tracking,
+        trackEngine = tracking, pitchEngine = pitch,
         projectsFolder = projects.takeIf { withProjects },
         safetyFile = safety.takeIf { withProjects },
         showFolder = showFolder,

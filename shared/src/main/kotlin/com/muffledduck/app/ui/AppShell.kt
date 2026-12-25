@@ -222,9 +222,11 @@ private fun KeepScreenOn(context: ToolContext, onKeepScreenOn: (Boolean) -> Unit
     val playback by context.record.playback.state.collectAsState()
     val importing by context.record.importer.state.collectAsState()
     val tracks by context.record.tracks.state.collectAsState()
-    // A phone that locks itself could stop a long import, or pause the tracks before they are heard: they are "playing"
-    // while the preview is written, before the playback is. A long save of a project is waited for too.
+    // A phone that locks itself could stop a long import, slow a long search for notes, or pause the tracks before they
+    // are heard: they are "playing" while the preview is written, before the playback is. A long save of a project is
+    // waited for too.
     val keepOn = record.phase != TakePhase.Idle || playback.playing || tracks.playing || tracks.saving ||
+        tracks.finding != null ||
         importing.phase != ImportPhase.Idle
     LaunchedEffect(keepOn) { onKeepScreenOn(keepOn) }
 }

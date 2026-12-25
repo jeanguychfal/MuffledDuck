@@ -116,7 +116,8 @@ class NativeTracksTest {
             first: Long = 0,
             end: Long = Long.MAX_VALUE,
         ): Long = native("nativeOpen").invoke(
-            null, arrayOf(path), rates, frames, edits, starts, levels, rate, first, end,
+            null, arrayOf(path), rates, frames, edits, arrayOfNulls<DoubleArray>(1), arrayOfNulls<FloatArray>(1),
+            arrayOfNulls<DoubleArray>(1), arrayOfNulls<FloatArray>(1), starts, levels, rate, first, end,
             target.absolutePath.toByteArray(), false,
         ) as Long
         val refused = listOf(

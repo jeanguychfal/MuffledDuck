@@ -9,6 +9,8 @@ import com.muffledduck.app.edit.ImportPhase
 import com.muffledduck.app.projects.ProjectsController
 import com.muffledduck.app.tracks.Edit
 import com.muffledduck.app.tracks.MixWriting
+import com.muffledduck.app.tracks.NoPitchEngine
+import com.muffledduck.app.tracks.PitchEngine
 import com.muffledduck.app.tracks.Program
 import com.muffledduck.app.tracks.ProjectFiles
 import com.muffledduck.app.tracks.SoundShape
@@ -59,8 +61,8 @@ internal object NoTrackEngine : TrackEngine {
  *
  * Called on the main thread, except [pollOnce]. Every blocking call runs on [engineDispatcher] (the audio-control
  * thread, the same instance as [AudioController], so that its order replaces locks) and the outcome is posted back
- * with [postToMain]. [scope] is a main-thread scope. [clock] names the takes. Imports are decoded on
- * [importDispatcher].
+ * with [postToMain]. [scope] is a main-thread scope. [clock] names the takes. Imports are decoded, and the notes of
+ * the tracks searched with [pitchEngine], on [importDispatcher].
  */
 class RecordController(
     private val engine: RecorderEngine,
@@ -88,6 +90,7 @@ class RecordController(
     /** The files of the projects; null: there are none. */
     private val projectFiles: ProjectFiles? = null,
     showFolder: ((File) -> Unit)? = null,
+    pitchEngine: PitchEngine = NoPitchEngine,
 ) {
     /** Why a take ends, or was never started. [words] is what its log line says. */
     private enum class End(val words: String) {
@@ -128,7 +131,7 @@ class RecordController(
 
     /** Blocked while a take runs. */
     val tracks: TracksController = TracksController(
-        trackEngine, store, previewFile, playback, scope, engineDispatcher, postToMain, log,
+        trackEngine, store, previewFile, playback, scope, engineDispatcher, postToMain, pitchEngine, importDispatcher, log,
         names = { _recordings.value.orEmpty().map { it.name } },
         cancelImport = { importer.cancel() },
         onSaved = { _recordings.value = it },
@@ -244,11 +247,14 @@ class RecordController(
         heldNotice = null
     }
 
-    /** False during a take, an import, an export or a save, and while a sound is opened or an edit worked out. */
+    /**
+     * False during a take, an import, an export or a save, while a sound is opened or an edit worked out, and while notes
+     * are searched.
+     */
     fun canEdit(): Boolean {
         val window = tracks.state.value
         return _state.value.phase == TakePhase.Idle && importer.state.value.phase == ImportPhase.Idle &&
-            !window.exporting && !window.saving && !window.opening && !window.busy
+            !window.exporting && !window.saving && !window.opening && !window.busy && window.finding == null
     }
 
     /** Opens [recording] in the window of the tracks, which may ask first: see [TracksController.open]. Nothing if not [canEdit]. */

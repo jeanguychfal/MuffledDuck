@@ -68,3 +68,17 @@ Kept by the Production Manager. Status: `Waiting` · `Todo` · `Ready` · `In pr
 | [006-09](006-projects/09-window-screen.md) | 006-projects | The window's bar, second line, dialogs and picker | 006-06 | Merged | [PR 87](https://github.com/jeanguychfal/MuffledDuck/pull/87) |
 | [006-10](006-projects/10-both-apps.md) | 006-projects | Both apps, whole-app tests and documentation | 006-08, 006-09 | Merged | [PR 90](https://github.com/jeanguychfal/MuffledDuck/pull/90) |
 | [006-11](006-projects/11-with-autotune.md) | 006-projects | Projects and autotune together | 006-10, 007 in `main` | In progress | `task/006-projects-11` |
+| [007-01](007-autotune/01-marks.md) | 007-autotune | Marks of the periods | none | Merged | [PR 67](https://github.com/jeanguychfal/MuffledDuck/pull/67) |
+| [007-02](007-autotune/02-notes.md) | 007-autotune | Notes of a recording | 007-01 | Merged | [PR 73](https://github.com/jeanguychfal/MuffledDuck/pull/73) |
+| [007-03](007-autotune/03-moving.md) | 007-autotune | Moving the notes | 007-02 | Merged | [PR 74](https://github.com/jeanguychfal/MuffledDuck/pull/74) |
+| [007-04](007-autotune/04-data-and-rules.md) | 007-autotune | Data and rules in Kotlin | none | Merged | [PR 66](https://github.com/jeanguychfal/MuffledDuck/pull/66) |
+| [007-05](007-autotune/05-real-engine.md) | 007-autotune | Real engine | 007-03, 007-04 | Merged | [PR 78](https://github.com/jeanguychfal/MuffledDuck/pull/78) |
+| [007-06](007-autotune/06-controller.md) | 007-autotune | Controller | 007-04 | Merged | [PR 68](https://github.com/jeanguychfal/MuffledDuck/pull/68) |
+| [007-07](007-autotune/07-key-dialog.md) | 007-autotune | Key dialog and texts | 007-04 | Merged | [PR 69](https://github.com/jeanguychfal/MuffledDuck/pull/69) |
+| [007-08](007-autotune/08-window.md) | 007-autotune | The window with Autotune | 007-06, 007-07 | Merged | [PR 71](https://github.com/jeanguychfal/MuffledDuck/pull/71) |
+| [007-09](007-autotune/09-part-1-complete.md) | 007-autotune | Part 1 complete in both apps | 007-05, 007-08 | Merged | [PR 80](https://github.com/jeanguychfal/MuffledDuck/pull/80) |
+| [007-10](007-autotune/10-bars.md) | 007-autotune | Notes as bars, in Kotlin | 007-09 | Merged | [PR 82](https://github.com/jeanguychfal/MuffledDuck/pull/82) |
+| [007-11](007-autotune/11-commands.md) | 007-autotune | Commands of part 2 | 007-10 | Merged | [PR 83](https://github.com/jeanguychfal/MuffledDuck/pull/83) |
+| [007-12](007-autotune/12-note-view.md) | 007-autotune | Large view with notes | 007-10 | Merged | [PR 84](https://github.com/jeanguychfal/MuffledDuck/pull/84) |
+| [007-13](007-autotune/13-window-part-2.md) | 007-autotune | The window with notes | 007-11, 007-12 | Merged | [PR 86](https://github.com/jeanguychfal/MuffledDuck/pull/86) |
+| [007-14](007-autotune/14-part-2-complete.md) | 007-autotune | Part 2 complete in both apps | 007-13 | Merged | [PR 88](https://github.com/jeanguychfal/MuffledDuck/pull/88) |

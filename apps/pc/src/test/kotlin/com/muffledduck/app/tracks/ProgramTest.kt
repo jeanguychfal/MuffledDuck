@@ -5,6 +5,7 @@ import com.muffledduck.app.edit.FrameRange
 import com.muffledduck.app.record.Recording
 import java.io.File
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
@@ -125,5 +126,61 @@ class ProgramTest {
         assertNull("past the end that the trim left", lengthAfter(1_000, all + edit(EditKind.FadeIn, 0, 601)))
         assertNull(lengthAfter(1_000, listOf(edit(EditKind.Cut, -1, 5))))
         assertNull(lengthAfter(1_000, listOf(edit(EditKind.Trim, 5, 5))))
+    }
+
+
+    /** One note, 40 cents high. */
+    private fun map() = PitchMap(
+        48_000, 240_000, doubleArrayOf(0.0, 100.0), floatArrayOf(60.4f, 60.4f),
+        listOf(FoundNote(0, 2, 60.4, false)), 1.0, 1.0,
+    )
+
+    private val tuned = sax.copy(autotune = Autotune())
+
+    @Test
+    fun aTrackWithItsAutotuneOnIsTunedByTheMapOfItsRecording() {
+        val map = map()
+        val maps = mapOf(sax.recording.file to map)
+        val part = saxPart(48_000).copy(tuning = NoteRules.tuning(tuned.autotune, map))
+        assertEquals(
+            Program(listOf(guitarPart(48_000), part), 48_000, 48_000, LAST),
+            programOf(listOf(guitar, tuned), guitar, only = false, selection = null, pitchMaps = maps),
+        )
+        assertEquals(
+            Program(listOf(part), 48_000, 48_000, LAST),
+            programOf(listOf(tuned), tuned, only = false, selection = null, pitchMaps = maps),
+        )
+    }
+
+    @Test
+    fun twoTracksOfARecordingAreTunedEachByItsOwnSettings() {
+        val map = map()
+        val robot = tuned.copy(id = 4, autotune = Autotune(strength = 100))
+        val program = programOf(listOf(tuned, robot), tuned, false, null, mapOf(sax.recording.file to map))!!
+        assertEquals(
+            listOf(NoteRules.tuning(tuned.autotune, map), NoteRules.tuning(robot.autotune, map)),
+            program.parts.map { it.tuning },
+        )
+        assertNotEquals(program.parts[0], program.parts[1])
+    }
+
+    @Test
+    fun withoutAMoveTheProgramIsThatOfTheTrackWithoutAutotune() {
+        val maps = mapOf(sax.recording.file to map())
+        val plain = programOf(all, sax, only = false, selection = null)
+        fun with(autotune: Autotune, pitchMaps: Map<File, PitchMap> = maps) =
+            programOf(listOf(guitar, sax.copy(autotune = autotune), drums), sax, false, null, pitchMaps)
+        assertEquals("switch off", plain, with(Autotune(on = false)))
+        assertEquals("strength 0", plain, with(Autotune(strength = 0)))
+        assertEquals("left as played", plain, with(Autotune(fixes = listOf(NoteFix(50, null)))))
+        assertEquals("not searched", plain, with(Autotune(), emptyMap()))
+        // The file was overwritten: a map of what it held before is not used.
+        fun mapOfAnother(sampleRate: Int, recordedFrames: Long) = map().let {
+            val other = PitchMap(sampleRate, recordedFrames, it.marks, it.pitches, it.notes, 1.0, 1.0)
+            mapOf(sax.recording.file to other)
+        }
+        assertEquals("another rate", plain, with(Autotune(), mapOfAnother(44_100, 240_000)))
+        assertEquals("another length", plain, with(Autotune(), mapOfAnother(48_000, 240_001)))
+        assertNotEquals(plain, with(Autotune()))
     }
 }

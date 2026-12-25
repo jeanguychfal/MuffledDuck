@@ -23,6 +23,8 @@ Write the tests first: those that the ADR lists for this part, and the criteria 
 
 **Volume** and **Tempo** are absent from the menu and the panel until their parts are built. The waveform loses no height.
 
+From task 05: `TracksState.autotuneOpen` is now derived from `tool`. Use `tool` in the window; if nothing else reads `autotuneOpen`, remove it (`S/tracks/TracksState.kt`, and the tests that read it, may change for this only). A command that changes nothing also closes the tool, as the ADR's table says.
+
 ## Done when
 
 - [ ] Criteria covered: AC1, AC2, AC3, AC7, AC12

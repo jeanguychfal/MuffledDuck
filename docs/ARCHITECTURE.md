@@ -193,6 +193,7 @@ RecordController
   TracksController      the window, once for the app: tracks, selection, cursor, view, one Undo, export (shared/, .../tracks/)
     TimeLine · Placing · TrackHistory · Program     pure: ticks, places, the undo steps, what is heard or written
     NoteRules           pure: from the notes found and the settings of a track, how far each note moves
+    EditedTime · NoteBars  pure: what the edits left of a recording; the bars of its notes and the corrections by hand
     NoteSearch          finds the notes of a recording, one search at a time
     PitchEngine         NativePitchEngine: JNI (PitchJni.cpp)
     TrackPlayer         writes the preview and plays it, through the list's PlaybackController
@@ -205,8 +206,8 @@ Native   readTrack ─┬─► edit::editedSound ─► io::WavReader
          PitchFinder ─► tune::PitchAnalysis ─► io::WavReader
          MixWriter puts tune::TunedSource between the file and the edits of a track that is tuned
 Screens  ui/edit/: EditTool is the Edit tab: EditHome (Browse..., the recordings), or the window.
-         ui/tracks/: TracksScreen (TrackLanes, Navigator, TrackWaveform, TrackPanel, AutotunePanel), TrackPicker,
-                     TrackDialogs, KeyDialog
+         ui/tracks/: TracksScreen (TrackLanes, Navigator, TrackWaveform or TrackNotes, TrackPanel, AutotunePanel),
+                     TrackPicker, TrackDialogs, KeyDialog
 ```
 
 - A track is plain data: its recording, a list of edits with their ranges, start, level, mute, autotune. The history holds the
@@ -228,6 +229,12 @@ Reasons: [ADR 0013](adr/0013-autotune-sound.md) (the sound) and [ADR 0014](adr/0
   was overwritten outside the app, and is searched again.
 - `NoteRules` gives one move for each note, in Kotlin; the C++ only moves. With no note to move, the program is that
   of the track without autotune, so the samples are the same.
+- A correction by hand is a `NoteFix`: a frame of the recording and a note, or none for *Original*. So it stays on its
+  sound when the track is trimmed or cut, and when the key or the strength changes. It is a step of Undo like any other.
+- With the controls open and the notes found, the large view draws them as bars (`TrackNotes`) instead of the waveform,
+  on the same time line and with the same gestures. `EditedTime` says where the recording is after the edits, and
+  `NoteBars` gives one bar for each part of a note that is left. A chosen note is a selection that holds its middle,
+  so there is no second kind of selection.
 
 ### Threads
 
@@ -238,8 +245,9 @@ window closed meanwhile is ignored. The window belongs to the app, not to a scre
 tab lose nothing. It uses no microphone. A take can start while tracks are open: the window waits until it is saved.
 
 The search for notes runs on the thread of the imports (`Dispatchers.IO`), by steps, so that a take or the microphone
-of another tab never waits for it. It goes on in another tab and with the app left; **Done**, the back button, a take
-and closing the window give it up. The screen stays on, and the PC awake, while it runs.
+of another tab never waits for it. It goes on in another tab and with the app left; **Done**, the back button and a
+take give it up. Closing the PC window does not give it up: the process ends with it. The screen stays on, and the PC
+awake, while it runs.
 
 ### Files
 

@@ -213,7 +213,6 @@ object Phrases {
     val autotuneRobotic = Phrase("Robotic")
     val autotuneDone = Phrase("Done")
     val autotuneFinding = Phrase("Finding the notes… %1\$d%%")
-    val autotuneHint = Phrase("Whole track. ▶ to hear, switch off to compare.")
     val autotuneOffHint = Phrase("Switched off: the original is heard.")
     val autotuneNoClearNote = Phrase("No clear note found: one note at a time only.")
     val autotuneFewClearNotes = Phrase("Few clear notes: chords cannot be tuned.")

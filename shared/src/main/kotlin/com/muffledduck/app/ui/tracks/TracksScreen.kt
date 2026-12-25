@@ -365,8 +365,6 @@ private fun SecondLine(state: TracksState, chosen: ChosenNotes? = null, draggedB
             phrase(Phrases.autotuneOffHint)
         } else if (state.notesShown) {
             phrase(Phrases.autotuneNotesHint)
-        } else if (state.autotuneOpen) {
-            phrase(Phrases.autotuneHint)
         } else {
             phrase(if (state.tracks.size > 1) Phrases.tracksHintSeveral else Phrases.tracksHintOne)
         }

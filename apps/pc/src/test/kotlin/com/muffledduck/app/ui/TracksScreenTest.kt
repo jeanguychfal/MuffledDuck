@@ -6,7 +6,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toAwtImage
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -75,6 +77,7 @@ import kotlin.math.sign
 private const val RATE = 48_000L
 private const val SECOND = TICKS_PER_SECOND.toLong()
 private const val HINT_ONE = "Drag on the waveform to trim, cut or fade."
+private const val LONG_EXPORT = "guitar_E2 edited with its autotune"
 private const val HINT_SEVERAL = "Waveform: drag to select. Track: drag to move."
 private const val NOTES_HINT = "Tap a note. \u25b6 to hear, switch off to compare."
 private const val OFF_HINT = "Switched off: the original is heard."
@@ -1026,6 +1029,25 @@ class TracksScreenTest {
         return bar - Offset(0f, semitones * semitone + semitones.sign * slop)
     }
 
+    private fun DesktopComposeUiTest.notesDrawn(): List<Int> {
+        val image = onNodeWithTag("notes_drawing").captureToImage().toPixelMap()
+        return (0 until image.height).flatMap { y -> (0 until image.width).map { x -> image[x, y].toArgb() } }
+    }
+
+    /**
+     * After a drag that was given up, its finger still down: what is chosen is named where it is, and the drawing is
+     * the one that the release leaves, which clears whatever a preview still showed.
+     */
+    private fun TracksApp.nothingIsLeftOfTheDrag(ui: DesktopComposeUiTest) = with(ui) {
+        select(this, FrameRange(200_000, 280_001))
+        text("tracks_info", "D4, played D4 +0 cents")
+        text("notes_name", "D4")
+        val held = notesDrawn()
+        finger { up(0) }
+        assertTrue("a note is still drawn as moved", held == notesDrawn())
+        assertEquals(emptyList<NoteFix>(), current.autotune!!.fixes)
+    }
+
     @Test
     fun theSecondLineAfterADragGivenUpIsThatOfBefore() = onTheWindow { ui ->
         with(ui) {
@@ -1051,8 +1073,7 @@ class TracksScreenTest {
             tracks.removeSelection()
             waitForIdle()
             text("tracks_info", NOTES_HINT)
-            finger { up(0) }
-            assertEquals(emptyList<NoteFix>(), current.autotune!!.fixes)
+            nothingIsLeftOfTheDrag(this)
         }
     }
 
@@ -1071,11 +1092,37 @@ class TracksScreenTest {
                 tracks.choose(state.tracks.first { it.id != tuned }.id)
                 waitForIdle()
                 text("tracks_info", OFF_HINT)
-                finger { up() }
                 tracks.choose(tuned)
                 waitForIdle()
-                select(this, FrameRange(200_000, 280_001))
-                text("tracks_info", "D4, played D4 +0 cents")
+                nothingIsLeftOfTheDrag(this)
+            }
+        }
+
+    /** The drawing of the notes stays: only the drag itself takes its preview back. */
+    @Test
+    fun aDragGivenUpByAChangeToATrackWithNotesLeavesNothing() =
+        onTheWindow(open = listOf("guitar_E2", "sax solo")) { ui ->
+            with(ui) {
+                threeNotes()
+                click("tracks_autotune")
+                val first = current.id
+                val second = state.tracks.first { it.id != first }.id
+                tracks.choose(second)
+                waitForIdle()
+                threeNotes()
+                click("autotune_switch")
+                largeViewIsTheNotes(this)
+                tracks.choose(first)
+                waitForIdle()
+                val from = onD4(shown = 600_000)
+                val up = onD4(2, shown = 600_000)
+                finger { down(from) }
+                finger { moveTo(up) }
+                text("tracks_info", "E4, played D4 +0 cents")
+                tracks.choose(second)
+                waitForIdle()
+                text("tracks_info", NOTES_HINT)
+                nothingIsLeftOfTheDrag(this)
             }
         }
 
@@ -1106,8 +1153,11 @@ class TracksScreenTest {
                 waitForIdle()
                 if (exported) {
                     click("tracks_export")
+                    // What is said of it takes two lines with the fonts of every system: with the proposed name, it
+                    // takes one with those of Windows, and the view would not move.
+                    onNodeWithTag("export_name").performTextReplacement(LONG_EXPORT)
                     click("export_confirm")
-                    assertEquals("guitar_E2 edited", state.exportedAs)
+                    assertEquals(LONG_EXPORT, state.exportedAs)
                 }
                 val before = drawing("notes_drawing")
                 val to = onD4(by)

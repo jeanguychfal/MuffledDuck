@@ -40,7 +40,7 @@ The bar, the second line, the tracks, the navigator and **▶** are those of 005
  The panel, no selection             Autotune open (part 1)
 ┌──────────────────────────────┐    ┌──────────────────────────────┐
 │ ← [Add a track] [Undo][Export]    │ ← [Add a track] [Undo][Export]
-│ Waveform: drag to select.... │    │ Whole track. ▶ to hear, switch off to compare.
+│ Waveform: drag to select.... │    │ Tap a note. ▶ to hear, switch off to compare.
 │ guitar_E2       |            │    │ guitar_E2       |            │
 │┌────────────────|───────────┐│    │┌────────────────|───────────┐│
 ││voice · autotune[▂▇▅▃▂█▅▃▂▁▂││    ││voice · autotune[▂▇▅▃▂█▅▃▂▁▂││
@@ -104,7 +104,7 @@ With **All 12 notes**, the twelve keys and the "Concert pitch" line are disabled
 ```
 ┌────┬───────────────────────────────────────────┬─────────────────┐
 │Tun.│ ←  ▶ 0:12.34 / 0:50.35        [Add a track]  [Undo] [Export]│
-│Spe.│ Whole track. ▶ to hear, switch off to...  │ voice           │
+│Spe.│ Tap a note. ▶ to hear, switch off to...   │ voice           │
 │Rec.│ guitar_E2 [▂▅▇▅▃▂█▅|▂▁▂▇▅▃▂▁]             │(This track only)│
 │Edit│ voice · autotune   |▂▇▅▃▂█▅▃▂▁▂▇▅▃▂]      │ Autotune    (●) │
 │Pia.│ 0:08.00          voice            0:16.00 │ [C major ▾]     │
@@ -123,7 +123,7 @@ The column scrolls. When Autotune is closed, its button has a line of its own th
 
 - **Autotune** opens its controls in the panel. On a track that never had one, **it is turned on at once** with the defaults, as *Trim* acts at once. That is one step of **Undo**.
   Playback pauses while the notes are being found; **▶** starts it again.
-- It is reached with or without a selection, and always covers the whole track. Opening it removes the selection, and the second line says "Whole track."
+- It is reached with or without a selection, and always covers the whole track. Opening it removes the selection.
 - **Done**, or the phone's back, returns to the usual panel. **←** still closes the tracks. The panel is not data: it closes with the tracks, and survives a rotation.
 - **To change it later:** choose the track, tap **Autotune**. Everything is as it was left. Nothing piles up: a change replaces the previous correction, always worked out from the recording.
 - **To remove it:** turn the switch off, or **Undo**. Off keeps the settings and the corrected notes; the key and
@@ -229,7 +229,7 @@ dragging. With the notes shown, the large view is "Notes, 0:38 long" instead of 
 
 ## New texts
 
-**Part 1:** Autotune · autotune (in the lane) · Key · All 12 notes · Major · Minor · Strength *n*% · No change, Light, Natural, Tight, Robotic · Done · Finding the notes… *n*% · Whole track. ▶ to hear, switch off to compare. · Switched off: the original is heard. · No clear note found: one note at a time only. ·
+**Part 1:** Autotune · autotune (in the lane) · Key · All 12 notes · Major · Minor · Strength *n*% · No change, Light, Natural, Tight, Robotic · Done · Finding the notes… *n*% · Switched off: the original is heard. · No clear note found: one note at a time only. ·
 Few clear notes: chords cannot be tuned. · the spoken labels.
 **Part 2:** Tap a note. ▶ to hear, switch off to compare. · *D4*, played *C♯4 +38* cents · *n* notes · Automatic · Original · the spoken labels.
 All others exist, among them "Concert pitch · written *x*", "A4 = *x* Hz", OK, Cancel and Unselect.

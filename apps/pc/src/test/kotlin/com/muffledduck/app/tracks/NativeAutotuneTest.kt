@@ -339,23 +339,25 @@ class NativeAutotuneTest {
     /** AC24: what a command leaves without a correction by hand is, sample for sample, the sound of part 1. */
     @Test
     fun withoutACorrectionByHandTheSoundIsThatOfTheAutomaticCorrection() {
-        val sound = recording("source", RATE, voice(scale(joined = true), RATE, 4.3))
-        for (strength in listOf(25, 80)) {
-            val (track, maps) = tuned(sound, Autotune(key = MusicalKey(7, false), strength = strength))
-            val map = maps.getValue(sound.file)
-            val automatic = bytes(track, maps)
+        for ((name, synth) in SOUNDS) {
+            val sound = recording(name, RATE, synth(scale(joined = true), RATE, 4.3))
+            for (strength in listOf(25, 80)) {
+                val (track, maps) = tuned(sound, Autotune(key = MusicalKey(7, false), strength = strength))
+                val map = maps.getValue(sound.file)
+                val automatic = bytes(track, maps)
 
-            val moved = track.copy(autotune = NoteBars.moved(setOf(1, 2), 2, track, map))
-            val original = moved.copy(autotune = NoteBars.original(setOf(4), moved, map))
-            assertFalse(automatic.contentEquals(bytes(moved, maps)))
-            assertFalse(bytes(moved, maps).contentEquals(bytes(original, maps)))
-            val back = original.copy(autotune = NoteBars.automatic(setOf(1, 2, 4), original, map))
+                val moved = track.copy(autotune = NoteBars.moved(setOf(1, 2), 2, track, map))
+                val original = moved.copy(autotune = NoteBars.original(setOf(4), moved, map))
+                assertFalse(name, automatic.contentEquals(bytes(moved, maps)))
+                assertFalse(name, bytes(moved, maps).contentEquals(bytes(original, maps)))
+                val back = original.copy(autotune = NoteBars.automatic(setOf(1, 2, 4), original, map))
 
-            assertEquals(track, back)
-            assertArrayEquals(automatic, bytes(back, maps))
-            // A fix that is in no note.
-            val elsewhere = track.copy(autotune = track.autotune!!.copy(fixes = listOf(NoteFix(1, 70))))
-            assertArrayEquals(automatic, bytes(elsewhere, maps))
+                assertEquals(name, track, back)
+                assertArrayEquals(name, automatic, bytes(back, maps))
+                // A fix that is in no note.
+                val elsewhere = track.copy(autotune = track.autotune!!.copy(fixes = listOf(NoteFix(1, 70))))
+                assertArrayEquals(name, automatic, bytes(elsewhere, maps))
+            }
         }
     }
 
@@ -424,42 +426,44 @@ class NativeAutotuneTest {
     @Test
     fun aNewKeyOrStrengthDoesNotMoveCorrectionsAndTheyStayOnTheirSoundAfterTrimAndCut() {
         val notes = scale(joined = true)
-        val sound = recording("source", RATE, voice(notes, RATE, 4.3))
-        val (track, maps) = tuned(sound, Autotune())
-        val map = maps.getValue(sound.file)
-        val up = track.copy(autotune = NoteBars.moved(setOf(2), 3, track, map))
-        val corrected = up.copy(autotune = NoteBars.original(setOf(5), up, map))
-        val recorded = samplesOf(sound.file)
-        // Trimmed to 4_000 frames on, then a cut within the second note and one within the fifth.
-        val edits = listOf(
-            Edit(EditKind.Trim, FrameRange(4_000, 200_000)),
-            Edit(EditKind.Cut, FrameRange(34_000, 42_000)),
-            Edit(EditKind.Cut, FrameRange(98_000, 104_000)),
-        )
-        // Where 2 to 3 and 5 are then, in seconds of the recording less what was taken before them.
-        val before = (4_000 + 8_000).toDouble() / RATE
-        val after = (4_000 + 8_000 + 6_000).toDouble() / RATE
-        for (autotune in listOf(
-            corrected.autotune!!,
-            corrected.autotune!!.copy(key = MusicalKey(0, false)),
-            corrected.autotune!!.copy(strength = 100),
-            corrected.autotune!!.copy(key = MusicalKey(6, true), strength = 0),
-        )) {
-            var edited = corrected.copy(autotune = autotune)
-            val whole = export(edited, maps)
-            edits.forEach { edited = edited(edited, it) }
-            val out = export(edited, maps)
-            val say = "${autotune.key}, ${autotune.strength} %"
-            for ((samples, taken) in listOf(whole to listOf(0.0, 0.0), out to listOf(before, after))) {
-                val third = notes[2]
-                val hand = centsOff(samples, RATE, 62.0, third.start + 0.06 - taken[0], third.end - 0.06 - taken[0])
-                assertEquals("$say, by hand", 0.0, hand, 5.0)
-                val sixth = notes[5]
-                val from = sixth.start + 0.06
-                val to = sixth.end - 0.06
-                val played = centsOff(recorded, RATE, sixth.midi, from, to)
-                val left = centsOff(samples, RATE, sixth.midi, from - taken[1], to - taken[1])
-                assertEquals("$say, original", played, left, 2.0)
+        for ((name, synth) in SOUNDS) {
+            val sound = recording(name, RATE, synth(notes, RATE, 4.3))
+            val (track, maps) = tuned(sound, Autotune())
+            val map = maps.getValue(sound.file)
+            val up = track.copy(autotune = NoteBars.moved(setOf(2), 3, track, map))
+            val corrected = up.copy(autotune = NoteBars.original(setOf(5), up, map))
+            val recorded = samplesOf(sound.file)
+            // Trimmed to 4_000 frames on, then a cut within the second note and one within the fifth.
+            val edits = listOf(
+                Edit(EditKind.Trim, FrameRange(4_000, 200_000)),
+                Edit(EditKind.Cut, FrameRange(34_000, 42_000)),
+                Edit(EditKind.Cut, FrameRange(98_000, 104_000)),
+            )
+            // Where 2 to 3 and 5 are then, in seconds of the recording less what was taken before them.
+            val before = (4_000 + 8_000).toDouble() / RATE
+            val after = (4_000 + 8_000 + 6_000).toDouble() / RATE
+            for (autotune in listOf(
+                corrected.autotune!!,
+                corrected.autotune!!.copy(key = MusicalKey(0, false)),
+                corrected.autotune!!.copy(strength = 100),
+                corrected.autotune!!.copy(key = MusicalKey(6, true), strength = 0),
+            )) {
+                var edited = corrected.copy(autotune = autotune)
+                val whole = export(edited, maps)
+                edits.forEach { edited = edited(edited, it) }
+                val out = export(edited, maps)
+                val say = "$name, ${autotune.key}, ${autotune.strength} %"
+                for ((samples, taken) in listOf(whole to listOf(0.0, 0.0), out to listOf(before, after))) {
+                    val third = notes[2]
+                    val hand = centsOff(samples, RATE, 62.0, third.start + 0.06 - taken[0], third.end - 0.06 - taken[0])
+                    assertEquals("$say, by hand", 0.0, hand, 5.0)
+                    val sixth = notes[5]
+                    val from = sixth.start + 0.06
+                    val to = sixth.end - 0.06
+                    val played = centsOff(recorded, RATE, sixth.midi, from, to)
+                    val left = centsOff(samples, RATE, sixth.midi, from - taken[1], to - taken[1])
+                    assertEquals("$say, original", played, left, 2.0)
+                }
             }
         }
     }

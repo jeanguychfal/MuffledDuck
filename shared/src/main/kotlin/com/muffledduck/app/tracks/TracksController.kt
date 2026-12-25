@@ -15,7 +15,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
-private const val LARGEST_SCALE = 20f
 private const val LOWEST_DB = -30
 private const val HIGHEST_DB = 12
 
@@ -63,7 +62,10 @@ class TracksController(
 
     private val _used = MutableStateFlow<Set<File>>(emptySet())
 
-    /** The files of the tracks, of every step of the history, those ticked in the picker and those being read. */
+    /**
+     * The files of the tracks, of every step of the history, those ticked in the picker, those being read and those
+     * that waiting work names.
+     */
     val used: StateFlow<Set<File>> = _used.asStateFlow()
 
     private val history = TrackHistory()
@@ -129,8 +131,12 @@ class TracksController(
 
         override fun closeAndGoOn(then: Target) = this@TracksController.closeAndGoOn(then)
 
-        override fun saved(next: TracksState, copies: Map<File, Recording>) {
+        override fun close() = this@TracksController.close()
+
+        override fun saved(next: TracksState, copies: Map<File, Recording>, rewritten: Int?) {
             player.moved(copies)
+            // Its peaks are those of the sound that was written, which has no edits.
+            rewritten?.let { shapeEdits[it] = emptyList() }
             state = next
             updateUsed()
         }
@@ -160,6 +166,9 @@ class TracksController(
             return
         }
         closePicker()
+        if (project.askedAboutWaiting(recording.name, Target.Sound(recording))) {
+            return
+        }
         val open = _state.value
         val there = open.current?.takeIf { it.recording.file == recording.file }
             ?: open.tracks.find { it.recording.file == recording.file }
@@ -198,6 +207,10 @@ class TracksController(
     fun answer(answer: Answer) {
         val s = _state.value
         val question = s.question ?: return
+        if (question is Question.WorkWaits || question is Question.Damaged) {
+            answerAboutProjects(question, answer)
+            return
+        }
         val other = (question as? Question.OpenAnother)?.recording
         val leave = question as? Question.Leave
         when (answer) {
@@ -227,6 +240,21 @@ class TracksController(
         }
     }
 
+    private fun answerAboutProjects(question: Question, answer: Answer) {
+        when {
+            answer == Answer.Cancel -> _state.value = _state.value.copy(question = null)
+            question is Question.WorkWaits && answer == Answer.Continue -> continueWork()
+            question is Question.WorkWaits && answer == Answer.Discard -> {
+                discardWork()
+                // Only once it is given up.
+                if (projects?.waiting == null) {
+                    goOn(question.then)
+                }
+            }
+            question is Question.Damaged && answer == Answer.OpenSounds -> project.openSounds(question.name)
+        }
+    }
+
     /** Opens the project [name], in place of a window with nothing to lose; otherwise it asks first. */
     fun openProject(name: String) {
         val s = _state.value
@@ -248,13 +276,19 @@ class TracksController(
 
     fun cancelNaming() = project.cancelNaming()
 
-    fun continueWork() {}
+    /** Opens the waiting work: see [ProjectSession.continueWork]. */
+    fun continueWork() = project.continueWork()
 
-    fun discardWork() {}
+    /** Gives up the waiting work: only once the user has said yes. */
+    fun discardWork() {
+        project.discardWork()
+        updateUsed()
+    }
 
-    fun saveSound(replace: Boolean, copyName: String) {}
+    /** *Save this sound*: see [ProjectSession.saveSound]. */
+    fun saveSound(replace: Boolean, copyName: String) = project.saveSound(replace, copyName)
 
-    fun proposedCopyName(): String = ""
+    fun proposedCopyName(): String = project.proposedCopyName()
 
     fun openPicker() {
         if (ready()?.canAdd != true) {
@@ -551,6 +585,11 @@ class TracksController(
         scope.launch(engineDispatcher) { writeRecording(clean, program, tracks) }
     }
 
+    /** The start has found work that waits. Set by RecordController. */
+    internal fun waitingFound() {
+        updateUsed()
+    }
+
     /** While blocked, playback is paused and the question is closed. Set by RecordController. */
     internal fun setBlocked(value: Boolean) {
         if (value) {
@@ -644,7 +683,7 @@ class TracksController(
     private fun updateUsed() {
         val s = _state.value
         val shown = s.tracks.map { it.recording } + s.picked.orEmpty()
-        _used.value = shown.map { it.file }.toSet() + history.files + reading
+        _used.value = shown.map { it.file }.toSet() + history.files + reading + projects?.locked.orEmpty()
     }
 
     private fun chooseTrack(track: Track) {
@@ -703,14 +742,6 @@ class TracksController(
             ++lastId, recording, shape.sampleRate, shape.recordedFrames, shape.minFrames, scaleOf(shape.peaks),
             numFrames = shape.numFrames,
         )
-
-    private fun scaleOf(peaks: FloatArray): Float {
-        var loudest = 0f
-        for (peak in peaks) {
-            loudest = maxOf(loudest, peak)
-        }
-        return minOf(LARGEST_SCALE, 1f / loudest)
-    }
 
     private fun cannotOpen(readings: List<Reading>): List<String> {
         val failed = readings.filter { it.shape == null }.map { it.recording.name }

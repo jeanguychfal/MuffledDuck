@@ -195,29 +195,58 @@ class NativeProjectsTest {
         assertTrue(tracks.state.value.current!!.edits.isEmpty())
     }
 
-    /** AC17: at 0 dB and at the rate of the mix, the export is the same, sample for sample. */
-    @Test
-    fun aSoundSavedWithItsEditsAt0DbAndTheMixsRateExportsTheSameSamples() {
+    /** The most that two 24-bit WAVs of one length differ by, in steps. */
+    private fun apart(first: ByteArray, second: ByteArray): Int {
+        val a = samples(first)
+        val b = samples(second)
+        assertEquals(a.size, b.size)
+        return a.indices.maxOf { kotlin.math.abs(a[it] - b[it]) }
+    }
+
+    /** Two tracks at 0 dB and one rate, with edits; [second] starts at it, in ticks. */
+    private fun savedPair(second: Long) {
         recording("guitar", 48_000, 3 * 48_000, 3_000_000)
         recording("sax", 48_000, 2 * 48_000, 5_000_000)
         start()
         add(listOf("guitar", "sax"))
         saveFirst("Jam")
-        val (first, second) = tracks.state.value.tracks
+        val (first, other) = tracks.state.value.tracks
         edit(first, EditKind.Trim, 4_800, 120_000)
         edit(first, EditKind.FadeIn, 0, 9_600)
-        edit(second, EditKind.Cut, 22_050, 44_100)
-        edit(second, EditKind.FadeOut, 30_000, 70_000)
-        tracks.moveTo(second.id, TICKS_PER_SECOND / 2L + 7)
+        edit(other, EditKind.Cut, 22_050, 44_100)
+        edit(other, EditKind.FadeOut, 30_000, 70_000)
+        tracks.moveTo(other.id, second)
         run()
+    }
+
+    /** AC17: at 0 dB and at the rate of the mix, the export is the same, sample for sample. */
+    @Test
+    fun aSoundSavedWithItsEditsAt0DbAndTheMixsRateExportsTheSameSamples() {
+        savedPair(5L * TICKS_PER_SECOND + 7)
         val before = export("before")
 
-        tracks.choose(first.id)
+        tracks.choose(tracks.state.value.tracks[0].id)
         saveSound(replace = true)
         assertArrayEquals(before, export("replaced"))
-        tracks.choose(second.id)
+        tracks.choose(tracks.state.value.tracks[1].id)
         saveSound(replace = false)
         assertArrayEquals(before, export("copied"))
+    }
+
+    /**
+     * Where another track is heard at the same time, a fade is added to it before the save, and rounded to 24 bits
+     * before the addition after it: 1 step at most.
+     */
+    @Test
+    fun aSoundSavedUnderAnotherTrackExportsWithin1Step() {
+        savedPair(TICKS_PER_SECOND / 2L + 7)
+        val before = export("before")
+        for ((number, track) in tracks.state.value.tracks.withIndex()) {
+            tracks.choose(track.id)
+            saveSound(replace = true)
+            val most = apart(before, export("after $number"))
+            assertTrue("$most steps", most <= 1)
+        }
     }
 
     /** AC17: with a level or a conversion, 4 steps of 24 bits at most, and the same length. */
@@ -236,14 +265,12 @@ class NativeProjectsTest {
         tracks.setLevel(second.id, 6)
         tracks.moveTo(second.id, TICKS_PER_SECOND / 3L + 11)
         run()
-        val before = samples(export("before"))
+        val before = export("before")
 
         for ((number, track) in listOf(first, second).withIndex()) {
             tracks.choose(track.id)
             saveSound(replace = true)
-            val after = samples(export("after $number"))
-            assertEquals(before.size, after.size)
-            val most = before.indices.maxOf { kotlin.math.abs(before[it] - after[it]) }
+            val most = apart(before, export("after $number"))
             println("save this sound ${number + 1}: $most steps of 24 bits")
             assertTrue("$most steps", most <= 4)
         }

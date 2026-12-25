@@ -23,6 +23,7 @@ import com.muffledduck.app.projects.TextKind
 import com.muffledduck.app.record.RecordController
 import com.muffledduck.app.record.Recording
 import com.muffledduck.app.record.TakePhase
+import com.muffledduck.app.ui.TestApp
 import java.io.File
 import java.io.IOException
 import java.io.RandomAccessFile
@@ -898,7 +899,7 @@ class ProjectWindowTest {
     // A waiting copy at the start (06 answers it)
 
     @Test
-    fun aWaitingCopyIsLeftAsItIsByAWindowAndItsProjectIsNotTidied() {
+    fun aWaitingCopyIsLeftAsItIsByTheStartAndByAskingAndItsProjectIsNotTidied() {
         savedJam()
         openProject()
         change()
@@ -915,21 +916,18 @@ class ProjectWindowTest {
         assertEquals(2, record.projects.state.value.waiting?.tracks)
         assertTrue(leftover.exists())
         openProject()
-        change(-6)
+        assertTrue(state.tracks.isEmpty())
+        answer(Answer.Cancel)
+        open(drums)
         pass(2_000)
         record.setForeground(false)
         assertArrayEquals(waiting, safety.readBytes())
-        save()
-        leave()
-        assertArrayEquals(waiting, safety.readBytes())
         assertTrue("not while the copy waits", leftover.exists())
-        open(drums)
-        leave()
-        assertArrayEquals(waiting, safety.readBytes())
     }
 
+    /** No window, so no save, can take the name before the work is answered; after it, the window has no project. */
     @Test
-    fun aNameThatTheWaitingWorkNeedsIsRefusedThoughItsFolderIsGone() {
+    fun theNameThatTheWaitingWorkNeedsCannotBeTakenThoughItsFolderIsGone() {
         savedJam()
         openProject()
         change()
@@ -937,13 +935,10 @@ class ProjectWindowTest {
         File(projects, "Jam").deleteRecursively()
         start()
         open(drums)
-        change()
         save()
-        assertTrue("Jam" in state.naming!!.taken)
-        tracks.saveNamed("jam")
-        run()
-        assertNotNull(state.naming)
-        assertFalse(File(projects, "jam").exists())
+        assertNull(state.naming)
+        assertTrue(state.tracks.isEmpty())
+        assertFalse(projects.list().orEmpty().isNotEmpty())
     }
 
     /** It is not offered, and this run has no business with it before it has work of its own to keep. */
@@ -1939,6 +1934,18 @@ class ProjectWindowTest {
         assertTrue(state.cannotOpen.isEmpty())
     }
 
+    /** The app of the screens' tests can have projects too. */
+    @Test
+    fun theTestAppHasProjectsWhenAsked() {
+        val plain = TestApp()
+        plain.record.start()
+        assertFalse(plain.record.tracks.state.value.hasProjects)
+        val app = TestApp(withProjects = true)
+        app.record.start()
+        assertTrue(app.record.tracks.state.value.hasProjects)
+        assertEquals(app.projects, File(app.folder, "Projects"))
+    }
+
     // Save this sound
 
     /** The first 2 seconds of the current track are kept. */
@@ -2184,19 +2191,36 @@ class ProjectWindowTest {
         assertEquals("one", current.recording.name)
     }
 
-    /** The app ends after each operation of the save: the project is as before or after, and no work is lost. */
+    /**
+     * The app can end at any moment of the save: before the project file is replaced, the safety copy has the edits;
+     * after it, the copy is out of date. The store's crash tests cover the files.
+     */
     @Test
-    fun theAppEndedAtAnyMomentOfSaveThisSoundKeepsTheEdits() {
+    fun theSafetyCopyHasTheEditsUntilTheSaveOfThisSoundIsThere() {
         trimmedJam()
-        pass(1_000)
-        val kept = safety.readBytes()
         tracks.saveSound(true, "")
-        // Ended before anything is written.
-        assertArrayEquals(kept, safety.readBytes())
+        assertEquals(1, copyDocument().tracks[0].edits.size)
+        holdPosts = true
+        run()
+        // Saved, and ended before the window hears of it: nothing is offered.
+        assertTrue(safety.exists())
+        posted.clear()
+        holdPosts = false
+        start()
+        assertNull(waiting)
+        openProject()
+        assertTrue(state.tracks.all { it.edits.isEmpty() })
+    }
+
+    @Test
+    fun aFailedSaveOfThisSoundKeepsTheCopyWithTheEdits() {
+        trimmedJam()
+        disk.failing = { it.startsWith("replace project") }
+        saveSound(replace = true)
+        assertEquals(TracksProblem.NotSaved, state.problem)
         start()
         assertEquals("Jam", waiting?.name)
         continueWork()
         assertEquals(1, state.tracks.single { it.recording.name == GUITAR }.edits.size)
-        assertEquals(listOf("$GUITAR.wav", "project.muffledduck", "$SAX.wav"), projectFiles())
     }
 }

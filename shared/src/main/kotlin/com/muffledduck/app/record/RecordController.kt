@@ -153,6 +153,7 @@ class RecordController(
 
     init {
         projectFiles?.onList = { projects.changed(it) }
+        projectFiles?.onAnswered = { projects.answered() }
     }
 
     /** The take in progress, if any. Written on the main thread. */
@@ -191,6 +192,7 @@ class RecordController(
                 atStart?.let {
                     projectFiles?.started(it)
                     projects.started(it.projects, it.waiting)
+                    tracks.waitingFound()
                 }
                 // A take that cannot be read gets no notice.
                 recovered.firstOrNull { it.durationMs != null }?.let {

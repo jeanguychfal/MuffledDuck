@@ -62,6 +62,10 @@ internal class ProjectWork(private val projects: File?) {
     var sounds: List<Recording> = emptyList()
         private set
 
+    /** Without a project, the one whose folder has all the [sounds]; else null. */
+    val soundsFrom: String?
+        get() = if (name != null) null else sounds.map { projectOf(it.file) }.distinct().singleOrNull()
+
     /** The projects to tidy at closing. */
     val touched: Set<String> get() = tidy
 

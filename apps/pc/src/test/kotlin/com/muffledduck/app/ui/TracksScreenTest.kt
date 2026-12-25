@@ -1104,7 +1104,8 @@ class TracksScreenTest {
             with(ui) {
                 threeNotes()
                 click("tracks_autotune")
-                val (first, second) = state.tracks.map { it.id }
+                val first = current.id
+                val second = state.tracks.first { it.id != first }.id
                 tracks.choose(second)
                 waitForIdle()
                 threeNotes()

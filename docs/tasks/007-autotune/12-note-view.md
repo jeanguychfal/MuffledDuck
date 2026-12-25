@@ -16,7 +16,7 @@ The view that draws the notes and turns gestures into choices and moves, not yet
 Only these may change, plus the dev log `docs/devlog/007-12.md`.
 
 - Create `S/ui/tracks/TrackNotes.kt`, `PT/ui/TrackNotesTest.kt`
-- Change `S/ui/tracks/TrackWaveform.kt` (only: two fingers, wheel, times, cursor become `internal`), `S/ui/Phrases.kt`
+- Change `S/ui/tracks/TrackWaveform.kt` (two fingers, wheel, times, cursor become `internal`; the gesture loop and `Spoken` are shared as ADR 0014 says), `S/ui/Phrases.kt`
 
 Short names: `S/` = `shared/src/main/kotlin/com/muffledduck/app/`, `F/` = `shared/src/testFixtures/kotlin/com/muffledduck/app/`,
 `A/`, `AT/`, `AD/` = `android/app/src/{main,test,androidTest}/java/com/muffledduck/app/`, `P/`, `PT/` = `apps/pc/src/{main,test}/kotlin/com/muffledduck/app/`.
@@ -32,7 +32,7 @@ Write the tests first. The ADR has the formulas, the signatures and the threshol
 (`remember`, with the track and the map as keys); never compute them at each redraw or step of a drag.
 
 **From the first review and the designer (6909dec), before the merge.** `S/tracks/NoteBars.kt` and `PT/tracks/NoteBarsTest.kt` may
-also change, for the last point only:
+also change, for `reach` only:
 
 - No compiler warning (`TrackNotes.kt`, `touchable` already implies a track)
 - The cursor has a layer of its own (`graphicsLayer`): it does not redraw the notes
@@ -41,7 +41,8 @@ also change, for the last point only:
   the pitch played has the color of the dot
 - A bar narrower than the dot still shows its kind
 - Tests: the view removed, and the track changed, during a drag; a note cut in two dragged; a drag back to where it started
-- What the architect decides in ADR 0014 on the code shared with `TrackWaveform.kt` and on the limits of a move
+- ADR 0014 (8a4cc17): one gesture loop, in `TrackWaveform.kt`, given a `FingerDrag`; `NoteBars.reach` gives the limits of a move,
+  once for each drag. The existing tests of the waveform pass unmodified
 
 ## Done when
 

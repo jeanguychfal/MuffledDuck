@@ -1,10 +1,10 @@
-# 008-sound-tools: Repeat a sound, even out volumes, change the tempo
+# 008-sound-tools: Repeat a sound, even out volumes, change the tempo, by hand or automatically
 
-- **Status:** Draft, second round. Agrees with the ADRs, except for [four points](#for-the-technical-architect) to settle there. Waits for the PO
-- **ADRs:** [0016: the tools](../adr/0016-sound-tools.md), [0017: the volume of sounds](../adr/0017-volume-of-sounds.md), [0018: the tempo](../adr/0018-tempo-by-splices.md), all proposed
+- **Status:** Draft, third round: **part 4, automatic tempo, added at the PO's request.** Parts 1 to 3 agree with the ADRs. Part 4 has [no ADR yet](#for-the-technical-architect): its limits are targets. Waits for the PO's approval
+- **ADRs:** [0016: the tools](../adr/0016-sound-tools.md), [0017: the volume of sounds](../adr/0017-volume-of-sounds.md), [0018: the tempo](../adr/0018-tempo-by-splices.md), for parts 1 to 3, all proposed
 - **Builds on:** the tracks window of [005](005-mix.md), with projects ([006](006-projects.md), not in `main` yet) and [autotune](007-autotune.md). What is not mentioned here does not change
 
-[Four choices need the PO](#four-choices-that-need-the-po).
+[Three choices need the PO](#three-choices-that-need-the-po). Automatic tempo is [decided](#decided-by-the-po).
 
 **The sound of Tempo has been measured, but nobody has listened to it.** The PO judges it on their own takes after task 14, before any Tempo screen is built.
 
@@ -16,9 +16,10 @@ A musician has a good bar and wants to hear it four times. Another take has one 
 |---|---|---|
 | **1. Repeat** | A sound, or a selected part, several times in a row on its track. **Can be delivered first, alone** | AC1 to AC13 |
 | **2. Volume** | The sounds of a track at the same volume, one by one or all at once, or any part louder or softer | AC14 to AC25 |
-| **3. Tempo** | A whole track slower or faster, at the same pitch | AC26 to AC36 |
+| **3. Tempo** | A whole track slower or faster, at the same pitch, by hand | AC26 to AC37 |
+| **4. Automatic tempo** | **Match**: one tap finds the beats and brings the tracks to the same tempo. The result can always be corrected by hand | AC38 to AC52 |
 
-Each part is usable without the next ones.
+Each part is usable without the next ones. Part 4 is a button more in the tool of part 3.
 
 **Everything happens on the large waveform view** (PO). A tool changes the panel under it, and what is drawn on it. It never opens another screen or another graph.
 
@@ -40,6 +41,11 @@ Each part is usable without the next ones.
 6. Drag "sax" in the list, so that its first beat is under the guitar's. **Tools > Tempo**.
 7. Go to the end of the song. The sax is late. In the graph, **drag its late beat to the left, under the guitar's beat**. The start stays in place, everything between is squeezed. "104.2%".
 8. **▶**: both play together, and the sax is still in tune.
+
+**Automatic tempo**, instead of 6 and 7
+
+9. The sax is about in place. With "sax" chosen, **Tools > Tempo**. The panel says "to guitar". **One tap on Match.** "Finding the beats…", then the sax is at 104.2%, its beats under the guitar's. Lines show the beats of both.
+10. **▶**. Near the end the sax comes a little early. **Correct it there, from the value the app set:** tap **−** twice, 104.0%, or drag a beat line of the sax onto the guitar's. There is nothing to undo first, and the app does not touch the value again.
 
 ## Screens
 
@@ -63,7 +69,7 @@ Each part is usable without the next ones.
 
 - **Tools** takes the place of **Autotune**, which becomes a line of its menu: four buttons do not fit beside the level. It is filled when the track has a tempo or an autotune that is on, as **Autotune** was.
 - **Autotune** and **Tempo** cover the whole track, so they are not offered with a selection. Today **Autotune** is, but it removes the selection.
-- Until parts 2 and 3 are delivered, their lines and buttons are absent.
+- Until parts 2 and 3 are delivered, their lines and buttons are absent. So are **Match** and the choice beside it until part 4.
 
 ### The three tools, 360 × 640
 
@@ -97,6 +103,26 @@ The bar, the second line, the tracks, the navigator and **▶** stay in place. O
 
 The numbers and the arrow are explanations, not drawn. By estimate, each row fits in the 344 dp available at normal text size (AC12 checks it); with large text a row takes two lines and the panel scrolls, as today.
 
+### Automatic tempo, 360 × 640
+
+```
+ Before                              After one tap on Match, zoomed in
+│ 0:50.35 long                 │    │ 100.4 BPM, as guitar         │
+│ 0:00.00     sax      0:58.00 │    │ 0:44.00     sax      0:49.00 │
+│                              │    │  ╎    ╎    ╎    ╎    ╎    ╎  │ ╎ upper half: beats of guitar
+│      ▂   ▂  |▂    ▂          │    │  ╎█▅▃▂╎█▅▃▂╎█▅▃▂╎█▅▃▂╎█▅▃▂╎  │
+│  ▂▅█▅▃▂▇▅▃▂▁█▅▃▂▁▇▅▃▁        │    │──│████│████│████│████│████│──│
+│  ███████████████████         │    │  │▀▀  │▀▀  │▀▀  │▀▀  │▀▀  │  │ │ lower half: beats of sax
+│  ▀▀▀█▀▀▀▀█▀▀█▀▀▀▀█▀▀         │    │  │    │    │    │    │    │  │
+│ ▶ 0:46.10/0:58.00 (Only this)│    │ ▶ 0:46.10/0:50.00 (Only this)│
+│ [−] 100% [+]   [Match] [Done]│    │ [−] 104.2% [+] [Match] [Done]│   48 dp
+│ ─────●─────── [to guitar ▾]  │    │ ──────●────── [to guitar ▾]  │   48
+```
+
+- **Matched, the two halves make one line. Not matched, they are side by side.** So nothing depends on color, and it is seen while correcting.
+- **to guitar ▾** opens a menu of the tracks, with the present one marked. It is only needed to change the reference. A long name is shortened.
+- To make room for it, the words "Slower" and "Faster" leave the slider's row in portrait, once part 4 is there. The spoken labels keep them.
+
 ### Landscape, 640 × 360, and a wide window on the PC
 
 ```
@@ -112,7 +138,7 @@ The numbers and the arrow are explanations, not drawn. By estimate, each row fit
 └────┴───────────────────────────────────────────┴─────────────────┘
 ```
 
-The column has the same controls, one under the other, and scrolls. **Tools** is under **Mute**; with a selection, **Repeat** and **Volume** are under the four edits. A narrow PC window uses the portrait layout. The mouse does what one finger does.
+The column has the same controls, one under the other, and scrolls. **Tools** is under **Mute**; with a selection, **Repeat** and **Volume** are under the four edits. **Match** and **to guitar ▾** are above **Done**. A narrow PC window uses the portrait layout. The mouse does what one finger does.
 
 ## Behavior
 
@@ -120,7 +146,7 @@ The column has the same controls, one under the other, and scrolls. **Tools** is
 
 - One tool is open at a time, **Autotune** included. **Done**, or the phone's back, closes it and keeps the result. **←** still closes the tracks.
 - Every change is in the track at once: there is no **Apply**. **Undo** takes it back, in the one Undo of the window.
-- The other tracks never move. The recording's file is never changed.
+- The other tracks never move, except with **Match**, whose purpose it is. The recording's file is never changed.
 - A change makes the project "changes not saved", and the safety copy has it. Opened again, the project looks and sounds the same.
 - An open tool survives a rotation and another tab. It is not data: it closes with the tracks.
 - 31 minutes stays the end of the time line: a value that would pass it stops there.
@@ -188,6 +214,7 @@ Nothing is asked of the user, and **a wrong split does no harm: choosing a sound
 | **−** **+** | 0.1%; held, 10 times a second |
 | **Type it** | Tap the number. "104", "103.75" and "103,75" are understood. Otherwise: "Type a percentage from 70 to 150." and nothing changes |
 
+- **While a beat is dragged, a dotted vertical line follows the finger, across the large view and all the tracks**, so the beat can be put exactly under that of another track. It goes at the release.
 - It is kept and shown to 0.01%: 0.01 second after 2 minutes, at most.
 - **To match two tracks:** put the first beats one under the other (drag in the list, which still moves the track), then a late beat (drag in the large view). The lanes above show the other tracks at the same times. Scroll the list if the track to follow is out of sight.
 - Opening it removes the selection, and none can be made while it is open: a drag stretches. A tap puts the cursor.
@@ -209,8 +236,62 @@ Nothing is asked of the user, and **a wrong split does no harm: choosing a sound
 - **Not known:** how it sounds to an ear, and on real recordings, of which none was tried. The weakest case should be a full band in one recording.
 - **So the PO listens first:** after task 14, their own takes at 95, 97, 103, 105 and 110%, with drums and chords among them. No Tempo screen is built before their answer. If it is not good enough at 5%, another technique is tried in the same way.
 - Below a guitar's lowest string (a bass), the pitch may be up to 10 cents off at 70 and 150%. From 90 to 110% it is right.
-- **One number for the whole track.** If a player speeds up and slows down, it matches at the beat you dragged and around it, not everywhere. The app does not find the tempo or the beats.
+- **One number for the whole track.** If a player speeds up and slows down, it matches at the beat you dragged and around it, not everywhere. **Match** has the same limit.
 - Recordings made on two devices may need 0.01 or 0.02%: this also corrects that.
+
+### Automatic tempo
+
+**With Tempo open, one tap on Match brings the tracks to the tempo of the reference, at the same pitch. No dialog, no confirmation.** The result is an ordinary tempo, as if it had been set by hand.
+
+**Which tracks change**
+
+- **The reference never changes.** Its beats are taken as they are heard now, with its own tempo. A muted track can be the reference.
+- **It is chosen in advance, so that one tap is enough:** the first track of the list other than the current one. So the track for which **Tempo** was opened is the one that changes. If the app finds no clear beat in it, it takes the next track that has one, and the second line names it.
+- **The user can change it** with **to guitar ▾**, before or after. Choosing changes no sound: **Match** is the tap that does. A reference chosen by the user is never replaced. After a **Match**, the reference stays the same for all tracks, until another one is chosen or it is removed.
+- **All the other tracks are matched to it, not only the current one**, but for those [set by hand](#correcting-the-result-by-hand). With two tracks, that is the other one.
+
+**What is set**
+
+- **Both the tempo and the place.** Beats at the same speed but beside each other would still sound wrong. So the start also moves, to the nearest beats: by half a beat at most, or by less than one beat if the track would start before 0:00.
+- **The app finds beats, not bars.** It cannot know which beat of the sax goes with which of the guitar. Put the tracks about in place first. If one ends a beat off, drag it in the list: with the lines shown and at least 16 dp apart, its beats stick to those of the reference, within 8 dp.
+- **Half or double is no mistake here:** if the app counts 60 in one track and 120 in the other, they already go together. It takes the match nearest to 100%, so there is no ×2 or ÷2 to set.
+- One **Match** is one step of **Undo**, tempos and places of all tracks together. Playback pauses while the beats are being found.
+
+#### Correcting the result by hand
+
+- **Everything of [Tempo](#tempo) works at once, in the same panel, from the value the app set:** drag, slider, **−** **+**, typed number. Nothing to undo, switch off or confirm first. **Undo** after a correction goes back to the app's value, and once more to the value before **Match**.
+- **The app never changes a tempo by itself.** Not when the reference is moved, edited or gets another tempo, not when a track is added, not when a project is opened. Only a tap on **Match** does.
+- **Match leaves alone the other tracks that were set by hand**: those whose tempo the user was the last to change, 100% included. It names them. **The current track is always matched**, unless it is the reference, as that is what is asked: to match a corrected track again, choose it, then **Match**. After a project is opened, every tempo other than 100% counts as set by hand.
+- The second line helps: "99.8 BPM, guitar 100.4", then "100.4 BPM, as guitar" when they agree within 0.1.
+
+#### The lines
+
+- They show the beats found, in the large view: the reference in the upper half, the current track in the lower half. If the current track is the reference, its lines have the full height. They appear with the first **Match**, not before, and only while **Tempo** is open.
+- **There is one gesture, so no line can be moved by mistake:** in **Tempo**, a sideways drag always stretches the track. If lines are drawn at least 32 dp apart and the finger is within 16 dp of one of the track's, that **line** is held, and sticks within 8 dp to a line of the reference. Otherwise the waveform is held, as in part 3. The dotted line shows what is held.
+- When lines would be less than 8 dp apart, only one in 2, 4, 8… is drawn.
+- **A line in the wrong place cannot be moved by itself.** Moving one of 200 would change nothing in the result. What is corrected is the result: the tempo, or the place of the track.
+- They follow cuts, copies and the tempo. They are kept as long as the window is open, not in the project. After opening it again, **Match** finds them again.
+- **BPM** (beats a minute) is shown, not typed. It is the app's count: it may be half or double yours.
+
+#### When the app is not sure, it changes nothing
+
+A wrong match costs more than none. Each track is judged alone.
+
+| Case | Second line | What is done |
+|---|---|---|
+| Clear beats, steady | "100.4 BPM, as guitar" | Matched |
+| Clear beats, but the playing speeds up or slows down: after the match, beats are more than 0.05 second apart somewhere | "Matched on average: beats up to 0.12 s apart." | Matched. **One percentage cannot do better.** Correct it for the part that matters |
+| In a track: fewer than 8 beats, no regular beat, or less than half of the beats can be brought within 0.1 second | "No clear beat in *sax*. Set the tempo by hand." | That track does not change. The lines of the reference are shown, to drag against |
+| In the reference that the user chose, or in every track | "No clear beat in *guitar*. Match to another track." or "No clear beat found. Set the tempo by hand." | Nothing, no step |
+| Three tracks or more | "2 tracks matched. No clear beat in *voice*. *bass* was set by hand." | As it says. Choosing a track shows its own line |
+
+**What to expect, honestly**
+
+- **Good candidates:** drums, a strummed guitar, a bass line, a band, two takes played to the same click.
+- **Poor ones:** a solo sax or voice, held notes, free playing. "No clear beat" will be common there. Matching a solo to a guitar is then done by hand; the guitar's lines still help.
+- **The app can be wrong while it is sure**, for example with triplets: it then makes a large change. The percentage shows it, the ear confirms it, and the slider or **Undo** corrects it.
+- A cut in the middle of a bar breaks the beat, for the app as for the ear. Match first, then cut.
+- **Nothing here is measured yet**, and no real take has been tried. The takes that the PO gives for task 14 serve here too.
 
 ### With projects and autotune
 
@@ -221,20 +302,22 @@ Nothing is asked of the user, and **a wrong split does no harm: choosing a sound
 | ***Save this sound*, when a raised sound passes the maximum** | The sound is written turned down by a whole number of dB, and the **level** of the track goes up by as much: the same is heard. "Saved in *Jam*. Level raised by 4 dB, to sound the same." **Undo** takes both back. If the level would pass +12 dB, it is refused with the message of 006, and nothing changes |
 | **A project of before** | Opens as it did |
 | **A project with one of these tools, in an older version of the app** | Refused, with the message of 006: "…saved by a newer version of the app…". A project without them can still be opened there |
-| A sound of the project is missing | The track is flat and keeps everything. **Repeat** and **Volume** are disabled for it, as the edits |
+| **After Match** | The project keeps the tempos and the starts, as if set by hand. Not the lines, nor which track was the reference |
+| A sound of the project is missing | The track is flat and keeps everything. **Repeat** and **Volume** are disabled for it, as the edits. **Match** leaves it out, and it cannot be the reference |
 | **1000 edits** on a track (006) | One use of **Repeat**, or one **Even out all**, counts as one. At the limit, **Repeat** and **Volume** are disabled. So is **Volume** at 8000 changes of volume on one track, counting each sound |
 | **Export**, **This track only**, *nothing to lose* | As for any other edit |
 
 ### Spoken labels
 
 Tools for *name* · Copies, 3 · One copy less, One copy more · One every 0:02.00, change · Volume of the selected part, +4 dB · Softer, Louder · Even out the selected part · Tempo of *name*, 104.2%, change · Slower, Faster (**−** **+**) · Lane: "*name*, starts at…, autotune, tempo 104.2%".
-The large view has two more actions with **Volume** open: **Choose the next sound** and **Choose the sound before**. In **Tempo**, **−** **+** and typing replace the drag. A changed value is read aloud.
+The large view has two more actions with **Volume** open: **Choose the next sound** and **Choose the sound before**. In **Tempo**, **−** **+** and typing replace the drag, also after **Match**, and the second line is read aloud. A changed value is read aloud. Part 4: Match the tracks to *guitar* · Match to *guitar*, change (**to guitar ▾**).
 
 ## New texts
 
 **1:** Tools · Repeat · Copies · One every · *n* copies, *0:06.00* more · No room: a track ends at 31 minutes at the latest.
 **2:** Volume · Finding the sounds… · *n* sounds. Tap one, or even out all. · Even out all · Even out · Pauses are not changed. · *n* dB softer than the shared volume · *n* dB louder than the shared volume · At the shared volume · One sound, without a pause. Select a part to change it. · No sound found: select a part to change it. · *n* sounds could not be brought all the way. · Saved in *name*. Level raised by *n* dB, to sound the same.
 **3:** Tempo · tempo *n*% (in the lane) · Slower · Faster · Drag a beat under the same beat of another track. · *0:48.32* long instead of *0:50.35* · Type a percentage from 70 to 150. · Preparing the sound… *n*%
+**4:** Match · to *name* · Finding the beats… *n*% · *n* BPM, as *name* · *n* BPM, *name* *n* · *n* BPM · Matched on average: beats up to *n* s apart. · No clear beat in *name*. Set the tempo by hand. · No clear beat in *name*. Match to another track. · No clear beat found. Set the tempo by hand. · *n* tracks matched. · *name* was set by hand.
 And the spoken labels. All others exist: Done, Unselect, Autotune, and the messages of 005 and 006.
 
 ## States
@@ -246,12 +329,16 @@ No permission is needed. The second line keeps its order: a take, an error, work
 | Empty | No track, so no tools | Open a sound |
 | Working: finding the sounds | "Finding the sounds…", the rest disabled | Wait, change tab, or **Done** |
 | Working: stretching for **▶** | **❚❚**, in silence, as today. After 1 second: "Preparing the sound… 40%". The graph has already changed | Everything; **❚❚** gives it up |
+| One track only | **Match** disabled, no choice beside it | Add a track, or set the tempo by hand |
+| Working: finding the beats | "Finding the beats… 40%", the rest disabled | Wait, change tab, or give up with **Done** or the phone's back: nothing has changed |
+| No clear beat, or beats that are not steady | [The lines above](#when-the-app-is-not-sure-it-changes-nothing) | Everything, by hand first |
+| A matched track would end after 31 minutes | "No room: a track ends at 31 minutes at the latest." | That track does not change. Trim, or set it by hand |
 | No sound found: silence, or all of it very soft (under −55 dB) | "No sound found…", **Even out all** disabled | Select by hand, **−** **+** |
 | One sound only: music without a pause, or loud steady noise, which the app cannot tell from a held note | "One sound, without a pause…", **Even out all** disabled | The same |
 | Sounds too quiet to go all the way | "2 sounds could not be brought all the way." | Tap again, or go on by hand |
 | No room for one copy | "No room…", 0 copies, no step | Trim, or move the track earlier |
 | Error: the file cannot be read | "*name* can no longer be read. Remove it." The track is unchanged | As in 005 |
-| A take starts | "Stop recording to edit." The tool stays, disabled; a search for sounds is given up | Stop, go on |
+| A take starts | "Stop recording to edit." The tool stays, disabled; a search for sounds or beats is given up | Stop, go on |
 | Permission refused | None is needed | |
 | Interrupted (call, app in background) | Playback pauses, everything is kept | Everything on return |
 
@@ -259,6 +346,7 @@ No permission is needed. The second line keeps its order: a take, an error, work
 |---|---|---|
 | A copy more, a new volume: the graph | 0.3 s | Not measured |
 | Finding the sounds | 1 s | Not measured |
+| Finding the beats, once for each recording while the window is open | 5 s for one track, so 10 s for two | Not measured |
 | **▶** or a new tempo, one stretched track | 5 s | 2 to 5 s |
 | Eight stretched tracks, the first time | 20 s | 15 to 36 s |
 | The same again, one of them changed | None | 4 to 9 s |
@@ -315,17 +403,55 @@ No permission is needed. The second line keeps its order: a take, an error, work
 - **AC34** (Test)**:** Each action is one step of **Undo**. Projects as in AC11. *Save this sound* leaves the track at 100%, with the same length, and what is heard is the same. The text and percentage show when **▶** waits more than 1 second.
 - **AC35** (Phone CI, Test)**:** New screenshots in both sizes: Tempo, a lane with a long name, autotune and tempo, large text. The tempo can be set without dragging.
 - **AC36** (Phone, PC)**:** Two real takes of 2 minutes, 3% apart, one with drums: matched by dragging in under a minute, they stay together to the end, and the change of tempo is hard to hear. The waits for one stretched track, and for as many as the PO really uses, are within the targets.
+- **AC37** (Test)**:** During the drag of a beat, one dotted line crosses the large view and every visible track at the time of what is held, within 1 dp. It is gone after the release, and after a drag that is given up.
+
+### Part 4, Automatic tempo
+
+"Test tracks" are made by a program: drums, a strummed guitar and a bass line, 60 to 180 BPM, 30 seconds to 2 minutes, with hits up to 0.01 second off.
+
+**Matching**
+
+- **AC38** (Test)**: One tap.** With two test tracks or more, **Tempo** just opened and nothing else touched, a single tap on **Match** ends with the tracks matched. No menu, dialog, question or second tap comes in between, and no other screen or graph.
+- **AC39** (Test)**:** For pairs of test tracks at steady tempos that differ by up to 15%, in at least 9 pairs of 10 the matched beats are within 0.02 second of each other from the first to the last. At most 1 pair in 20 is matched wrongly; the rest say "No clear beat".
+- **AC40** (Test)**:** The reference keeps its tempo, place and samples. The start of a matched track moves by half a beat at most, or by less than one beat where it would be before 0:00.
+- **AC41** (Test)**:** The reference chosen in advance is the first track other than the current one, or the next with a clear beat. One chosen by the user is used, and never replaced. Choosing it changes no tempo.
+- **AC42** (Test)**:** **Match** changes every track with clear beats, but the reference and the other tracks set by hand, in one step of **Undo** for all tempos and starts. It names those left out. Two tracks counted at 60 and 120 BPM are matched at 100%, within 0.1%.
+- **AC43** (Test)**:** Noise, a held note, silence, a track of fewer than 8 beats, and clicks at random times give "No clear beat…", and that track does not change. If no track changes, there is no step.
+- **AC44** (Test)**:** A track that speeds up evenly by 4% is matched "on average", and the number of seconds shown is right within 0.02.
+
+**Correcting by hand**
+
+- **AC45** (Test)**:** Right after **Match**, with no other action, each of the drag, the slider, **−**, **+** and a typed number changes the tempo, starting from the matched value. **+** after 104.2% gives 104.3%.
+- **AC46** (Test)**:** The app never changes a tempo without a tap on **Match**: not by adding, moving, editing, muting or removing a track, a new tempo or choice of the reference, closing and opening the tool, another tab, saving, opening the project again, or **Continue**. A tempo corrected by hand is not changed by **Match** either, unless its track is the current one.
+- **AC47** (Test)**:** After **Match** and one correction, **Undo** gives the matched tempo, and a second one the tempo and start of before.
+- **AC48** (Test)**:** The second line follows each correction, and says "as *name*" exactly when the two BPM are within 0.1.
+
+**Lines, projects, display**
+
+- **AC49** (Test)**:** The lines are at the beats that are heard, within 0.03 second from 90 to 110%, after cuts, copies and any tempo. A held line sticks to one of the reference within 8 dp. A drag in the large view never moves a line without the sound.
+- **AC50** (Test)**:** A project saved after **Match** opens with the same tempos and starts, and exports the same file, byte for byte. Its file has nothing that part 3 does not have.
+- **AC51** (Phone CI, Test)**:** New screenshots in both sizes: before, the menu of the reference, matched, corrected, on average, no clear beat, large text. No control is cut off, and the waveform keeps its height. Matching and correcting work with the spoken labels alone. **Done** during the search, and a take, leave everything unchanged.
+- **AC52** (Phone, PC)**:** On the PO's own takes: two with a clear beat are matched, and corrected if needed, in under a minute, and stay together to the end; a solo gives a right match or "No clear beat". The wait for the beats is within the target.
 
 For all parts (Test)**:** the recording's file is identical, byte for byte; every handled error writes a log line, without a name or a path; the screens are written once, in the shared sources.
 
-## Four choices that need the PO
+## Decided by the PO
 
-**Not answered yet.** The document and the ADRs follow the recommendations. The costs are the architect's estimates ([0016](../adr/0016-sound-tools.md#if-the-po-chooses-otherwise)). As recommended, the feature is 21 small tasks: 7 for **Repeat**, 7 for **Volume**, 7 for **Tempo**.
+On 2026-12-25. This was choice B.
+
+- The tempo is set by hand **and** automatically.
+- Automatic tempo adjusts the tracks **when asked, in one tap**. The app never changes a tempo on its own.
+- When it is wrong, the user adjusts it by hand.
+
+That the pitch stays the same is still the PM's assumption.
+
+## Three choices that need the PO
+
+**Not answered yet.** The document and the ADRs follow the recommendations. The costs are the architect's estimates ([0016](../adr/0016-sound-tools.md#if-the-po-chooses-otherwise)). As recommended, parts 1 to 3 are 21 small tasks, 7 each, and one more only if the phone is too slow. Part 4 is not split yet: 3 to 5 tasks by the first estimate.
 
 | # | Question | Recommended, and drawn here |
 |---|---|---|
 | A | Where do the copies go? | **One after the other on the same track.** The 8 tracks stay free, and what follows on that track moves later |
-| B | How is the tempo set? | **By hand, at the same pitch**: a number, or a beat dragged in the graph |
 | C | Same volume: to the ear, or to the eye? | **To the ear.** Sounds seem equally loud; their peaks may differ in height, and a line on each shows its volume |
 | D | **Autotune** moves into the **Tools** menu | **Yes**: one tap more, and the waveform keeps its height |
 
@@ -333,8 +459,6 @@ For all parts (Test)**:** the recording's file is identical, byte for byte; ever
 |---|---|---|---|
 | A | Each copy on a track of its own | Placed and balanced separately, but 7 copies at most, and a long list on a phone | About 2 tasks instead of 7 |
 | | Over what follows on the track | Nothing moves, but what follows is covered | Half a task more |
-| B | The app finds both tempos and matches them | Nothing to line up; it errs on free playing, and must then be corrected by hand | 3 to 5 tasks more |
-| | The pitch follows the speed, as on a tape | Cleaner sound, no doubt about quality, but the track is no longer in tune with the others, and the notes of **Autotune** are drawn at the wrong height unless they are moved too | About 1 task less |
 | C | The highest points at the same height | A tidier graph, but a drum hit then sounds softer than a held note | About half a task less |
 | D | A third row of buttons | Everything visible, but the waveform loses 48 dp of about 150 with 3 tracks or more | The same |
 
@@ -351,18 +475,28 @@ For all parts (Test)**:** the recording's file is identical, byte for byte; ever
 | 7 | The tempo is for the whole track | A selected part: what follows would shift, and the sound would jump at the joints |
 | 8 | 70 to 150% | A wider range, which sounds bad |
 | 9 | *Save this sound* turns a sound that is too loud down, and raises the level of the track by as much | The refusal of 006: evening out would often end there, and "lower it first" undoes the work. About half a task more, in part 2 |
+| 10 | A vertical line follows the finger across all the tracks while a beat is dragged (part 3). Offered to the PO, who did not answer | No line: the beat is compared by eye from one track to the other |
+| 11 | **Match** sets the tempo and lines up the nearest beats | The tempo only, and the start is moved by hand |
+| 12 | The one tap matches all tracks to the reference | Only the current track: one tap for each, and nothing changes out of sight |
+| 13 | The reference is the first track other than the current one, and can be changed | Always the first track; or asking each time, which is a second tap |
+| 14 | A drag in **Tempo** always changes the sound; a wrong line cannot be moved alone | A mode to move lines without the sound: easy to confuse on a phone, and one line hardly changes the result |
+| 15 | No ×2 and ÷2: half and double match in the same way | Two more buttons, that would only change the number of lines and the BPM |
+| 16 | Not sure: nothing changes | A guess to accept or refuse |
+| 17 | **Match** leaves the other tracks set by hand | Matching them too, and losing the correction |
 
 ## Order of delivery
 
 1. **Repeat**, with the **Tools** menu. It answers the first request, needs no new sound technique, and is useful alone.
 2. **Volume**.
-3. **Tempo**: the only part whose quality is unknown. Its sound (task 14) is made beside part 1, as files to listen to. **The PO's verdict comes before its screens.**
+3. **Tempo**, by hand: its quality is unknown. Its sound (task 14) is made beside part 1, as files to listen to. **The PO's verdict comes before its screens.**
+4. **Automatic tempo**, last: it needs the tool, the drag and the sound of part 3, which are also how its result is corrected. How well beats are found is the second unknown: it is tried on the PO's takes before its screens. If it must be smaller, the sticking of lines goes first.
 
 ## Not in this version
 
 - Copy and paste elsewhere, copies on other tracks, overlapping copies, splitting a track, changing the notes of a single copy.
 - Levelling inside a sound (a compressor), a volume line drawn by hand, removing noise, choosing which sound is the model, the same volume across several tracks.
-- Finding the tempo or the beats, a grid, beats per minute, a tempo for a part or one that changes, moving the pitch with the speed.
+- A tempo for a part, or one that follows a player who speeds up and slows down; moving the pitch with the speed.
+- For automatic tempo: moving, adding or removing a beat line, ×2 and ÷2, bars and first beats, typing BPM, a metronome or a fixed grid, placing cuts or copies on beats, matching to a recording that is not a track, matching only some of the tracks.
 - An equalizer: "equalize the volumes" is read as the same volume, not as bass and treble.
 
 ## For the Technical Architect
@@ -379,11 +513,16 @@ For all parts (Test)**:** the recording's file is identical, byte for byte; ever
 | 6 | **The alternative is chosen:** turned down, with the level raised by as much. What is heard does not change, which is the promise of *Save this sound*. The level stays at +12 dB at most, so the rounding should be no worse than today | [With projects](#with-projects-and-autotune), AC21, choice 9 |
 | 7 | Accepted | [Volume](#volume) |
 
-**To settle in the ADRs**
+**The four points of the second round** (AC32 at the slow end, tools that stay open, splices prepared before **▶**, eight tracks) **are settled** in [0016](../adr/0016-sound-tools.md#answers-to-the-designer) and 0018, as asked. AC32 stays as written.
 
-1. **AC32 at the slow end.** The 23 ms of 0018 look like time *in the recording*. At 70% that is 33 ms of heard time, and the 30 ms allowed by its test are 43. Hence 0.05 here, which is acceptable: attacks stay in place (AC28). Please confirm the unit.
-2. **Moving a track must not close Tempo or Volume.** In 0016, "any other command closes the tool" includes a drag in the list, and **Undo** in Tempo. Matching two tracks goes back and forth between start and tempo, and **Undo** is how two values are compared.
-3. **Start working out the splices before ▶:** when a new tempo is released, and after a project is opened. The next tap is nearly always **▶**. It must give way to everything else, a take first. What does it cost?
-4. **Eight stretched tracks, 15 to 36 s, are too long** to accept unmeasured. Target 20 s. If the PO's phone is over it, the 4 threads are built in part 3, not later.
+**Part 4, to answer in an ADR**
 
-Also to add in the ADRs: the level raised by *Save this sound* (a task of part 2), the percentage of "Preparing the sound…", and the order of the second line: "Preparing the sound…" comes after errors and before the text of the tool.
+1. **Finding beats:** which technique, ours or a library, under which license, and its cost on a phone for 2 and 31 minutes, for 8 tracks? How often is it right on drums, guitar, bass, a band, and a solo? Can AC39, AC43 and the limits of "not sure" (8 beats, half within 0.1 second, 0.05 second) be met, or which should they be? Silence is preferred to a wrong match.
+2. **Precision:** the tempo must be right to about 0.01% to hold for 2 minutes. Is a line fitted through all the beats enough, from beats known to about 10 ms?
+3. **On what sound:** the recording, once, with the beats placed through `EditedTime.pieces` as the notes are, or the edited sound again after each edit? The first is preferred: lines then follow cuts and copies without a wait. What of a track made of one short sound and its copies, with too few beats in the recording?
+4. **The match as a pure function:** beats of two tracks as heard, in; tempo in hundredths of a percent and start, out; half and double folded; the largest distance left. `ToolWindow.change` takes one track: **Match** changes several in one step.
+5. **Set by hand or by the app:** a value kept with the window, not in the project file. AC46 and **Undo** must hold. Is version 5 of the file enough, as AC50 asks?
+6. **Drawing and dragging** up to several thousand lines at every zoom; `TempoDrag` that holds a line and sticks; `Placing.snapped` with beats, only while **Tempo** is open.
+7. **The search:** as `NoteSearch`, on the same thread, given up by a take. Could it start when **Tempo** opens, so that the one tap answers at once? It must then show nothing and change nothing. Its text goes with "Finding the sounds…" in the second line.
+8. **AC37**, in part 3: which task draws the line across the lanes?
+9. **A trial before the screens:** a command that prints beats and match for two files, run on the takes of task 14. The rule on private takes in 0018 applies.

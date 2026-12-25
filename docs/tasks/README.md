@@ -98,5 +98,15 @@ Kept by the Production Manager. Status: `Waiting` · `Todo` · `Ready` · `In pr
 | [008-12](008-sound-tools/12-volume-window.md) | 008-sound-tools | The window: Volume | 008-11 | Waiting | `task/008-sound-tools-12` |
 | [008-20](008-sound-tools/20-save-turned-down.md) | 008-sound-tools | Save this sound turned down when it is too loud | 008-10, 008-12 | Waiting | `task/008-sound-tools-20` |
 | [008-13](008-sound-tools/13-volume-both-apps.md) | 008-sound-tools | Volume complete in both apps | 008-20 | Waiting | `task/008-sound-tools-13` |
-| [008-15 to 19, 21, 22](../adr/0016-sound-tools.md#tasks) | 008-sound-tools | Part 3, Tempo: 6 tasks, and 22 if needed | 008-13 | Waiting | |
-| [008-24 to 28](../adr/0016-sound-tools.md#tasks) | 008-sound-tools | Part 4, Automatic tempo: 5 tasks | 008-19, 008-23 | Waiting | |
+| [008-15](008-sound-tools/15-tempo-data.md) | 008-sound-tools | Tempo as data, and project file version 5 | 008-13 | Waiting | `task/008-sound-tools-15` |
+| [008-16](008-sound-tools/16-tempo-bridge.md) | 008-sound-tools | Tempo with the real library | 008-14, 008-15 | Waiting | `task/008-sound-tools-16` |
+| [008-17](008-sound-tools/17-tempo-tool.md) | 008-sound-tools | The Tempo tool | 008-14, 008-15 | Waiting | `task/008-sound-tools-17` |
+| [008-18](008-sound-tools/18-tempo-window.md) | 008-sound-tools | The window: Tempo | 008-17 | Waiting | `task/008-sound-tools-18` |
+| [008-21](008-sound-tools/21-splice-search.md) | 008-sound-tools | Splices prepared before play | 008-16, 008-17 | Waiting | `task/008-sound-tools-21` |
+| [008-19](008-sound-tools/19-tempo-both-apps.md) | 008-sound-tools | Tempo complete in both apps | 008-16, 008-18, 008-21 | Waiting | `task/008-sound-tools-19` |
+| [008-22](../adr/0016-sound-tools.md#tasks) | 008-sound-tools | Plans on 4 threads, only if eight tracks need more than 20 s | 008-19 | Waiting | |
+| [008-24](008-sound-tools/24-beat-bridge.md) | 008-sound-tools | The beats with the real library | 008-19, 008-23 | Waiting | `task/008-sound-tools-24` |
+| [008-25](008-sound-tools/25-match-tool.md) | 008-sound-tools | The Match tool | 008-24 | Waiting | `task/008-sound-tools-25` |
+| [008-26](008-sound-tools/26-match-window.md) | 008-sound-tools | The window: Match | 008-25 | Waiting | `task/008-sound-tools-26` |
+| [008-27](008-sound-tools/27-beat-lines.md) | 008-sound-tools | The window: beat lines | 008-26 | Waiting | `task/008-sound-tools-27` |
+| [008-28](008-sound-tools/28-match-both-apps.md) | 008-sound-tools | Automatic tempo complete in both apps | 008-27 | Waiting | `task/008-sound-tools-28` |

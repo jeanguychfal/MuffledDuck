@@ -12,15 +12,50 @@ sealed interface TracksProblem {
     data object NotSaved : TracksProblem
 
     data class SoundGone(val name: String) : TracksProblem
+
+    /** A sound that would change if it were written in a project. */
+    data object TooLoud : TracksProblem
+
+    /** The project [name] is of a newer version of the app. */
+    data class ProjectNewer(val name: String) : TracksProblem
+}
+
+/** What comes once the window is closed. */
+sealed interface Target {
+    data object Close : Target
+
+    data class Sound(val recording: Recording) : Target
+
+    data class Project(val name: String) : Target
 }
 
 sealed interface Question {
-    data object Leave : Question
+    /** Something would be lost. [project]: that of the window, null before its first save. */
+    data class Leave(val project: String? = null, val then: Target = Target.Close) : Question
 
     data class OpenAnother(val recording: Recording, val canAdd: Boolean) : Question
+
+    /** Unsaved work is waiting: [name] is not opened before an answer. [then] opens it, after [Answer.Discard]. */
+    data class WorkWaits(val name: String, val then: Target) : Question
+
+    /** The project file of [name] cannot be read. Asked with no window open. */
+    data class Damaged(val name: String) : Question
 }
 
-enum class Answer { Add, Close, Cancel }
+/** [Close]: "Close them", and where there are no projects the only way to close. */
+enum class Answer { Add, Close, Cancel, Save, DontSave, Continue, Discard, OpenSounds }
+
+/**
+ * The dialog of the first save and of Save as. [soundCount] sounds of [bytes] would be copied. [then]: what was asked
+ * before the save. [taken]: the names that no new project can have.
+ */
+data class Naming(
+    val proposed: String,
+    val soundCount: Int,
+    val bytes: Long,
+    val then: Target?,
+    val taken: List<String> = emptyList(),
+)
 
 /** Everything the window shows, but the cursor. */
 data class TracksState(
@@ -52,11 +87,33 @@ data class TracksState(
     val exportedAs: String? = null,
     /** Rounded up; 0: not turned down. */
     val turnedDownDb: Int = 0,
+    /** False: there is no folder of projects, and nothing is saved. */
+    val hasProjects: Boolean = false,
+    /** The project of the window; null before the first save. */
+    val project: String? = null,
+    /** The project's sounds, used or not. */
+    val projectSounds: List<Recording> = emptyList(),
+    /** Save would write other tracks than those of the last save. */
+    val unsaved: Boolean = false,
+    val saving: Boolean = false,
+    /** Of a long save; null: not shown. */
+    val savingPercent: Int? = null,
+    /** The project of the last save, until something else is done. */
+    val savedAs: String? = null,
+    /** The dialog of the name is open. */
+    val naming: Naming? = null,
+    /**
+     * Of a window without a project whose [projectSounds] are all in one project's folder, as those of a damaged one:
+     * its name, for the heading of the picker.
+     */
+    val soundsFrom: String? = null,
     /** The notes found, of each recording searched. */
     val pitchMaps: Map<File, PitchMap> = emptyMap(),
     val autotuneOpen: Boolean = false,
     /** The notes are being searched: how far, in percent; null: they are not. */
     val finding: Int? = null,
+    /** The search is that of a window just opened, which can be left: no step waits for it. */
+    val searchingOpened: Boolean = false,
 ) {
     val current: Track? get() = tracks.firstOrNull { it.id == currentId }
 
@@ -67,8 +124,8 @@ data class TracksState(
     val clarity: Clarity? get() = current?.let { pitchMaps.of(it)?.clarity }
 
     val ready: Boolean
-        get() = tracks.isNotEmpty() && !blocked && !opening && !exporting && !busy && finding == null &&
-            question == null
+        get() = tracks.isNotEmpty() && !blocked && !opening && !exporting && !saving && !busy && finding == null &&
+            question == null && naming == null
 
     val canTrim: Boolean
         get() = canFade && selection != FrameRange(0, current?.numFrames ?: 0)
@@ -93,6 +150,31 @@ data class TracksState(
     val canExport: Boolean get() = ready && tracks.any { !it.muted }
 
     val canAdd: Boolean get() = ready && tracks.size < MAX_TRACKS
+
+    /** In a project, only with something to save. */
+    val canSave: Boolean get() = ready && hasProjects && picked == null && (project == null || unsaved)
+
+    val canSaveAs: Boolean get() = ready && project != null && picked == null
+
+    /**
+     * *Save this sound*: the window has a project, and the current track has edits or an autotune that changes its
+     * sound. Not with an autotune that is on and whose notes are not found: the sound would be written without it.
+     */
+    val canSaveSound: Boolean
+        get() {
+            val track = current ?: return false
+            val map = pitchMaps.of(track)
+            return ready && project != null && picked == null && !(track.autotune?.on == true && map == null) &&
+                (track.edits.isNotEmpty() || NoteRules.tuning(track.autotune, map) != null)
+        }
+
+    /** Another track uses the sound of the current one: it cannot be replaced. */
+    val soundShared: Boolean
+        get() {
+            val file = current?.recording?.file ?: return false
+            return tracks.count { it.recording.file == file } > 1
+        }
+
 
     /** The large view shows the notes of the current track. */
     val notesShown: Boolean

@@ -1,17 +1,20 @@
 package com.muffledduck.app.tracks
 
 import com.muffledduck.app.edit.FrameRange
+import com.muffledduck.app.record.Recording
 import java.io.File
 
 /**
  * What Undo brings back: the [tracks] as they were before a step, the track it concerned and its selection.
- * [held]: made by a button that can be held. [switched]: made by the switch of an autotune that was there already.
+ * [held]: made by a button that can be held. [sounds]: the project's, as they were. [switched]: made by the switch of an
+ * autotune that was there already.
  */
 internal class Step(
-    val tracks: List<Track>,
+    var tracks: List<Track>,
     val trackId: Int,
     val selection: FrameRange?,
     val held: Boolean = false,
+    var sounds: List<Recording>,
     val switched: Boolean = false,
 )
 
@@ -49,6 +52,19 @@ internal class TrackHistory {
     }
 
     fun pop(): Step? = steps.removeLastOrNull()
+
+    /**
+     * After a save: the tracks and the sounds of every step use [files], the copies of theirs, and every step also has
+     * [added], the sounds that the project got. So Undo leads to no file that may go away.
+     */
+    fun moved(files: Map<File, Recording>, added: List<Recording>) {
+        for (step in steps) {
+            step.tracks = step.tracks.map { track ->
+                files[track.recording.file]?.let { track.copy(recording = it) } ?: track
+            }
+            step.sounds = (step.sounds.map { files[it.file] ?: it } + added).distinctBy { it.file }
+        }
+    }
 
     fun clear() {
         steps.clear()

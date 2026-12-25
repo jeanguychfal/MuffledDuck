@@ -48,7 +48,7 @@ class TracksStateTest {
             state.copy(opening = true),
             state.copy(exporting = true),
             state.copy(blocked = true),
-            state.copy(question = Question.Leave),
+            state.copy(question = Question.Leave()),
             state.copy(finding = 0),
         )
         for (other in off) {
@@ -153,7 +153,7 @@ class TracksStateTest {
             withNotes().copy(opening = true),
             withNotes().copy(exporting = true),
             withNotes().copy(blocked = true),
-            withNotes().copy(question = Question.Leave),
+            withNotes().copy(question = Question.Leave()),
         )
         for (other in off) {
             assertEquals(dimmed, notes(other))

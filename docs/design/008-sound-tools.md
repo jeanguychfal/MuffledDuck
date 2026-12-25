@@ -1,8 +1,8 @@
 # 008-sound-tools: Repeat a sound, even out volumes, change the tempo, by hand or automatically
 
-- **Status:** Final, for the PO's approval. Agrees with the ADRs
+- **Status:** Approved by the PO on 2026-12-25, with the recommended choices. Agrees with the ADRs
 - **ADRs:** [0016: the tools](../adr/0016-sound-tools.md), [0017: the volume of sounds](../adr/0017-volume-of-sounds.md), [0018: the tempo](../adr/0018-tempo-by-splices.md), [0019: automatic tempo](../adr/0019-automatic-tempo.md), all proposed
-- **Builds on:** the tracks window of [005](005-mix.md), with projects ([006](006-projects.md), not in `main` yet) and [autotune](007-autotune.md). What is not mentioned here does not change
+- **Builds on:** the tracks window of [005](005-mix.md), with projects ([006](006-projects.md)) and [autotune](007-autotune.md). What is not mentioned here does not change
 
 [Three choices need the PO](#three-choices-that-need-the-po). Automatic tempo is [decided](#decided-by-the-po). The work is 27 small tasks: 7 for each of parts 1 to 3, 6 for part 4, and one more only if the phone is too slow.
 
@@ -461,7 +461,7 @@ That the pitch stays the same is still the PM's assumption.
 
 ## Three choices that need the PO
 
-**Not answered yet.** The document and the ADRs follow the recommendations. The costs are the architect's estimates ([0016](../adr/0016-sound-tools.md#if-the-po-chooses-otherwise)). As recommended, there are 27 small tasks: 7 for each of parts 1 to 3, 6 for part 4, and one more in part 3 only if the phone is too slow.
+**The PO approved the recommendations on 2026-12-25.** The document and the ADRs follow the recommendations. The costs are the architect's estimates ([0016](../adr/0016-sound-tools.md#if-the-po-chooses-otherwise)). As recommended, there are 27 small tasks: 7 for each of parts 1 to 3, 6 for part 4, and one more in part 3 only if the phone is too slow.
 
 | # | Question | Recommended, and drawn here |
 |---|---|---|

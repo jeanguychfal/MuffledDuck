@@ -1,6 +1,6 @@
 # 0019: Beats are found by our own library from where the sound gets louder, and Match is a pure function that says "not sure"
 
-- **Status:** Proposed
+- **Status:** Accepted by the PO on 2026-12-25
 - **Date:** 2026-12-25
 - **Feature:** 008-sound-tools, part 4
 - **Design doc:** [Automatic tempo](../design/008-sound-tools.md#automatic-tempo)

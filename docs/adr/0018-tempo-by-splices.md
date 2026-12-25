@@ -1,6 +1,6 @@
 # 0018: The tempo changes by skipping or repeating a few milliseconds where it is least heard
 
-- **Status:** Proposed
+- **Status:** Accepted by the PO on 2026-12-25
 - **Date:** 2026-12-25
 - **Feature:** 008-sound-tools, part 3
 - **Design doc:** [008-sound-tools](../design/008-sound-tools.md)

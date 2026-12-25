@@ -1,6 +1,5 @@
 package com.muffledduck.app.tracks
 
-import com.muffledduck.app.edit.EditKind
 import com.muffledduck.app.record.PlaybackController
 import com.muffledduck.app.record.Recording
 import java.io.File
@@ -56,19 +55,11 @@ internal fun writeProgram(
     }
 }
 
-/** The name of the recording of a part: that of its file, without ".wav". */
-internal fun MixPart.soundName(): String = file.name.removeSuffix(".wav")
+/** The name of the recording of a part, as shown. */
+internal fun MixPart.soundName(): String = name
 
 /** The frames of the edited sound of a part, at its file's rate. */
-private fun MixPart.editedFrames(): Long =
-    edits.fold(recordedFrames) { length, edit ->
-        val selected = edit.range.end - edit.range.first
-        when (edit.kind) {
-            EditKind.Trim -> selected
-            EditKind.Cut -> length - selected
-            EditKind.FadeIn, EditKind.FadeOut -> length
-        }
-    }
+private fun MixPart.editedFrames(): Long = lengthAfter(recordedFrames, edits) ?: 0
 
 /** Where the range of the program starts, in ticks. */
 internal fun Program.startTicks(): Long = TimeLine.ticks(first, sampleRate)
@@ -199,6 +190,28 @@ internal class TrackPlayer(
         pause()
         closePlayer()
         opened = null
+    }
+
+    /**
+     * After a save: the sounds of [files] are now their copies, byte for byte. Nothing plays after this, and the
+     * preview stays what it is.
+     */
+    fun moved(files: Map<File, Recording>) {
+        pause()
+        // The recording itself may still be loaded: it must be free for the list.
+        if (opened in files) {
+            closePlayer()
+            opened = null
+        }
+        // Behind a preparation under way, and before the next one.
+        scope.launch(engineDispatcher) {
+            preview = preview?.let { there ->
+                val parts = there.program.parts.map { part ->
+                    files[part.file]?.let { part.copy(file = it.file, name = it.name) } ?: part
+                }
+                Preview(there.program.copy(parts = parts), there.sizes, there.size, there.turnedDownDb)
+            }
+        }
     }
 
     /** audio-control thread. */

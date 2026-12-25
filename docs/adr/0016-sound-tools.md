@@ -1,6 +1,6 @@
 # 0016: Repeat and Volume are edits, Tempo is a number of the track above them, and the shape follows in memory
 
-- **Status:** Proposed
+- **Status:** Accepted by the PO on 2026-12-25
 - **Date:** 2026-12-25
 - **Feature:** 008-sound-tools
 - **Design doc:** [008-sound-tools](../design/008-sound-tools.md)

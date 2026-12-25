@@ -12,6 +12,8 @@ import com.muffledduck.app.fakes.FakeToneEngine
 import com.muffledduck.app.fakes.FakeTrackEngine
 import com.muffledduck.app.tracks.TracksProblem
 import com.muffledduck.app.fakes.FakeTunerEngine
+import com.muffledduck.app.projects.Disk
+import com.muffledduck.app.projects.SystemDisk
 import com.muffledduck.app.record.RecordingStore
 import com.muffledduck.app.record.TakePhase
 import java.io.File
@@ -249,6 +251,44 @@ class ClosingTest {
         assertEquals("old edited", record.tracks.state.value.exportedAs)
         assertEquals(listOf("old edited.wav", "old.wav"), takes())
         closeAndWait()
+    }
+
+    /** A disk that is slow to write: the app must not end before the safety copy is there. */
+    @Test
+    fun theSafetyCopyIsOnTheDiskBeforeTheEnd() {
+        val copy = File(temporary.root, "unsaved.muffledduck")
+        val real = SystemDisk()
+        val slow = object : Disk by real {
+            override fun write(file: File, bytes: ByteArray) {
+                Thread.sleep(500)
+                real.write(file, bytes)
+            }
+        }
+        val record = createRecordController(
+            audio, recorder, folder, FakeCallMonitor(), FakeFilePlayer(), FakeRecordingSharer(), mainScope,
+            engineDispatcher = dispatcher, postToMain = { it() }, log = ::log, trackEngine = tracking,
+            projectsFolder = File(folder, "Projects"), safetyFile = copy, disk = slow,
+        )
+        folder.mkdirs()
+        FakeRecorderEngine.writeWav(File(folder, "old.wav"), 10_000)
+        audio.setForeground(true)
+        record.start()
+        settle()
+        record.tracks.open(record.recordings.value!!.single())
+        settle()
+        record.tracks.setLevel(record.tracks.state.value.currentId!!, -6)
+        record.tracks.apply { select(FrameRange(0, 48_000)); apply(EditKind.Cut) }
+        settle()
+        var there = false
+        val closing = Closing(
+            audio, record, engineThread, finish = { there = copy.isFile }, log = ::log,
+            exit = { ended.countDown() },
+        )
+
+        closing.close()
+
+        assertTrue("the app did not end", ended.await(8, TimeUnit.SECONDS))
+        assertTrue("the safety copy was not waited for", there)
     }
 
     @Test

@@ -48,7 +48,10 @@ internal fun programOf(
     }
     val parts = heard.map {
         val tuning = NoteRules.tuning(it.autotune, pitchMaps.of(it))
-        MixPart(it.recording.file, it.sampleRate, it.recordedFrames, it.edits, frame(it.start), it.levelDb, tuning)
+        MixPart(
+            it.recording.file, it.sampleRate, it.recordedFrames, it.edits, frame(it.start), it.levelDb,
+            name = it.recording.name, tuning = tuning,
+        )
     }
     return Program(parts, sampleRate, first, end)
 }

@@ -1,6 +1,6 @@
 # 0017: Sounds are found from the energy of every 10 ms, weighted as the ear hears, and evened out by one edit
 
-- **Status:** Proposed
+- **Status:** Accepted by the PO on 2026-12-25
 - **Date:** 2026-12-25
 - **Feature:** 008-sound-tools, part 2
 - **Design doc:** [008-sound-tools](../design/008-sound-tools.md)

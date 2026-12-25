@@ -56,7 +56,7 @@ import java.util.WeakHashMap
  */
 private val runs = WeakHashMap<TracksController, Long>()
 
-private fun runOf(tracks: TracksController): Long = runs.getOrPut(tracks) { System.nanoTime() }
+internal fun runOf(tracks: TracksController): Long = runs.getOrPut(tracks) { System.nanoTime() }
 
 /** The two questions of the window, which are part of its state: a rotation keeps them. */
 @OptIn(ExperimentalLayoutApi::class)
@@ -75,8 +75,13 @@ internal fun Questions(tracks: TracksController, state: TracksState) {
         text = {
             Text(
                 when (question) {
-                    Question.Leave -> phrase(Phrases.tracksLeaveQuestion)
-                    is Question.OpenAnother -> phrase(Phrases.tracksOpenQuestion, question.recording.name)
+                    is Question.Leave -> leaveQuestion(question, state.hasProjects)
+                    is Question.OpenAnother -> phrase(
+                        if (state.hasProjects) Phrases.saveOpenQuestion else Phrases.tracksOpenQuestion,
+                        question.recording.name,
+                    )
+                    is Question.WorkWaits -> phrase(Phrases.unsavedWaitsQuestion, question.name)
+                    is Question.Damaged -> phrase(Phrases.projectDamaged, question.name)
                 },
                 modifier = Modifier.verticalScroll(rememberScrollState()),
             )
@@ -84,7 +89,13 @@ internal fun Questions(tracks: TracksController, state: TracksState) {
         confirmButton = {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
                 when (question) {
-                    Question.Leave -> {
+                    is Question.Leave -> if (state.hasProjects) {
+                        // Nothing is saved while something else is being worked out.
+                        val save = !state.busy && !state.opening
+                        button(phrase(Phrases.renameSave), "question_save", save, Answer.Save)
+                        button(phrase(Phrases.saveDont), "question_dont_save", true, Answer.DontSave)
+                        button(phrase(Phrases.dialogCancel), "question_cancel", true, Answer.Cancel)
+                    } else {
                         button(phrase(Phrases.dialogCancel), "question_cancel", true, Answer.Cancel)
                         button(phrase(Phrases.tracksQuestionClose), "question_close", true, Answer.Close)
                     }
@@ -94,10 +105,29 @@ internal fun Questions(tracks: TracksController, state: TracksState) {
                         button(phrase(Phrases.tracksQuestionCloseThem), "question_close", true, Answer.Close)
                         button(phrase(Phrases.dialogCancel), "question_cancel", true, Answer.Cancel)
                     }
+                    is Question.WorkWaits -> {
+                        button(phrase(Phrases.unsavedContinue), "question_continue", true, Answer.Continue)
+                        button(phrase(Phrases.unsavedDiscard), "question_discard", true, Answer.Discard)
+                        button(phrase(Phrases.dialogCancel), "question_cancel", true, Answer.Cancel)
+                    }
+                    is Question.Damaged -> {
+                        button(phrase(Phrases.dialogCancel), "question_cancel", true, Answer.Cancel)
+                        button(phrase(Phrases.projectOpenSounds), "question_sounds", true, Answer.OpenSounds)
+                    }
                 }
             }
         },
     )
+}
+
+/** Where there are projects, the question is about saving, and names the project that has changes. */
+private fun leaveQuestion(question: Question.Leave, hasProjects: Boolean): String {
+    val project = question.project
+    return when {
+        !hasProjects -> phrase(Phrases.tracksLeaveQuestion)
+        project == null -> phrase(Phrases.saveFirstQuestion)
+        else -> phrase(Phrases.saveLeaveQuestion, project)
+    }
 }
 
 /**
@@ -211,12 +241,14 @@ internal fun ExportDialog(context: ToolContext, state: TracksState, onDismiss: (
                     },
                     label = { Text(phrase(Phrases.tracksExportName)) },
                     singleLine = true,
-                    isError = problem == NameProblem.Forbidden || problem == NameProblem.AlreadyUsed,
+                    isError = problem == NameProblem.Forbidden || problem == NameProblem.AlreadyUsed ||
+                        problem == NameProblem.Reserved,
                     modifier = Modifier.fillMaxWidth().testTag("export_name"),
                 )
                 when (problem) {
                     NameProblem.Forbidden -> Problem(phrase(Phrases.nameForbidden), "export_problem")
                     NameProblem.AlreadyUsed -> Problem(phrase(Phrases.nameUsed), "export_problem")
+                    NameProblem.Reserved -> Problem(phrase(Phrases.nameReserved), "export_problem")
                     NameProblem.Empty, null -> {}
                 }
                 if (several) {
@@ -224,7 +256,7 @@ internal fun ExportDialog(context: ToolContext, state: TracksState, onDismiss: (
                     Choice(phrase(Phrases.tracksOnly), only, "export_only") { choose(true) }
                 }
                 Text(
-                    phrase(Phrases.tracksExportNote),
+                    phrase(if (state.hasProjects) Phrases.saveExportNote else Phrases.tracksExportNote),
                     modifier = Modifier.padding(top = 8.dp),
                     style = MaterialTheme.typography.bodySmall,
                 )
@@ -251,7 +283,7 @@ internal fun ExportDialog(context: ToolContext, state: TracksState, onDismiss: (
 }
 
 @Composable
-private fun Problem(message: String, tag: String) {
+internal fun Problem(message: String, tag: String) {
     Text(
         message,
         modifier = Modifier.padding(top = 4.dp).testTag(tag),
@@ -261,15 +293,21 @@ private fun Problem(message: String, tag: String) {
 }
 
 @Composable
-private fun Choice(label: String, chosen: Boolean, tag: String, onChoose: () -> Unit) {
+internal fun Choice(
+    label: String,
+    chosen: Boolean,
+    tag: String,
+    enabled: Boolean = true,
+    onChoose: () -> Unit,
+) {
     Row(
         Modifier.fillMaxWidth()
             .testTag(tag)
-            .selectable(selected = chosen, role = Role.RadioButton, onClick = onChoose)
+            .selectable(selected = chosen, enabled = enabled, role = Role.RadioButton, onClick = onChoose)
             .heightIn(min = 48.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        RadioButton(selected = chosen, onClick = null)
+        RadioButton(selected = chosen, onClick = null, enabled = enabled)
         Text(label, modifier = Modifier.padding(start = 8.dp))
     }
 }

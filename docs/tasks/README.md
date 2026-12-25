@@ -57,6 +57,17 @@ Kept by the Production Manager. Status: `Waiting` · `Todo` · `Ready` · `In pr
 | [005-13](005-mix/13-tracks-window.md) | 005-mix | The window, the picker and the dialogs | 005-11, 005-12 | Merged | [PR 63](https://github.com/jeanguychfal/MuffledDuck/pull/63) |
 | [005-14](005-mix/14-switch.md) | 005-mix | The app shows the new window | 005-10, 005-13 | Merged | [PR 64](https://github.com/jeanguychfal/MuffledDuck/pull/64) |
 | [005-15](005-mix/15-clean-up.md) | 005-mix | Remove the first round, whole-app tests and documentation | 005-14 | Merged | [PR 65](https://github.com/jeanguychfal/MuffledDuck/pull/65) |
+| [006-01](006-projects/01-format.md) | 006-projects | Project file format, names and disk | none | Merged | [PR 70](https://github.com/jeanguychfal/MuffledDuck/pull/70) |
+| [006-02](006-projects/02-store.md) | 006-projects | The project store: save, recovery, list | 006-01 | Merged | [PR 72](https://github.com/jeanguychfal/MuffledDuck/pull/72) |
+| [006-03](006-projects/03-safety-copy.md) | 006-projects | The safety copy | 006-01 | Merged | [PR 75](https://github.com/jeanguychfal/MuffledDuck/pull/75) |
+| [006-04](006-projects/04-moving-tracks.md) | 006-projects | Tracks that can move to the project's copies | 006-01 | Merged | [PR 76](https://github.com/jeanguychfal/MuffledDuck/pull/76) |
+| [006-05](006-projects/05-window-save-open.md) | 006-projects | The window: save, Save as, open, leave | 006-02, 006-03, 006-04 | Merged | [PR 79](https://github.com/jeanguychfal/MuffledDuck/pull/79) |
+| [006-06](006-projects/06-window-the-rest.md) | 006-projects | The window: Save this sound, damaged project, waiting work | 006-05, 006-07 | Merged | [PR 81](https://github.com/jeanguychfal/MuffledDuck/pull/81) |
+| [006-07](006-projects/07-projects-list.md) | 006-projects | The controller of the list of projects | 006-02, 006-03 | Merged | [PR 77](https://github.com/jeanguychfal/MuffledDuck/pull/77) |
+| [006-08](006-projects/08-first-screen.md) | 006-projects | First screen of the Edit tab | 006-06 | Merged | [PR 85](https://github.com/jeanguychfal/MuffledDuck/pull/85) |
+| [006-09](006-projects/09-window-screen.md) | 006-projects | The window's bar, second line, dialogs and picker | 006-06 | Merged | [PR 87](https://github.com/jeanguychfal/MuffledDuck/pull/87) |
+| [006-10](006-projects/10-both-apps.md) | 006-projects | Both apps, whole-app tests and documentation | 006-08, 006-09 | Merged | [PR 90](https://github.com/jeanguychfal/MuffledDuck/pull/90) |
+| [006-11](006-projects/11-with-autotune.md) | 006-projects | Projects and autotune together | 006-10, 007 in `main` | Merged | [PR 91](https://github.com/jeanguychfal/MuffledDuck/pull/91) |
 | [007-01](007-autotune/01-marks.md) | 007-autotune | Marks of the periods | none | Merged | [PR 67](https://github.com/jeanguychfal/MuffledDuck/pull/67) |
 | [007-02](007-autotune/02-notes.md) | 007-autotune | Notes of a recording | 007-01 | Merged | [PR 73](https://github.com/jeanguychfal/MuffledDuck/pull/73) |
 | [007-03](007-autotune/03-moving.md) | 007-autotune | Moving the notes | 007-02 | Merged | [PR 74](https://github.com/jeanguychfal/MuffledDuck/pull/74) |
@@ -71,4 +82,15 @@ Kept by the Production Manager. Status: `Waiting` · `Todo` · `Ready` · `In pr
 | [007-12](007-autotune/12-note-view.md) | 007-autotune | Large view with notes | 007-10 | Merged | [PR 84](https://github.com/jeanguychfal/MuffledDuck/pull/84) |
 | [007-13](007-autotune/13-window-part-2.md) | 007-autotune | The window with notes | 007-11, 007-12 | Merged | [PR 86](https://github.com/jeanguychfal/MuffledDuck/pull/86) |
 | [007-14](007-autotune/14-part-2-complete.md) | 007-autotune | Part 2 complete in both apps | 007-13 | Merged | [PR 88](https://github.com/jeanguychfal/MuffledDuck/pull/88) |
-| [008](../PRODUCT.md#008-sound-tools) | 008-sound-tools | Design and ADRs written, waiting for the PO's approval (task files come after) | none | Blocked | `feature/008-sound-tools` |
+| [008-01](008-sound-tools/01-repeat-layer.md) | 008-sound-tools | The Repeat edit in the native library | none | Ready | `task/008-sound-tools-01` |
+| [008-02](008-sound-tools/02-data.md) | 008-sound-tools | Repeat as data, and time through copies | none | In progress | `task/008-sound-tools-02` |
+| [008-03](008-sound-tools/03-project-file.md) | 008-sound-tools | Project file, version 3 | 008-02 | Waiting | `task/008-sound-tools-03` |
+| [008-04](008-sound-tools/04-bridge.md) | 008-sound-tools | Repeat with the real library | 008-01, 008-02 | Waiting | `task/008-sound-tools-04` |
+| [008-05](008-sound-tools/05-repeat-tool.md) | 008-sound-tools | The Repeat tool | 008-02 | Waiting | `task/008-sound-tools-05` |
+| [008-06](008-sound-tools/06-window.md) | 008-sound-tools | The window: Tools and Repeat | 008-05 | Waiting | `task/008-sound-tools-06` |
+| [008-07](008-sound-tools/07-both-apps.md) | 008-sound-tools | Repeat complete in both apps | 008-03, 008-04, 008-06 | Waiting | `task/008-sound-tools-07` |
+| [008-14](008-sound-tools/14-tempo-library.md) | 008-sound-tools | Tempo library, and the `stretch` command | none | In progress | `task/008-sound-tools-14` |
+| [008-23](008-sound-tools/23-beat-library.md) | 008-sound-tools | Beat library, and the `match` command | 008-14 | Waiting | `task/008-sound-tools-23` |
+| [008-08 to 13, 20](../adr/0016-sound-tools.md#tasks) | 008-sound-tools | Part 2, Volume: 7 tasks, files written when part 1 is merged | 008-07 | Waiting | |
+| [008-15 to 19, 21, 22](../adr/0016-sound-tools.md#tasks) | 008-sound-tools | Part 3, Tempo: 6 tasks, and 22 if needed | 008-13, the PO accepts the sound of 008-14 | Waiting | |
+| [008-24 to 28](../adr/0016-sound-tools.md#tasks) | 008-sound-tools | Part 4, Automatic tempo: 5 tasks | 008-19, the PO accepts the beats of 008-23 | Waiting | |

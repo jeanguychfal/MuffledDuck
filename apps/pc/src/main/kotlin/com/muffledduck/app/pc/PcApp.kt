@@ -14,6 +14,7 @@ import com.muffledduck.app.ui.ToolContext
 import java.io.File
 import java.util.concurrent.Executors
 import javax.swing.SwingUtilities
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
@@ -22,6 +23,22 @@ import kotlinx.coroutines.launch
 
 /** Windows timers are late by up to 16 ms (ADR 0007, "Loop"). */
 private const val LOOP_MS = 8L
+
+/**
+ * "Show in folder" of a project: opens [folder] itself, off the main thread. If nothing opens: a log line.
+ */
+internal fun projectFolderOpener(
+    openFolder: (File) -> Boolean,
+    scope: CoroutineScope,
+    log: (String) -> Unit,
+    dispatcher: CoroutineDispatcher = Dispatchers.IO,
+): (File) -> Unit = { folder ->
+    scope.launch(dispatcher) {
+        if (!openFolder(folder)) {
+            log("show in folder: nothing opened, folder there: ${folder.isDirectory}")
+        }
+    }
+}
 
 /**
  * The PC's MuffledDuckApplication: the engines and the controllers, created once for the whole app, outside the window.
@@ -76,6 +93,10 @@ internal class PcApp(private val options: PcOptions, directories: PcDirectories,
             // No folder for copies: a chosen file is a local one.
             importEngine = NativeImportEngine(),
             trackEngine = NativeTrackEngine(),
+            // Ordinary folders, which the user can copy (ADR 0015, "Folders and names").
+            projectsFolder = File(directories.recordings, "Projects"),
+            safetyFile = File(directories.data, "unsaved.muffledduck"),
+            showFolder = projectFolderOpener(::openInFileManager, scope, log),
         )
         loop = PcLoop(audio, record, scope, frames, PcNative::sleptMs, ::drainNativeLog, keepAwake = PcNative::keepAwake)
         closing = Closing(

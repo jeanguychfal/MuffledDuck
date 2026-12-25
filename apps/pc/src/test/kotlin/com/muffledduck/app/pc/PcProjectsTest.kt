@@ -13,6 +13,8 @@ import java.nio.ByteOrder
 import java.util.concurrent.TimeUnit
 import javax.swing.SwingUtilities
 import kotlin.system.exitProcess
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -342,6 +344,26 @@ class PcProjectsTest {
             listOf("guitar.wav", "project.muffledduck"),
             projectFile(recordings, "Jam").parentFile.list()!!.sorted(),
         )
+    }
+
+    @Test
+    fun showInFolderOpensTheFolderOfTheProjectOrSaysSoInTheLog() {
+        val opened = mutableListOf<File>()
+        val lines = mutableListOf<String>()
+        var works = true
+        val show = projectFolderOpener(
+            { folder -> opened.add(folder) && works }, CoroutineScope(Dispatchers.Unconfined), lines::add,
+            Dispatchers.Unconfined,
+        )
+        val folder = File(recordings, "Projects/Private name")
+
+        show(folder)
+        assertEquals(listOf(folder), opened)
+        assertEquals(emptyList<String>(), lines)
+
+        works = false
+        show(folder)
+        assertEquals(listOf("show in folder: nothing opened, folder there: false"), lines)
     }
 
     // Another program, an antivirus or OneDrive, holds a file (AC16 on Windows).

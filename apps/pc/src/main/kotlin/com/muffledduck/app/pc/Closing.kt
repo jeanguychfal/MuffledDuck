@@ -11,8 +11,12 @@ import kotlin.concurrent.thread
 
 private const val LOG_WAIT_MS = 500L
 
+/** For the safety copy, which is small: the rest of the limit is for what comes after it. */
+private const val SAFETY_WAIT_MS = 2000L
+
 /**
- * Ends the take, closes the microphone, writes settings and log ([finish]), then calls [exit]. After [limitMs] it logs
+ * Ends the take, closes the microphone, waits for the safety copy of the tracks, writes settings and log ([finish]),
+ * then calls [exit]. After [limitMs] it logs
  * that the save was given up, then calls [exit] all the same. [engine] is the audio-control thread.
  */
 internal class Closing(
@@ -41,6 +45,8 @@ internal class Closing(
         // Queued after the take's end and the microphone's closing: it runs once they are done.
         engine.execute {
             try {
+                // Asked for by setForeground: the process must not end before it is on the disk.
+                record.awaitSafetyCopy(minOf(SAFETY_WAIT_MS, limitMs))
                 finish()
             } finally {
                 done.countDown()

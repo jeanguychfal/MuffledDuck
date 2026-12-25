@@ -97,7 +97,7 @@ class SafetyCopy(
     }
 
     /**
-     * [document] is what would be lost now. It is written 1 s after the first change that is not written, as it is then.
+     * [document] is what would be lost now. It is written 1 s after the first change not written yet, as it is then.
      * Null: nothing would be lost, and the copy is deleted at once.
      */
     fun changed(document: ProjectDocument?) {
@@ -216,8 +216,8 @@ class SafetyCopy(
     private fun shown(document: ProjectDocument): ProjectDocument =
         document.copy(
             sounds = document.sounds.map { sound ->
-                val name = String(CharArray(sound.name.length) { sound.name[it].let { c -> if (c.isISOControl()) '-' else c } })
-                SoundRef(name, sound.file, sound.place)
+                val kept = sound.name.map { if (it.isISOControl()) '-' else it }.joinToString("")
+                SoundRef(kept, sound.file, sound.place)
             },
         )
 

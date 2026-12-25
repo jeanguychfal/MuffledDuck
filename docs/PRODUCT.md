@@ -202,6 +202,7 @@ Newest first. The PM adds a line for each decision.
 
 | Date | Decision | Details |
 |---|---|---|
+| 2026-12-25 | 008, listening test: the ticks on the beats and the matched files "seem fine". The matched pairs were a recording and its own slowed copy, not two performances. The sound at other tempos (008-14) is not judged yet | [ADR 0019](adr/0019-automatic-tempo.md) |
 | 2026-12-25 | 008: the 80% usage limits are ignored for this work, the 5-hour one and the weekly one. Still at most 2 developers at a time | [008](#008-sound-tools) |
 | 2026-12-25 | 008: the PO has no takes to give. The listening test uses recordings found on the internet, free to use. The PO still listens and decides | [008](#008-sound-tools) |
 | 2026-12-25 | 008 approved, all four parts, with the recommended choices: copies on the same track, pushing what follows; the pitch stays the same; "equalize" means the same volume to the ear; **Autotune** moves into a **Tools** menu; **Match** adjusts all the other tracks but those set by hand | [Design](design/008-sound-tools.md), [ADR 0016](adr/0016-sound-tools.md) to [0019](adr/0019-automatic-tempo.md) |

@@ -215,7 +215,7 @@ A frame turned into ticks and back is the same frame at every rate up to 192 kHz
 
 ### The PO listens (task 14, before any Tempo screen)
 
-The PO works from the phone and from cloud sessions, without a PC.
+The PO works from the phone and from cloud sessions, without a PC. **The same takes serve the trial of the beats, in the same round:** [0019](0019-automatic-tempo.md#the-trial-together-with-that-of-task-14) asks for 1 to 2 minutes each, and for two takes of one song.
 
 1. **The PO gives** three takes, 30 s or more each, shared from the **Record** tab as WAV and attached to the session: a voice or a sax; a guitar or a piano with **chords**; something with **drums**, or a whole band. Better still, two takes of one song at slightly different tempos.
 2. **The session runs** `muffledduck stretch IN.wav FOLDER [--tempo 95,97,103,105,110] [--from 0] [--seconds 30]`. It writes, for `sax.wav`:

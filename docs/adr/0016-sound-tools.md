@@ -6,14 +6,14 @@
 - **Design doc:** [008-sound-tools](../design/008-sound-tools.md)
 - **Adds to** [0008](0008-edit-library.md), [0012](0012-tracks-as-data.md), [0014](0014-autotune-in-the-app.md) and 0015 (project folders, merged with 006). Replaces nothing in them
 
-This ADR has the order of everything, Repeat, the project file, the tools in the app, **the [objections](#objections-to-the-design) and the [task list](#tasks)**. [0017](0017-volume-of-sounds.md) finds the sounds and measures them, [0018](0018-tempo-by-splices.md) changes the tempo.
+This ADR has the order of everything, Repeat, the project file, the tools in the app, **the [objections](#objections-to-the-design) and the [task list](#tasks)**. [0017](0017-volume-of-sounds.md) finds the sounds and measures them, [0018](0018-tempo-by-splices.md) changes the tempo, [0019](0019-automatic-tempo.md) finds it (**Match**, part 4).
 
 ## Context
 
 - Written against `task/006-projects-11` (006 and 007 together), the base of 008.
 - A track is plain data; the native side applies its edits while it reads ([0012](0012-tracks-as-data.md)). An edit reads the whole sound again for the waveform: 0.2 s assumed on a phone for 2 minutes. **−** **+** held 10 times a second cannot wait for that.
 - A part that is delivered writes project files on the PO's phone. The next part must not make them unreadable.
-- The four choices of the design are open: this ADR builds the recommended ones, and says [what another costs](#if-the-po-chooses-otherwise).
+- Three choices of the design are open (A, C, D): this ADR builds the recommended ones, and says [what another costs](#if-the-po-chooses-otherwise).
 
 ## Options
 
@@ -91,6 +91,7 @@ AC31 is then true by construction: the tempo never sees which edits were made be
 | Command | Repeat | Volume | Tempo |
 |---|---|---|---|
 | Those of the tool, `play`, `pause`, `show`, `setOnly`, `save`, `export`, the dialogs | Open | Open | Open |
+| `match`, `setReference` (part 4) | Not offered | Not offered | Open |
 | `choose` | Closes | Open, for the new track | Open, for the new track |
 | `moveTo`, `nudge`, `startHere`, level, mute, of any track | Closes | **Open** | **Open** |
 | `undo` | Closes | **Open** | **Open**, for the track that is then chosen; the selection of the step is not taken |
@@ -151,10 +152,11 @@ internal object Shapes {
 }
 
 // ToolWindow.kt. What a tool needs of TracksController. Main thread
+internal class Changed(val track: Track, val peaks: FloatArray?)                         // null: the same shape
 internal interface ToolWindow {
     val state: TracksState
-    /** One step of [use], the new [track] and its peaks. The selection and view are those given. */
-    fun change(track: Track, peaks: FloatArray?, selection: FrameRange?, view: FrameRange, use: Any?)
+    /** One step of [use], for all the [changed] tracks together. The selection and view are those given. */
+    fun change(changed: List<Changed>, selection: FrameRange?, view: FrameRange, use: Any?)
     fun show(state: TracksState)                                                         // no step
     fun pause()
 }
@@ -189,7 +191,7 @@ Part 2, task 20. **It changes AC17 and AC20 of 006:** what is heard is the same,
 
 ### The second line
 
-The first that applies is shown: a take · opening, saving, exporting · an error · **"Preparing the sound… 40%"** · "Finding the sounds…", or the notes · what was saved or exported, until the next action · the text of the open tool · today's others.
+The first that applies is shown: a take · opening, saving, exporting · an error · **"Preparing the sound… 40%"** · "Finding the sounds…", "Finding the beats… 40%", or the notes · what was saved or exported, until the next action · the text of the open tool · today's others.
 
 ### Places that turn time into frames
 
@@ -200,7 +202,7 @@ Task 02 makes them all use the four functions above, without a change in what th
 `ui/tracks/`: `ToolsMenu.kt` (new), `RepeatPanel.kt`, `VolumePanel.kt`, `TempoPanel.kt` (new, one for each part), and in `TrackWaveform.kt` what is drawn over the waveform and two more `FingerDrag`: `VolumeDrag` and `TempoDrag`. `gestures` does not change. `AsTallAsAll` also measures the new panels.
 
 - **Volume drag:** from inside the selection, more vertical than horizontal past the slop. `round(-dy / 6 dp)` dB. Anything else is the `Drag` of today.
-- **Tempo drag:** `tempo = round(tempo0 * (x0 - start) / (x - start))`, `x0` the time where the finger went down, `x` where it is; up to 150% at or before the start. The view does not move while it lasts.
+- **Tempo drag:** `tempo = round(tempo0 * (x0 - start) / (x - start))`, `x0` the time where the finger went down, `x` where it is; up to 150% at or before the start. The view does not move while it lasts. **The dotted line of AC37:** `TempoDrag` gives the time it holds, `TracksScreen` keeps it, `TrackWaveform` and `TrackLanes` draw it, and it is null after the release or a drag given up. `TempoDrag` also takes the places it can hold and those it sticks to: two lists, empty until part 4.
 
 ## Tests
 
@@ -258,8 +260,7 @@ Estimates, in tasks of the size below.
 |---|---|---|
 | **A** | Each copy on its own track | No `RepeatLayer`, no new version: one command that adds tracks with a Trim. About 2 tasks instead of 7, but 7 copies at most |
 | | Over what follows | One more field in the edit, and a rule for where the last copy ends. Half a task more |
-| **B** | The app finds the tempo | 3 to 5 tasks more: a new library that finds beats, errors to correct by hand, and still everything of 0018 |
-| | The pitch follows the speed | No 0018: a conversion of rate, with a wider filter to go faster. About 1 task less, no question of quality. The notes of the autotune are then drawn at the wrong height, or moved too |
+| **B** | *Decided by the PO: by hand and automatically* | [0019](0019-automatic-tempo.md), 6 tasks |
 | **C** | The highest points at one height | The volume of a sound is its peak: about half a task less. The sounds are found in the same way |
 | **D** | A third row of buttons | The panel only. No change of cost |
 
@@ -272,9 +273,9 @@ Estimates, in tasks of the size below.
 
 ## Tasks
 
-**Final: 22 tasks. Part 1: 7. Part 2: 7. Part 3: 7, and 1 only if the phone is too slow.** The numbers of the first round are kept; 20 to 22 are new. 20 and 22 are half tasks.
+**Final: 28 tasks. Part 1: 7. Part 2: 7. Part 3: 7, and 1 only if the phone is too slow. Part 4: 6.** The numbers of the first round are kept; 20 to 22 came with the second, 23 to 28 with part 4. 20 and 22 are half tasks.
 
-Short names as in [0012](0012-tracks-as-data.md#tasks); `C/` = `tests/`. Each task has its tests and its dev log. All start from a `main` that has 006, but 14, which can start now.
+Short names as in [0012](0012-tracks-as-data.md#tasks); `C/` = `tests/`. Each task has its tests and its dev log. All start from a `main` that has 006, but 14 and 23, which can start now.
 
 ```
 Part 1  01 layer ──────┬──────────► 04 JNI ───────┐
@@ -286,9 +287,11 @@ Part 3  14 tempo, CLI ★ ─► the PO accepts the sound ─► 16, 17, 18, 21
         15 data, file ──┬─► 16 JNI ───────────┬─► 21 before ▶ ─┐
                         └─► 17 tool ┬─────────┘                ├─► 19 whole app ★ ─► (22 four threads)
                                     └─► 18 window ─────────────┘
+Part 4  14 ─► 23 beats, CLI ★ ─► the PO accepts the beats ─► 24
+        19 ─► 24 JNI ─► 25 match tool ─► 26 panel ─► 27 lines ─► 28 whole app ★
 ```
 
-★ = the PO listens or tries it. Parts 1, 2 and 3 can each be merged into `main` alone.
+★ = the PO listens or tries it. Parts 1 to 4 can each be merged into `main` alone.
 
 **What each is for**
 
@@ -312,10 +315,16 @@ Part 3  14 tempo, CLI ★ ─► the PO accepts the sound ─► 16, 17, 18, 21
 | 15 | Data: `Track.tempo`, time; file, version 5 | `shared`: `tracks`, `projects` | AC26, AC31, AC32 (drawing), AC34 (file) | 13 |
 | 16 | `MixWriter`, `SplicePlanner`, JNI, `SplicePlans` | `bridge`, `shared` | AC27 (100%), AC31, AC33, AC34 (export, save) | 14 **accepted by the PO**, 15 |
 | 17 | Tempo tool, percentage of the preparation | `shared`: `tracks` | AC29, AC30, AC33, AC34 (steps, percentage) | 14 accepted, 15 |
-| 18 | Window: Tempo | **Tracks window**, panel, large view, lanes | AC29, AC30, AC34 (text), AC35 | 17 |
+| 18 | Window: Tempo | **Tracks window**, panel, large view, lanes | AC29, AC30, AC34 (text), AC35, **AC37** | 17 |
 | 21 | [`SpliceSearch`](0018-tempo-by-splices.md#splices-are-prepared-before-) | `shared`: `tracks` | The waits of the design | 16, 17 |
 | 19 | Both apps | `android`, `apps/pc` | AC34, AC35; **AC36 and the two waits by the PO** | 16, 18, 21 |
 | 22 | **Only if eight tracks need more than 20 s in 19:** plans on 4 threads | `bridge` | The wait of eight tracks | 19 |
+| 23 | `beat`: rises, beats, match; `muffledduck match` ([0019](0019-automatic-tempo.md)) | New library `beat`; `apps/cli` | AC39, AC42 (60 and 120), AC43, AC44, AC40 (rule); **[files for the PO](0019-automatic-tempo.md#the-trial-together-with-that-of-task-14)** | 14. **Beside part 1** |
+| 24 | `RisesFinder`, JNI, `BeatEngine` and its false one | `bridge`, `shared` | AC39, AC43 on files | 23 **accepted by the PO**, 19 |
+| 25 | `BeatSearch`, `MatchTool`, `byHand` | `shared`: `tracks` | AC38, AC40, AC41, AC42, AC45, AC46, AC47, AC48 (rule), AC50 | 24 |
+| 26 | Window: **Match**, the menu of the reference, all texts of part 4 | **Tracks window**, panel, second line | AC38, AC41, AC45, AC48, AC51 (but the lines) | 25 |
+| 27 | Window: lines, holding and sticking, in the list too | **Tracks window**, large view, lanes | AC49, AC51 (lines) | 26 |
+| 28 | Both apps | `android`, `apps/pc` | AC50, AC51; **AC52 by the PO** | 27 |
 
 **What each may change**
 
@@ -343,9 +352,15 @@ Part 3  14 tempo, CLI ★ ─► the PO accepts the sound ─► 16, 17, 18, 21
 | 21 | New `S/tracks/SpliceSearch.kt`, `PT/tracks/SpliceSearchTest.kt`; `S/tracks/TracksController.kt`, `PT/tracks/TracksControllerTest.kt` |
 | 19 | As 07 |
 | 22 | `bridge/src/MixWriter.cpp`, `bridge/include/muffledduck/bridge/MixWriter.hpp`, `bridge/CMakeLists.txt`, `C/bridge/MixWriterTest.cpp` |
+| 23 | New `beat/`, `C/beat/{Rises,Beats,Match}Test.cpp`, `apps/cli/MatchCommand.cpp`; `CMakeLists.txt`, `C/CMakeLists.txt`, `apps/cli/{CMakeLists.txt,Commands.hpp,main.cpp}` |
+| 24 | New `bridge/include/muffledduck/bridge/RisesFinder.hpp`, `bridge/src/RisesFinder.cpp`, `bridge/jni/BeatJni.cpp`, `C/bridge/RisesFinderTest.cpp`, `S/tracks/{BeatEngine,NativeBeatEngine}.kt`, `F/fakes/FakeBeats.kt`, `PT/tracks/NativeBeatsTest.kt`; `bridge/CMakeLists.txt`, `C/CMakeLists.txt` |
+| 25 | New `S/tracks/{BeatSearch,MatchTool}.kt`, `PT/tracks/{BeatSearch,MatchTool}Test.kt`; `S/tracks/{TracksController,TracksState,TrackHistory,TempoTool,ProjectSession,SpliceSearch}.kt`, the places of both apps that make a `TracksController`, `PT/tracks/{TracksController,TrackHistory}Test.kt` |
+| 26 | New `S/ui/tracks/MatchRow.kt`, `PT/ui/MatchRowTest.kt`; `S/ui/tracks/{TempoPanel,TracksScreen}.kt`, `S/ui/Phrases.kt`, `PT/ui/*`, `AT/ui/{Tracks,Screenshot}Test.kt`, `screenshots.sha256` |
+| 27 | New `S/ui/tracks/BeatLines.kt`, `PT/ui/BeatLinesTest.kt`; `S/ui/tracks/{TempoDrag,TrackWaveform,TrackLanes}.kt`, `S/tracks/Placing.kt`, `PT/tracks/PlacingTest.kt`, `AT/ui/ScreenshotTest.kt`, `screenshots.sha256` |
+| 28 | As 07 |
 
 - **New members of `TrackEngine` and `MixWriting`** come with a default body (null, 0) in 09 and 15, so that `NativeTrackEngine` still builds until 10 and 16 write the real ones.
-- **In parallel, no shared file:** 01, 02 and 14 (01 and 14 both add lines to `C/CMakeLists.txt`: merge 14 second); then 03, 04 and 05; 04 beside 06; 08 beside 09; 10 beside 11 or 12; 16 beside 17 or 18; 21 beside 18.
-- **One developer:** in the order of the first table, with 14 moved before 07, so that the PO can listen while part 1 is built. 15 does not depend on the verdict, but wait for it: without a tempo it is of no use.
-- For every part: the recording's file identical byte for byte, and a log line without a name for each handled error, are tested in 04, 10 and 16.
+- **In parallel, no shared file:** 01, 02 and 14 (01 and 14 both add lines to `C/CMakeLists.txt`: merge 14 second); then 03, 04 and 05; 04 beside 06; 08 beside 09; 10 beside 11 or 12; 16 beside 17 or 18; 21 beside 18; 23 beside part 1, after 14. **Part 4 is one line after 23:** its tasks build on each other.
+- **One developer:** in the order of the first table, with 14 and 23 moved before 07, so that the PO listens to both **in one round** while part 1 is built. 15 does not depend on the verdict, but wait for it: without a tempo it is of no use.
+- For every part: the recording's file identical byte for byte, and a log line without a name for each handled error, are tested in 04, 10, 16 and 24.
 - `docs/ARCHITECTURE.md` is updated by the architect once these ADRs are accepted.

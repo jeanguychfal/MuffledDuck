@@ -22,6 +22,7 @@ becomes `Superseded by NNNN`. Start from [TEMPLATE.md](TEMPLATE.md).
 | [0016](0016-sound-tools.md) | Repeat and Volume are edits, Tempo is a number of the track above them; the waveform follows from the peaks in memory; project files of versions 3 to 5. *Save this sound* turns down and raises the level. Task list of 008 | edit, bridge, shared, android, apps/pc | Proposed |
 | [0017](0017-volume-of-sounds.md) | Sounds are found from the energy of every 10 ms, weighted as the ear hears, and evened out by one edit | edit, bridge, shared | Proposed |
 | [0018](0018-tempo-by-splices.md) | Another tempo at the same pitch by skipping or repeating a few ms where it is least heard: our own library, no dependency; prepared before **▶**. To be judged by ear before its screens are built | tempo, bridge, shared, apps/cli | Proposed |
+| [0019](0019-automatic-tempo.md) | Beats are found by our own library from where the sound gets louder; **Match** is a pure function that changes tempo and start, or says it is not sure. Tried on the PO's takes before its screens. Objections to the design | beat, bridge, shared, android, apps/pc, apps/cli | Proposed |
 
 Decisions made before this index (YIN, our own FFT, Oboe, miniaudio, lock-free buffers) are explained in
 [plan v1](../brainstorm/plan-v1-realtime.md) and [ARCHITECTURE.md](../ARCHITECTURE.md).

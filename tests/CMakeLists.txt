@@ -63,6 +63,11 @@ md_add_module_tests(mix
   SOURCES MixSourceTest.cpp ResampledSourceTest.cpp
   LINK muffledduck::mix)
 
+md_add_module_tests(tune
+  SOURCES PeriodMarksTest.cpp PitchPathTest.cpp
+  LINK muffledduck::tune)
+target_include_directories(md_tests_tune PRIVATE ${PROJECT_SOURCE_DIR}/tune/src)
+
 md_add_module_tests(engine
   SOURCES AnalysisEngineTest.cpp MiniaudioOutputTest.cpp OfflineAnalysisTest.cpp SpscRingBufferTest.cpp
     TakeRecorderTest.cpp TripleBufferTest.cpp

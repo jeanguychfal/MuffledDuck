@@ -3,15 +3,11 @@ package com.muffledduck.app.tracks
 import com.muffledduck.app.edit.EditKind
 import com.muffledduck.app.edit.FrameRange
 import com.muffledduck.app.edit.Viewport
-import com.muffledduck.app.projects.FileNames
-import com.muffledduck.app.projects.SaveOutcome
-import com.muffledduck.app.projects.SaveRequest
 import com.muffledduck.app.record.PlaybackController
 import com.muffledduck.app.record.Recording
 import com.muffledduck.app.record.RecordingNames
 import com.muffledduck.app.record.RecordingStore
 import java.io.File
-import java.util.Locale
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -32,7 +28,8 @@ private const val HIGHEST_DB = 12
  * the same instance as [playback], so that its order replaces locks) and the outcome is posted back with [postToMain].
  * [scope] is a main-thread scope. Outcomes for a window closed meanwhile are recognized by a number and ignored.
  * With [projects], the window can be saved as a project and a project opened (ADR 0015): the safety copy follows each
- * change, and closing asks when something would be lost. While it saves, nothing else is accepted.
+ * change, and closing asks when something would be lost. While it saves, nothing else is accepted. [ProjectSession]
+ * holds that part.
  * A take blocks the window ([setBlocked]): it keeps everything. [previewFile] holds what is heard; null: only a
  * recording itself can be played. [log] takes one line for each failure and export, never with a name or a path.
  * [names] gives the names of the recordings, [cancelImport] stops the import of the picker, and [onSaved] gets the
@@ -85,15 +82,6 @@ class TracksController(
     /** Counts the closes. Read on the audio-control thread, to stop reading a project that is not wanted any more. */
     @Volatile private var number = 0
 
-    /** The project of the window; a new one for each window. */
-    private var work = ProjectWork(projects?.folder)
-
-    /** The sounds of the project that could not be opened: they are never opened. */
-    private var unopened: Set<File> = emptySet()
-
-    /** What a question asked to do once the save that runs has succeeded. */
-    private var after: Target? = null
-
     private val player = TrackPlayer(
         engine, previewFile, playback, scope, engineDispatcher, postToMain, log,
         object : TrackPlayer.Listener {
@@ -118,6 +106,50 @@ class TracksController(
         },
     )
 
+    /** What [ProjectSession] needs of the window. */
+    private val window = object : ProjectSession.Window {
+        override var state: TracksState
+            get() = _state.value
+            set(value) {
+                _state.value = value
+            }
+
+        override var number: Int
+            get() = this@TracksController.number
+            set(value) {
+                this@TracksController.number = value
+            }
+
+        override val disposable: Boolean
+            get() = state.tracks.size == 1 && (history.isEmpty || state.tracks == exported)
+
+        override fun pause() = this@TracksController.pause()
+
+        override fun cleared(state: TracksState): TracksState = this@TracksController.cleared(state)
+
+        override fun closeAndGoOn(then: Target) = this@TracksController.closeAndGoOn(then)
+
+        override fun saved(next: TracksState, copies: Map<File, Recording>) {
+            player.moved(copies)
+            state = next
+            updateUsed()
+        }
+
+        override fun show(next: TracksState, unopened: Set<File>) {
+            if (state.tracks.isNotEmpty()) {
+                close()
+            }
+            lastId = next.tracks.size
+            next.tracks.filterNot { it.recording.file in unopened }.forEach { shapeEdits[it.id] = it.edits }
+            _cursor.value = 0
+            state = next
+            updateUsed()
+        }
+    }
+
+    private val project =
+        ProjectSession(projects, window, engine, history, scope, engineDispatcher, postToMain, log)
+
     /**
      * Opens [recording]: as the only track with none open, or in place of one with nothing to lose. A recording that
      * is a track becomes the current one. Otherwise it asks. The picker closes.
@@ -137,7 +169,7 @@ class TracksController(
                 chooseTrack(there)
             }
             // A project is never replaced without a question.
-            open.tracks.isEmpty() || (work.name == null && nothingToLose()) -> readFirst(recording)
+            open.tracks.isEmpty() || (project.name == null && nothingToLose()) -> readFirst(recording)
             else -> {
                 pause()
                 _state.value = _state.value.copy(
@@ -159,7 +191,7 @@ class TracksController(
         if (s.tracks.isEmpty() || (!s.busy && nothingToLose())) {
             close()
         } else {
-            _state.value = s.copy(question = Question.Leave(work.name, Target.Close))
+            _state.value = s.copy(question = Question.Leave(project.name, Target.Close))
         }
     }
 
@@ -176,7 +208,7 @@ class TracksController(
                 } else if (projects != null && !nothingToLose()) {
                     // "Close them" then asks what becomes of what would be lost.
                     other?.let {
-                        _state.value = s.copy(question = Question.Leave(work.name, Target.Sound(it)))
+                        _state.value = s.copy(question = Question.Leave(project.name, Target.Sound(it)))
                     }
                 } else {
                     close()
@@ -184,7 +216,7 @@ class TracksController(
                 }
             }
             Answer.DontSave -> leave?.let { closeAndGoOn(it.then) }
-            Answer.Save -> leave?.let { saveThen(it.then) }
+            Answer.Save -> leave?.let { project.saveThen(it.then) }
             Answer.Add -> {
                 if ((question as? Question.OpenAnother)?.canAdd == true && !s.busy) {
                     _state.value = s.copy(question = null)
@@ -201,62 +233,19 @@ class TracksController(
             return
         }
         closePicker()
-        val open = _state.value
-        if (open.tracks.isNotEmpty() && !nothingToLose()) {
-            pause()
-            _state.value = _state.value.copy(
-                question = Question.Leave(work.name, Target.Project(name)),
-                naming = null,
-            )
-            return
-        }
-        pause()
-        _state.value = cleared(_state.value).copy(opening = true, question = null, naming = null)
-        val mine = ++number
-        scope.launch(engineDispatcher) {
-            val opened = projects.open(name, engine) { mine == number } ?: return@launch
-            // A project that does not open may have left the list.
-            val list = if (opened is ProjectOpening.Ready) null else projects.list()
-            postToMain {
-                list?.let(projects.onList)
-                if (mine == number) {
-                    projectOpened(name, opened)
-                }
-            }
-        }
+        project.open(name)
     }
 
     /** Writes the project; before the first save it asks its name. */
-    fun save() {
-        val s = ready()?.takeIf { it.canSave } ?: return
-        val name = s.project
-        if (name == null) {
-            askName(then = null)
-        } else {
-            write(name, isNew = false, then = null)
-        }
-    }
+    fun save() = project.save()
 
     /** Asks the name of a new project, which gets copies of its own. */
-    fun saveAs() {
-        if (ready()?.canSaveAs == true) {
-            askName(then = null)
-        }
-    }
+    fun saveAs() = project.saveAs()
 
     /** The answer of the dialog of the name. A name that cannot be used leaves it open. */
-    fun saveNamed(name: String) {
-        val s = _state.value
-        val naming = s.naming ?: return
-        if (s.blocked || s.saving || s.busy || s.opening || FileNames.problem(name, naming.taken) != null) {
-            return
-        }
-        write(RecordingNames.clean(name), isNew = true, naming.then)
-    }
+    fun saveNamed(name: String) = project.saveNamed(name)
 
-    fun cancelNaming() {
-        _state.value = _state.value.copy(naming = null)
-    }
+    fun cancelNaming() = project.cancelNaming()
 
     fun openPicker() {
         if (ready()?.canAdd != true) {
@@ -405,7 +394,7 @@ class TracksController(
             return
         }
         val program = programOf(_state.value)
-        if (program == null || refused(program)) {
+        if (program == null || project.refused(program)) {
             pause()
         } else if (removed) {
             player.play(program, at)
@@ -438,7 +427,7 @@ class TracksController(
         _state.value = _state.value.copy(busy = true)
         val edit = Edit(kind, selection)
         val mine = number
-        val closed = unopened
+        val closed = project.unopened
         scope.launch(engineDispatcher) {
             val shape = readSound(track.recording.file, track.edits + edit, closed)?.takeIf { fits(it, track) }
             // Why it failed: the sound is gone if it cannot be read as it was either.
@@ -468,7 +457,8 @@ class TracksController(
         // A sound that did not open is flat already: only a step that changes its sound, or brings it back, reads it.
         val missing = step.tracks.filter { track ->
             shapeEdits[track.id] != track.edits &&
-                (track.recording.file !in unopened || s.tracks.none { it.id == track.id && it.edits == track.edits })
+                (track.recording.file !in project.unopened ||
+                    s.tracks.none { it.id == track.id && it.edits == track.edits })
         }
         if (missing.isEmpty()) {
             undone(step, emptyMap())
@@ -478,7 +468,7 @@ class TracksController(
         _state.value = _state.value.copy(busy = true)
         updateUsed()
         val mine = number
-        val closed = unopened
+        val closed = project.unopened
         scope.launch(engineDispatcher) {
             val shapes = missing.associate { track ->
                 track.id to readSound(track.recording.file, track.edits, closed)?.takeIf { fits(it, track) }
@@ -505,7 +495,7 @@ class TracksController(
             return
         }
         val program = programOf(s) ?: return
-        if (refused(program)) {
+        if (project.refused(program)) {
             return
         }
         if (_cursor.value < program.startTicks() || _cursor.value >= program.endTicks()) {
@@ -543,7 +533,7 @@ class TracksController(
         }
         val program = programOf(s.tracks, track, only, selection = null) ?: return
         pause()
-        if (refused(program)) {
+        if (project.refused(program)) {
             return
         }
         _state.value = cleared(_state.value).copy(exporting = true)
@@ -559,7 +549,7 @@ class TracksController(
         }
         val s = _state.value
         if (value) {
-            after = null
+            project.dropNext()
         }
         _state.value = s.copy(
             blocked = value,
@@ -575,26 +565,7 @@ class TracksController(
 
     private fun ready(): TracksState? = _state.value.takeIf { it.ready }
 
-    private fun nothingToLose(): Boolean {
-        val tracks = _state.value.tracks
-        return if (work.name != null) {
-            !work.isUnsaved(tracks)
-        } else {
-            tracks.size == 1 && (history.isEmpty || tracks == exported)
-        }
-    }
-
-    /** Says what is not saved, and lets the safety copy follow it. After each change of what Save would write. */
-    private fun protect() {
-        val files = projects ?: return
-        val tracks = _state.value.tracks
-        if (tracks.isEmpty()) {
-            files.follow(null)
-            return
-        }
-        _state.value = _state.value.copy(unsaved = work.isUnsaved(tracks))
-        files.follow(if (nothingToLose()) null else work.unsavedDocument(tracks))
-    }
+    private fun nothingToLose(): Boolean = project.nothingToLose()
 
     private fun closeAndGoOn(then: Target) {
         close()
@@ -610,161 +581,9 @@ class TracksController(
         }
     }
 
-    /** [Answer.Save]: saves, and only if that succeeds does [then]. */
-    private fun saveThen(then: Target) {
-        val s = _state.value
-        if (projects == null || s.busy || s.opening) {
-            return
-        }
-        _state.value = s.copy(question = null)
-        val name = work.name
-        if (name == null) {
-            askName(then)
-        } else if (!work.isUnsaved(s.tracks)) {
-            closeAndGoOn(then)
-        } else {
-            write(name, isNew = false, then)
-        }
-    }
-
-    /** Opens the dialog of the name, with what is taken now. */
-    private fun askName(then: Target?) {
-        val files = projects ?: return
-        pause()
-        val s = cleared(_state.value).copy(busy = true)
-        _state.value = s
-        val recordings = work.sounds + s.tracks.map { it.recording }
-        val mine = number
-        scope.launch(engineDispatcher) {
-            val facts = files.nameFacts(recordings)
-            postToMain {
-                if (mine == number) {
-                    named(facts, then)
-                }
-            }
-        }
-    }
-
-    private fun named(facts: NameFacts, then: Target?) {
-        val s = _state.value.copy(busy = false)
-        // A take or a question came meanwhile: the window stays as it is.
-        _state.value = if (s.blocked || s.question != null) {
-            s
-        } else {
-            val taken = (facts.taken + files().neededNames()).distinctBy { it.lowercase(Locale.ROOT) }
-            val proposed = work.proposedName(s.tracks, taken)
-            s.copy(naming = Naming(proposed, facts.soundCount, facts.bytes, then, taken))
-        }
-    }
-
-    /** Saves the window into [name], a new project if [isNew], then does [then] if that succeeds. */
-    private fun write(name: String, isNew: Boolean, then: Target?) {
-        val files = projects ?: return
-        pause()
-        // The copy has what is saved before the save begins: the app can end during it.
-        protect()
-        files.flush()
-        val request = work.request(name, isNew, _state.value.tracks)
-        after = then
-        _state.value = cleared(_state.value).copy(saving = true, naming = null, question = null)
-        val mine = number
-        scope.launch(engineDispatcher) {
-            val result = files.save(request) { percent ->
-                postToMain {
-                    if (mine == number && _state.value.saving) {
-                        _state.value = _state.value.copy(savingPercent = percent)
-                    }
-                }
-            }
-            postToMain {
-                result.projects?.let(files.onList)
-                if (mine == number) {
-                    saved(request, result.outcome)
-                }
-            }
-        }
-    }
-
-    private fun saved(request: SaveRequest, outcome: SaveOutcome) {
-        val then = after
-        after = null
-        val s = _state.value.copy(saving = false, savingPercent = null)
-        if (outcome !is SaveOutcome.Saved) {
-            val problem = when (outcome) {
-                is SaveOutcome.SoundGone -> TracksProblem.SoundGone(outcome.name)
-                SaveOutcome.TooLoud -> TracksProblem.TooLoud
-                else -> TracksProblem.NotSaved
-            }
-            _state.value = s.copy(problem = problem)
-            return
-        }
-        val moved = work.afterSave(request, outcome, history)
-        player.moved(moved.files)
-        unopened = unopened + unopened.mapNotNull { moved.files[it]?.file }
-        _state.value = s.copy(
-            tracks = moved.tracks,
-            project = work.name,
-            projectSounds = work.sounds,
-            savedAs = work.name,
-            problem = outcome.missing.takeIf { it.isNotEmpty() }
-                ?.let { TracksProblem.SoundGone(it.joinToString(", ")) },
-        )
-        updateUsed()
-        protect()
-        then?.let { closeAndGoOn(it) }
-    }
-
-    private fun projectOpened(name: String, opened: ProjectOpening) {
-        if (opened !is ProjectOpening.Ready) {
-            log("tracks: a project cannot be opened")
-            val s = _state.value.copy(opening = false)
-            _state.value = if (opened == ProjectOpening.Newer) {
-                s.copy(problem = TracksProblem.ProjectNewer(name))
-            } else {
-                s.copy(cannotOpen = listOf(name))
-            }
-            return
-        }
-        val blocked = _state.value.blocked
-        if (_state.value.tracks.isNotEmpty()) {
-            close()
-        }
-        work.opened(name, opened.sounds, opened.document)
-        unopened = opened.unopened
-        lastId = opened.tracks.size
-        opened.tracks.filterNot { it.recording.file in unopened }.forEach { shapeEdits[it.id] = it.edits }
-        _cursor.value = 0
-        _state.value = TracksState(
-            tracks = opened.tracks,
-            currentId = opened.tracks.first().id,
-            shapes = opened.shapes,
-            view = FrameRange(0, Placing.whole(opened.tracks)),
-            blocked = blocked,
-            cannotOpen = opened.cannotOpen,
-            hasProjects = true,
-            project = name,
-            projectSounds = opened.sounds,
-        )
-        updateUsed()
-        protect()
-    }
-
-    /**
-     * True, and said, if [program] has a sound that could not be opened with its project: it is not to be opened by
-     * the player or an export either.
-     */
-    private fun refused(program: Program): Boolean {
-        val part = program.parts.find { it.file in unopened } ?: return false
-        log("tracks: a sound cannot be read")
-        _state.value = _state.value.copy(problem = TracksProblem.SoundGone(part.name))
-        return true
-    }
-
     /** As [TrackEngine.read], on the audio-control thread; null for a file that is never opened, [closed]. */
     private fun readSound(file: File, edits: List<Edit>, closed: Set<File>): SoundShape? =
         if (file in closed) null else engine.read(file, edits)
-
-    private fun files(): ProjectFiles = checkNotNull(projects)
 
     private fun programOf(s: TracksState): Program? =
         s.current?.let { programOf(s.tracks, it, s.only, s.selection) }
@@ -785,7 +604,7 @@ class TracksController(
         held: Boolean = false,
     ): TracksState {
         val selection = s.selection.takeIf { trackId == s.currentId }
-        history.push(Step(s.tracks, trackId, selection, held, sounds = work.sounds), goesOn)
+        history.push(Step(s.tracks, trackId, selection, held, sounds = project.sounds), goesOn)
         return cleared(s).copy(tracks = tracks, undoable = true)
     }
 
@@ -795,7 +614,7 @@ class TracksController(
         _state.value = next.copy(view = Viewport.moveTo(next.view, next.view.first, whole))
         _cursor.value = _cursor.value.coerceIn(0, whole)
         updateUsed()
-        protect()
+        project.protect()
         playChanged()
     }
 
@@ -806,7 +625,7 @@ class TracksController(
             return
         }
         val program = programOf(s)
-        if (program == null || refused(program)) {
+        if (program == null || project.refused(program)) {
             pause()
         } else {
             player.changeTo(program)
@@ -853,18 +672,15 @@ class TracksController(
         shapeEdits.clear()
         reading = emptyList()
         exported = null
-        val touched = work.touched.toSet()
-        work = ProjectWork(projects?.folder)
-        unopened = emptySet()
-        after = null
+        val touched = project.reset()
         _state.value = TracksState(blocked = _state.value.blocked, hasProjects = projects != null)
         _cursor.value = 0
         updateUsed()
-        protect()
+        project.protect()
         // After whatever was asked of the audio-control thread for this window.
         scope.launch(engineDispatcher) {
             player.deletePreview()
-            projects?.tidy(touched)?.let { list -> postToMain { projects.onList(list) } }
+            project.tidy(touched)
         }
     }
 
@@ -934,7 +750,7 @@ class TracksController(
             hasProjects = projects != null,
         )
         updateUsed()
-        protect()
+        project.protect()
     }
 
     /** Adds one step of tracks for those of [recordings] that can be read. */
@@ -943,7 +759,7 @@ class TracksController(
         _state.value = cleared(_state.value).copy(busy = true)
         updateUsed()
         val mine = number
-        val closed = unopened
+        val closed = project.unopened
         scope.launch(engineDispatcher) {
             val readings = read(recordings, closed)
             postToMain {
@@ -1054,11 +870,11 @@ class TracksController(
             _cursor.value = timeOf(current, it.first)
             view = Viewport.showing(view, _cursor.value, whole)
         }
-        work.restore(step.sounds)
+        project.restore(step.sounds)
         publish(
             cleared(s).copy(
                 tracks = step.tracks,
-                projectSounds = work.sounds,
+                projectSounds = project.sounds,
                 currentId = current.id,
                 selection = step.selection,
                 shapes = peaks,
@@ -1106,7 +922,7 @@ class TracksController(
                 exported = tracks
                 onSaved(list)
                 _state.value = s.copy(exportedAs = saved.name, turnedDownDb = turnedDownDb)
-                protect()
+                project.protect()
             } else {
                 val problem = gone?.let { TracksProblem.SoundGone(it) } ?: TracksProblem.NotSaved
                 _state.value = s.copy(problem = problem)

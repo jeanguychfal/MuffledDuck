@@ -1,0 +1,227 @@
+package com.muffledduck.app.tracks
+
+import com.muffledduck.app.edit.EditKind
+import com.muffledduck.app.edit.FrameRange
+import com.muffledduck.app.fakes.pitchMap
+import com.muffledduck.app.record.Recording
+import java.io.File
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+private const val C4 = 60
+
+/** The length of each of the four notes of [map]: the middle of note i is at i * PART + PART / 2. */
+private const val PART = 120_000L
+
+class NoteBarsTest {
+    /** Note i has its marks a quarter and three quarters into the part i of the recording. */
+    private val map = pitchMap(midis = listOf(60.3, 62.0, 63.8, 67.0))
+
+    private fun track(autotune: Autotune? = Autotune(), vararg edits: Edit) = Track(
+        1, Recording("s", File("s.wav"), 1, 1000), 48_000, 480_000, 2_400, 1f, edits.toList(), autotune = autotune,
+    )
+
+    private fun fix(note: Int, midi: Int?) = NoteFix(note * PART + PART / 2, midi)
+
+    private fun cut(first: Long, end: Long) = Edit(EditKind.Cut, FrameRange(first, end))
+
+    private fun trim(first: Long, end: Long) = Edit(EditKind.Trim, FrameRange(first, end))
+
+    /** The recorded frames of a note: from its first mark to its last, both included. */
+    private fun whole(note: Int) = FrameRange(note * PART + 30_000, note * PART + 90_001)
+
+    private fun bars(autotune: Autotune? = Autotune(), vararg edits: Edit) = NoteBars.of(track(autotune, *edits), map)
+
+    private fun List<NoteBar>.heard() = map { it.heard }
+
+    private fun assertPitches(expected: List<Double>, actual: List<Double>) {
+        assertEquals(expected.size, actual.size)
+        expected.zip(actual).forEach { (e, a) -> assertEquals(e, a, 1e-5) }
+    }
+
+    @Test
+    fun eachNoteIsABarFromItsFirstMarkToItsLast() {
+        val bars = bars()
+        assertEquals(listOf(0, 1, 2, 3), bars.map { it.note })
+        assertEquals(List(4) { whole(it) }, bars.map { it.range })
+        assertPitches(listOf(60.3, 62.0, 63.8, 67.0), bars.map { it.played })
+        assertPitches(listOf(60.0, 62.0, 64.0, 67.0), bars.heard())
+        assertEquals(List(4) { BarKind.Automatic }, bars.map { it.kind })
+        val scale = pitchMap(midis = List(8) { 60.0 + 2 * it })
+        assertEquals("AC23: 8 notes, 8 bars", 8, NoteBars.of(track(), scale).size)
+    }
+
+    @Test
+    fun aBarIsAtTheHeightOfThePitchThatIsHeard() {
+        assertPitches(listOf(60.15, 62.0, 63.9, 67.0), bars(Autotune(strength = 25)).heard())
+        assertPitches(listOf(60.3, 62.0, 63.8, 67.0), bars(Autotune(strength = 0)).heard())
+        val tuned = bars(Autotune(a4Hz = 442f))
+        assertEquals(60.3 - 0.07851, tuned[0].played, 1e-4)
+        assertEquals(60.0, tuned[0].heard, 1e-5)
+    }
+
+    @Test
+    fun aNoteIsAutomaticByHandOrOriginal() {
+        val bars = bars(Autotune(fixes = listOf(fix(0, 65), fix(1, null))))
+        assertEquals(listOf(BarKind.ByHand, BarKind.Original, BarKind.Automatic, BarKind.Automatic), bars.map { it.kind })
+        assertPitches(listOf(65.0, 62.0, 64.0, 67.0), bars.heard())
+    }
+
+    @Test
+    fun withTheSwitchOffOrWithoutAnAutotuneTheBarsAreAtThePitchPlayed() {
+        val off = bars(Autotune(on = false, fixes = listOf(fix(0, 65))))
+        assertPitches(listOf(60.3, 62.0, 63.8, 67.0), off.heard())
+        assertEquals("what was placed is kept", BarKind.ByHand, off[0].kind)
+        assertPitches(listOf(60.3, 62.0, 63.8, 67.0), bars(null).heard())
+    }
+
+    @Test
+    fun aNoteCutInTwoHasTwoBarsAndARemovedOneNone() {
+        val bars = bars(Autotune(), cut(50_000, 60_000), cut(140_000, 210_000))
+        assertEquals(listOf(0, 0, 2, 3), bars.map { it.note })
+        assertEquals(
+            listOf(
+                FrameRange(30_000, 50_000), FrameRange(50_000, 80_001),
+                FrameRange(190_000, 250_001), FrameRange(310_000, 370_001),
+            ),
+            bars.map { it.range },
+        )
+    }
+
+    @Test
+    fun aTrimClipsTheBarsAndMovesThemToTheStart() {
+        val bars = bars(Autotune(), trim(70_000, 180_000))
+        assertEquals(listOf(0, 1), bars.map { it.note })
+        assertEquals(listOf(FrameRange(0, 20_001), FrameRange(80_000, 110_000)), bars.map { it.range })
+        assertEquals("ends where the sound kept starts: nothing is left", emptyList<NoteBar>(),
+            bars(Autotune(), trim(90_001, 150_000)))
+    }
+
+    @Test
+    fun correctionsStayOnTheSameSoundAfterTrimAndCut() {
+        val autotune = Autotune(fixes = listOf(fix(1, 65), fix(2, null)))
+        val bars = bars(autotune, cut(0, 100_000), trim(20_000, 300_000))
+        assertEquals(listOf(1, 2, 3), bars.map { it.note })
+        assertEquals(listOf(BarKind.ByHand, BarKind.Original, BarKind.Automatic), bars.map { it.kind })
+        assertPitches(listOf(65.0, 63.8, 67.0), bars.heard())
+    }
+
+    @Test
+    fun aNewKeyOrStrengthDoesNotMoveNotesPlacedByHandOrOriginal() {
+        val fixes = listOf(fix(0, 61), fix(2, null))
+        for (key in listOf(null, MusicalKey(0, minor = false), MusicalKey(6, minor = true))) {
+            for (strength in listOf(0, 25, 50, 100)) {
+                val bars = bars(Autotune(key = key, strength = strength, fixes = fixes))
+                assertPitches(listOf(61.0, 63.8), listOf(bars[0].heard, bars[2].heard))
+            }
+        }
+    }
+
+    @Test
+    fun theChosenNotesAreThoseWithABarWhoseMiddleIsSelected() {
+        val bars = bars()
+        assertEquals(emptySet<Int>(), NoteBars.chosen(bars, null))
+        // The middle of note 0 is at 60_000, of note 1 at 180_000.
+        assertEquals(setOf(0, 1), NoteBars.chosen(bars, FrameRange(60_000, 180_001)))
+        assertEquals("an end is not in it", setOf(0), NoteBars.chosen(bars, FrameRange(60_000, 180_000)))
+        assertEquals(emptySet<Int>(), NoteBars.chosen(bars, FrameRange(60_001, 180_000)))
+        val cutInTwo = bars(Autotune(), cut(50_000, 60_000))
+        assertEquals("by its first bar", setOf(0), NoteBars.chosen(cutInTwo, FrameRange(35_000, 45_000)))
+        assertEquals("by its second bar", setOf(0), NoteBars.chosen(cutInTwo, FrameRange(60_000, 70_000)))
+    }
+
+    private val view = FrameRange(0, 480_000)
+
+    @Test
+    fun theRowsHaveTwoMoreOnEachSideOfWhatIsHeardAndPlayed() {
+        // Played 60.3 to 67, heard 60 to 67.
+        assertEquals(58..69, NoteBars.rows(bars(), view))
+        val moved = bars(Autotune(fixes = listOf(fix(0, 55), fix(3, 72))))
+        assertEquals(53..74, NoteBars.rows(moved, view))
+        // The pitch played counts, though the bar is elsewhere: 67 played, 62 heard.
+        assertEquals(58..69, NoteBars.rows(bars(Autotune(fixes = listOf(fix(3, 62)))), view))
+    }
+
+    @Test
+    fun thereAreAtLeastEightRowsAddedAboveAndBelowInTurn() {
+        fun rows(midi: Double) = NoteBars.rows(NoteBars.of(track(), pitchMap(midis = listOf(midi))), view)
+        // 58 to 62, then 63, 57 and 64.
+        assertEquals(57..64, rows(C4.toDouble()))
+        // 58 to 63, then 64 and 57.
+        assertEquals(57..64, rows(60.3))
+        assertEquals("a note in tune within a rounding is on its row", 57..64, rows(60.0000001))
+    }
+
+    @Test
+    fun theRowsAreThoseOfTheBarsInViewOrOfTheTrackWithoutOne() {
+        val bars = bars()
+        // Note 3 alone: 65 to 69, then 70, 64 and 71.
+        assertEquals(64..71, NoteBars.rows(bars, FrameRange(360_000, 480_000)))
+        assertEquals("a bar partly in view counts", 64..71, NoteBars.rows(bars, FrameRange(450_000, 460_000)))
+        assertEquals("none in view", 58..69, NoteBars.rows(bars, FrameRange(100_000, 140_000)))
+        assertEquals("none touches the view", 58..69, NoteBars.rows(bars, FrameRange(90_001, 150_000)))
+        assertEquals("every note cut away", 57..64, NoteBars.rows(emptyList(), view))
+    }
+
+    private fun moved(notes: Set<Int>, by: Int, autotune: Autotune = Autotune()) =
+        NoteBars.moved(notes, by, track(autotune), map)
+
+    private fun fixes(notes: Set<Int>, by: Int, autotune: Autotune = Autotune()) = moved(notes, by, autotune)?.fixes
+
+    @Test
+    fun aMoveStartsFromTheFixTheTargetOrTheNotePlayed() {
+        assertEquals(Autotune(fixes = listOf(fix(0, 61))), moved(setOf(0), 1))
+        assertEquals("the target at any strength", listOf(fix(2, 63)), fixes(setOf(2), -1, Autotune(strength = 0)))
+        val dMajor = Autotune(key = MusicalKey(2, minor = false))
+        assertEquals("the target of the key", listOf(fix(0, 60)), fixes(setOf(0), -1, dMajor))
+        assertEquals("from the fix", listOf(fix(0, 64)), fixes(setOf(0), 2, Autotune(fixes = listOf(fix(0, 62)))))
+        assertEquals("played 63.8", listOf(fix(2, 65)), fixes(setOf(2), 1, Autotune(fixes = listOf(fix(2, null)))))
+    }
+
+    @Test
+    fun aMoveKeepsTheOtherFixesAndReplacesThoseOfTheNote() {
+        val inNoNote = NoteFix(5, 70)
+        val old = listOf(NoteFix(31_000, 50), inNoNote, fix(1, null), NoteFix(89_000, 62))
+        assertEquals(listOf(inNoNote, fix(1, null), fix(0, 63)), fixes(setOf(0), 1, Autotune(fixes = old)))
+    }
+
+    @Test
+    fun aNoteStopsFiveSemitonesFromWhatWasPlayed() {
+        // Played 60.3: from 55 to 65. Played 63.8: from 59 to 69.
+        assertEquals(listOf(fix(0, 65)), fixes(setOf(0), 12))
+        assertEquals(listOf(fix(0, 55)), fixes(setOf(0), -12))
+        assertEquals(listOf(fix(2, 69)), fixes(setOf(2), 12))
+        assertEquals(listOf(fix(2, 59)), fixes(setOf(2), -12))
+        assertNull(moved(setOf(0), 1, Autotune(fixes = listOf(fix(0, 65)))))
+        assertNull(moved(setOf(0), -1, Autotune(fixes = listOf(fix(0, 55)))))
+    }
+
+    @Test
+    fun theFirstNoteToReachItsLimitStopsThemAll() {
+        // Note 0 is at 60 and can go up 5, note 2 at 64 and up 5, note 1 at 66 and up 1.
+        val autotune = Autotune(fixes = listOf(fix(1, 66)))
+        assertEquals(listOf(fix(0, 61), fix(1, 67), fix(2, 65)), fixes(setOf(2, 0, 1), 3, autotune))
+        // Down: note 0 to 55 is 5, note 2 to 59 is 5, note 1 to 57 is 9.
+        assertEquals(listOf(fix(0, 55), fix(1, 61), fix(2, 59)), fixes(setOf(0, 1, 2), -8, autotune))
+        assertNull("one at its limit holds the others", moved(setOf(0, 1), 1, Autotune(fixes = listOf(fix(1, 67)))))
+    }
+
+    @Test
+    fun aNotePastItsLimitSinceAnotherA4GoesNoFurtherButMayComeBack() {
+        // With A4 = 466.16 Hz note 0 was played 59.3, and may go from 54 to 64.
+        val above = Autotune(a4Hz = 466.16f, fixes = listOf(fix(0, 66)))
+        assertNull(moved(setOf(0), 1, above))
+        assertEquals("one tap, one semitone", listOf(fix(0, 65)), fixes(setOf(0), -1, above))
+        val below = Autotune(a4Hz = 466.16f, fixes = listOf(fix(0, 52)))
+        assertNull(moved(setOf(0), -1, below))
+        assertEquals(listOf(fix(0, 53)), fixes(setOf(0), 1, below))
+    }
+
+    @Test
+    fun nothingChangesWithoutAMoveANoteOrAnAutotune() {
+        assertNull(moved(setOf(0), 0))
+        assertNull(moved(emptySet(), 1))
+        assertNull(NoteBars.moved(setOf(0), 1, track(null), map))
+    }
+}

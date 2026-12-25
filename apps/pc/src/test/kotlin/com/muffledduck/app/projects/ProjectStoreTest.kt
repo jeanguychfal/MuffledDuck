@@ -448,14 +448,20 @@ class ProjectStoreTest {
 
     @Test
     fun aSoundThatIsNotWholeHasNoLength() {
-        saveJam("guitar", "sax", "drums")
+        saveJam("guitar", "sax")
         world.file("Jam", "guitar.wav").delete()
         world.file("Jam", "sax.wav").writeText("bad")
-        world.file("Jam", "drums.wav").delete()
-        world.link(world.file("Jam", "drums.wav"), File(world.recordings, "drums.wav"))
         val opened = store.open("Jam") as OpenedProject.Read
-        assertEquals(listOf(null, null, null), opened.sounds.map { it.durationMs })
-        assertEquals(listOf("guitar", "sax", "drums"), opened.sounds.map { it.name })
+        assertEquals(listOf(null, null), opened.sounds.map { it.durationMs })
+        assertEquals(listOf("guitar", "sax"), opened.sounds.map { it.name })
+    }
+
+    @Test
+    fun aSoundThatIsALinkHasNoLength() {
+        saveJam("guitar")
+        world.file("Jam", "guitar.wav").delete()
+        world.link(world.file("Jam", "guitar.wav"), File(world.recordings, "guitar.wav"))
+        assertNull((store.open("Jam") as OpenedProject.Read).sounds.single().durationMs)
     }
 
     @Test
@@ -657,6 +663,17 @@ class ProjectStoreTest {
             assertTrue(name, Files.isSymbolicLink(link.toPath()))
             link.delete()
         }
+    }
+
+    @Test
+    fun aLinkInAProjectIsNotCopied() {
+        val first = saveJam("guitar")
+        val outside = temporary.newFile("outside").apply { writeText("private") }
+        world.file("Jam", "guitar.wav").delete()
+        world.link(world.file("Jam", "guitar.wav"), outside)
+        val saved = world.save(store, world.request("Other", listOf(ProjectSound(first.sounds[0], Make.Copy))))
+        assertEquals(listOf("guitar"), saved.missing)
+        assertEquals(listOf(project), world.names("Other"))
     }
 
     @Test

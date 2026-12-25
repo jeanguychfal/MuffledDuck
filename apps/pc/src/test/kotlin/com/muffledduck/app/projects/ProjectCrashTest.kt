@@ -286,6 +286,18 @@ class ProjectCrashTest {
     fun aFailureInAnUndoThenASave() = everyFailure(undoThenSave)
 
     @Test
+    fun aFailureInATidy() = everyFailure(tidy)
+
+    @Test
+    fun aFailureInADelete() = everyFailure(delete)
+
+    @Test
+    fun aFailureInARemoveOfUnusedSounds() = everyFailure(removeUnused)
+
+    @Test
+    fun aFailureInADeleteOfADamagedProject() = everyFailure(deleteDamaged)
+
+    @Test
     fun aFailedSaveIsUndoneAtOnce() {
         for (scenario in listOf(firstSave, laterSave, replace)) {
             val whole = world()

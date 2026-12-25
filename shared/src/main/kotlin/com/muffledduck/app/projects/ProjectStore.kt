@@ -428,11 +428,16 @@ class ProjectStore(
                 val file = FileNames.forSound(name, files)
                 files.add(file)
                 Planned(sound, name, file)
-                    .apply { missing = sound.make == Make.Copy && isAbsent(recording.file) }
+                    .apply { missing = sound.make == Make.Copy && isGone(recording.file) }
             }
             planned
         }
     }
+
+    /** A source that is not there, or a link in a project folder, which is no sound of it. */
+    private fun isGone(source: File): Boolean =
+        isAbsent(source) ||
+            (source.parentFile?.parentFile == folder && attributes(source)?.isSymbolicLink == true)
 
     /** A shown name that the project file takes: 1 to 255 characters, with "-" for a control character. */
     private fun shown(name: String): String {
@@ -756,7 +761,7 @@ class ProjectStore(
     /** The entry [name] of [parent], or else the only one that differs from it by case. */
     private fun find(parent: File, name: String): File {
         val exact = File(parent, name)
-        if (exists(exact) && name in entries(parent)) {
+        if (exists(exact)) {
             return exact
         }
         val other = entries(parent).singleOrNull { folded(it) == folded(name) }

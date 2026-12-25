@@ -123,7 +123,7 @@ end
 | `[leftover]` | A file that the project made and no longer uses: [deleted later](#undo-and-leftovers) |
 
 - **Only whole numbers**, so ticks and frames are exact and no language changes a comma. `\n` or `\r\n`, with or without a byte order mark.
-- **Version:** any new key raises it, and the app writes the lowest version that holds the content. A higher one is *newer*: refused, and the app changes nothing in its folder but a rename or a delete that the user asks for. Unknown keys and sections of a known version are ignored, with a log line, and go at the next save.
+- **Version:** any new key raises it, and the app writes the lowest version that holds the content. A higher one is *newer*: refused, and the app changes nothing in its folder but a rename or a delete that the user asks for. Unknown keys and sections of a known version are ignored and counted (`ReadText.Read.ignored`), the reader of the file writes a log line, and they go at the next save.
 - **Damaged:** anything else that is wrong. All is checked before anything is used:
 
 | What | Limit |
@@ -238,7 +238,7 @@ data class ProjectDocument(val work: String, val revision: Long, val savedAtMs: 
 
 // projects/ProjectText.kt. Pure, any thread
 enum class TextKind { Project, Unsaved }
-sealed interface ReadText { class Read(val document: ProjectDocument) : ReadText; data object Newer : ReadText; class Damaged(val why: String) : ReadText }
+sealed interface ReadText { class Read(val document: ProjectDocument, val ignored: Int = 0) : ReadText; data object Newer : ReadText; class Damaged(val why: String) : ReadText }
 object ProjectText {                                       // why: for the log, never a name
     const val MAX_BYTES = 4_000_000
     fun write(document: ProjectDocument, kind: TextKind): ByteArray

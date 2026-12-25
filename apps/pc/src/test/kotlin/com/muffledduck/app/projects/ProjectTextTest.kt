@@ -173,6 +173,25 @@ class ProjectTextTest {
     }
 
     @Test
+    fun theUnknownKeysAndSectionsAreCounted() {
+        fun ignored(text: String, kind: TextKind = TextKind.Project) = (read(text, kind) as ReadText.Read).ignored
+
+        assertEquals(0, ignored(example))
+        assertEquals(0, ignored(ProjectText.write(unsaved, TextKind.Unsaved).decodeToString(), TextKind.Unsaved))
+        assertEquals(1, ignored(with("revision=41", "revision=41\ncolour=red")))
+        // Each line with an unknown key counts, also a key given twice.
+        assertEquals(2, ignored(with("muted=no", "muted=no\npan=3\npan=4")))
+        // An unknown section counts once, whatever its keys.
+        assertEquals(1, ignored(with("muted=no", "muted=no\n[marker]\nat=5\nname=chorus")))
+        assertEquals(2, ignored(with("muted=no", "muted=no\n[marker]\n[marker]\nat=5")))
+        // Keys of the safety copy are unknown in a project file.
+        val elsewhere = with("revision=41", "revision=41\nproject=Jam")
+        assertEquals(2, ignored(with("name=guitar_E2", "name=guitar_E2\nin=recordings", elsewhere)))
+        // A key of another section is unknown where it stands.
+        assertEquals(1, ignored(with("muted=no", "muted=no\nrevision=1")))
+    }
+
+    @Test
     fun whatIsNotALineOfTheFormatIsDamaged() {
         assertDamaged("")
         assertDamaged("MuffledDuck project\n")

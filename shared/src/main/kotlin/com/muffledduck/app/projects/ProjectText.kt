@@ -10,7 +10,8 @@ import java.nio.charset.CharacterCodingException
 enum class TextKind { Project, Unsaved }
 
 sealed interface ReadText {
-    class Read(val document: ProjectDocument) : ReadText
+    /** [ignored] counts the unknown keys, by line, and the unknown sections: for the log of who reads the file. */
+    class Read(val document: ProjectDocument, val ignored: Int = 0) : ReadText
 
     /** Written by a later version of the app. */
     data object Newer : ReadText
@@ -102,7 +103,11 @@ object ProjectText {
     fun read(bytes: ByteArray, kind: TextKind): ReadText =
         try {
             val sections = sections(bytes, if (kind == TextKind.Unsaved) UNSAVED else PROJECT)
-            if (sections == null) ReadText.Newer else ReadText.Read(document(sections, kind))
+            if (sections == null) {
+                ReadText.Newer
+            } else {
+                ReadText.Read(document(sections, kind), ignored(sections, kind))
+            }
         } catch (e: Damage) {
             ReadText.Damaged(e.why)
         }
@@ -166,6 +171,9 @@ object ProjectText {
         }
 
         fun all(key: String): List<String> = values[key].orEmpty()
+
+        /** The lines whose key is not one of [known]. */
+        fun others(known: Set<String>): Int = values.entries.sumOf { if (it.key in known) 0 else it.value.size }
 
         fun optional(key: String): String? {
             val found = all(key)
@@ -252,6 +260,20 @@ object ProjectText {
             leftovers = leftovers,
             project = if (unsaved) top.optional("project")?.let { projectName(it) } else null,
         )
+    }
+
+    /** The unknown lines of the known sections, and the unknown sections. */
+    private fun ignored(sections: List<Section>, kind: TextKind): Int {
+        val unsaved = kind == TextKind.Unsaved
+        val top = setOf("version", "work", "revision", "saved")
+        val sound = setOf("name", "file")
+        val known = mapOf(
+            null to if (unsaved) top + "project" else top,
+            SOUND to if (unsaved) sound + "in" else sound,
+            TRACK to setOf("sound", "rate", "frames", "scale", "start", "level", "muted", "edit"),
+            LEFTOVER to setOf("file", "bytes", "modified"),
+        )
+        return sections.sumOf { section -> known[section.name]?.let { section.others(it) } ?: 1 }
     }
 
     /** It names a folder: it cannot lead elsewhere. */

@@ -1689,7 +1689,7 @@ class TracksProjectScreenTest {
                         if (width == 1200) {
                             assertEquals("beside, x$scale", name.top, changes.top)
                         }
-                        if (width == 640 && scale == 2f) {
+                        if (width == 360 && scale == 2f) {
                             assertTrue("under: $name, $changes", changes.top >= name.bottom)
                         }
                         picture("long_line_${width}x${height}_x${(scale * 100).toInt()}")

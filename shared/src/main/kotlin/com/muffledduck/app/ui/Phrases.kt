@@ -278,4 +278,7 @@ object Phrases {
     val projectOpen = Phrase("Open project %1\$s, %2\$d tracks")
     val projectOpenOne = Phrase("Open project %1\$s, 1 track")
     val tracksMore = Phrase("More actions for the tracks")
+
+    /** A sound of a project may have the name that was typed: nameUsed would say a recording has it. */
+    val soundNameUsed = Phrase("Another sound has this name.")
 }

@@ -192,7 +192,7 @@ internal fun SoundDialog(tracks: TracksController, state: TracksState, id: Int, 
                     enabled = !replace,
                 )
                 // The rules of a sound's name are those of a recording.
-                NameProblemText(problem, Phrases.nameUsed, "sound_problem")
+                NameProblemText(problem, Phrases.soundNameUsed, "sound_problem")
                 Choice(phrase(Phrases.soundReplace), replace, "sound_replace", enabled = !state.soundShared) {
                     replaceChosen = true
                 }

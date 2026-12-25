@@ -163,6 +163,7 @@ private fun Choices(context: ToolContext, onCancel: () -> Unit) {
                         tag = "pick_project_${sound.name}",
                         note = if (readable) null else phrase(Phrases.tracksCannotOpen, sound.name),
                         noteTag = "pick_note_${sound.name}",
+                        from = heading,
                     ) { tracks.toggle(sound) }
                 }
                 item(key = "/recordings") { Heading(phrase(Phrases.recordingsTitle), "picker_recordings") }
@@ -218,10 +219,13 @@ private fun Choice(
     tag: String = "pick_${recording.name}",
     note: String? = null,
     noteTag: String = "",
+    from: String? = null,
     onToggle: () -> Unit,
 ) {
     val duration = recording.durationMs?.let { takeTime((it / 1000).toInt()) }
-    val label = if (duration == null) recording.name else phrase(Phrases.tracksPickerRow, recording.name, duration)
+    val spoken = if (duration == null) recording.name else phrase(Phrases.tracksPickerRow, recording.name, duration)
+    // A sound of a project and a recording may have the same name: [from], the heading over it, tells them apart.
+    val label = if (from == null) spoken else "$spoken. $from"
     Row(
         Modifier.fillMaxWidth()
             .testTag(tag)

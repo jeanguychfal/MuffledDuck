@@ -2,13 +2,13 @@ package com.muffledduck.app.ui.tracks
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -38,7 +38,13 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.testTag
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -75,6 +81,9 @@ private const val TRACKS_SHARE = 0.4f
 private val LEAST_LARGE = 140.dp
 
 private val PANEL_WIDTH = 208.dp
+
+/** Of a project's name, what "changes not saved" leaves beside it, at least: so many times the height of its letters. */
+private const val NAME_LEAST = 5
 
 /**
  * The window of the tracks (design 005): the bar, the second line, the tracks, the navigator, the large view, ▶ and the
@@ -411,22 +420,76 @@ private fun SecondLine(state: TracksState) {
         val first = track.start + TimeLine.ticks(selection.first, track.sampleRate)
         val end = track.start + TimeLine.ticks(selection.end, track.sampleRate)
         phrase(Phrases.editorSelected, TimeLine.text(first), TimeLine.text(end))
-    } else if (project != null && state.unsaved) {
-        phrase(Phrases.saveNotSaved, project)
     } else if (project != null) {
-        color = dimColor()
-        project
+        ProjectLine(project, state.unsaved)
+        return
     } else {
         color = dimColor()
         phrase(if (state.tracks.size > 1) Phrases.tracksHintSeveral else Phrases.tracksHintOne)
     }
     Text(
         text,
-        modifier = Modifier.fillMaxWidth().padding(start = EDGE, end = 8.dp, bottom = 4.dp).testTag("tracks_info"),
-        // Without the spacing of the letters, the longest hint stays on one line of a 360 dp screen on the PC too.
-        style = MaterialTheme.typography.bodyMedium.copy(letterSpacing = 0.sp),
+        modifier = Modifier.secondLine().testTag("tracks_info"),
+        style = secondLineStyle(),
         color = color,
     )
+}
+
+private fun Modifier.secondLine(): Modifier =
+    fillMaxWidth().padding(start = EDGE, end = 8.dp, bottom = 4.dp)
+
+/** Without the spacing of the letters, the longest hint stays on one line of a 360 dp screen on the PC too. */
+@Composable
+private fun secondLineStyle(): TextStyle = MaterialTheme.typography.bodyMedium.copy(letterSpacing = 0.sp)
+
+/**
+ * The project, and whether it has changes. It is permanent, so it takes one line: a long name ends with an ellipsis,
+ * and that there are changes stays whole. Only where that would leave less of the name than [NAME_LEAST] letters are
+ * high, as with large text on a narrow screen, it goes under the name. The whole line is what is spoken.
+ */
+@Composable
+private fun ProjectLine(name: String, unsaved: Boolean) {
+    val style = secondLineStyle()
+    val color = if (unsaved) MaterialTheme.colorScheme.onSurface else dimColor()
+    val spoken = if (unsaved) phrase(Phrases.saveNotSaved, name) else name
+    val changes = if (unsaved) phrase(Phrases.saveNotSaved, "") else null
+    BoxWithConstraints(Modifier.secondLine()) {
+        val measurer = rememberTextMeasurer()
+        val beside = changes == null || with(LocalDensity.current) {
+            val named = measurer.measure(name, style).size.width
+            val least = (style.fontSize.toPx() * NAME_LEAST).toInt()
+            measurer.measure(changes, style).size.width + minOf(named, least) <= constraints.maxWidth
+        }
+        val title = @Composable { modifier: Modifier ->
+            Text(
+                name,
+                modifier = modifier.clearAndSetSemantics {
+                    text = AnnotatedString(spoken)
+                    testTag = "tracks_info"
+                },
+                style = style,
+                color = color,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        // It is read with the name.
+        val silent = Modifier.clearAndSetSemantics { testTag = "tracks_info_changes" }
+        if (beside) {
+            Row {
+                // Laid out after what follows it: it gets what that leaves.
+                title(Modifier.weight(1f, fill = false))
+                if (changes != null) {
+                    Text(changes, modifier = silent, style = style, color = color, softWrap = false, maxLines = 1)
+                }
+            }
+        } else {
+            Column {
+                title(Modifier)
+                Text(changes.orEmpty().trim(), modifier = silent, style = style, color = color)
+            }
+        }
+    }
 }
 
 @Composable

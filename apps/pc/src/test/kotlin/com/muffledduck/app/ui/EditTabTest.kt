@@ -49,8 +49,6 @@ import com.muffledduck.app.projects.ProjectEntry
 import com.muffledduck.app.tracks.Question
 import com.muffledduck.app.tracks.Answer
 import androidx.compose.ui.graphics.toPixelMap
-import androidx.compose.ui.test.assertHeightIsAtLeast
-import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.hasAnyAncestor
@@ -1321,17 +1319,26 @@ class EditTabProjectsTest {
         onNodeWithTag("edit_cannot_open").assertTextEquals("Gone cannot be opened.")
     }
 
-    @Test
-    fun whatASaveBeforeAClosingSaidIsOnTheFirstScreen() = onTheFirstScreen(seed = { save("Jam", "guitar_E2") }) {
+    /** Saves, then closes, with a sound of the project gone: the window that would say so is closed. */
+    private fun DesktopComposeUiTest.saveAndCloseWithASoundGone() {
+        assertTrue(File(File(app.projects, "Jam"), "drums.wav").delete())
         click("project_Jam")
         tracks.select(FrameRange(0, 96_000))
         tracks.apply(EditKind.FadeIn)
         tracks.leave()
         tracks.answer(Answer.Save)
         waitForIdle()
-        onNodeWithTag("edit_saved").assertTextEquals("Saved in Jam.")
-        onNodeWithTag("project_Jam").assertIsDisplayed()
     }
+
+    @Test
+    fun whatASaveBeforeAClosingSaidIsOnTheFirstScreen() =
+        onTheFirstScreen(seed = { save("Jam", "guitar_E2", "drums") }) {
+            saveAndCloseWithASoundGone()
+            gone("tracks")
+            onNodeWithTag("edit_saved").assertTextEquals("Saved in Jam.")
+            onNodeWithTag("edit_problem").assertTextEquals("drums can no longer be read. Remove it.")
+            onNodeWithTag("project_Jam").assertIsDisplayed()
+        }
 
     // A take and an import
 
@@ -1345,7 +1352,11 @@ class EditTabProjectsTest {
         record.interrupt()
         waitForIdle()
         gone("project_delete_dialog")
-        enabled("project_Blues", "project_menu_Blues", "unsaved_continue", "unsaved_discard")
+        // The take is new: the list went to the recordings, to show it.
+        scrollTo("project_menu_Blues")
+        enabled("project_Blues", "project_menu_Blues")
+        scrollTo("unsaved_card")
+        enabled("unsaved_continue", "unsaved_discard")
         click("unsaved_discard")
         takeStarts()
         gone("discard_dialog")
@@ -1361,7 +1372,8 @@ class EditTabProjectsTest {
     // Sizes
 
     private fun DesktopComposeUiTest.target(tag: String) {
-        onNodeWithTag(tag).assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(48.dp)
+        val bounds = onNodeWithTag(tag).getBoundsInRoot()
+        assertTrue("$tag $bounds", bounds.right - bounds.left >= 47.9.dp && bounds.bottom - bounds.top >= 47.9.dp)
     }
 
     private val long = "A very long name of a project that goes on and on 2026"
@@ -1453,6 +1465,37 @@ class EditTabProjectsTest {
 
     @Test
     fun picturesWithLargeText() = picturesAt(360, 640, fontScale = 2f)
+
+    @Test
+    fun picturesOfTheMessagesAndOfWhatWaits() {
+        onTheFirstScreen(seed = { save("Jam", "guitar_E2", "drums") }) {
+            saveAndCloseWithASoundGone()
+            print("saved_and_missing")
+        }
+        onTheFirstScreen(seed = pictured) {
+            val file = projectFile("Jam")
+            file.writeText(file.readText().replaceFirst("1", "2"))
+            click("project_Jam")
+            print("newer")
+            File(app.projects, "Blues in E").deleteRecursively()
+            click("project_Blues in E")
+            print("cannot_open")
+        }
+        onTheFirstScreen(seed = { pictured(); leaveUnsaved("Jam") }) {
+            takeStarts()
+            print("take")
+        }
+        onTheFirstScreen(seed = pictured) {
+            click("projects_show_all")
+            print("show_all")
+        }
+        onTheFirstScreen(seed = { leaveUnsaved(null, "guitar_E2") }) {
+            print("unsaved_without_project")
+            click("nav_record")
+            click("menu_guitar_E2")
+            print("recording_needed")
+        }
+    }
 
     @Test
     fun picturesOfTheQuestions() {

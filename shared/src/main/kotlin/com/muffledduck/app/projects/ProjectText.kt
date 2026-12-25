@@ -5,6 +5,8 @@ import com.muffledduck.app.edit.FrameRange
 import com.muffledduck.app.settings.Settings
 import com.muffledduck.app.tracks.Autotune
 import com.muffledduck.app.tracks.Edit
+import com.muffledduck.app.tracks.MAX_COPIES
+import com.muffledduck.app.tracks.MAX_EDITS
 import com.muffledduck.app.tracks.MAX_FIXES
 import com.muffledduck.app.tracks.MusicalKey
 import com.muffledduck.app.tracks.NoteFix
@@ -28,17 +30,18 @@ sealed interface ReadText {
 
 /**
  * The text of the project file, of the safety copy and of the journal of a save (ADR 0015): lines of "key=value" in
- * UTF-8, in sections, ended by "end". What is read is untrusted. Pure, any thread. A file is of version 2 only if a
- * track has an autotune.
+ * UTF-8, in sections, ended by "end". What is read is untrusted. Pure, any thread. A file is of the lowest version
+ * that holds what is in it (ADR 0016): 3 with a Repeat, else 2 with an autotune, else 1.
  *
  * Writing checks nothing: a document past a limit is written, and read as damaged.
  */
 object ProjectText {
     const val MAX_BYTES = 4_000_000
 
-    /** A file without autotune is of [PLAIN], which a version of the app without autotune reads. */
+    /** A file without autotune nor Repeat is of [PLAIN], which a version of the app without them reads. */
     private const val PLAIN = 1L
     private const val TUNED = 2L
+    private const val REPEATED = 3L
     private const val PROJECT = "MuffledDuck project"
     private const val UNSAVED = "MuffledDuck unsaved work"
     private const val JOURNAL = "MuffledDuck journal"
@@ -55,7 +58,6 @@ object ProjectText {
     private const val MAX_TRACKS = 8
     private const val MAX_SOUNDS = 1000
     private const val MAX_LEFTOVERS = 1000
-    private const val MAX_EDITS = 1000
     private const val MAX_TEXT = 255
 
     // What the limits above can ever need. More would only use memory.
@@ -102,7 +104,7 @@ object ProjectText {
         }
         val text = StringBuilder()
         text.line(if (unsaved) UNSAVED else PROJECT)
-        text.value("version", if (document.tracks.any { it.autotune != null }) TUNED else PLAIN)
+        text.value("version", version(document))
         text.value("work", document.work)
         text.value("revision", document.revision)
         text.value("saved", document.savedAtMs)
@@ -128,7 +130,7 @@ object ProjectText {
             text.value("level", track.levelDb)
             text.value("muted", if (track.muted) "yes" else "no")
             for (edit in track.edits) {
-                text.value("edit", "${kinds.getValue(edit.kind)} ${edit.range.first} ${edit.range.end}")
+                text.edit(edit)
             }
             track.autotune?.let { text.autotune(it) }
         }
@@ -139,13 +141,13 @@ object ProjectText {
 
     fun read(bytes: ByteArray, kind: TextKind): ReadText =
         try {
-            val content = sections(bytes, if (kind == TextKind.Unsaved) UNSAVED else PROJECT, TUNED)
+            val content = sections(bytes, if (kind == TextKind.Unsaved) UNSAVED else PROJECT, REPEATED)
             if (content == null) {
                 ReadText.Newer
             } else {
                 val (version, sections) = content
                 val tuned = version >= TUNED
-                ReadText.Read(document(sections, kind, tuned), ignored(sections, kind, tuned))
+                ReadText.Read(document(sections, kind, version), ignored(sections, kind, tuned))
             }
         } catch (e: Damage) {
             ReadText.Damaged(e.why)
@@ -196,6 +198,17 @@ object ProjectText {
         val character = text[at]
         return (character.isHighSurrogate() && text.getOrNull(at + 1)?.isLowSurrogate() != true) ||
             (character.isLowSurrogate() && text.getOrNull(at - 1)?.isHighSurrogate() != true)
+    }
+
+    private fun version(document: ProjectDocument): Long = when {
+        document.tracks.any { track -> track.edits.any { it.kind == EditKind.Repeat } } -> REPEATED
+        document.tracks.any { it.autotune != null } -> TUNED
+        else -> PLAIN
+    }
+
+    private fun StringBuilder.edit(edit: Edit) {
+        val line = "${kinds.getValue(edit.kind)} ${edit.range.first} ${edit.range.end}"
+        value("edit", if (edit.kind == EditKind.Repeat) "$line ${edit.copies} ${edit.every}" else line)
     }
 
     private fun StringBuilder.autotune(autotune: Autotune) {
@@ -331,7 +344,7 @@ object ProjectText {
         return version to sections
     }
 
-    private fun document(sections: List<Section>, kind: TextKind, tuned: Boolean): ProjectDocument {
+    private fun document(sections: List<Section>, kind: TextKind, version: Long): ProjectDocument {
         val unsaved = kind == TextKind.Unsaved
         val top = sections.first()
         val soundSections = sections.filter { it.name == SOUND }
@@ -339,7 +352,7 @@ object ProjectText {
         val sounds = soundSections.map { sound(it, unsaved) }
         val trackSections = sections.filter { it.name == TRACK }
         check(trackSections.size in 1..MAX_TRACKS) { "${trackSections.size} tracks" }
-        val tracks = trackSections.map { track(it, sounds.size, tuned) }
+        val tracks = trackSections.map { track(it, sounds.size, version) }
         val leftovers = owned(sections)
         checkDifferent(sounds.map { it.place to it.file } + leftovers.map { Place.Own to it.file })
         return ProjectDocument(
@@ -395,7 +408,7 @@ object ProjectText {
         return SoundRef(section.text("name"), file, place, made)
     }
 
-    private fun track(section: Section, sounds: Int, tuned: Boolean): SavedTrack {
+    private fun track(section: Section, sounds: Int, version: Long): SavedTrack {
         val rate = section.number("rate", rates)
         val frames = section.number("frames", 1L..LONGEST_SECONDS * rate)
         val muted = section.one("muted")
@@ -404,8 +417,9 @@ object ProjectText {
         check(lines.size <= MAX_EDITS) { "${lines.size} edits" }
         var length = frames
         val edits = lines.map { line ->
-            val edit = edit(line, length)
+            val edit = edit(line, length, rate, version)
             length = lengthAfter(length, edit)
+            check(length <= LONGEST_SECONDS * rate) { "an edit makes the sound too long" }
             edit
         }
         return SavedTrack(
@@ -417,7 +431,7 @@ object ProjectText {
             start = section.number("start", 0L..TimeLine.LONGEST),
             levelDb = section.number("level", levels).toInt(),
             muted = muted == "yes",
-            autotune = if (tuned) autotune(section, frames) else null,
+            autotune = if (version >= TUNED) autotune(section, frames) else null,
         )
     }
 
@@ -457,15 +471,28 @@ object ProjectText {
         return NoteFix(number("the frame of a fix", words[0], 0L..frames), midi)
     }
 
-    /** "kind first end", within a sound of [length] frames. */
-    private fun edit(line: String, length: Long): Edit {
+    /**
+     * "kind first end", within a sound of [length] frames at [rate]; "repeat first end copies every", in a file of
+     * version [REPEATED] or later.
+     */
+    private fun edit(line: String, length: Long, rate: Long, version: Long): Edit {
         val words = line.split(' ')
-        check(words.size == 3) { "an edit is not three words" }
         val kind = kinds.entries.firstOrNull { it.value == words[0] }?.key ?: damaged("an unknown edit")
+        val repeat = kind == EditKind.Repeat
+        check(!repeat || version >= REPEATED) { "a repeat in a file of version $version" }
+        check(words.size == if (repeat) 5 else 3) { "an edit of ${words.size} words" }
         val end = number("the end of an edit", words[2], 1L..length)
         val first = number("the start of an edit", words[1], 0L..end - 1)
         check(kind != EditKind.Cut || end - first < length) { "a cut leaves nothing" }
-        return Edit(kind, FrameRange(first, end))
+        val range = FrameRange(first, end)
+        if (!repeat) {
+            return Edit(kind, range)
+        }
+        // 0.05 s, rounded, as the library has it.
+        check(end - first >= (rate + 10) / 20) { "a repeated range is too short" }
+        val copies = number("the copies of a repeat", words[3], 1L..MAX_COPIES).toInt()
+        val every = number("the distance of a repeat", words[4], end - first..LONGEST_SECONDS * rate)
+        return Edit(kind, range, copies, every)
     }
 
     private fun lengthAfter(length: Long, edit: Edit): Long {

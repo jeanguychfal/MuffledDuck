@@ -957,7 +957,7 @@ class ProjectWindowTest {
         open()
         change()
         pass(1_000)
-        val newer = safety.readText().replace("version=1", "version=3")
+        val newer = safety.readText().replace("version=1", "version=99")
         safety.writeText(newer)
 
         start()

@@ -107,6 +107,9 @@ private:
         throw std::runtime_error("--from is at or after the end of the take");
     }
     const double count = std::min(std::round(options.seconds * sampleRate), total - first);
+    if (count < 1.0) {
+        throw std::runtime_error("--seconds is less than one sample of the take");
+    }
     std::vector<float> part(static_cast<std::size_t>(count));
     take.read(static_cast<std::uint64_t>(first), part);
     return part;

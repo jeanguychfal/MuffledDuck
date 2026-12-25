@@ -33,15 +33,23 @@ void check(const SplicePlan& plan, std::uint32_t sampleRate, std::uint32_t tempo
         if (previous && splice.at <= *previous) {
             throw std::invalid_argument("the splices of the plan do not increase");
         }
+        if (splice.at >= numFrames) {
+            throw std::invalid_argument("the plan goes beyond the result");
+        }
+        if (!(splice.match >= 0.0f && splice.match <= 1.0f)) {  // false for NaN too
+            throw std::invalid_argument("the match of a splice is not 0 to 1");
+        }
         // The error changes evenly between two splices: its two ends bound it.
-        if (splice.at >= numFrames || distance(splice.at, shift, tempo) > farthest ||
-            distance(splice.at, splice.shift, tempo) > farthest) {
+        if (distance(splice.at, shift, tempo) > farthest || distance(splice.at, splice.shift, tempo) > farthest) {
             throw std::invalid_argument("the plan leads too far from the ideal place");
         }
         previous = splice.at;
         shift = splice.shift;
     }
-    if (plan.until > numFrames || (plan.until > 0 && distance(plan.until - 1, shift, tempo) > farthest)) {
+    if (plan.until > numFrames) {
+        throw std::invalid_argument("the plan goes beyond the result");
+    }
+    if (plan.until > 0 && distance(plan.until - 1, shift, tempo) > farthest) {
         throw std::invalid_argument("the plan leads too far from the ideal place");
     }
 }

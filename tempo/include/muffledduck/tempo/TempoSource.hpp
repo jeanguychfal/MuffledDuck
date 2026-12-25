@@ -34,7 +34,7 @@ class TempoSource final : public core::ISampleSource {
 public:
     /// `known`: a plan of the same sound and tempo, or part of one. Throws std::invalid_argument: no sound, a rate
     /// outside 8000 to 192000, a tempo outside the limits, a plan whose splices do not increase or lead more than 14 ms
-    /// of the recording from the ideal place.
+    /// of the recording from the ideal place or beyond the result, or with a match that is not 0 to 1.
     TempoSource(std::unique_ptr<core::ISampleSource> sound, std::uint32_t sampleRate, std::uint32_t tempo,
                 SplicePlan known = {});
     ~TempoSource() override;

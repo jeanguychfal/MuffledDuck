@@ -9,6 +9,7 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <limits>
 #include <memory>
 #include <numbers>
 #include <stdexcept>
@@ -77,7 +78,8 @@ constexpr std::array<std::uint32_t, 6> kSixTempos{7000, 9000, 9500, 10500, 11000
     return out;
 }
 
-/// The first frame of each burst: above 0.2 after 100 ms of less.
+/// The first frame of each burst: above 0.2 after 2 ms of less. A splice that doubles a click repeats it a few ms
+/// later, up to about 25.
 [[nodiscard]] std::vector<std::size_t> clickStarts(const std::vector<float>& samples, std::uint32_t rate) {
     std::vector<std::size_t> starts;
     std::size_t quietFrom = 0;
@@ -86,7 +88,7 @@ constexpr std::array<std::uint32_t, 6> kSixTempos{7000, 9000, 9500, 10500, 11000
             if (starts.empty() || i >= quietFrom) {
                 starts.push_back(i);
             }
-            quietFrom = i + rate / 10;
+            quietFrom = i + rate / 500;
         }
     }
     return starts;
@@ -151,6 +153,17 @@ TEST(TempoSource, AtTheSameTempoNothingChanges) {
     TempoSource source = makeSource(sound, 48000, kSameTempo);
     EXPECT_EQ(readAll(source), sound);
     EXPECT_TRUE(source.splices().splices.empty());
+}
+
+TEST(TempoSource, ADoubledClickIsCountedTwice) {
+    constexpr std::uint32_t kRate = 8000;
+    for (const std::size_t later : {std::size_t{4}, std::size_t{12}, std::size_t{25}}) {  // ms
+        std::vector<float> sound = clicks(kRate, 0.9, 0.5);
+        const std::size_t first = kRate / 2;
+        std::copy_n(sound.begin() + static_cast<std::ptrdiff_t>(first), kRate / 1000,
+                    sound.begin() + static_cast<std::ptrdiff_t>(first + later * kRate / 1000));
+        EXPECT_EQ(clickStarts(sound, kRate).size(), 2u) << later;
+    }
 }
 
 TEST(TempoSource, ClicksStayInTheirPlaceAndNoneIsLostOrDoubled) {
@@ -427,6 +440,27 @@ TEST(TempoSource, RefusesAPlanThatIsNotOfThisSoundAndTempo) {
     refused(10000, {{}, 48001});
     refused(15000, {{}, 32000});                      // without splices, far from the ideal place
     refused(15000, {{{30000, 15000, 1.0f}}, 30100});  // too late
+    for (const float match :
+         {-1.0f, -0.01f, 1.01f, std::numeric_limits<float>::quiet_NaN(), std::numeric_limits<float>::infinity()}) {
+        refused(10000, {{{100, 0, match}}, 200});
+    }
+    EXPECT_NO_THROW((void)makeSource(sound, 48000, 10000, {{{100, 0, 0.0f}}, 200}));
+}
+
+TEST(TempoSource, SaysWhyItRefusesAPlan) {
+    const std::vector<float> sound(48000, 0.0f);
+    const auto reason = [&sound](const SplicePlan& plan) {
+        try {
+            (void)makeSource(sound, 48000, 10000, plan);
+        } catch (const std::invalid_argument& refusal) {
+            return std::string(refusal.what());
+        }
+        return std::string();
+    };
+    EXPECT_EQ(reason({{{48000, 0, 1.0f}}, 48000}), "the plan goes beyond the result");
+    EXPECT_EQ(reason({{}, 48001}), "the plan goes beyond the result");
+    EXPECT_EQ(reason({{{100, 673, 1.0f}}, 200}), "the plan leads too far from the ideal place");
+    EXPECT_EQ(reason({{{100, 0, 2.0f}}, 200}), "the match of a splice is not 0 to 1");
 }
 
 }  // namespace

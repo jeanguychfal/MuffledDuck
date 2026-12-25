@@ -340,15 +340,20 @@ fun moved(files: Map<File, Recording>, added: List<Recording>)
 // TrackPlayer.kt
 fun moved(files: Map<File, Recording>)                        // nothing plays; the preview stays valid
 
-// ProjectWork.kt. Main thread, no file. The project of the window
-internal class ProjectWork {
+// ProjectWork.kt. Main thread, no file. The project of the window; one for each window
+internal class ProjectWork(projects: File?) {               // the store's folder; null: no projects
     val name: String?; val sounds: List<Recording>; val touched: Set<String>     // sounds: also without a project, if it was damaged; touched: the projects to tidy at closing
+    val added: List<Recording>                               // of the last save: for TrackHistory.moved
+    fun opened(name: String?, sounds: List<Recording>, saved: ProjectDocument? = null)    // name null: a damaged project's sounds
+    fun resumed(waiting: ProjectDocument, all: List<Recording>)     // Continue, after `opened` if the project can be read. all: as waiting.sounds
+    fun restore(sounds: List<Recording>)                     // Undo: those of the step
     fun isUnsaved(tracks: List<Track>): Boolean
     fun proposedName(tracks: List<Track>, taken: Collection<String>): String
     fun changed()                                             // one more revision
     fun unsavedDocument(tracks: List<Track>): ProjectDocument
-    fun request(name: String?, isNew: Boolean, tracks: List<Track>, written: ProjectSound? = null): SaveRequest
-    fun saved(request: SaveRequest, outcome: SaveOutcome.Saved, tracks: List<Track>): Map<File, Recording>
+    fun request(name: String?, isNew: Boolean, tracks: List<Track>, written: ProjectSound? = null,
+                of: Int? = null, replace: Boolean = false): SaveRequest      // of: the track of `written`; both or neither. replace: refused if another track uses the sound
+    fun saved(request: SaveRequest, outcome: SaveOutcome.Saved, tracks: List<Track>): Map<File, Recording>   // the copies only, not a written sound
 }
 
 // TracksState.kt, added

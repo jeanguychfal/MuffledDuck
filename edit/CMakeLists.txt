@@ -1,5 +1,6 @@
 # The edits of a recording, as layers over the original sound (ADR 0008). No file, no thread, no UI.
 add_library(md_edit
+  include/muffledduck/edit/Edit.hpp
   include/muffledduck/edit/EditedSound.hpp
   include/muffledduck/edit/EditSession.hpp
   include/muffledduck/edit/Peaks.hpp
@@ -10,6 +11,8 @@ add_library(md_edit
   src/FadeLayer.cpp
   src/FadeLayer.hpp
   src/Peaks.cpp
+  src/RepeatLayer.cpp
+  src/RepeatLayer.hpp
   src/TrimLayer.cpp
   src/TrimLayer.hpp)
 add_library(muffledduck::edit ALIAS md_edit)

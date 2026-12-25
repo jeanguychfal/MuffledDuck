@@ -2,6 +2,7 @@
 
 #include "CutLayer.hpp"
 #include "FadeLayer.hpp"
+#include "RepeatLayer.hpp"
 #include "TrimLayer.hpp"
 
 #include <cmath>
@@ -13,6 +14,7 @@ namespace {
 
 constexpr double kMinSeconds = 0.05;
 constexpr double kFadeSeconds = 0.005;
+constexpr std::uint32_t kMaxCopies = 99;
 
 [[nodiscard]] std::uint64_t framesOf(double seconds, double sampleRate) noexcept {
     return static_cast<std::uint64_t>(std::llround(seconds * sampleRate));
@@ -23,9 +25,14 @@ constexpr double kFadeSeconds = 0.005;
 EditSession::EditSession(std::unique_ptr<core::ISampleSource> original, double sampleRate)
     : m_original(std::move(original)),
       m_minFrames(framesOf(kMinSeconds, sampleRate)),
+      m_maxFrames(static_cast<std::uint64_t>(kMaxEditedSeconds * sampleRate)),  // down: never over the limit
       m_fadeFrames(framesOf(kFadeSeconds, sampleRate)) {}
 
-bool EditSession::apply(EditKind kind, FrameRange range) {
+bool EditSession::apply(EditKind kind, FrameRange range) { return apply(Edit{kind, range}); }
+
+bool EditSession::apply(const Edit& edit) {
+    const EditKind kind = edit.kind;
+    const FrameRange range = edit.range;
     const std::uint64_t length = sound().numFrames();
     if (range.first > range.end || range.end > length || range.end - range.first < m_minFrames) {
         return false;
@@ -37,13 +44,19 @@ bool EditSession::apply(EditKind kind, FrameRange range) {
     if (kind == EditKind::Cut && length - selected < m_minFrames) {
         return false;
     }
-    m_layers.push_back(makeLayer(kind, range));
+    // Divided, not multiplied: `every` can be any number.
+    if (kind == EditKind::Repeat && (edit.copies < 1 || edit.copies > kMaxCopies || edit.every < selected ||
+                                     length > m_maxFrames || edit.every > (m_maxFrames - length) / edit.copies)) {
+        return false;
+    }
+    m_layers.push_back(makeLayer(edit));
     return true;
 }
 
-std::unique_ptr<core::ISampleSource> EditSession::makeLayer(EditKind kind, FrameRange range) {
+std::unique_ptr<core::ISampleSource> EditSession::makeLayer(const Edit& edit) {
     core::ISampleSource& below = sound();
-    switch (kind) {
+    const FrameRange range = edit.range;
+    switch (edit.kind) {
         case EditKind::Trim:
             return std::make_unique<TrimLayer>(below, range, m_fadeFrames);
         case EditKind::Cut:
@@ -59,6 +72,8 @@ std::unique_ptr<core::ISampleSource> EditSession::makeLayer(EditKind kind, Frame
             return std::make_unique<FadeLayer>(below, range, FadeLayer::Direction::In, m_fadeFrames);
         case EditKind::FadeOut:
             return std::make_unique<FadeLayer>(below, range, FadeLayer::Direction::Out, m_fadeFrames);
+        case EditKind::Repeat:
+            return std::make_unique<RepeatLayer>(below, range, edit.copies, edit.every, m_fadeFrames);
     }
     throw std::invalid_argument("unknown edit");
 }

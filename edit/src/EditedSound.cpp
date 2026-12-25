@@ -12,7 +12,7 @@ public:
     EditedSource(std::unique_ptr<core::ISampleSource> original, double sampleRate, std::span<const Edit> edits)
         : m_session(std::move(original), sampleRate) {
         for (const Edit& edit : edits) {
-            if (!m_session.apply(edit.kind, edit.range)) {
+            if (!m_session.apply(edit)) {
                 throw std::invalid_argument("an edit is refused");
             }
         }

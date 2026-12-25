@@ -403,6 +403,21 @@ class ProjectStoreTest {
     }
 
     @Test
+    fun aSaveThatFailsAfterTheReplacementIsSaved() {
+        val whole = FakeDisk(SystemDisk())
+        world.save(world.store(whole), world.request("Whole", listOf(world.copy("guitar"))))
+        val replacement = whole.operations.indexOfFirst { it.endsWith(" $project") }
+        // The sync of the folder, and the deletion of the journal.
+        assertEquals(whole.operations.size, replacement + 3)
+        for (at in replacement + 1..replacement + 2) {
+            val disk = FakeDisk(SystemDisk()).apply { failAt = at }
+            val outcome = world.store(disk).save(world.request("Jam$at", listOf(world.copy("guitar")))) {}
+            assertTrue(whole.operations[at], outcome is SaveOutcome.Saved)
+            assertTrue(store.open("Jam$at") is OpenedProject.Read)
+        }
+    }
+
+    @Test
     fun aLongSaveSaysHowFarItIs() {
         val percent = mutableListOf<Int>()
         store.save(world.request("Small", listOf(world.copy("guitar")))) { percent.add(it) }

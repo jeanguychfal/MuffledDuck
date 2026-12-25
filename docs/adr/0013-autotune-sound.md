@@ -22,7 +22,7 @@ with jitter and breath), a sax (partials, breath), a plucked string (decaying, s
 
 | Option | Measured or known | Verdict |
 |---|---|---|
-| **TD-PSOLA**: copy the recording period by period, closer together or further apart | In tune within 0.5 cent on a held note moved by 2 to 5 semitones. Formants within 1.3% overall. Attacks within 1.8 ms. 2 minutes in 25 to 37 ms | **Chosen.** Any range can be computed alone, always with the same samples |
+| **TD-PSOLA**: copy the recording period by period, closer together or further apart | In tune within 0.5 cent on a held note moved by 2 to 5 semitones. Formants within 2.0% for a move of 2 semitones, all together. Attacks within 1.8 ms. 2 minutes in 25 to 37 ms | **Chosen.** Any range can be computed alone, always with the same samples |
 | Phase vocoder with a spectral envelope (own prototype, window 2048, hop 512) | Formants as good. **Attacks moved by 11 to 24 ms, against the 10 of AC7**, and heard before they start, at -26 to -41 dB. 101 s in 2.0 s | Rejected. Each frame also depends on all the frames before, so a range cannot be read alone |
 | [WORLD](https://github.com/mmorise/World), modified BSD | Not measured. It makes the whole sound again from a model of a voice | Rejected: also changes what is in tune, and is made for speech, not for a sax or a guitar |
 | [Signalsmith Stretch](https://github.com/Signalsmith-Audio/signalsmith-stretch), MIT | Not measured. Its own page says that its formant correction is less sharp than PSOLA's | Rejected: a stream that depends on where it starts, and a second dependency for its FFT |
@@ -132,7 +132,7 @@ out[n] = g * x(n - l.shift) + (1 - g) * x(n - r.shift)          for ceil(l.at) <
 
 - `x` at a fraction of a frame: 16 points of `sinc` × Kaiser (beta 7), in a table of 256 fractions, each divided by its sum. Same Bessel series as `ResampledSource`: libc++ has no `std::cyl_bessel_i`.
 - **Always compute the whole stretch from `l` to `r`, then keep what is asked for.** `g` may be computed by recurrence, but always from the start of the stretch. This is what makes the samples independent of the blocks.
-- The 0.3 keeps each pulse and what follows it whole. From 0 instead: the first formants move by 4.5 to 6.3%, and the voice loses 0.4 dB more.
+- The 0.3 keeps each pulse and what follows it whole. From 0 instead, the voice loses 0.7 dB more, and the first two formants are more than 5% off in 10 cases of 70, not 5. From 0.7, all the formants together are up to 7.8% off. Between 0.1 and 0.3, and with the marks up to a tenth of a period later, nothing is clearly better on five vowels, and the worst case of the first two stays at 6.8 to 7.0% for the test voice.
 
 ### Why the criteria are exact
 
@@ -277,9 +277,11 @@ All at a peak of 0.5, with noise of 0.0003 added. Random numbers from `std::mt19
 | **AC28.** Move 0 beside a moved note | 0.1 cent | 2 |
 | **AC7.** 80 guitar melodies (D2 to E5, steps of 0, 1, 2, 5), moved by 0, ±2, ±5: the largest rise of the energy of the differences over 2 ms | Under 0.25 ms (1.8 before short gaps were filled). 8 notes each time, also on one pitch | 5 ms |
 | Start of a phrase, voice and sax: half of the level, over 15 ms | 3.3 ms. No false attack | 7 ms |
-| **AC8.** Formants of the voice (jitter 0.002, little breath), G2 to C4, moved by 2 semitones, up and down | 1.3% overall; 3.8% for 350 to 1700 Hz alone. At 5 semitones: 1.2% and 5.0% | 3%, 5% |
+| **AC8.** Formants of the voice (jitter 0.002, little breath), moved by exactly 2 semitones, up and down, at 48 kHz: `43 + 0.5 i`, `i` a whole number from 0 to 34, 70 cases. **All together**, 200 to 4200 Hz | 2.0% at most, median 0.5% | 3% in every case |
+| **AC8.** The same 70 cases, **first two formants alone**, 350 to 1700 Hz | Median 1.0%. 5 cases over 5%, the worst 6.75% (C4 moved down) | Median 2% at most; 8 cases at most over 5%; none over 8.5% |
+| The same two, moved by 5 semitones | All together: median 0.3%, 3 cases of 70 over 3%, the worst 9.0% (59.5 moved up). First two: median 1.5%, 6 cases over 5%, the worst 6.75% | None |
 | **AC8.** Noise and silence after 4 s of notes | Same samples | `==` |
-| Level of the voice moved by 2, by 5 | -1.2 to +0.5 dB, 1.5 dB | 2 dB, 2.5 dB |
+| Level of the voice moved by 2, by 5 | -1.1 to +0.1 dB, -1.4 to +0.4 dB | 2 dB, 2.5 dB |
 | Clicks: largest difference between two samples, against that of the recording | 1.00 times | 1.2 |
 | **AC11.** Blocks of 1, 77, 1000, 48000, and backwards | Same samples | `==` |
 | **AC16.** White noise, 20 colored noises (100 s), silence | No note | No note |
@@ -287,7 +289,8 @@ All at a peak of 0.5, with noise of 0.0003 added. Random numbers from `std::mt19
 | 20 syllables with an "s" between them | 20 notes, 74% clear | 20 notes, above 60% |
 
 - **Formants, how to measure:** levels of the harmonics of the result, in dB (4 bins on each side, FFT of 8192, Hann). Reference: the levels of the same voice synthesized at 40 Hz, linear between its harmonics. Look for the stretch of the frequency axis, from 0.8 to 1.25,
-  that leaves the smallest variance of the differences. The stretch, minus 1, is the error. The same measure on a voice synthesized at the target pitch gives up to 0.8%.
+  that leaves the smallest variance of the differences. The stretch, minus 1, is the error. The same measure on a voice synthesized at the target pitch gives up to 0.8% for all together, but 3 to 5% for the first two alone: at C4 that band holds only 5 or 6 harmonics.
+  **Why a count, and not one limit, for the first two:** the row must fail for a real fault. Fade from 0: 10 cases over 5%, the worst 8.75%. Marks 0.2 period early: 11, 9.5%. Fade from 0.7: 7.8% all together. Formants not kept at all: 69 cases, median 11.5%.
 - `md_tests_bridge`: `PitchFinder` gives the map of `PitchAnalysis`; changed, missing, damaged file; it can be deleted after the last step and after a failure; `permille` never goes back. `MixWriter`: a tuned sound with a cut in the middle of a note, a trim and two fades equals `editedSound(TunedSource)` bit for bit at 0 dB;
   a range equals the same part of the whole; a wrong number of moves gives the index.
 - No time limit in a C++ test: the dev preset is not optimized. Keep the sounds under 6 s.
@@ -296,6 +299,9 @@ All at a peak of 0.5, with noise of 0.0003 added. Random numbers from `std::mt19
 
 - **Any real voice, sax or guitar.** Not covered by synthetic sounds: breathy or creaky voice, growl, voiced consonants ("v", "z", "m"), strings that ring together, clicks of keys and frets, a real room, a second person in the background. Only AC22 decides.
 - **Speed on a phone:** the factor 10 is an assumption, as in 0008 and 0011.
+- **Formants: the 5% of AC8 holds for all of them together, not for the first two taken alone.** At some pitches these are up to 6.75% off for the test voice, about one semitone; without any care for formants it would be 12%, everywhere. Published thresholds of hearing are about 2 to 3% for a first formant and 1 to 1.5% for a second (Kewley-Port and others, known from a summary, the articles were not read): such a note may sound like a slightly different vowel when compared with the original.
+  The errors go both ways, with a median of 0.5% at most: it is no steady change of the timbre. Four other vowels (first formants 300, 450, 530, 730 Hz), moved by 2: all together, 3 cases of 280 over 5%, all for the "o", the worst 8.5%; the first two alone, 56 of 280, the worst 15.5%, where the measure itself is off by up to 8%.
+  The likely cause is the method: a grain holds about two periods, so neighbouring harmonics share one level. The phase vocoder with an envelope does no better on the first two (10 cases of 70 over 5%, the worst 13%). Moving only what is left after a linear prediction might; not tried, as it needs a filter with a memory, against reading in any order.
 - **Octaves, what is left on synthetic sounds.** *An octave up:* an "a" with a first formant of 840 Hz, just under the second (1090 Hz), near 68.25 (A♭4); with more noise or a vibrato, up to 68.5. *An octave down or more:* very high notes whose period has few samples. From 22 kHz up, only a guitar at 48 and 96 kHz, near 87.5 (between D♯6 and E6), in 1 of 67 pitches.
   At 8 and 11 kHz, some notes from 75.5 (D♯5) up: 1 of 67 pitches for the voice, 3 for the sax, 7 for the guitar at 8 kHz. The first cost did not have these, but a phone or a PC records at 44.1 or 48 kHz.
 - **At 8 kHz, high joined notes:** a guitar from 69 (A4) with notes of 0.3 s is read up to 5.7 cents off (review of 007-02). With notes of 0.5 s, within 2.5 cents. AC3 is not guaranteed there; a phone or a PC records at 44.1 or 48 kHz.

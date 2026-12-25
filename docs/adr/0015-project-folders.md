@@ -321,12 +321,14 @@ class SafetyCopy(file: File, disk: Disk, scope: CoroutineScope, thread: Executor
 
 // projects/ProjectsController.kt. Main thread. The first screen
 data class Waiting(val name: String, val tracks: Int, val document: ProjectDocument)
-data class ProjectsState(val projects: List<ProjectEntry>? = null, val waiting: Waiting? = null, val problem: ProjectsProblem? = null)      // NotChanged
+data class ProjectsState(val projects: List<ProjectEntry>? = null, val waiting: Waiting? = null, val problem: ProjectsProblem? = null,      // NotChanged
+                         val changing: Boolean = false)                                      // an action runs: the menus are disabled
 class ProjectsController(store: ProjectStore?, scope, engineDispatcher, postToMain, log, canChange: () -> Boolean,
                          val showFolder: ((File) -> Unit)?) {                                // null: the phone
     val state: StateFlow<ProjectsState>
     fun rename(entry: ProjectEntry, to: String); fun delete(entry: ProjectEntry); fun removeUnused(entry: ProjectEntry)
     fun isLocked(entry: ProjectEntry): Boolean                // named by the waiting work
+    fun takenNames(): List<String>                            // of the projects, and those the waiting work names; `rename` refuses the latter
     internal fun started(projects: List<ProjectEntry>, waiting: Waiting?); internal fun changed(projects: List<ProjectEntry>); internal fun answered()
 }
 ```

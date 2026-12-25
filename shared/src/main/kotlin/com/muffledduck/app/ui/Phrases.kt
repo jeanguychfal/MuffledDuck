@@ -202,6 +202,7 @@ object Phrases {
     val projectsUninstall = Phrase("Uninstalling the app deletes projects and recordings.")
     val projectsFolder = Phrase("Projects are in %1\$s.")
     val projectRemoveUnused = Phrase("Remove unused sounds")
+    val projectShowInFolder = Phrase("Show in folder")
     val projectRemoveOneQuestion =
         Phrase("Remove 1 sound that no track uses? %1\$s. This frees %2\$s and cannot be undone.")
     val projectRemoveQuestion =

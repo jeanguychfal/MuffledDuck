@@ -16,7 +16,8 @@ constexpr double kMinHz = 69.0;
 constexpr double kMaxHz = 1400.0;
 constexpr float kSilenceRms = 0.0005f;
 constexpr float kCandidateMax = 0.45f;
-constexpr double kOctaveCost = 0.08;
+constexpr double kDifferenceCost = 2.0 / 3.0;  ///< Of the square root of the difference: it sees ratios.
+constexpr double kOctaveCost = 0.04;
 constexpr double kNoNoteCost = 0.45;
 constexpr double kVoicingCost = 0.15;
 constexpr std::size_t kMaxGapFrames = 6;
@@ -146,7 +147,8 @@ void PitchPath::findCandidates(std::span<const float> window, PathFrame& frame) 
         const double value = centre - 0.25 * (left - right) * offset;
         const double lag = (static_cast<double>(tau) + offset) * m_decimation;
         const float cost =
-            static_cast<float>(std::max(0.0, value) + kOctaveCost * std::log2(kMaxHz * lag / m_sampleRate));
+            static_cast<float>(kDifferenceCost * std::sqrt(std::max(0.0, value)) +
+                                              kOctaveCost * std::log2(kMaxHz * lag / m_sampleRate));
 
         // Keep the lowest costs.
         std::size_t slot = frame.numCandidates;

@@ -27,7 +27,7 @@ class ProjectCrashTest {
 
     private fun jam(world: ProjectWorld): SaveOutcome.Saved {
         val saved = world.save(
-            world.store(),
+            world.store(unflushed),
             world.request("Jam", listOf(world.copy("guitar"), world.copy("sax")), used = listOf(0)),
         )
         world.putUsersFiles("Jam")
@@ -37,7 +37,7 @@ class ProjectCrashTest {
     private fun replaced(world: ProjectWorld): Pair<SaveOutcome.Saved, SaveOutcome.Saved> {
         val first = jam(world)
         val second = world.save(
-            world.store(),
+            world.store(unflushed),
             world.request(
                 "Jam",
                 listOf(world.write("guitar", "edited"), world.keep(first.sounds[1])),
@@ -105,13 +105,23 @@ class ProjectCrashTest {
         action
     }, private = true)
 
+    /**
+     * The real disk without its flushes: no test here can see one, as a power cut is not simulated, and Windows takes
+     * minutes for the tens of thousands of them. They stay in the list of operations, and can be stopped or fail.
+     */
+    private val unflushed: Disk = object : Disk by SystemDisk() {
+        override fun sync(file: File) = Unit
+
+        override fun syncFolder(folder: File) = Unit
+    }
+
     private var worlds = 0
 
     private fun world() = ProjectWorld(temporary.newFolder("world${worlds++}"))
 
     /** What opens: for each project, its document but the time and the leftovers, and what its sounds hold. */
     private fun view(world: ProjectWorld, private: Boolean): Map<String, String> {
-        val store = world.store(private = private)
+        val store = world.store(unflushed, private)
         return store.list().associate { entry ->
             entry.name to when (val opened = store.open(entry.name)) {
                 is OpenedProject.Read -> {
@@ -169,7 +179,7 @@ class ProjectCrashTest {
 
     private fun everyStop(scenario: Scenario) {
         val whole = world()
-        val wholeDisk = FakeDisk(SystemDisk())
+        val wholeDisk = FakeDisk(unflushed)
         val action = scenario.prepare(whole)
         val before = view(whole, scenario.private)
         action(whole.store(wholeDisk, scenario.private))
@@ -202,13 +212,13 @@ class ProjectCrashTest {
     ): Int {
         val world = world()
         val action = scenario.prepare(world)
-        val disk = FakeDisk(SystemDisk()).apply { stop(moment, at) }
+        val disk = FakeDisk(unflushed).apply { stop(moment, at) }
         assertTrue(name, ended { action(world.store(disk, scenario.private)) })
         if (again != null) {
-            val stopping = FakeDisk(SystemDisk()).apply { stop(again, second) }
+            val stopping = FakeDisk(unflushed).apply { stop(again, second) }
             ended { world.store(stopping, scenario.private).recover(null) }
         }
-        val recovery = FakeDisk(SystemDisk())
+        val recovery = FakeDisk(unflushed)
         world.store(recovery, scenario.private).recover(null)
         val now = view(world, scenario.private)
         assertTrue("$name: neither before nor after: $now", now == before || now == after)
@@ -246,7 +256,7 @@ class ProjectCrashTest {
 
     private fun everyFailure(scenario: Scenario) {
         val whole = world()
-        val wholeDisk = FakeDisk(SystemDisk())
+        val wholeDisk = FakeDisk(unflushed)
         val action = scenario.prepare(whole)
         val before = view(whole, scenario.private)
         action(whole.store(wholeDisk, scenario.private))
@@ -255,15 +265,15 @@ class ProjectCrashTest {
             val name = "failing ${wholeDisk.operations[at]} ($at)"
             val world = world()
             val again = scenario.prepare(world)
-            again(world.store(FakeDisk(SystemDisk()).apply { failAt = at }, scenario.private))
+            again(world.store(FakeDisk(unflushed).apply { failAt = at }, scenario.private))
             val failed = view(world, scenario.private)
             assertTrue("$name: $failed", failed == before || failed == after)
             if (failed == before) {
                 // Once there is space again, the same works.
-                again(world.store(private = scenario.private))
+                again(world.store(unflushed, scenario.private))
                 assertEquals(name, after, view(world, scenario.private))
             }
-            world.store(private = scenario.private).recover(null)
+            world.store(unflushed, scenario.private).recover(null)
             assertEquals(name, after, view(world, scenario.private))
             checkClean(world, scenario.private, name)
             world.root.deleteRecursively()
@@ -301,14 +311,14 @@ class ProjectCrashTest {
     fun aFailedSaveIsUndoneAtOnce() {
         for (scenario in listOf(firstSave, laterSave, replace)) {
             val whole = world()
-            val disk = FakeDisk(SystemDisk())
+            val disk = FakeDisk(unflushed)
             scenario.prepare(whole)(whole.store(disk))
             val replaced = disk.operations.indexOfFirst { it.endsWith(" project.muffledduck") }
             for (at in 0..replaced) {
                 val world = world()
                 val action = scenario.prepare(world)
                 val before = world.snapshot(world.projects)
-                action(world.store(FakeDisk(SystemDisk()).apply { failAt = at }))
+                action(world.store(FakeDisk(unflushed).apply { failAt = at }))
                 assertEquals("failing ${disk.operations[at]}", before, world.snapshot(world.projects))
                 world.root.deleteRecursively()
             }

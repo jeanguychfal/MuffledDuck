@@ -1174,6 +1174,12 @@ class TrackNotesTest {
         }
     }
 
+    private fun phraseSung() = mapOfNotes(
+        Sung(9_600, 96_000, 60.3, 0.3, smooth = true), Sung(105_600, 201_600, 62.4, 0.4, smooth = true),
+        Sung(216_000, 288_000, 59.2, 0.2, smooth = true), Sung(297_600, 384_000, 64.3, 0.4, smooth = true),
+        Sung(393_600, 470_400, 61.3, 0.3, smooth = true),
+    )
+
     /** As the sketch of the design: a phrase in C major, sung with vibrato, in the window of a phone. */
     private fun picture(
         name: String,
@@ -1182,12 +1188,9 @@ class TrackNotesTest {
         autotune: Autotune,
         theme: ThemeMode = ThemeMode.Dark,
         selection: FrameRange? = null,
+        map: PitchMap = phraseSung(),
+        act: DesktopComposeUiTest.() -> Unit = {},
     ) = runDesktopComposeUiTest(width, height) {
-        val map = mapOfNotes(
-            Sung(9_600, 96_000, 60.3, 0.3, smooth = true), Sung(105_600, 201_600, 62.4, 0.4, smooth = true),
-            Sung(216_000, 288_000, 59.2, 0.2, smooth = true), Sung(297_600, 384_000, 64.3, 0.4, smooth = true),
-            Sung(393_600, 470_400, 61.3, 0.3, smooth = true),
-        )
         val window = FakeWindow(listOf(track(1, "voice")))
         window.change(1) { it.copy(autotune = autotune) }
         window.state = window.state.copy(
@@ -1205,6 +1208,7 @@ class TrackNotesTest {
             }
         }
         waitForIdle()
+        act()
         val bytes = ByteArrayOutputStream()
         ImageIO.write(onRoot().captureToImage().toAwtImage(), "png", bytes)
         println("SCREENSHOT notes_$name ${Base64.getEncoder().encodeToString(bytes.toByteArray())}")
@@ -1227,5 +1231,22 @@ class TrackNotesTest {
             .map { NoteFix(it + 24_000, null) }))
         picture("narrow", 320, 220, byHand)
         picture("landscape", 640, 240, byHand)
+        // The fourth note, held five semitones up: two more than the rows have.
+        picture("past_the_rows", 360, 300, automatic) {
+            onNodeWithTag("notes_drawing").performTouchInput {
+                val row = height / 11f
+                val from = Offset(24f + 340_000 / 480_000f * (width - 48f), 3.5f * row)
+                down(from)
+                moveTo(from + Offset(0f, -200f))
+            }
+            waitForIdle()
+        }
+        // Notes of 100 ms, 3 px wide: automatic, placed by hand, left as played, in turn.
+        val short = mapOfNotes(*Array(6) { Sung(60_000L * it + 24_000, 60_000L * it + 28_800, 60.0 + 2 * (it % 3)) })
+        val kinds = Autotune(
+            fixes = listOf(1L, 4L).map { NoteFix(60_000 * it + 26_400, 62) } +
+                listOf(2L, 5L).map { NoteFix(60_000 * it + 26_400, null) },
+        )
+        picture("short_notes", 360, 300, kinds, map = short)
     }
 }

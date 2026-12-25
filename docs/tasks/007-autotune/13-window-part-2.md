@@ -32,6 +32,12 @@ From the review of 007-08:
 - `S/ui/tracks/KeyDialog.kt` and `PT/ui/KeyDialogTest.kt` may also change, for this only: `saveKey` loses its default.
 - A test or a picture of the filled **Autotune** button with the panel closed.
 
+From the reviews of 007-12:
+
+- `TrackNotes` is fed straight from the state of the controller, with no copy or delay between: it gives a drag up when the
+  selection is not one of its own. Test, in the window, a long sideways drag with many steps, and a drag of a note to its release.
+- Design (6909dec): the name between **−** and **+** is read aloud each time it changes.
+
 ## Done when
 
 - [ ] Criteria: AC23, AC25, AC30 to AC32.

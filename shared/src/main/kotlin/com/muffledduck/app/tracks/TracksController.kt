@@ -20,15 +20,17 @@ private const val LOWEST_DB = -30
 private const val HIGHEST_DB = 12
 
 /**
- * The window of the tracks: up to [MAX_TRACKS] recordings, their edits, places and levels, one Undo, playback and
- * export (ADR 0012, "What happens"). Created by RecordController, once for the app. The recordings are never changed,
- * and nothing is written until an export.
+ * The window of the tracks: up to [MAX_TRACKS] recordings, their edits, places, levels and autotunes, one Undo,
+ * playback and export (ADR 0012 and 0014, "What happens"). Created by RecordController, once for the app. The
+ * recordings are never changed, and nothing is written until an export.
  *
  * Called on the main thread. The sounds and the files are handled on [engineDispatcher] (the audio-control thread,
  * the same instance as [playback], so that its order replaces locks) and the outcome is posted back with [postToMain].
  * [scope] is a main-thread scope. Outcomes for a window closed meanwhile are recognized by a number and ignored.
  * A take blocks the window ([setBlocked]): it keeps everything. [previewFile] holds what is heard; null: only a
- * recording itself can be played. [log] takes one line for each failure and export, never with a name or a path.
+ * recording itself can be played. [pitchEngine] finds the notes of a recording on [workDispatcher], once for each
+ * file that is used; an outcome for a search given up is ignored. [log] takes one line for each failure, export and
+ * search, never with a name or a path.
  * [names] gives the names of the recordings, [cancelImport] stops the import of the picker, and [onSaved] gets the
  * list with the exported recording.
  */
@@ -40,6 +42,8 @@ class TracksController(
     private val scope: CoroutineScope,
     private val engineDispatcher: CoroutineDispatcher,
     private val postToMain: (() -> Unit) -> Unit,
+    pitchEngine: PitchEngine,
+    workDispatcher: CoroutineDispatcher,
     private val log: (String) -> Unit,
     private val names: () -> List<String>,
     private val cancelImport: () -> Unit,
@@ -77,6 +81,8 @@ class TracksController(
     /** Counts the closes. */
     private var number = 0
 
+    private val search = NoteSearch(pitchEngine, scope, workDispatcher, postToMain, log)
+
     private val player = TrackPlayer(
         engine, previewFile, playback, scope, engineDispatcher, postToMain, log,
         object : TrackPlayer.Listener {
@@ -107,7 +113,7 @@ class TracksController(
      */
     fun open(recording: Recording) {
         val s = _state.value
-        if (s.blocked || s.exporting || s.busy || s.opening) {
+        if (s.blocked || s.exporting || s.busy || s.opening || s.finding != null) {
             return
         }
         closePicker()
@@ -132,7 +138,7 @@ class TracksController(
     /** Closes the window, at once if nothing would be lost; otherwise it asks. */
     fun leave() {
         val s = _state.value
-        if (s.blocked || s.exporting || s.question != null || (s.tracks.isEmpty() && !s.opening)) {
+        if (s.blocked || s.exporting || s.finding != null || s.question != null || (s.tracks.isEmpty() && !s.opening)) {
             return
         }
         if (s.tracks.isEmpty() || (!s.busy && nothingToLose())) {
@@ -434,7 +440,7 @@ class TracksController(
         if (!s.canExport || RecordingNames.problem(name, names()) != null) {
             return
         }
-        val program = programOf(s.tracks, track, only, selection = null) ?: return
+        val program = programOf(s.tracks, track, only, selection = null, s.pitchMaps) ?: return
         pause()
         _state.value = cleared(_state.value).copy(exporting = true)
         val tracks = s.tracks
@@ -442,13 +448,69 @@ class TracksController(
         scope.launch(engineDispatcher) { writeRecording(clean, program, tracks) }
     }
 
+    /**
+     * Shows the autotune of the current track, without a selection. A track that never had one is turned on, with
+     * [a4Hz]: the notes of its recording are searched first, if they are not known.
+     */
+    fun openAutotune(a4Hz: Float) {
+        val s = ready() ?: return
+        val track = s.current ?: return
+        _state.value = cleared(s).copy(autotuneOpen = true, selection = null)
+        // Without the selection, the whole sound is heard.
+        playChanged()
+        if (track.autotune == null) {
+            turnOn(track, a4Hz)
+        }
+    }
+
+    /** A search is given up. At any time. */
+    fun closeAutotune() {
+        search.cancel()
+        _state.value = _state.value.copy(autotuneOpen = false, finding = null)
+    }
+
+    /** The switch of the current track. [a4Hz] counts only for a track that never had an autotune. */
+    fun setAutotune(on: Boolean, a4Hz: Float) {
+        val s = ready() ?: return
+        val track = s.current ?: return
+        val autotune = track.autotune
+        if (autotune == null) {
+            if (on) {
+                turnOn(track, a4Hz)
+            }
+            return
+        }
+        // Not a step: the history would get one that changes nothing.
+        if (autotune.on == on) {
+            return
+        }
+        val tracks = s.tracks.map { if (it.id == track.id) it.copy(autotune = autotune.copy(on = on)) else it }
+        history.pushSwitch(Step(s.tracks, track.id, s.selection, switched = true), tracks)
+        publish(cleared(s).copy(tracks = tracks, undoable = !history.isEmpty))
+    }
+
+    /** Null: all 12 notes. */
+    fun setKey(key: MusicalKey?, a4Hz: Float) {
+        tune { it.copy(key = key, a4Hz = a4Hz) }
+    }
+
+    /** 0 to 100, by 5. */
+    fun setStrength(percent: Int) {
+        tune { it.copy(strength = (percent.coerceIn(0, 100) + 2) / 5 * 5) }
+    }
+
     /** While blocked, playback is paused and the question is closed. Set by RecordController. */
     internal fun setBlocked(value: Boolean) {
         if (value) {
             pause()
+            search.cancel()
         }
         val s = _state.value
-        _state.value = s.copy(blocked = value, question = s.question.takeUnless { value })
+        _state.value = s.copy(
+            blocked = value,
+            question = s.question.takeUnless { value },
+            finding = s.finding.takeUnless { value },
+        )
     }
 
     /** audio-control thread. */
@@ -462,7 +524,7 @@ class TracksController(
         _state.value.tracks.size == 1 && (history.isEmpty || _state.value.tracks == exported)
 
     private fun programOf(s: TracksState): Program? =
-        s.current?.let { programOf(s.tracks, it, s.only, s.selection) }
+        s.current?.let { programOf(s.tracks, it, s.only, s.selection, s.pitchMaps) }
 
     /** The time of a frame of the edited sound of [track]. */
     private fun timeOf(track: Track, frame: Long): Long = track.start + TimeLine.ticks(frame, track.sampleRate)
@@ -506,10 +568,15 @@ class TracksController(
         }
     }
 
+    /** Also forgets the notes of the files that are not used any more. */
     private fun updateUsed() {
         val s = _state.value
         val shown = s.tracks.map { it.recording } + s.picked.orEmpty()
-        _used.value = shown.map { it.file }.toSet() + history.files + reading
+        val used = shown.map { it.file }.toSet() + history.files + reading
+        _used.value = used
+        if (!used.containsAll(s.pitchMaps.keys)) {
+            _state.value = s.copy(pitchMaps = s.pitchMaps.filterKeys { it in used })
+        }
     }
 
     private fun chooseTrack(track: Track) {
@@ -535,11 +602,52 @@ class TracksController(
         publish(step(s, s.tracks.map { if (it.id == id) altered else it }, id, goesOn, held))
     }
 
+    /** The first turning on, of a track that never had an autotune. */
+    private fun turnOn(track: Track, a4Hz: Float) {
+        val map = _state.value.pitchMaps[track.recording.file]
+        if (map != null) {
+            correct(track, map, a4Hz)
+            return
+        }
+        pause()
+        _state.value = cleared(_state.value).copy(finding = 0)
+        search.start(
+            track,
+            onProgress = { _state.value = _state.value.copy(finding = it) },
+            onDone = { found(track, a4Hz, it) },
+        )
+    }
+
+    /** The end of the search for [track]; no [map]: it failed. */
+    private fun found(track: Track, a4Hz: Float, map: PitchMap?) {
+        val s = _state.value.copy(finding = null)
+        if (map == null) {
+            _state.value = s.copy(problem = TracksProblem.SoundGone(track.recording.name))
+            return
+        }
+        _state.value = s.copy(pitchMaps = s.pitchMaps + (track.recording.file to map))
+        correct(track, map, a4Hz)
+    }
+
+    /** One step that gives [track] an autotune, if there is a note to correct. */
+    private fun correct(track: Track, map: PitchMap, a4Hz: Float) {
+        if (map.clarity != Clarity.None) {
+            alter(track.id) { it.copy(autotune = Autotune(a4Hz = a4Hz)) }
+        }
+    }
+
+    /** A change of the autotune of the current track, if it has one. */
+    private fun tune(change: (Autotune) -> Autotune) {
+        val id = _state.value.currentId ?: return
+        alter(id) { track -> track.autotune?.let { track.copy(autotune = change(it)) } ?: track }
+    }
+
     private fun close() {
         // The picker closes with the window.
         if (_state.value.picked != null) {
             cancelImport()
         }
+        search.cancel()
         player.close()
         number++
         history.clear()

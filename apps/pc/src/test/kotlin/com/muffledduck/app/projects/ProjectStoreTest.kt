@@ -818,7 +818,7 @@ class ProjectStoreTest {
         world.file("Jam", "project.muffledduck.saving").writeText("half")
     }
 
-    private val newer = "MuffledDuck project\nversion=2\nend\n"
+    private val newer = "MuffledDuck project\nversion=3\nend\n"
 
     @Test
     fun aDamagedProjectIsOnlyRead() {

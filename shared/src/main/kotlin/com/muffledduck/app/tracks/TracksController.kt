@@ -90,6 +90,12 @@ class TracksController(
 
     private val search = NoteSearch(pitchEngine, scope, workDispatcher, postToMain, log)
 
+    /** The files whose notes could not be searched for a window opened from a file. */
+    private val unsearchable = mutableSetOf<File>()
+
+    /** How many recordings the search of an opened window began with. */
+    private var toSearch = 0
+
     private val player = TrackPlayer(
         engine, previewFile, playback, scope, engineDispatcher, postToMain, log,
         object : TrackPlayer.Listener {
@@ -151,6 +157,8 @@ class TracksController(
             updateUsed()
         }
 
+        override fun searchNotes() = this@TracksController.searchNotes()
+
         override fun show(next: TracksState, unopened: Set<File>) {
             if (state.tracks.isNotEmpty()) {
                 close()
@@ -202,7 +210,9 @@ class TracksController(
     /** Closes the window, at once if nothing would be lost; otherwise it asks. */
     fun leave() {
         val s = _state.value
-        if (s.blocked || s.exporting || s.saving || s.finding != null || s.question != null || s.naming != null ||
+        // The search of a window just opened is part of its opening: it can be left.
+        val searching = s.finding != null && !s.searchingOpened
+        if (s.blocked || s.exporting || s.saving || searching || s.question != null || s.naming != null ||
             (s.tracks.isEmpty() && !s.opening)
         ) {
             return
@@ -268,7 +278,8 @@ class TracksController(
     /** Opens the project [name], in place of a window with nothing to lose; otherwise it asks first. */
     fun openProject(name: String) {
         val s = _state.value
-        if (projects == null || s.blocked || s.exporting || s.saving || s.busy || s.opening) {
+        val searching = s.finding != null && !s.searchingOpened
+        if (projects == null || s.blocked || s.exporting || s.saving || s.busy || s.opening || searching) {
             return
         }
         closePicker()
@@ -612,11 +623,17 @@ class TracksController(
         playChanged()
         if (track.autotune == null) {
             turnOn(track, a4Hz)
+        } else {
+            searchAgain(track)
         }
     }
 
-    /** A search is given up. At any time. */
+    /** A search for a track is given up; that of a window just opened goes on. At any time. */
     fun closeAutotune() {
+        if (_state.value.searchingOpened) {
+            _state.value = _state.value.copy(autotuneOpen = false)
+            return
+        }
         search.cancel()
         _state.value = _state.value.copy(autotuneOpen = false, finding = null)
     }
@@ -641,6 +658,9 @@ class TracksController(
             Step(s.tracks, track.id, s.selection, switched = true, sounds = project.sounds), tracks,
         )
         publish(cleared(s).copy(tracks = tracks, undoable = !history.isEmpty))
+        if (on) {
+            searchAgain(track)
+        }
     }
 
     /** Null: all 12 notes. */
@@ -683,7 +703,11 @@ class TracksController(
             question = s.question.takeUnless { value },
             naming = s.naming.takeUnless { value },
             finding = s.finding.takeUnless { value },
+            searchingOpened = s.searchingOpened && !value,
         )
+        if (!value) {
+            searchNotes()
+        }
     }
 
     /** audio-control thread. */
@@ -843,7 +867,68 @@ class TracksController(
         val track = checkNotNull(s.current)
         val map = checkNotNull(s.pitchMaps.of(track))
         val autotune = change(NoteBars.chosen(NoteBars.of(track, map), s.selection), track, map) ?: return
+        // More could not be saved: a file of a project has a limit.
+        if (autotune.fixes.size > MAX_FIXES) {
+            return
+        }
         alter(track.id) { it.copy(autotune = autotune) }
+    }
+
+    /** For a track with an autotune whose notes a search could not give. */
+    private fun searchAgain(track: Track) {
+        unsearchable.remove(track.recording.file)
+        searchNotes()
+    }
+
+    /**
+     * A window opened from a file has autotunes without their notes (ADR 0014: a track whose autotune is on has its
+     * map): they are searched, and until then the window is not ready. A take gives the search up, and this is called
+     * again when it ends. Nothing while another search runs.
+     */
+    private fun searchNotes() {
+        if (_state.value.finding == null) {
+            toSearch = unsearched().size
+            searchNext()
+        }
+    }
+
+    /** One track of each recording to search. Not those of sounds that did not open. */
+    private fun unsearched(): List<Track> {
+        val s = _state.value
+        if (s.blocked) {
+            return emptyList()
+        }
+        return s.tracks
+            .filter { it.autotune != null && s.pitchMaps.of(it) == null }
+            .filterNot { it.recording.file in project.unopened || it.recording.file in unsearchable }
+            .distinctBy { it.recording.file }
+    }
+
+    private fun searchNext() {
+        val left = unsearched()
+        val track = left.firstOrNull()
+        if (track == null) {
+            _state.value = _state.value.copy(finding = null, searchingOpened = false)
+            return
+        }
+        pause()
+        val total = maxOf(toSearch, left.size)
+        val done = total - left.size
+        _state.value = _state.value.copy(finding = done * 100 / total, searchingOpened = true)
+        search.start(
+            track,
+            onProgress = { _state.value = _state.value.copy(finding = (done * 100 + it) / total) },
+            onDone = { map ->
+                val s = _state.value
+                if (map == null) {
+                    unsearchable.add(track.recording.file)
+                    _state.value = s.copy(problem = TracksProblem.SoundGone(track.recording.name))
+                } else {
+                    _state.value = s.copy(pitchMaps = s.pitchMaps + (track.recording.file to map))
+                }
+                searchNext()
+            },
+        )
     }
 
     private fun close() {
@@ -852,6 +937,7 @@ class TracksController(
             cancelImport()
         }
         search.cancel()
+        unsearchable.clear()
         player.close()
         number++
         history.clear()
@@ -1066,6 +1152,7 @@ class TracksController(
                 problem = gone?.let { TracksProblem.SoundGone(it) },
             ),
         )
+        searchNotes()
     }
 
     /** The cursor follows the sound, and the view with it unless it was scrolled away. */

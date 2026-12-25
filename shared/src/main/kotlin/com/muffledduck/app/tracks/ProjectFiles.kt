@@ -298,7 +298,7 @@ class ProjectFiles internal constructor(
                 id, sound, saved.sampleRate, saved.recordedFrames,
                 shape?.minFrames ?: ((saved.sampleRate + 10) / 20L),
                 saved.scale / 1000f, saved.edits, numFrames = frames, start = saved.start, levelDb = saved.levelDb,
-                muted = saved.muted,
+                muted = saved.muted, autotune = saved.autotune,
             )
         }
         return Shown(tracks, shapes, unopened, cannotOpen.distinct())

@@ -314,7 +314,8 @@ private fun TopBar(
     val projects = state.hasProjects
     val bar = Modifier.fillMaxWidth().padding(start = 4.dp, end = if (projects) 4.dp else 12.dp, top = 4.dp)
     val back = @Composable {
-        val leaves = !state.blocked && !state.exporting && !state.saving && state.finding == null
+        val leaves = !state.blocked && !state.exporting && !state.saving &&
+            (state.finding == null || state.searchingOpened)
         IconAction(phrase(Phrases.tracksClose), "tracks_back", leaves, tracks::leave) { color ->
             val line = 2.dp.toPx()
             val tip = Offset(0f, size.height / 2)

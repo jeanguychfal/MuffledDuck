@@ -58,14 +58,27 @@ internal object NoteBars {
                 },
             )
         }
-        return EditedTime.pieces(track.recordedFrames, track.edits).flatMap { piece ->
-            notes.mapNotNull {
-                val first = maxOf(it.range.first, piece.recorded)
-                val end = minOf(it.range.end, piece.recorded + piece.length)
-                val shift = piece.first - piece.recorded
-                if (end > first) it.copy(range = FrameRange(first + shift, end + shift)) else null
+        return EditedTime.pieces(track.recordedFrames, track.edits).flatMap { barsIn(it, notes) }
+    }
+
+    /**
+     * What [piece] has of [notes], at its place in the edited sound. With copies there are thousands of pieces: the
+     * first note of each is found by bisection. Notes are in order, and so are their ends.
+     */
+    private fun barsIn(piece: Piece, notes: List<NoteBar>): List<NoteBar> {
+        // Never found: what comes back is where the first note that ends after the start of the piece is.
+        var index = -(notes.binarySearch { if (it.range.end <= piece.recorded) -1 else 1 } + 1)
+        val shift = piece.first - piece.recorded
+        val bars = mutableListOf<NoteBar>()
+        while (index < notes.size && notes[index].range.first < piece.recorded + piece.length) {
+            val note = notes[index++]
+            val first = maxOf(note.range.first, piece.recorded)
+            val end = minOf(note.range.end, piece.recorded + piece.length)
+            if (end > first) {
+                bars.add(note.copy(range = FrameRange(first + shift, end + shift)))
             }
         }
+        return bars
     }
 
     /** The notes with a bar whose middle is in [selection]. */

@@ -33,7 +33,7 @@ internal object Placing {
         return track.copy(
             edits = track.edits + edit,
             numFrames = numFrames,
-            start = track.start + TimeLine.ticks(removedBefore, track.sampleRate),
+            start = track.ticksAt(removedBefore),
         )
     }
 
@@ -45,5 +45,5 @@ internal object Placing {
     }
 
     private fun latestStart(track: Track): Long =
-        maxOf(0, TimeLine.LONGEST - TimeLine.ticks(track.numFrames, track.sampleRate))
+        maxOf(0, TimeLine.LONGEST - track.ticks(track.numFrames))
 }

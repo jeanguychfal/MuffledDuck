@@ -72,6 +72,31 @@ class PlacingTest {
 
     private fun edit(kind: EditKind, first: Long, end: Long) = Edit(kind, FrameRange(first, end))
 
+    @Test
+    fun aRepeatMakesTheTrackLongerByItsCopiesAndMovesNeitherItsStartNorTheOthers() {
+        val track = track(1, 10, start = SECOND)
+        val every = 30_000L
+        val repeated = Edit(EditKind.Repeat, FrameRange(48_000, 72_000), 3, every)
+        val length = checkNotNull(lengthAfter(track.numFrames, listOf(repeated)))
+        assertEquals(track.numFrames + 3 * every, length)
+        val altered = Placing.edited(track, repeated, length)
+        assertEquals(track.start, altered.start)
+        assertEquals(track.end + track.ticks(3 * every), altered.end)
+        assertEquals(listOf(repeated), altered.edits)
+    }
+
+    @Test
+    fun theFramesAndTicksOfATrackAreThoseOfItsRateFromItsStart() {
+        val track = track(1, 10, start = SECOND)
+        assertEquals(SECOND / 2, track.ticks(24_000))
+        assertEquals(24_000, track.frames(SECOND / 2))
+        assertEquals(-24_000, track.frames(-SECOND / 2))
+        assertEquals(SECOND * 3 / 2, track.ticksAt(24_000))
+        assertEquals(24_000, track.frameAt(SECOND * 3 / 2))
+        assertEquals("before the track", -48_000, track.frameAt(0))
+        assertEquals(track.ticksAt(track.numFrames), track.end)
+    }
+
     /** The frame of the mix at [rate] where [frame] of the sound of [track] is heard. */
     private fun mixFrame(track: Track, frame: Long, rate: Int): Long =
         TimeLine.frames(track.start + TimeLine.ticks(frame, track.sampleRate), rate)

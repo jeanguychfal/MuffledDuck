@@ -66,6 +66,7 @@ import com.muffledduck.app.tracks.TICKS_PER_SECOND
 import com.muffledduck.app.tracks.TimeLine
 import com.muffledduck.app.tracks.Track
 import com.muffledduck.app.tracks.TracksState
+import com.muffledduck.app.tracks.frames
 import com.muffledduck.app.ui.Phrases
 import com.muffledduck.app.ui.phrase
 import com.muffledduck.app.ui.tuner.dimColor
@@ -392,8 +393,8 @@ private fun LaneShape(track: Track, peaks: FloatArray, view: FrameRange, start: 
     val span = maxOf(1, view.end - view.first)
     // Where the shape is computed: the track's start, moved by the whole views that the drag has passed.
     val anchor = track.start + (start - track.start) / (span + 1) * span
-    val first = TimeLine.frames(view.first - anchor, track.sampleRate)
-    val length = TimeLine.frames(view.end - anchor, track.sampleRate) - first
+    val first = track.frames(view.first - anchor)
+    val length = track.frames(view.end - anchor) - first
     val around = FrameRange(first - length, first + 2 * length)
     Box(
         Modifier.fillMaxSize()

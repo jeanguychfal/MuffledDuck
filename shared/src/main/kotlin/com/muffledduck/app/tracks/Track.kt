@@ -4,8 +4,16 @@ import com.muffledduck.app.edit.EditKind
 import com.muffledduck.app.edit.FrameRange
 import com.muffledduck.app.record.Recording
 
-/** An edit of a track. [range] is in frames of the sound that the edits before it leave. */
-data class Edit(val kind: EditKind, val range: FrameRange)
+/** The limits of the edits of a track. */
+const val MAX_EDITS = 1000
+const val MAX_COPIES = 99
+
+/**
+ * An edit of a track. [range] is in frames of the sound that the edits before it leave. A Repeat puts [copies] of it
+ * after it, [every] frames from the start of one to that of the next: at least the length of [range], and what is
+ * more is silence.
+ */
+data class Edit(val kind: EditKind, val range: FrameRange, val copies: Int = 0, val every: Long = 0)
 
 /**
  * A recording placed in the window: what project files will save, but the [id] and the [scale]. [recordedFrames] are
@@ -28,8 +36,25 @@ data class Track(
     val autotune: Autotune? = null,
 ) {
     /** In ticks. */
-    val end: Long get() = start + TimeLine.ticks(numFrames, sampleRate)
+    val end: Long get() = ticksAt(numFrames)
 }
+
+/*
+ * The only places that turn frames of the edited sound of a track into ticks of the time line and back: what changes
+ * how long a sound is heard changes these.
+ */
+
+/** The ticks that [frames] of the sound of this track last. */
+fun Track.ticks(frames: Long): Long = TimeLine.ticks(frames, sampleRate)
+
+/** The frames of the sound of this track that [ticks] last; negative too. */
+fun Track.frames(ticks: Long): Long = TimeLine.frames(ticks, sampleRate)
+
+/** Where [frame] of the sound of this track is on the time line. */
+fun Track.ticksAt(frame: Long): Long = start + ticks(frame)
+
+/** The frame of the sound of this track at [ticks] of the time line: below 0 or past the end where it has no sound. */
+fun Track.frameAt(ticks: Long): Long = frames(ticks - start)
 
 /** The frames of a sound of [recordedFrames] after its [edits]. Null: an edit is out of the sound. */
 internal fun lengthAfter(recordedFrames: Long, edits: List<Edit>): Long? {
@@ -43,6 +68,7 @@ internal fun lengthAfter(recordedFrames: Long, edits: List<Edit>): Long? {
             EditKind.Trim -> end - first
             EditKind.Cut -> length - (end - first)
             EditKind.FadeIn, EditKind.FadeOut -> length
+            EditKind.Repeat -> length + edit.copies * edit.every
         }
     }
     return length

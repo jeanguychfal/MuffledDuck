@@ -1,0 +1,305 @@
+package com.muffledduck.app.projects
+
+import com.muffledduck.app.fakes.FakeDisk
+import com.muffledduck.app.fakes.Stopped
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
+
+/**
+ * The app ended before, during and after every operation of each action, and of the recovery that follows (AC15);
+ * each operation failing once (AC16). A project is then as before or as after, never otherwise.
+ */
+class ProjectCrashTest {
+    @get:Rule
+    val temporary = TemporaryFolder()
+
+    private val project = ProjectWorld.PROJECT
+
+    private class Scenario(
+        /** Makes what is there before, and answers the action. */
+        val prepare: (ProjectWorld) -> (ProjectStore) -> Unit,
+        val private: Boolean = false,
+    )
+
+    private fun jam(world: ProjectWorld): SaveOutcome.Saved {
+        val saved = world.save(
+            world.store(),
+            world.request("Jam", listOf(world.copy("guitar"), world.copy("sax")), used = listOf(0)),
+        )
+        world.putUsersFiles("Jam")
+        return saved
+    }
+
+    private fun replaced(world: ProjectWorld): Pair<SaveOutcome.Saved, SaveOutcome.Saved> {
+        val first = jam(world)
+        val second = world.save(
+            world.store(),
+            world.request(
+                "Jam",
+                listOf(world.write("guitar", "edited"), world.keep(first.sounds[1])),
+                isNew = false,
+                revision = 2,
+            ),
+        )
+        return first to second
+    }
+
+    private fun saving(request: SaveRequest): (ProjectStore) -> Unit = { store -> store.save(request) {} }
+
+    private val firstSave = Scenario({ world ->
+        saving(world.request("Jam", listOf(world.copy("guitar"), world.copy("sax"))))
+    })
+    private val laterSave = Scenario({ world ->
+        val first = jam(world)
+        saving(
+            world.request(
+                "Jam",
+                first.sounds.map { world.keep(it) } + world.copy("drums"),
+                isNew = false,
+                revision = 2,
+            ),
+        )
+    })
+    private val replace = Scenario({ world ->
+        val first = jam(world)
+        saving(
+            world.request(
+                "Jam",
+                listOf(world.write("guitar", "edited"), world.keep(first.sounds[1])),
+                isNew = false,
+                revision = 2,
+            ),
+        )
+    })
+    private val saveAs = Scenario({ world ->
+        val first = jam(world)
+        saving(world.request("Other", first.sounds.map { ProjectSound(it, Make.Copy) }, revision = 2))
+    })
+    private val undoThenSave = Scenario({ world ->
+        val (first, _) = replaced(world)
+        saving(world.request("Jam", first.sounds.map { world.keep(it) }, isNew = false, revision = 3))
+    })
+    private val tidy = Scenario({ world ->
+        replaced(world)
+        val action: (ProjectStore) -> Unit = { it.tidy("Jam") }
+        action
+    })
+    private val delete = Scenario({ world ->
+        replaced(world)
+        val action: (ProjectStore) -> Unit = { it.delete("Jam") }
+        action
+    })
+    private val removeUnused = Scenario({ world ->
+        jam(world)
+        val action: (ProjectStore) -> Unit = { it.removeUnused("Jam") }
+        action
+    })
+    private val deleteDamaged = Scenario({ world ->
+        jam(world)
+        world.file("Jam", project).writeText("damaged")
+        val action: (ProjectStore) -> Unit = { it.delete("Jam") }
+        action
+    }, private = true)
+
+    private var worlds = 0
+
+    private fun world() = ProjectWorld(temporary.newFolder("world${worlds++}"))
+
+    /** What opens: for each project, its document but the time and the leftovers, and what its sounds hold. */
+    private fun view(world: ProjectWorld, private: Boolean): Map<String, String> {
+        val store = world.store(private = private)
+        return store.list().associate { entry ->
+            entry.name to when (val opened = store.open(entry.name)) {
+                is OpenedProject.Read -> {
+                    val document = opened.document.copy(savedAtMs = 0, leftovers = emptyList())
+                    val sounds = opened.sounds.map { if (it.file.isFile) it.file.readText() else "missing" }
+                    "$document $sounds"
+                }
+                else -> opened.javaClass.simpleName
+            }
+        }
+    }
+
+    /** After a recovery: nothing of the app is left that no project lists, and no leftover. */
+    private fun checkClean(world: ProjectWorld, private: Boolean, at: String) {
+        val users = setOf("mine.wav", "notes.txt", "takes")
+        for (folder in world.projects.listFiles().orEmpty()) {
+            val names = folder.list()!!.toSet() - users
+            if (folder.name == "Jam" && File(folder, "notes.txt").exists()) {
+                assertEquals("$at: the user's files", 4, world.usersFiles("Jam").size)
+                assertEquals("$at: the user's files", "my own sound", File(folder, "mine.wav").readText())
+                assertEquals("$at: the user's files", "my own take", File(folder, "takes/one.wav").readText())
+            }
+            if (File(folder, project).isFile) {
+                val read = ProjectText.read(File(folder, project).readBytes(), TextKind.Project)
+                if (read is ReadText.Read) {
+                    assertEquals("$at: leftovers", emptyList<OwnedFile>(), read.document.leftovers)
+                    assertEquals("$at: files", read.document.sounds.map { it.file }.toSet() + project, names)
+                } else {
+                    assertTrue("$at: a damaged project of the phone", private)
+                }
+            } else {
+                assertEquals("$at: a folder without a project", emptySet<String>(), names)
+            }
+        }
+    }
+
+    private enum class When { Before, During, After }
+
+    private fun FakeDisk.stop(moment: When, at: Int) {
+        when (moment) {
+            When.Before -> stopBefore = at
+            When.During -> stopDuring = at
+            When.After -> stopAfter = at
+        }
+    }
+
+    /** True if the app was ended. */
+    private fun ended(action: () -> Unit): Boolean =
+        try {
+            action()
+            false
+        } catch (e: Stopped) {
+            true
+        }
+
+    private fun everyStop(scenario: Scenario) {
+        val whole = world()
+        val wholeDisk = FakeDisk(SystemDisk())
+        val action = scenario.prepare(whole)
+        val before = view(whole, scenario.private)
+        action(whole.store(wholeDisk, scenario.private))
+        val after = view(whole, scenario.private)
+        val count = wholeDisk.operations.size
+        assertTrue(count > 0)
+        for (at in 0 until count) {
+            for (moment in When.entries) {
+                val name = "$moment ${wholeDisk.operations[at]} ($at)"
+                // The operations of the recovery, and then each of them stopped.
+                val recovery = recoverAfter(scenario, at, moment, null, 0, before, after, name)
+                for (second in 0 until recovery) {
+                    for (again in When.entries) {
+                        recoverAfter(scenario, at, moment, again, second, before, after, "$name, recovery $again $second")
+                    }
+                }
+            }
+        }
+    }
+
+    private fun recoverAfter(
+        scenario: Scenario,
+        at: Int,
+        moment: When,
+        again: When?,
+        second: Int,
+        before: Map<String, String>,
+        after: Map<String, String>,
+        name: String,
+    ): Int {
+        val world = world()
+        val action = scenario.prepare(world)
+        val disk = FakeDisk(SystemDisk()).apply { stop(moment, at) }
+        assertTrue(name, ended { action(world.store(disk, scenario.private)) })
+        if (again != null) {
+            val stopping = FakeDisk(SystemDisk()).apply { stop(again, second) }
+            ended { world.store(stopping, scenario.private).recover(null) }
+        }
+        val recovery = FakeDisk(SystemDisk())
+        world.store(recovery, scenario.private).recover(null)
+        val now = view(world, scenario.private)
+        assertTrue("$name: neither before nor after: $now", now == before || now == after)
+        checkClean(world, scenario.private, name)
+        world.root.deleteRecursively()
+        return recovery.operations.size
+    }
+
+    @Test
+    fun aFirstSave() = everyStop(firstSave)
+
+    @Test
+    fun aLaterSaveWithANewSound() = everyStop(laterSave)
+
+    @Test
+    fun aReplace() = everyStop(replace)
+
+    @Test
+    fun aSaveAs() = everyStop(saveAs)
+
+    @Test
+    fun anUndoThenASave() = everyStop(undoThenSave)
+
+    @Test
+    fun aTidy() = everyStop(tidy)
+
+    @Test
+    fun aDelete() = everyStop(delete)
+
+    @Test
+    fun aRemoveOfUnusedSounds() = everyStop(removeUnused)
+
+    @Test
+    fun aDeleteOfADamagedProjectOnThePhone() = everyStop(deleteDamaged)
+
+    private fun everyFailure(scenario: Scenario) {
+        val whole = world()
+        val wholeDisk = FakeDisk(SystemDisk())
+        val action = scenario.prepare(whole)
+        val before = view(whole, scenario.private)
+        action(whole.store(wholeDisk, scenario.private))
+        val after = view(whole, scenario.private)
+        for (at in wholeDisk.operations.indices) {
+            val name = "failing ${wholeDisk.operations[at]} ($at)"
+            val world = world()
+            val again = scenario.prepare(world)
+            again(world.store(FakeDisk(SystemDisk()).apply { failAt = at }, scenario.private))
+            val failed = view(world, scenario.private)
+            assertTrue("$name: $failed", failed == before || failed == after)
+            if (failed == before) {
+                // Once there is space again, the same works.
+                again(world.store(private = scenario.private))
+                assertEquals(name, after, view(world, scenario.private))
+            }
+            world.store(private = scenario.private).recover(null)
+            assertEquals(name, after, view(world, scenario.private))
+            checkClean(world, scenario.private, name)
+            world.root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun aFailureInAFirstSave() = everyFailure(firstSave)
+
+    @Test
+    fun aFailureInALaterSave() = everyFailure(laterSave)
+
+    @Test
+    fun aFailureInAReplace() = everyFailure(replace)
+
+    @Test
+    fun aFailureInASaveAs() = everyFailure(saveAs)
+
+    @Test
+    fun aFailureInAnUndoThenASave() = everyFailure(undoThenSave)
+
+    @Test
+    fun aFailedSaveIsUndoneAtOnce() {
+        for (scenario in listOf(firstSave, laterSave, replace)) {
+            val whole = world()
+            val disk = FakeDisk(SystemDisk())
+            scenario.prepare(whole)(whole.store(disk))
+            val replaced = disk.operations.indexOfFirst { it.endsWith(" project.muffledduck") }
+            for (at in 0..replaced) {
+                val world = world()
+                val action = scenario.prepare(world)
+                val before = world.snapshot(world.projects)
+                action(world.store(FakeDisk(SystemDisk()).apply { failAt = at }))
+                assertEquals("failing ${disk.operations[at]}", before, world.snapshot(world.projects))
+                world.root.deleteRecursively()
+            }
+        }
+    }
+}

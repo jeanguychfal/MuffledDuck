@@ -1,7 +1,5 @@
 package com.muffledduck.app.ui.tracks
 
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -31,22 +30,12 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.PointerInputChange
-import androidx.compose.ui.input.pointer.PointerType
-import androidx.compose.ui.input.pointer.isPrimaryPressed
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.CustomAccessibilityAction
-import androidx.compose.ui.semantics.ProgressBarRangeInfo
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.customActions
-import androidx.compose.ui.semantics.disabled
-import androidx.compose.ui.semantics.progressBarRangeInfo
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.setProgress
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
@@ -67,7 +56,7 @@ import com.muffledduck.app.tracks.NoteBar
 import com.muffledduck.app.tracks.NoteBars
 import com.muffledduck.app.tracks.NoteRules
 import com.muffledduck.app.tracks.PitchMap
-import com.muffledduck.app.tracks.TICKS_PER_SECOND
+import com.muffledduck.app.tracks.Reach
 import com.muffledduck.app.tracks.TimeLine
 import com.muffledduck.app.tracks.Track
 import com.muffledduck.app.tracks.TracksState
@@ -87,6 +76,11 @@ private val LEAST_BAR = 8.dp
 private val BAR_CORNER = 2.dp
 private val HOLLOW_LINE = 1.5.dp
 private val DOT_RADIUS = 2.5.dp
+
+/** A bar narrower than this would be mostly erased by the dot: the dot goes above it, and hollow is two edges. */
+private val NARROW_BAR = 7.dp
+private val NARROW_EDGE = 2.dp
+private val DOT_GAP = 1.5.dp
 private val PLAYED_LINE = 1.dp
 
 /** Points of the line of the pitch played are at least this far apart, in pixels. */
@@ -112,11 +106,6 @@ private val BAR_REACH = 24.dp
 /** A finger moves at least this far for one semitone. */
 private val LEAST_SEMITONE = 16.dp
 
-/** A drag ends this near an end of the sound: it goes there. */
-private val SNAP = 8.dp
-
-/** More than any move: what is left of it is as far as the notes go. */
-private const val FARTHEST = 1000
 
 /** "C♯4", for a MIDI number: C4 is 60. */
 internal fun noteName(midi: Int): String = Note.entries[midi.mod(12)].sharpName + (midi.floorDiv(12) - 1)
@@ -249,6 +238,9 @@ internal fun TrackNotes(
     val noteActions = rememberUpdatedState(
         NoteActions(onMove, onDragged, hold = { held = it }, preview = { moving = it }),
     )
+    val ongoing = remember { Ongoing() }
+    // Told at once, not at the next move of the finger.
+    SideEffect { ongoing.drag?.seen(state) }
     val colors = noteColors()
     val cursorColor = MaterialTheme.colorScheme.onSurface
     val at = cursor.collectAsState()
@@ -271,7 +263,20 @@ internal fun TrackNotes(
         }
         Box(
             Modifier.fillMaxWidth().weight(1f).testTag("notes_drawing")
-                .noteGestures(current, cursor, drawnBars, drawnRows, actions, noteActions)
+                .gestures(current, cursor, actions) { down, start, track, at ->
+                    val geometry = NoteGeometry(
+                        start.view, track, drawnRows.value, size.width.toFloat(), size.height.toFloat(), this,
+                    )
+                    val bars = drawnBars.value
+                    val hit = if (start.notesCanChange) {
+                        barAt(geometry, bars, down.position, BAR_REACH.toPx())
+                    } else {
+                        null
+                    }
+                    noteActions.value.hold(geometry.rows)
+                    NoteDrag(start, track, at, down, bars, hit, geometry.row, noteActions, ongoing)
+                        .also { ongoing.drag = it }
+                }
                 .wheel(current, actions),
         ) {
             if (track != null && map != null) {
@@ -284,8 +289,8 @@ internal fun TrackNotes(
                         clipRect(left = geometry.left, right = geometry.right) {
                             for (shown in bars) {
                                 val midi = moving[shown.bar.note]
-                                // A note being moved is drawn as it will be: placed by hand.
-                                val heard = midi?.toDouble() ?: shown.bar.heard
+                                // A note being moved is drawn as it will be: placed by hand. Past the rows, on the last.
+                                val heard = midi?.coerceIn(geometry.rows)?.toDouble() ?: shown.bar.heard
                                 val kind = if (midi != null) BarKind.ByHand else shown.bar.kind
                                 drawNote(geometry, shown, map, heard, kind, on, chosen, colors)
                             }
@@ -293,7 +298,7 @@ internal fun TrackNotes(
                     },
                 )
                 // A layer of its own: it moves while playing.
-                Spacer(Modifier.fillMaxSize().drawBehind { drawCursor(state.view, at.value, cursorColor) })
+                Spacer(Modifier.fillMaxSize().graphicsLayer().drawBehind { drawCursor(state.view, at.value, cursorColor) })
             }
             SpokenNotes(state, cursor, bars, actions)
         }
@@ -359,23 +364,41 @@ private fun DrawScope.drawNote(
     val solid = if (shown.bar.note in chosen) colors.chosen else colors.bar
     val color = if (on) solid else solid.copy(alpha = DIMMED_ALPHA)
     val corner = CornerRadius(BAR_CORNER.toPx())
-    if (kind == BarKind.Original) {
+    // Of what is seen of the bar.
+    val from = maxOf(rect.left, geometry.left)
+    val to = minOf(rect.right, geometry.right)
+    val narrow = to - from < NARROW_BAR.toPx()
+    if (kind != BarKind.Original) {
+        drawRoundRect(color, rect.topLeft, rect.size, corner)
+    } else if (narrow) {
+        val edge = Size(rect.width, NARROW_EDGE.toPx())
+        drawRect(color, rect.topLeft, edge)
+        drawRect(color, Offset(rect.left, rect.bottom - edge.height), edge)
+    } else {
         val line = HOLLOW_LINE.toPx()
         val inside = rect.deflate(line / 2)
         drawRoundRect(color, inside.topLeft, inside.size, corner, style = Stroke(line))
-    } else {
-        drawRoundRect(color, rect.topLeft, rect.size, corner)
     }
-    drawPlayed(geometry, shown, map, if (on) colors.played else colors.played.copy(alpha = DIMMED_ALPHA))
+    val played = playedPath(geometry, shown, map)
+    val stroke = Stroke(PLAYED_LINE.toPx())
+    drawPath(played, if (on) colors.played else colors.played.copy(alpha = DIMMED_ALPHA), style = stroke)
+    if (kind != BarKind.Original) {
+        // Over the filled bar, the color of the dot.
+        clipRect(rect.left, rect.top, rect.right, rect.bottom) { drawPath(played, colors.surface, style = stroke) }
+    }
     if (kind == BarKind.ByHand) {
-        // In the middle of what is seen of the bar, over the line.
-        val middle = (maxOf(rect.left, geometry.left) + minOf(rect.right, geometry.right)) / 2
-        drawCircle(colors.surface, DOT_RADIUS.toPx(), Offset(middle, rect.center.y))
+        val middle = (from + to) / 2
+        val radius = DOT_RADIUS.toPx()
+        if (narrow) {
+            drawCircle(color, radius, Offset(middle, rect.top - DOT_GAP.toPx() - radius))
+        } else {
+            drawCircle(colors.surface, radius, Offset(middle, rect.center.y))
+        }
     }
 }
 
 /** The pitch played along the bar: one point for each 2 px at most. */
-private fun DrawScope.drawPlayed(geometry: NoteGeometry, shown: ShownBar, map: PitchMap, color: Color) {
+private fun DrawScope.playedPath(geometry: NoteGeometry, shown: ShownBar, map: PitchMap): Path {
     val note = map.notes[shown.bar.note]
     // From the tuning of the map, 440 Hz, to that of the track.
     val offset = note.midi - shown.bar.played
@@ -401,84 +424,34 @@ private fun DrawScope.drawPlayed(geometry: NoteGeometry, shown: ShownBar, map: P
         }
         drawnAt = x
     }
-    drawPath(path, color, style = Stroke(PLAYED_LINE.toPx()))
+    return path
 }
 
 /**
- * What the screen reader has in place of the drawing: the slider of the cursor with the actions of the waveform, and
- * one that chooses the note at the cursor. A node of its own, as on the waveform: only it follows the cursor.
+ * The spoken node of the waveform, under the name of the notes, with first the action that chooses the note at the
+ * cursor. A composable of its own: only it follows the cursor.
  */
 @Composable
-private fun SpokenNotes(
-    state: TracksState,
-    cursor: StateFlow<Long>,
-    bars: List<ShownBar>,
-    actions: State<Actions>,
-) {
+private fun SpokenNotes(state: TracksState, cursor: StateFlow<Long>, bars: List<ShownBar>, actions: State<Actions>) {
     val ticks by cursor.collectAsState()
     val track = state.current
-    val touchable = state.ready && track != null
-    val label = phrase(Phrases.waveformLabel, TimeLine.text(track?.let { it.end - it.start } ?: 0))
-    val selection = state.selection
-    val description = if (track == null || selection == null) {
-        phrase(Phrases.waveformPosition, TimeLine.text(ticks))
-    } else {
-        phrase(
-            Phrases.waveformPositionSelected, TimeLine.text(ticks),
-            TimeLine.text(track.ticksOf(selection.first)), TimeLine.text(track.ticksOf(selection.end)),
-        )
-    }
-    val startHere = phrase(Phrases.selectionStartHere)
-    val endHere = phrase(Phrases.selectionEndHere)
-    val remove = phrase(Phrases.selectionRemove)
     val choose = phrase(Phrases.autotuneChooseHere)
     val here = if (track != null && state.notesCanChange) {
-        val frame = track.frameOf(ticks)
-        bars.firstOrNull { frame >= it.bar.range.first && frame < it.bar.range.end }?.bar
+        val frame = track.frameAt(ticks)
+        bars.firstOrNull { frame >= it.bar.range.first && frame < it.bar.range.end }?.bar?.let { noteRange(it, track) }
     } else {
         null
     }
-    fun action(name: String, act: (Track) -> Unit) = CustomAccessibilityAction(name) {
-        if (touchable && track != null) {
-            act(track)
-        }
-        touchable
-    }
-    Spacer(
-        Modifier.fillMaxSize().testTag("notes").semantics {
-            contentDescription = label
-            if (!touchable) {
-                disabled()
+    val first = listOfNotNull(
+        here?.let { range ->
+            CustomAccessibilityAction(choose) {
+                actions.value.select(range)
+                true
             }
-            stateDescription = description
-            // In seconds.
-            progressBarRangeInfo = ProgressBarRangeInfo(seconds(ticks), 0f..seconds(state.whole))
-            setProgress { wanted ->
-                if (touchable) {
-                    val to = (wanted.toDouble() * TICKS_PER_SECOND).roundToLong().coerceIn(0, state.whole)
-                    actions.value.tap(to)
-                }
-                touchable
-            }
-            customActions = listOfNotNull(
-                here?.let { bar -> action(choose) { actions.value.select(noteRange(bar, it)) } },
-                action(startHere) {
-                    actions.value.select(
-                        Selections.startHere(state.selection, it.frameOf(cursor.value), it.numFrames, it.minFrames),
-                    )
-                },
-                action(endHere) {
-                    actions.value.select(
-                        Selections.endHere(state.selection, it.frameOf(cursor.value), it.numFrames, it.minFrames),
-                    )
-                },
-                action(remove) { actions.value.removeSelection() },
-            )
         },
     )
+    Spoken(state, cursor, actions, tag = "notes", name = Phrases.autotuneNotesLabel, first = first)
 }
-
-private fun seconds(ticks: Long): Float = (ticks.toDouble() / TICKS_PER_SECOND).toFloat()
 
 private class NoteActions(
     val move: (Int) -> Unit,
@@ -486,6 +459,11 @@ private class NoteActions(
     val hold: (IntRange?) -> Unit,
     val preview: (Map<Int, Int>) -> Unit,
 )
+
+/** The drag of the finger that is down, so that the composition can tell it what changed. */
+private class Ongoing {
+    var drag: NoteDrag? = null
+}
 
 /** The part of the sound that choosing [bar] selects. */
 private fun noteRange(bar: NoteBar, track: Track): FrameRange =
@@ -501,94 +479,92 @@ private fun barAt(geometry: NoteGeometry, bars: List<ShownBar>, position: Offset
     }.minByOrNull { it.second }?.first
 
 /**
- * How far [notes] can be moved by hand: where each is moved from, and the semitones down and up that they can go
- * together. Asked from NoteBars, which alone says what a move does.
- */
-private class MoveLimits(private val from: Map<Int, Int>, private val semitones: IntRange) {
-    fun within(by: Int): Int = by.coerceIn(semitones)
-
-    /** The MIDI number of each note after a move [by] semitones; empty: nothing moves. */
-    fun moved(by: Int): Map<Int, Int> = if (by == 0) emptyMap() else from.mapValues { it.value + by }
-
-    companion object {
-        fun of(notes: Set<Int>, track: Track, map: PitchMap): MoveLimits {
-            fun after(by: Int): Map<Int, Int>? = NoteBars.moved(notes, by, track, map)?.let { autotune ->
-                notes.associateWith { NoteRules.fixOf(map.notes[it], map, autotune.fixes)!!.midi!! }
-            }
-            val from = after(1)?.mapValues { it.value - 1 } ?: after(-1)?.mapValues { it.value + 1 }
-                ?: return MoveLimits(emptyMap(), 0..0)
-            val note = notes.first()
-            val down = after(-FARTHEST)?.let { it.getValue(note) - from.getValue(note) } ?: 0
-            val up = after(FARTHEST)?.let { it.getValue(note) - from.getValue(note) } ?: 0
-            return MoveLimits(from, down..up)
-        }
-    }
-}
-
-/**
- * What one finger, or the mouse, does from [down] on. A drag on [hit], a bar, that is more vertical than horizontal
- * moves notes; any other drag selects, and a tap chooses [hit] or does what it does on the waveform. [start] is the
- * window at that moment, [track] its current track and [cursor] the cursor.
+ * What one finger, or the mouse, does from [down] on: [Drag], as on the waveform without its grips, and two things
+ * more. A drag on [hit], a bar, that is more vertical than horizontal moves notes, and a tap on [hit] chooses it. It is
+ * given up if the track, or a selection that it did not ask for, changes before the release.
  */
 private class NoteDrag(
     private val start: TracksState,
     private val track: Track,
-    private val cursor: Long,
+    cursor: Long,
     private val down: PointerInputChange,
     private val bars: List<ShownBar>,
     private val hit: NoteBar?,
     /** Of the drawing, when the finger went down. */
     private val row: Float,
-) {
+    private val notes: State<NoteActions>,
+    private val ongoing: Ongoing,
+) : FingerDrag {
+    private val drag = Drag(start, track, cursor, down, grip = null)
+
+    /** Past the slop: not a tap any more. */
     private var moved = false
-    private var selecting = false
 
     /** Set once the drag is one that moves notes. */
-    private var limits: MoveLimits? = null
+    private var reach: Reach? = null
 
     /** The height the semitones are counted from: where the drag was recognized. */
     private var from = 0f
     private var by = 0
     private var reported: Int? = null
 
-    /** The selection last asked for. */
-    private var sent: FrameRange? = null
-    private var changed = false
-    private var anchor = 0L
+    /** The selection that the drag asked for last, and the last one seen in the window. */
+    private var asked: FrameRange? = start.selection
+    private var seen: FrameRange? = start.selection
+    private var over = false
 
-    fun move(scope: AwaitPointerEventScope, position: Offset, state: TracksState, actions: Actions, notes: NoteActions) {
+    /** The window as it is now, after each change. */
+    fun seen(state: TracksState) {
+        if (over) {
+            return
+        }
+        if (state.current == track && (state.selection == asked || state.selection == seen)) {
+            seen = state.selection
+            return
+        }
+        over = true
+        clearPreview()
+    }
+
+    /** [actions], noting the selection that is asked for. */
+    private fun own(actions: Actions) = Actions(
+        actions.tap,
+        select = {
+            asked = it
+            actions.select(it)
+        },
+        removeSelection = {
+            asked = null
+            actions.removeSelection()
+        },
+        actions.show,
+    )
+
+    override fun move(scope: AwaitPointerEventScope, position: Offset, state: TracksState, actions: Actions) {
+        if (over) {
+            return
+        }
         val slop = scope.slop(down.type)
         val across = position.x - down.position.x
         val up = position.y - down.position.y
         if ((position - down.position).getDistance() > slop) {
             moved = true
         }
-        if (!selecting && limits == null) {
-            if (hit != null && abs(up) > slop && abs(up) > abs(across)) {
-                recognize(hit, state, actions)
-                from = down.position.y + if (up > 0) slop else -slop
-            } else if (abs(across) > slop) {
-                selecting = true
-                // Where the finger went down, on the view of that moment.
-                anchor = geometry(scope, start.view).frameAt(down.position.x)
-            }
+        if (reach == null && !drag.selecting && hit != null && abs(up) > slop && abs(up) > abs(across)) {
+            recognize(hit, state, own(actions))
+            from = down.position.y + if (up > 0) slop else -slop
         }
-        val limits = limits
-        if (limits != null) {
-            val semitone = maxOf(row, with(scope) { LEAST_SEMITONE.toPx() })
-            by = limits.within(((from - position.y) / semitone).roundToInt())
-            if (by != reported) {
-                reported = by
-                notes.preview(limits.moved(by))
-                notes.dragged(by)
-            }
-        } else if (selecting) {
-            val range = range(scope, position.x, state)
-            if (range == null) {
-                putBack(state, actions, notes)
-            } else {
-                send(range, actions)
-            }
+        val reach = reach
+        if (reach == null) {
+            drag.move(scope, position, state, own(actions))
+            return
+        }
+        val semitone = maxOf(row, with(scope) { LEAST_SEMITONE.toPx() })
+        by = ((from - position.y) / semitone).roundToInt().coerceIn(reach.by)
+        if (by != reported) {
+            reported = by
+            notes.value.preview(if (by == 0) emptyMap() else reach.from.mapValues { it.value + by })
+            notes.value.dragged(by)
         }
     }
 
@@ -599,173 +575,50 @@ private class NoteDrag(
         var chosen = NoteBars.chosen(all, start.selection)
         if (hit.note !in chosen) {
             val range = noteRange(hit, track)
-            actions.select(range)
-            // Not read back from the state: a second finger may come before the screen is redrawn.
-            changed = true
+            drag.send(range, actions)
             chosen = NoteBars.chosen(all, range)
         }
-        limits = MoveLimits.of(chosen, track, map)
+        reach = NoteBars.reach(chosen, track, map)
     }
 
-    /** A drag ends: the notes are moved, or the selection goes to a near end of the sound. Without one, a tap. */
-    fun release(
-        scope: AwaitPointerEventScope,
-        position: Offset,
-        state: TracksState,
-        actions: Actions,
-        notes: NoteActions,
-    ) {
-        if (limits != null) {
-            if (by != 0 && state.notesCanChange) {
-                notes.move(by)
-            }
+    override fun release(scope: AwaitPointerEventScope, position: Offset, state: TracksState, actions: Actions) {
+        if (over) {
             return
         }
-        if (!selecting) {
-            if (moved) {
-                return
+        // What follows from the release is the drag's own.
+        over = true
+        if (reach != null) {
+            if (by != 0) {
+                notes.value.move(by)
             }
-            if (hit != null) {
-                actions.select(noteRange(hit, track))
-            } else {
-                actions.tap(geometry(scope, state.view).frameAt(down.position.x))
-            }
-            return
+        } else if (hit != null && !moved) {
+            actions.select(noteRange(hit, track))
+        } else {
+            drag.release(scope, position, state, actions)
         }
-        val range = range(scope, position.x, state) ?: return
-        val drawn = maxOf(1f, scope.size.width - 2 * with(scope) { TIME_MARGIN.toPx() })
-        val near = with(scope) { SNAP.toPx() } / drawn * (state.view.end - state.view.first)
-        val within = TimeLine.frames(near.toLong(), track.sampleRate)
-        send(Selections.snapped(range, within, track.numFrames, track.minFrames), actions)
     }
 
-    /** The drag is over, or given up: nothing is being moved any more. */
-    fun end(notes: NoteActions) {
+    override fun putBack(state: TracksState, actions: Actions) {
+        if (over) {
+            return
+        }
+        over = true
+        clearPreview()
+        drag.putBack(state, actions)
+    }
+
+    override fun end() {
+        clearPreview()
+        notes.value.hold(null)
+        ongoing.drag = null
+    }
+
+    /** Nothing is drawn as being moved any more. */
+    private fun clearPreview() {
         if (reported != null) {
             reported = null
-            notes.preview(emptyMap())
-            notes.dragged(null)
-        }
-    }
-
-    /**
-     * A second finger, or a touch taken away: the move is given up, and the selection and the cursor of before the drag
-     * come back.
-     */
-    fun putBack(state: TracksState, actions: Actions, notes: NoteActions) {
-        end(notes)
-        if (!changed || !track.isStill(state.current)) {
-            return
-        }
-        changed = false
-        sent = null
-        val old = start.selection
-        if (old != null) {
-            actions.select(old)
-        } else {
-            actions.removeSelection()
-        }
-        if (old == null || (cursor >= track.ticksOf(old.first) && cursor < track.ticksOf(old.end))) {
-            actions.tap(cursor)
-        }
-    }
-
-    /** The selection for a finger at [x]; null: the drag covers no sound. */
-    private fun range(scope: AwaitPointerEventScope, x: Float, state: TracksState): FrameRange? {
-        val to = geometry(scope, state.view).frameAt(x)
-        if (maxOf(anchor, to) <= track.start || minOf(anchor, to) >= track.end) {
-            return null
-        }
-        return Selections.dragged(track.frameOf(anchor), track.frameOf(to), track.numFrames, track.minFrames)
-    }
-
-    private fun send(range: FrameRange, actions: Actions) {
-        if (range != sent) {
-            sent = range
-            changed = true
-            actions.select(range)
-        }
-    }
-
-    private fun geometry(scope: AwaitPointerEventScope, view: FrameRange) =
-        WaveformGeometry(view, scope.size.width.toFloat(), with(scope) { TIME_MARGIN.toPx() })
-}
-
-/** The time of [frame] of the sound of this track, on the time line. */
-private fun Track.ticksOf(frame: Long): Long = start + TimeLine.ticks(frame, sampleRate)
-
-/** The frame of the sound of this track at [ticks] of the time line: below 0 or past the end where it has no sound. */
-private fun Track.frameOf(ticks: Long): Long = TimeLine.frames(ticks - start, sampleRate)
-
-/** The sound that a gesture started on is still there, at the same place. */
-private fun Track.isStill(now: Track?): Boolean =
-    now != null && now.id == id && now.numFrames == numFrames && now.start == start
-
-/** Tap, drag to select or to move notes, and two fingers to zoom and scroll, as on the waveform. */
-private fun Modifier.noteGestures(
-    state: State<TracksState>,
-    cursor: StateFlow<Long>,
-    bars: State<List<ShownBar>>,
-    rows: State<IntRange>,
-    actions: State<Actions>,
-    notes: State<NoteActions>,
-): Modifier = pointerInput(cursor) {
-    awaitEachGesture {
-        val down = awaitFirstDown(requireUnconsumed = false)
-        val start = state.value
-        val track = start.current
-        val mouse = down.type == PointerType.Mouse
-        val touchable = start.ready && track != null
-        if (track == null || !touchable || (mouse && !currentEvent.buttons.isPrimaryPressed)) {
-            return@awaitEachGesture
-        }
-        val geometry = NoteGeometry(start.view, track, rows.value, size.width.toFloat(), size.height.toFloat(), this)
-        val hit = if (start.notesCanChange) barAt(geometry, bars.value, down.position, BAR_REACH.toPx()) else null
-        val drag = NoteDrag(start, track, cursor.value, down, bars.value, hit, geometry.row)
-        notes.value.hold(geometry.rows)
-        try {
-            var pinch: Pinch? = null
-            var event = currentEvent
-            while (true) {
-                val fingers = event.changes.filter { it.pressed }
-                val now = state.value
-                if (pinch != null || fingers.size >= 2) {
-                    if (pinch == null) {
-                        drag.putBack(now, actions.value, notes.value)
-                    }
-                    if (fingers.size >= 2 && now.ready) {
-                        if (pinch == null || !pinch.isOf(fingers)) {
-                            pinch = Pinch(this, fingers[0], fingers[1], now)
-                        } else {
-                            pinch.move(this, fingers[0], fingers[1], now, actions.value)
-                        }
-                    }
-                } else {
-                    val change = event.changes.firstOrNull { it.id == down.id }
-                    val released = change == null || !change.pressed || (mouse && !event.buttons.isPrimaryPressed)
-                    if (change != null && change.takenAway) {
-                        drag.putBack(now, actions.value, notes.value)
-                    } else if (change != null && now.ready && track.isStill(now.current)) {
-                        drag.move(this, change.position, now, actions.value, notes.value)
-                        if (released) {
-                            // The state as the drag left it: it may have chosen a note.
-                            drag.release(this, change.position, state.value, actions.value, notes.value)
-                        }
-                    }
-                    if (released) {
-                        event.changes.forEach { it.consume() }
-                        break
-                    }
-                }
-                event.changes.forEach { it.consume() }
-                if (fingers.isEmpty()) {
-                    break
-                }
-                event = awaitPointerEvent()
-            }
-        } finally {
-            drag.end(notes.value)
-            notes.value.hold(null)
+            notes.value.preview(emptyMap())
+            notes.value.dragged(null)
         }
     }
 }

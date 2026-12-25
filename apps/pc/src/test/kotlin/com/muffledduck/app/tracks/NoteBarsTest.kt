@@ -204,6 +204,20 @@ class NoteBarsTest {
     }
 
     @Test
+    fun theReachIsWhereEachNoteIsMovedFromAndHowFarTheyAllGo() {
+        fun reach(notes: Set<Int>, autotune: Autotune? = Autotune()) = NoteBars.reach(notes, track(autotune), map)
+        // Note 0, played 60.3, from its target 60; 5 semitones from 60.
+        assertEquals(Reach(mapOf(0 to 60), -5..5), reach(setOf(0)))
+        // By hand from its fix, original from the note played; the first at its limit stops them all.
+        val placed = Autotune(fixes = listOf(fix(0, 64), fix(3, null)))
+        assertEquals(Reach(mapOf(0 to 64, 3 to 67), -5..1), reach(setOf(3, 0), placed))
+        assertEquals("past its limit: no further", Reach(mapOf(0 to 70), -15..0), reach(setOf(0),
+            Autotune(fixes = listOf(fix(0, 70)))))
+        assertEquals(Reach(emptyMap(), 0..0), reach(emptySet()))
+        assertEquals(Reach(emptyMap(), 0..0), reach(setOf(0), autotune = null))
+    }
+
+    @Test
     fun aNoteStopsFiveSemitonesFromWhatWasPlayed() {
         // Played 60.3: from 55 to 65. Played 63.8: from 59 to 69.
         assertEquals(listOf(fix(0, 65)), fixes(setOf(0), 12))

@@ -910,7 +910,9 @@ class TrackNotesTest {
             assertTrue("full", filled(48_000, inside) && filled(48_000, -inside))
             assertTrue("full too", filled(144_000, inside) && filled(144_000, -inside))
             assertTrue("hollow", !filled(240_000, inside) && !filled(240_000, -inside))
-            assertTrue("with its edges", filled(240_000, half - 1f) && filled(240_000, 1f - half))
+            // Each edge is 2 dp high.
+            assertTrue("with its edges", (1..3).any { filled(240_000, half - it) })
+            assertTrue("with its edges", (1..3).any { filled(240_000, it - half) })
             val dot = -half - 4f
             assertTrue("a dot above", filled(144_000, dot))
             assertTrue("no dot", !filled(48_000, dot) && !filled(240_000, dot))

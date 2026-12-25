@@ -235,4 +235,7 @@ object Phrases {
     val autotuneLower = Phrase("One semitone lower")
     val autotuneHigher = Phrase("One semitone higher")
     val autotuneChooseHere = Phrase("Choose the note here")
+
+    /** The large view with the notes, as "Waveform, %1\$s long". */
+    val autotuneNotesLabel = Phrase("Notes, %1\$s long")
 }

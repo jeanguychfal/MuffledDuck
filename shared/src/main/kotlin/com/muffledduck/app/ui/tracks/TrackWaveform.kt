@@ -51,6 +51,7 @@ import com.muffledduck.app.tracks.TICKS_PER_SECOND
 import com.muffledduck.app.tracks.TimeLine
 import com.muffledduck.app.tracks.Track
 import com.muffledduck.app.tracks.TracksState
+import com.muffledduck.app.ui.Phrase
 import com.muffledduck.app.ui.Phrases
 import com.muffledduck.app.ui.phrase
 import com.muffledduck.app.ui.tuner.dimColor
@@ -72,7 +73,7 @@ private val BORDER = 2.dp
 private const val NOTCH_ZOOM = 1.25
 private const val SELECTION_ALPHA = 0.25f
 
-private enum class Edge { Start, End }
+internal enum class Edge { Start, End }
 
 internal class Actions(
     val tap: (Long) -> Unit,
@@ -85,10 +86,10 @@ internal class Actions(
 private val TracksState.touchable: Boolean get() = ready && current != null
 
 /** The time of [frame] of the sound of this track, on the time line. */
-private fun Track.ticksAt(frame: Long): Long = start + TimeLine.ticks(frame, sampleRate)
+internal fun Track.ticksAt(frame: Long): Long = start + TimeLine.ticks(frame, sampleRate)
 
 /** The frame of the sound of this track at [ticks] of the time line: below 0 or past the end where it has no sound. */
-private fun Track.frameAt(ticks: Long): Long = TimeLine.frames(ticks - start, sampleRate)
+internal fun Track.frameAt(ticks: Long): Long = TimeLine.frames(ticks - start, sampleRate)
 
 /**
  * The current track at its place in time, under the times of the two ends of the view, with the selection, its grips and
@@ -130,7 +131,9 @@ internal fun TrackWaveform(
         }
         Box(
             Modifier.fillMaxWidth().weight(1f)
-                .gestures(current, cursor, actions)
+                .gestures(current, cursor, actions) { down, start, track, at ->
+                    Drag(start, track, at, down, gripAt(start, down.position))
+                }
                 .wheel(current, actions),
         ) {
             if (track != null) {
@@ -243,14 +246,31 @@ private fun AwaitPointerEventScope.gripAt(state: TracksState, position: Offset):
 }
 
 /** The sound that a gesture started on is still there, at the same place. */
-private fun Track.isStill(now: Track?): Boolean =
+internal fun Track.isStill(now: Track?): Boolean =
     now != null && now.id == id && now.numFrames == numFrames && now.start == start
 
-/** Tap, drag to select or to move a grip, and two fingers to zoom and scroll. */
-private fun Modifier.gestures(
+/** What one finger, or the mouse, does from where it went down to where it is released. */
+internal interface FingerDrag {
+    fun move(scope: AwaitPointerEventScope, position: Offset, state: TracksState, actions: Actions)
+
+    fun release(scope: AwaitPointerEventScope, position: Offset, state: TracksState, actions: Actions)
+
+    /** A second finger, or a touch taken away: what the drag did is undone. */
+    fun putBack(state: TracksState, actions: Actions)
+
+    /** The gesture is over, however it ended. */
+    fun end()
+}
+
+/**
+ * Tap, drag, and two fingers to zoom and scroll. [begin] says what one finger does, from the moment it goes down, with
+ * the window, its current track and the cursor of that moment.
+ */
+internal fun Modifier.gestures(
     state: State<TracksState>,
     cursor: StateFlow<Long>,
     actions: State<Actions>,
+    begin: AwaitPointerEventScope.(PointerInputChange, TracksState, Track, Long) -> FingerDrag,
 ): Modifier = pointerInput(cursor) {
     awaitEachGesture {
         val down = awaitFirstDown(requireUnconsumed = false)
@@ -260,44 +280,48 @@ private fun Modifier.gestures(
         if (track == null || !start.touchable || (mouse && !currentEvent.buttons.isPrimaryPressed)) {
             return@awaitEachGesture
         }
-        val drag = Drag(start, track, cursor.value, down, gripAt(start, down.position))
+        val drag = begin(down, start, track, cursor.value)
         var pinch: Pinch? = null
         var event = currentEvent
-        while (true) {
-            val fingers = event.changes.filter { it.pressed }
-            val now = state.value
-            if (pinch != null || fingers.size >= 2) {
-                if (pinch == null) {
-                    drag.putBack(now, actions.value)
-                }
-                if (fingers.size >= 2 && now.touchable) {
-                    if (pinch == null || !pinch.isOf(fingers)) {
-                        pinch = Pinch(this, fingers[0], fingers[1], now)
-                    } else {
-                        pinch.move(this, fingers[0], fingers[1], now, actions.value)
+        try {
+            while (true) {
+                val fingers = event.changes.filter { it.pressed }
+                val now = state.value
+                if (pinch != null || fingers.size >= 2) {
+                    if (pinch == null) {
+                        drag.putBack(now, actions.value)
                     }
-                }
-            } else {
-                val change = event.changes.firstOrNull { it.id == down.id }
-                val released = change == null || !change.pressed || (mouse && !event.buttons.isPrimaryPressed)
-                if (change != null && change.takenAway) {
-                    drag.putBack(now, actions.value)
-                } else if (change != null && now.touchable && track.isStill(now.current)) {
-                    drag.move(this, change.position, now, actions.value)
+                    if (fingers.size >= 2 && now.touchable) {
+                        if (pinch == null || !pinch.isOf(fingers)) {
+                            pinch = Pinch(this, fingers[0], fingers[1], now)
+                        } else {
+                            pinch.move(this, fingers[0], fingers[1], now, actions.value)
+                        }
+                    }
+                } else {
+                    val change = event.changes.firstOrNull { it.id == down.id }
+                    val released = change == null || !change.pressed || (mouse && !event.buttons.isPrimaryPressed)
+                    if (change != null && change.takenAway) {
+                        drag.putBack(now, actions.value)
+                    } else if (change != null && now.touchable && track.isStill(now.current)) {
+                        drag.move(this, change.position, now, actions.value)
+                        if (released) {
+                            drag.release(this, change.position, now, actions.value)
+                        }
+                    }
                     if (released) {
-                        drag.release(this, change.position, now, actions.value)
+                        event.changes.forEach { it.consume() }
+                        break
                     }
                 }
-                if (released) {
-                    event.changes.forEach { it.consume() }
+                event.changes.forEach { it.consume() }
+                if (fingers.isEmpty()) {
                     break
                 }
+                event = awaitPointerEvent()
             }
-            event.changes.forEach { it.consume() }
-            if (fingers.isEmpty()) {
-                break
-            }
-            event = awaitPointerEvent()
+        } finally {
+            drag.end()
         }
     }
 }
@@ -306,15 +330,16 @@ private fun Modifier.gestures(
  * What one finger, or the mouse, does from [down] on: [start] is the window at that moment, [track] its current track
  * and [cursor] the cursor.
  */
-private class Drag(
+internal class Drag(
     private val start: TracksState,
     private val track: Track,
     private val cursor: Long,
     private val down: PointerInputChange,
     private val grip: Edge?,
-) {
+) : FingerDrag {
     private var moved = false
-    private var selecting = false
+    var selecting = false
+        private set
 
     /** The selection last asked for. */
     private var sent: FrameRange? = if (grip == null) null else start.selection
@@ -322,7 +347,7 @@ private class Drag(
     private var from = 0L
     private var offset: Float? = null
 
-    fun move(scope: AwaitPointerEventScope, position: Offset, state: TracksState, actions: Actions) {
+    override fun move(scope: AwaitPointerEventScope, position: Offset, state: TracksState, actions: Actions) {
         val slop = scope.slop(down.type)
         if ((position - down.position).getDistance() > slop) {
             moved = true
@@ -351,7 +376,7 @@ private class Drag(
     }
 
     /** A drag ends near an end of the sound: it goes there. Without a drag, this is a tap, unless on a grip. */
-    fun release(scope: AwaitPointerEventScope, position: Offset, state: TracksState, actions: Actions) {
+    override fun release(scope: AwaitPointerEventScope, position: Offset, state: TracksState, actions: Actions) {
         if (!selecting) {
             // A tap on a grip does nothing.
             if (!moved && grip == null) {
@@ -375,7 +400,7 @@ private class Drag(
     }
 
     /** A second finger, or a touch taken away: the selection and the cursor of before the drag come back. */
-    fun putBack(state: TracksState, actions: Actions) {
+    override fun putBack(state: TracksState, actions: Actions) {
         if (!changed || !track.isStill(state.current)) {
             return
         }
@@ -412,7 +437,10 @@ private class Drag(
         }
     }
 
-    private fun send(range: FrameRange, actions: Actions) {
+    override fun end() = Unit
+
+    /** Selects [range]: [putBack] undoes it. */
+    fun send(range: FrameRange, actions: Actions) {
         if (range != sent) {
             sent = range
             changed = true
@@ -498,11 +526,18 @@ internal fun Modifier.wheel(state: State<TracksState>, actions: State<Actions>):
  * that make the selection. A node of its own over the drawing: only it follows the cursor, which moves while playing.
  */
 @Composable
-private fun Spoken(state: TracksState, cursor: StateFlow<Long>, actions: State<Actions>) {
+internal fun Spoken(
+    state: TracksState,
+    cursor: StateFlow<Long>,
+    actions: State<Actions>,
+    tag: String = "waveform",
+    name: Phrase = Phrases.waveformLabel,
+    first: List<CustomAccessibilityAction> = emptyList(),
+) {
     val ticks by cursor.collectAsState()
     val track = state.current
     val touchable = state.touchable
-    val label = phrase(Phrases.waveformLabel, TimeLine.text(track?.let { it.end - it.start } ?: 0))
+    val label = phrase(name, TimeLine.text(track?.let { it.end - it.start } ?: 0))
     val selection = state.selection
     val description = if (track == null || selection == null) {
         phrase(Phrases.waveformPosition, TimeLine.text(ticks))
@@ -522,7 +557,7 @@ private fun Spoken(state: TracksState, cursor: StateFlow<Long>, actions: State<A
         touchable
     }
     Spacer(
-        Modifier.fillMaxSize().testTag("waveform").semantics {
+        Modifier.fillMaxSize().testTag(tag).semantics {
             contentDescription = label
             if (!touchable) {
                 disabled()
@@ -537,7 +572,7 @@ private fun Spoken(state: TracksState, cursor: StateFlow<Long>, actions: State<A
                 }
                 touchable
             }
-            customActions = listOf(
+            customActions = first + listOf(
                 action(startHere) {
                     actions.value.select(
                         Selections.startHere(state.selection, it.frameAt(cursor.value), it.numFrames, it.minFrames),

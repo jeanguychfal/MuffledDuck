@@ -345,6 +345,9 @@ class ProjectStore(
     fun removeUnused(name: String): Boolean {
         val project = projectFolder(name) ?: return false
         val document = (read(File(project, PROJECT)) as? ReadText.Read)?.document ?: return false
+        if (hasForeignJournal(project)) {
+            return false
+        }
         val used = document.tracks.map { it.sound }.toSortedSet().toList()
         if (used.size == document.sounds.size) {
             return true
@@ -584,6 +587,12 @@ class ProjectStore(
         }
     }
 
+    /** A journal that the app did not write: nothing in its folder is cleaned. */
+    private fun hasForeignJournal(project: File): Boolean {
+        val journal = File(project, JOURNAL)
+        return exists(journal) && journalFiles(journal) == null
+    }
+
     /**
      * The files of the journal. Empty for one whose first writing was stopped, or lost by a power cut. Null: not a
      * journal of the app.
@@ -597,7 +606,7 @@ class ProjectStore(
     }
 
     private fun tidyFolder(project: File): Boolean {
-        if (!isFolder(project)) {
+        if (!isFolder(project) || hasForeignJournal(project)) {
             return false
         }
         val document = (read(File(project, PROJECT)) as? ReadText.Read)?.document ?: return false
@@ -645,9 +654,9 @@ class ProjectStore(
                     disk.delete(file)
                 }
             }
-            removeTemporaries(project)
-            if (journalFiles(File(project, JOURNAL)) != null) {
-                disk.delete(File(project, JOURNAL))
+            if (!hasForeignJournal(project)) {
+                removeTemporaries(project)
+                remove(File(project, JOURNAL))
             }
         } else if (privateFolder) {
             for (name in entries(project) - DELETING) {

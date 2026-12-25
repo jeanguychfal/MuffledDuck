@@ -189,6 +189,7 @@ All on `audio-control`. `Disk` does each operation, so a test can stop at each o
   - What is **resumed at a start** deletes only files that match their record: the yes was for what was there when asked. The rest stays, and the folder with it.
 - **Remove unused sounds** makes them leftovers, with their recorded values, in one replacement, deletes the files as above, then calls `tidy`.
 - **Delete** renames the project file to `project.muffledduck.deleting`, syncs the project's folder, deletes the sounds that it lists, as above, and the leftovers that still have the size and time of the list, then this file, then the folder if it is empty. The next start finishes one that was interrupted. The question names the sounds: `ProjectEntry.sounds`.
+- **A folder with a journal that the app did not write:** nothing is cleaned there, by a save, the start, `tidy`, **Remove unused sounds** or **Delete**.
 - **A project folder that is a link:** nothing is deleted through it at the start or by `tidy`.
 - **After a rename or a delete of a project**, as after making its folder, the folder of projects is synced.
 - **Delete of a damaged or newer project:** nobody knows whose the files are. On the PC it is refused (`canDelete` is false). On the phone, whose folder is private (`privateFolder`), everything in the folder goes, after the same rename; a link is deleted, never followed.

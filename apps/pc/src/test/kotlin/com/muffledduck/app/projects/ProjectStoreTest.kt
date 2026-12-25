@@ -865,11 +865,23 @@ class ProjectStoreTest {
 
     @Test
     fun aJournalThatTheAppDidNotWriteStopsEverything() {
-        val first = saveJam("guitar")
+        val both = saveJam("guitar", "sax")
+        // A leftover, and a sound that no track uses: neither goes.
+        val first = world.save(
+            store,
+            world.request(
+                "Jam",
+                listOf(world.write("guitar", "edited"), world.keep(both.sounds[1])),
+                isNew = false,
+                used = listOf(0),
+            ),
+        )
         world.file("Jam", journal).writeText("my own list")
         world.file("Jam", "new-1.wav.saving").writeText("x")
         val before = world.snapshot(world.folder("Jam"))
         store.recover(null)
+        store.tidy("Jam")
+        assertFalse(store.removeUnused("Jam"))
         val request = world.request("Jam", listOf(world.keep(first.sounds[0])), isNew = false)
         assertEquals(SaveOutcome.NotSaved, store.save(request) {})
         assertEquals(before, world.snapshot(world.folder("Jam")))
@@ -878,6 +890,15 @@ class ProjectStoreTest {
         world.file("Other", journal).writeText("my own list")
         store.recover(null)
         assertEquals(listOf(journal), world.names("Other"))
+    }
+
+    @Test
+    fun aDeleteCleansNothingBesideAJournalThatIsNotOurs() {
+        saveJam("guitar")
+        world.file("Jam", journal).writeText("my own list")
+        world.file("Jam", "new-1.wav.saving").writeText("x")
+        assertTrue(store.delete("Jam"))
+        assertEquals(listOf("new-1.wav.saving", journal), world.names("Jam"))
     }
 
     // Links

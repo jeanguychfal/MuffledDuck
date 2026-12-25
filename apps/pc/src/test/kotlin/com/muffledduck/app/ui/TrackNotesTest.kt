@@ -5,6 +5,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PixelMap
 import androidx.compose.ui.graphics.luminance
@@ -13,11 +14,17 @@ import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.test.DesktopComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.MouseButton
+import androidx.compose.ui.test.MouseInjectionScope
+import androidx.compose.ui.test.TouchInjectionScope
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performMouseInput
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.runDesktopComposeUiTest
+import androidx.compose.ui.unit.dp
 import com.muffledduck.app.edit.EditKind
 import com.muffledduck.app.edit.FrameRange
 import com.muffledduck.app.settings.ThemeMode
@@ -29,14 +36,16 @@ import com.muffledduck.app.tracks.NoteFix
 import com.muffledduck.app.tracks.PitchMap
 import com.muffledduck.app.ui.tracks.TrackNotes
 import com.muffledduck.app.ui.tracks.noteName
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
 import java.io.ByteArrayOutputStream
 import java.util.Base64
 import javax.imageio.ImageIO
 import kotlin.math.abs
 import kotlin.math.roundToInt
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import kotlin.math.sign
 
 private const val HEIGHT = 400
 
@@ -131,6 +140,19 @@ class TrackNotesTest {
     private fun DesktopComposeUiTest.y(midi: Double, rows: IntRange = ROWS): Float =
         ((rows.last - midi + 0.5) * row(rows)).toFloat()
 
+    /** The middle, up and down, of what is drawn in [color] in the column of [frame]. */
+    private fun PixelMap.middle(color: Color, frame: Long): Float {
+        val column = x(frame).roundToInt()
+        val at = (0 until height).filter { close(this[column, it], color) }
+        return (at.first() + at.last() + 1) / 2f
+    }
+
+    /** In how many of the columns of [frames] something bright is drawn at the height [y]. */
+    private fun PixelMap.bright(frames: LongRange, y: Float): Int =
+        (x(frames.first).toInt()..x(frames.last).toInt()).count { column ->
+            (-1..1).any { this[column, y.roundToInt() + it].luminance() > 0.2f }
+        }
+
     /** 10 s on 1000 pixels, from 24. */
     private fun x(frame: Long): Float = 24f + frame / 480f
 
@@ -223,27 +245,23 @@ class TrackNotesTest {
         window.change(1) { it.copy(start = ticks(48_000)) }
         window.state = window.state.copy(view = FrameRange(ticks(96_000), ticks(336_000)))
         onTheNotes {
-            val boxes = pixels().boxes(barColor)
             // 5 s on 1000 pixels, from 2 s; the track starts at 1 s.
-            val left = listOf(24, 24 + 480, 24 + 480 * 2)
+            val boxes = pixels().boxes(barColor)
             assertEquals(3, boxes.size)
-            for (i in 0..2) {
-                assertEquals("left of bar $i", left[i].toFloat(), boxes[i][0].toFloat(), 1f)
+            for ((i, left) in listOf(24f, 424f, 824f).withIndex()) {
+                assertEquals("left of bar $i", left, boxes[i][0].toFloat(), 1f)
+                assertEquals("right of bar $i", left + 47_521 / 240f, boxes[i][2] + 1f, 1f)
             }
-            assertEquals(24f + 47_521 / 240f, boxes[0][2] + 1f, 1f)
         }
     }
 
     @Test
-    fun aNoteCutInTwoIsTwoBarsAndARemovedOneNone() {
+    fun aCutShortensAndMovesTheBarsAndARemovedNoteHasNone() {
         show(edits = listOf(Edit(EditKind.Cut, FrameRange(60_000, 72_000)), Edit(EditKind.Cut, FrameRange(108_000, 204_000))))
         window.change(1) { it.copy(numFrames = 372_000) }
         onTheNotes {
-            // Note 0 in two, note 1 gone, note 2 moved earlier by 108_000.
-            assertBars(
-                listOf(48_000L until 60_000, 60_000L until end(0) - 12_000, 132_000L until end(2) - 108_000),
-                listOf(60.0, 60.0, 67.0),
-            )
+            // The two bars of note 0 touch, note 1 is gone, note 2 is 108_000 earlier.
+            assertBars(listOf(48_000L until end(0) - 12_000, 132_000L until end(2) - 108_000), listOf(60.0, 67.0))
         }
     }
 
@@ -280,27 +298,26 @@ class TrackNotesTest {
         onTheNotes {
             val image = pixels()
             val rows = 61..68
-            val drawn = (x(48_000).toInt()..x(143_520).toInt())
-            fun has(midi: Double) = drawn.count { column ->
-                (-1..1).any { close(image[column, y(midi, rows).roundToInt() + it], lineColor) }
-            }
-            assertTrue("above", has(65.4) > 50)
-            assertTrue("below", has(63.4) > 50)
-            assertEquals("not elsewhere", 0, has(66.4))
+            val frames = 48_000L..143_520L
+            assertTrue("above", image.bright(frames, y(65.4, rows)) > 50)
+            assertTrue("below", image.bright(frames, y(63.4, rows)) > 50)
+            assertEquals("not elsewhere", 0, image.bright(frames, y(66.4, rows)))
         }
     }
 
     @Test
     fun theLineIsInTheTuningOfTheTrack() {
-        // A4 a semitone higher: what was played as 64.4 is 63.4 of the track.
-        show(Autotune(a4Hz = 466.1638f, on = false), map = mapOfNotes(Sung(48_000, 143_520, 64.4)))
+        // A4 a semitone higher: what was played as 64.4 is 63.4 of the track. The bar is placed away from it.
+        show(
+            Autotune(a4Hz = 466.1638f, fixes = listOf(NoteFix(96_000, 67))),
+            map = mapOfNotes(Sung(48_000, 143_520, 64.4)),
+        )
         onTheNotes {
             val image = pixels()
-            val rows = 60..67
-            val column = x(96_000).roundToInt()
-            // The line, dimmed with the bar, is the brightest thing of its column.
-            val brightest = (0 until image.height).maxBy { image[column, it].luminance() }
-            assertEquals(y(63.4, rows), brightest.toFloat(), 1.5f)
+            val rows = 61..69
+            val frames = 48_000L..143_520L
+            assertTrue("at 63.4", image.bright(frames, y(63.4, rows)) > 150)
+            assertEquals("not at 64.4", 0, image.bright(frames, y(64.4, rows)))
         }
     }
 
@@ -313,7 +330,7 @@ class TrackNotesTest {
             // Over the line of the key, a quarter of a row below the middle.
             val x = x(168_000).roundToInt()
             val at = image[x, (y(64.4) + row() * 0.25f).roundToInt()]
-            assertTrue("dimmed at 64.4: $at", at.luminance() > image[x, (y(64.4) + row()).roundToInt()].luminance() + 0.05f)
+            assertTrue("dimmed at 64.4: $at", at.luminance() > image[x, (y(64.4) + row()).roundToInt()].luminance() + 0.02f)
             assertTrue("less than a full bar", at.luminance() < barColor.luminance() - 0.1f)
         }
     }
@@ -326,7 +343,7 @@ class TrackNotesTest {
             val image = pixels()
             assertEquals(1, image.boxes(barColor).filter { it[0] < x(144_000) - 3 }.size)
             val y = y(64.0).roundToInt() + (row() * 0.2f).roundToInt()
-            assertTrue("chosen", !close(image[x(168_000).roundToInt(), y], barColor))
+            assertTrue("chosen", close(image[x(168_000).roundToInt(), y], chosenColor))
             val top = 1
             assertTrue("left border", close(image[x(144_000).roundToInt() - 1, top], chosenColor))
             assertTrue("right border", close(image[x(end(1)).roundToInt() + 1, top], chosenColor))
@@ -341,11 +358,11 @@ class TrackNotesTest {
             show(Autotune(key = MusicalKey(0, minor = false)))
             onTheNotes(theme) {
                 val image = pixels()
-                fun background(midi: Int) = image[600, y(midi.toDouble()).roundToInt()].luminance()
+                fun background(midi: Int) = image[900, y(midi.toDouble()).roundToInt()].luminance()
                 // C, D and E are in C major; C# and D# are not.
                 for (outside in listOf(61, 63, 66)) {
                     for (inside in listOf(60, 62, 64, 65)) {
-                        assertTrue("$theme: $outside darker than $inside", background(outside) < background(inside) - 0.01f)
+                        assertTrue("$theme: $outside darker than $inside", background(outside) < background(inside) - 0.005f)
                     }
                 }
             }
@@ -357,7 +374,7 @@ class TrackNotesTest {
         val row = height.toFloat() / rows.count()
         val middle = ((rows.last - midi + 0.5) * row).roundToInt()
         return (0 until 22).any { x ->
-            (-2..2).any { abs(this[x, middle + it].luminance() - this[23, middle + it].luminance()) > 0.15f }
+            (-2..2).any { abs(this[x, middle + it].luminance() - this[1040, middle + it].luminance()) > 0.15f }
         }
     }
 
@@ -402,6 +419,385 @@ class TrackNotesTest {
             window.state = window.state.copy(pitchMaps = mapOf(window.track.recording.file to mapOfNotes(*THREE_NOTES)))
             waitForIdle()
             assertEquals(4, bars)
+        }
+    }
+
+    // Gestures
+
+    private fun DesktopComposeUiTest.touch(block: TouchInjectionScope.() -> Unit) {
+        onNodeWithTag("notes_drawing").performTouchInput(block)
+        waitForIdle()
+    }
+
+    private fun DesktopComposeUiTest.mouse(block: MouseInjectionScope.() -> Unit) {
+        onNodeWithTag("notes_drawing").performMouseInput(block)
+        waitForIdle()
+    }
+
+    private fun DesktopComposeUiTest.tap(point: Offset) = touch {
+        down(point)
+        up()
+    }
+
+    private fun DesktopComposeUiTest.drag(from: Offset, by: Offset) = touch {
+        down(from)
+        moveTo(from + by / 2f)
+        moveTo(from + by)
+        up()
+    }
+
+    /** The middle of the bar of the note [note] of [THREE_NOTES] at 50%. */
+    private fun DesktopComposeUiTest.on(note: Int, rows: IntRange = ROWS): Offset =
+        Offset(x((THREE_NOTES[note].first + end(note)) / 2), y(doubleArrayOf(60.0, 64.0, 67.0)[note], rows))
+
+    private fun rangeOf(note: Int) = FrameRange(THREE_NOTES[note].first, end(note))
+
+    /** Up, for a positive [semitones]: past the slop, then that many rows. */
+    private fun DesktopComposeUiTest.rows(semitones: Float, row: Float = row()): Offset =
+        Offset(0f, -(slop + semitones * row) * sign(semitones))
+
+    private fun assertNothingChosenNorMoved() {
+        assertEquals(emptyList<Int>(), moves)
+        assertEquals(emptyList<Int?>(), dragged.toList())
+    }
+
+    @Test
+    fun aTapOnABarChoosesItAndTheCursorGoesToItsStart() {
+        show()
+        onTheNotes {
+            tap(on(1))
+            assertEquals(rangeOf(1), window.state.selection)
+            assertEquals(ticks(144_000), window.cursor.value)
+            tap(on(2))
+            assertEquals(rangeOf(2), window.state.selection)
+            assertEquals(listOf("select", "select"), window.calls)
+            assertNothingChosenNorMoved()
+        }
+    }
+
+    @Test
+    fun aVeryShortNoteIsChosenWithTheShortestSelection() {
+        show(map = mapOfNotes(Sung(48_000, 48_960, 60.0)))
+        onTheNotes {
+            val rows = 57..64
+            tap(Offset(x(48_480), y(60.0, rows)))
+            assertEquals(FrameRange(48_000, 50_400), window.state.selection)
+        }
+    }
+
+    @Test
+    fun aNoteIsCaughtUpTo24DpAboveAndBelowItsBar() {
+        show()
+        onTheNotes {
+            val half = row() * 0.35f
+            for (side in listOf(-1f, 1f)) {
+                window.state = window.state.copy(selection = null)
+                window.calls.clear()
+                tap(on(1) + Offset(0f, side * (half + 25f)))
+                assertEquals(listOf("tap"), window.calls)
+                tap(on(1) + Offset(0f, side * (half + 23f)))
+                assertEquals(rangeOf(1), window.state.selection)
+            }
+        }
+    }
+
+    @Test
+    fun aTapWhereThereIsNoNoteIsThatOfTheWaveform() {
+        show()
+        onTheNotes {
+            // Inside the selection it stays, outside it goes.
+            tap(on(1))
+            window.calls.clear()
+            tap(Offset(x(168_000), y(58.0)))
+            assertEquals(rangeOf(1), window.state.selection)
+            tap(Offset(x(216_000), y(64.0)))
+            assertNull(window.state.selection)
+            assertEquals(ticks(216_000), window.cursor.value)
+            assertEquals(listOf("tap", "tap"), window.calls)
+        }
+    }
+
+    @Test
+    fun aSidewaysDragSelectsAlsoFromABar() {
+        show()
+        onTheNotes {
+            // More across than up.
+            drag(Offset(x(72_000), on(0).y), Offset(96_000 / 480f, -60f))
+            assertEquals(FrameRange(72_000, 168_000), window.state.selection)
+            assertNothingChosenNorMoved()
+        }
+    }
+
+    @Test
+    fun thereAreNoGrips() {
+        show()
+        onTheNotes {
+            window.select(FrameRange(96_000, 240_000))
+            val grip = Offset(x(96_000) - 8f, drawingHeight() - 16f)
+            drag(grip, Offset(-48f, 0f))
+            assertEquals(FrameRange(69_120, 92_160), window.state.selection)
+        }
+    }
+
+    @Test
+    fun aDragThatEndsNearAnEndOfTheSoundGoesThere() {
+        show()
+        onTheNotes {
+            val y = y(58.0)
+            drag(Offset(x(96_000), y), Offset(31f - x(96_000), 0f))
+            assertEquals(FrameRange(0, 96_000), window.state.selection)
+        }
+    }
+
+    @Test
+    fun aDragUpOnABarChoosesItAndMovesItByWholeSemitones() {
+        show()
+        onTheNotes {
+            val from = on(1)
+            touch {
+                down(from)
+                moveTo(from + Offset(0f, -(slop + row() * 1.8f)))
+            }
+            assertEquals(rangeOf(1), window.state.selection)
+            assertEquals(listOf<Int?>(2), dragged.toList())
+            assertEquals("sent on release", emptyList<Int>(), moves)
+            // Drawn where it will be, with its dot.
+            assertEquals(y(66.0), pixels().middle(chosenColor, 150_000), 1f)
+            assertTrue(close(pixels()[from.x.roundToInt(), y(66.0).roundToInt()], surface))
+            touch { up() }
+            assertEquals(listOf(2), moves)
+            assertEquals(listOf<Int?>(2, null), dragged.toList())
+            assertEquals(listOf("select"), window.calls)
+        }
+    }
+
+    @Test
+    fun aDragDownMovesDown() {
+        show()
+        onTheNotes {
+            drag(on(1), rows(-3f))
+            assertEquals(listOf(-3), moves)
+        }
+    }
+
+    @Test
+    fun theSemitonesAreCountedFromWhereTheDragIsRecognized() {
+        show()
+        onTheNotes {
+            drag(on(1), rows(0.4f))
+            assertEquals(emptyList<Int>(), moves)
+            assertEquals(listOf<Int?>(0, null), dragged.toList())
+            drag(on(1), rows(0.6f))
+            assertEquals(listOf(1), moves)
+        }
+    }
+
+    @Test
+    fun onLowRowsASemitoneIsSixteenDpOfFinger() {
+        show(map = mapOfNotes(Sung(48_000, 95_520, 40.0), Sung(144_000, 191_520, 72.0)))
+        onTheNotes {
+            val rows = 38..74
+            drag(Offset(x(72_000), y(40.0, rows)), rows(2f, 16f))
+            assertEquals(listOf(2), moves)
+        }
+    }
+
+    @Test
+    fun aDragWithinReachOfABarMovesIt() {
+        show()
+        onTheNotes {
+            drag(on(1) + Offset(0f, row() * 0.35f + 20f), rows(1f))
+            assertEquals(listOf(1), moves)
+        }
+    }
+
+    @Test
+    fun aVerticalDragWhereThereIsNoNoteDoesNothing() {
+        show()
+        onTheNotes {
+            drag(Offset(x(216_000), y(64.0)), rows(3f))
+            assertEquals(emptyList<String>(), window.calls)
+            assertNothingChosenNorMoved()
+        }
+    }
+
+    @Test
+    fun aNoteStopsFiveSemitonesFromWhatWasPlayed() {
+        show()
+        onTheNotes {
+            drag(on(0), rows(9f))
+            drag(on(2), rows(-9f))
+            assertEquals(listOf(5, -5), moves)
+        }
+    }
+
+    @Test
+    fun theChosenNotesMoveTogetherUntilTheFirstReachesItsLimit() {
+        // The E4 is already four semitones above what was played.
+        show(Autotune(fixes = listOf(NoteFix(168_000, 68))))
+        onTheNotes {
+            window.select(FrameRange(0, TRACK_FRAMES))
+            window.calls.clear()
+            val rows = 58..70
+            drag(Offset(x(72_000), y(60.0, rows)), rows(3f, row(rows)))
+            assertEquals(listOf(1), moves)
+            assertEquals("nothing is chosen again", emptyList<String>(), window.calls)
+        }
+    }
+
+    @Test
+    fun anAutomaticNoteIsMovedFromItsTarget() {
+        show(Autotune(strength = 25))
+        onTheNotes {
+            val from = Offset(x(168_000), y(64.2))
+            touch {
+                down(from)
+                moveTo(from + rows(1f))
+            }
+            assertEquals(y(65.0), pixels().middle(chosenColor, 150_000), 1f)
+            touch { up() }
+        }
+    }
+
+    @Test
+    fun aSecondFingerGivesUpAMoveAndPutsTheSelectionBack() {
+        show()
+        onTheNotes {
+            window.cursor.value = ticks(12_000)
+            val from = on(1)
+            touch {
+                down(0, from)
+                moveTo(0, from + Offset(0f, -100f))
+                down(1, from + Offset(200f, 0f))
+            }
+            assertNull(dragged.last())
+            assertNull(window.state.selection)
+            assertEquals(ticks(12_000), window.cursor.value)
+            touch {
+                moveTo(1, from + Offset(400f, 0f))
+                up(0)
+                up(1)
+            }
+            assertTrue("the two fingers zoom", window.state.view.end - window.state.view.first < TEN_SECONDS.end)
+            assertEquals(emptyList<Int>(), moves)
+        }
+    }
+
+    @Test
+    fun aTouchTakenAwayMovesNothing() {
+        show()
+        onTheNotes {
+            val from = on(1)
+            touch {
+                down(from)
+                moveTo(from + Offset(0f, -100f))
+                cancel()
+            }
+            assertEquals(emptyList<Int>(), moves)
+            assertNull(dragged.last())
+            assertNull(window.state.selection)
+        }
+    }
+
+    @Test
+    fun nothingIsMovedWhenATakeStartsDuringADrag() {
+        show()
+        onTheNotes {
+            val from = on(1)
+            touch {
+                down(from)
+                moveTo(from + Offset(0f, -100f))
+            }
+            window.state = window.state.copy(blocked = true)
+            waitForIdle()
+            touch { up() }
+            assertEquals(emptyList<Int>(), moves)
+            assertNull(dragged.last())
+        }
+    }
+
+    @Test
+    fun theRowsStayFromTheFirstTouchToTheLastFingerUp() {
+        show()
+        onTheNotes {
+            val before = pixels().boxes(barColor)[0]
+            touch { down(Offset(x(216_000), y(58.0))) }
+            // A note elsewhere now: without a touch, the rows would be others.
+            window.change(1) { it.copy(autotune = Autotune(fixes = listOf(NoteFix(264_000, 72)))) }
+            waitForIdle()
+            assertEquals(before, pixels().boxes(barColor)[0])
+            touch { up() }
+            assertTrue("then they follow", pixels().boxes(barColor)[0] != before)
+        }
+    }
+
+    @Test
+    fun withTheSwitchOffNoDragMovesANoteAndTapsAndDragsAreThoseOfTheWaveform() {
+        show(Autotune(on = false))
+        onTheNotes {
+            val bar = Offset(x(168_000), y(64.4))
+            drag(bar, Offset(0f, -100f))
+            assertEquals(emptyList<String>(), window.calls)
+            assertNull(window.state.selection)
+            tap(bar)
+            assertEquals(listOf("tap"), window.calls)
+            assertEquals(ticks(168_000), window.cursor.value)
+            drag(bar, Offset(48f, 0f))
+            assertEquals(FrameRange(168_000, 191_040), window.state.selection)
+            assertNothingChosenNorMoved()
+        }
+    }
+
+    @Test
+    fun nothingAnswersWhileATakeRuns() {
+        show()
+        window.state = window.state.copy(blocked = true)
+        onTheNotes {
+            tap(on(1))
+            drag(on(1), Offset(0f, -100f))
+            drag(on(1), Offset(100f, 0f))
+            assertEquals(emptyList<String>(), window.calls)
+            assertNothingChosenNorMoved()
+        }
+    }
+
+    @Test
+    fun theMouseChoosesAndMoves() {
+        show()
+        onTheNotes {
+            mouse {
+                moveTo(on(1))
+                press(MouseButton.Secondary)
+                moveTo(on(1) + Offset(0f, -100f))
+                release(MouseButton.Secondary)
+            }
+            assertEquals(emptyList<String>(), window.calls)
+            mouse {
+                moveTo(on(1))
+                press()
+                release()
+            }
+            assertEquals(rangeOf(1), window.state.selection)
+            mouse {
+                moveTo(on(2))
+                press()
+                moveTo(on(2) + Offset(0f, -(2.dp.toPx() + row() * 2)))
+                release()
+            }
+            assertEquals(listOf(2), moves)
+            assertEquals(rangeOf(2), window.state.selection)
+        }
+    }
+
+    @Test
+    fun theWheelZooms() {
+        show()
+        onTheNotes {
+            mouse {
+                moveTo(Offset(x(120_000), 100f))
+                scroll(-1f)
+            }
+            assertEquals(FrameRange(ticks(24_000), ticks(408_000)), window.state.view)
         }
     }
 

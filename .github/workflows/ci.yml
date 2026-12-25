@@ -360,8 +360,10 @@ jobs:
           script: |
             ../scripts/ci/background.sh wait gradle-build
             ../scripts/android/emulator-screenshots.sh ../emulator-screenshots
+            adb logcat -G 16M
             adb logcat -c
             ./gradlew -Pmd.abis=x86_64 connectedDebugAndroidTest || (adb logcat -d -s MuffledDuck:V TestRunner:V AndroidRuntime:E > ../emulator-screenshots/device-tests-logcat.txt; cat ../emulator-screenshots/device-tests-logcat.txt; exit 1)
+            adb logcat -d -s MuffledDuck:V | grep -E 'projects: measured|saved: [0-9]+ ms'
 
       # Cloud sessions cannot download artifacts, but can read logs: print the screenshots there too.
       - name: Print emulator screenshots (base64, for review from a Claude session)

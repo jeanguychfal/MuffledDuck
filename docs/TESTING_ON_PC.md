@@ -94,7 +94,7 @@ Several tracks:
 
 CI proves the autotune on synthetic sounds only: what real sounds become is judged here, by ear. Do them on each, with
 headphones. Have a melody sung, one played on the tenor sax and one on the guitar, one note at a time and a little out
-of tune, and one take of 2 minutes. Have also held notes, about 2 seconds each, sung on "a", "e", "i", "o" and "u",
+of tune, and one melody of 2 minutes. Have also held notes, about 2 seconds each, sung on "a", "e", "i", "o" and "u",
 each vowel on a low and on a high note.
 
 In the **Edit** tab, open a sound, tap **Autotune**, then **▶**. The strength is 50%. The switch compares with the
@@ -106,7 +106,7 @@ original at the same place.
 - [ ] At 50% and at 100%, with each of the three: no click, at the start of a note, between two notes and at the end.
 - [ ] Each held vowel, low and high, at 50%, switch on and off: it is still recognized as the same vowel. Write down
       each one that is not, with its note.
-- [ ] **Waits**, with the 2-minute take: the notes are found in 10 seconds at most, once. After that, **▶** or a
+- [ ] **Waits**, with the 2-minute melody: the notes are found in 10 seconds at most, once. After that, **▶** or a
       change (switch, key, strength) is heard within 3 seconds.
 - [ ] On the phone only, as a search on a PC ends too soon to see it: in Android's settings, set the screen timeout to
       15 seconds. Open a take of 30 minutes, tap **Autotune** and do not touch the phone: the screen stays on, and the

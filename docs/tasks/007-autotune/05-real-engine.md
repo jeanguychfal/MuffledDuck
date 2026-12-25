@@ -28,6 +28,11 @@ Write the tests first. The ADR has the formulas, the signatures and the threshol
 
 - Break the JNI on purpose to see whether the tests notice ([005-03](../../devlog/005-03.md)). Build with GCC, Clang, and MSVC by a run with `scope=pc-windows`
 
+**First, a leftover of 007-03** (its own commit, tests only; `tests/tune/TunedSourceTest.cpp` may change for it). On a map made by hand, with marks at 0 and at `numFrames - 1` and notes moved by 12 and -12, read in ranges of mixed sizes and order: the same samples as the whole read. It must fail, without a sanitizer, when:
+
+- `m_input.assign(n, 0.0f)` becomes `m_input.resize(n)` (what was read before stays beyond the ends of the recording);
+- the margin `3 * M + 32` becomes `M + 32`, if a test can see it without a sanitizer. If not, say so in the dev log.
+
 ## Done when
 
 - [ ] Criteria: AC3, AC6, AC7, AC9, AC11, AC12, AC14, AC15 with the real library.

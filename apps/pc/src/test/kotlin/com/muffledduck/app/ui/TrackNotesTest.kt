@@ -749,6 +749,34 @@ class TrackNotesTest {
     }
 
     @Test
+    fun nothingIsMovedWhenTheSwitchGoesOffDuringADrag() {
+        show()
+        onTheNotes {
+            val from = on(1)
+            touch {
+                down(from)
+                moveTo(from + Offset(0f, -100f))
+            }
+            window.change(1) { it.copy(autotune = Autotune(on = false)) }
+            waitForIdle()
+            touch { up() }
+            assertEquals(emptyList<Int>(), moves)
+        }
+    }
+
+    @Test
+    fun aBarCutByTheViewStopsAtTheMargins() {
+        show()
+        // From the middle of the first note to the middle of the last one.
+        window.state = window.state.copy(view = FrameRange(ticks(72_000), ticks(264_000)))
+        onTheNotes {
+            val boxes = pixels().boxes(barColor)
+            assertEquals(24f, boxes.first()[0].toFloat(), 1f)
+            assertEquals(1024f, boxes.last()[2] + 1f, 1f)
+        }
+    }
+
+    @Test
     fun theRowsStayFromTheFirstTouchToTheLastFingerUp() {
         show()
         onTheNotes {

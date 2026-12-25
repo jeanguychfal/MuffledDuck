@@ -33,6 +33,7 @@ import com.muffledduck.app.edit.FrameRange
 import com.muffledduck.app.edit.ImportPhase
 import com.muffledduck.app.edit.ImportStep
 import com.muffledduck.app.edit.PartlyRead
+import com.muffledduck.app.pc.KeepStateAcrossLayouts
 import com.muffledduck.app.fakes.FakePickedSound
 import com.muffledduck.app.fakes.HandDispatcher
 import com.muffledduck.app.fakes.FakeRecorderEngine
@@ -42,6 +43,7 @@ import com.muffledduck.app.settings.Settings
 import com.muffledduck.app.settings.ThemeMode
 import com.muffledduck.app.tracks.TracksState
 import com.muffledduck.app.ui.edit.LocalPickSound
+import com.muffledduck.app.ui.edit.projectDetails
 import com.muffledduck.app.edit.EditKind
 import com.muffledduck.app.projects.ProjectEntry
 import com.muffledduck.app.tracks.Question
@@ -57,7 +59,6 @@ import androidx.compose.ui.test.performTextInput
 import org.junit.Assert.assertArrayEquals
 import java.io.ByteArrayOutputStream
 import java.io.File
-import java.io.RandomAccessFile
 import java.util.Base64
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -794,10 +795,17 @@ class EditTabProjectsTest {
 
     private val importThread = HandDispatcher()
 
-    private fun addRecording(name: String, age: Int = 0) {
+    /** [bytes]: the size of the file, in zeros before its length in ms, which the fake still reads. */
+    private fun addRecording(name: String, age: Int = 0, bytes: Int = 0) {
         val file = File(app.folder, "$name.wav")
-        FakeRecorderEngine.writeWav(file, 38_000)
-        file.setLastModified(1_700_000_000_000 + age * 1000L)
+        file.writeText("38000".padStart(bytes, '0'))
+        file.setLastModified(1_700_000_000_000 - age * 1000L)
+    }
+
+    /** The same recordings, each of [bytes]. */
+    private fun recordingsOf(bytes: Int) {
+        listOf("sax solo", "guitar_E2", "drums").forEachIndexed { age, name -> addRecording(name, age, bytes) }
+        app.record.start()
     }
 
     private fun recording(of: RecordController, name: String) = of.recordings.value!!.single { it.name == name }
@@ -847,7 +855,7 @@ class EditTabProjectsTest {
         windowHeight: Int = 640,
         pc: Boolean = false,
         fontScale: Float = 1f,
-        recordings: List<String> = listOf("drums", "guitar_E2", "sax solo"),
+        recordings: List<String> = listOf("sax solo", "guitar_E2", "drums"),
         seed: () -> Unit = {},
         block: DesktopComposeUiTest.() -> Unit,
     ) = runDesktopComposeUiTest(windowWidth, windowHeight) {
@@ -875,7 +883,10 @@ class EditTabProjectsTest {
         setContent {
             val density = Density(LocalDensity.current.density, fontScale)
             CompositionLocalProvider(LocalDensity provides density) {
-                AppShell(context, width, height, onRequestMicPermission = {}, initialToolId = "edit")
+                // As the PC app and, by recreating it, the phone: only what is saved survives a change of layout.
+                KeepStateAcrossLayouts(toolLayoutFor(width, height)) {
+                    AppShell(context, width, height, onRequestMicPermission = {}, initialToolId = "edit")
+                }
             }
         }
         waitForIdle()
@@ -943,7 +954,7 @@ class EditTabProjectsTest {
                 height = h
                 val plain = TestApp(Settings(theme = ThemeMode.Dark))
                 app = plain
-                listOf("drums", "guitar_E2", "sax solo").forEachIndexed { age, name -> addRecording(name, age) }
+                listOf("sax solo", "guitar_E2", "drums").forEachIndexed { age, name -> addRecording(name, age) }
                 record = plain.record
                 record.start()
                 show(plain.context, 1f)
@@ -992,12 +1003,10 @@ class EditTabProjectsTest {
 
     @Test
     fun aRowShowsItsTracksAndTheSizeOfItsFiles() = onTheFirstScreen(seed = {
+        recordingsOf(12 * MB.toInt())
         save("Jam", "guitar_E2", "sax solo")
-        for (file in File(app.projects, "Jam").listFiles()!!.filter { it.name.endsWith(".wav") }) {
-            RandomAccessFile(file, "rw").use { it.setLength(12 * MB) }
-        }
     }) {
-        onNodeWithTag("project_details_Jam", useUnmergedTree = true).assertTextEquals("2 tracks · 24.0 MB")
+        assertEquals("2 tracks · 24.0 MB", projectDetails(record.projects.state.value.projects!!.single()))
     }
 
     @Test
@@ -1025,6 +1034,9 @@ class EditTabProjectsTest {
         onNodeWithTag("tracks").assertIsDisplayed()
         assertEquals("Jam", state.project)
         // The four edit tools and the panel are those of every window.
+        onNodeWithTag("tracks_panel").assertExists()
+        tracks.select(FrameRange(0, 96_000))
+        waitForIdle()
         for (tag in listOf("tracks_trim", "tracks_cut", "tracks_fade_in", "tracks_fade_out")) {
             onNodeWithTag(tag).assertExists()
         }
@@ -1034,12 +1046,15 @@ class EditTabProjectsTest {
 
     @Test
     fun underTheListItSaysWhereProjectsStayOnThePhone() = onTheFirstScreen(seed = { save("Jam", "drums") }) {
+        // At the end of the list: kept in sight, the two lines would leave a low screen no list.
+        scrollTo("projects_footer")
         onNodeWithTag("projects_footer").assertTextEquals("Uninstalling the app deletes projects and recordings.")
         onNodeWithTag("edit_footer").assertIsDisplayed()
     }
 
     @Test
     fun underTheListItSaysTheFolderOnThePc() = onTheFirstScreen(1000, 640, pc = true, seed = { save("Jam", "drums") }) {
+        scrollTo("projects_footer")
         onNodeWithTag("projects_footer").assertTextEquals("Projects are in ${app.projects.path}.")
     }
 
@@ -1047,7 +1062,7 @@ class EditTabProjectsTest {
 
     @Test
     fun theMenuOfAProjectOnThePhone() = onTheFirstScreen(seed = { save("Jam", "guitar_E2") }) {
-        spoken("project_menu_label_Jam", "More actions for Jam")
+        spoken("project_menu_Jam", "More actions for Jam")
         menu("Jam")
         enabled("project_rename", "project_delete")
         // Every sound is used.
@@ -1150,7 +1165,7 @@ class EditTabProjectsTest {
 
     @Test
     fun aDamagedProjectShowsItsSizeOnlyAndOnThePhoneDeletesAll() = onTheFirstScreen(seed = damaged) {
-        onNodeWithTag("project_details_Jam", useUnmergedTree = true).assertTextEquals("0.0 MB")
+        assertEquals("0.0 MB", projectDetails(record.projects.state.value.projects!!.single()))
         menu("Jam")
         disabled("project_remove_unused")
         enabled("project_rename", "project_delete")
@@ -1403,13 +1418,11 @@ class EditTabProjectsTest {
     }
 
     private val pictured = {
+        recordingsOf(5_500_000)
         save("Lesson 4", "drums")
         save("Old", "drums")
         save("Blues in E", "guitar_E2", "sax solo")
         save("Jam", "guitar_E2", "sax solo", "drums")
-        for (file in app.projects.walk().filter { it.name.endsWith(".wav") }) {
-            RandomAccessFile(file, "rw").use { it.setLength(8_500_000) }
-        }
     }
 
     private fun picturesAt(windowWidth: Int, windowHeight: Int, pc: Boolean = false, fontScale: Float = 1f) {

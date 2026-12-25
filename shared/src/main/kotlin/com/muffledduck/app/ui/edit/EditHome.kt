@@ -57,6 +57,7 @@ import com.muffledduck.app.ui.record.ShowNewTake
 import com.muffledduck.app.ui.record.takeTime
 import com.muffledduck.app.ui.tracks.Questions
 import com.muffledduck.app.ui.tuner.dimColor
+import java.io.File
 
 private const val BYTES_PER_MB = 1_000_000f
 private const val DIMMED_ALPHA = 0.38f
@@ -328,6 +329,11 @@ private fun Lists(context: ToolContext, oneLine: Boolean, ask: (ProjectAsking, S
                     context.record.edit(recording)
                 }
             }
+            // With projects, at the end of the list: kept in sight, they would leave a low screen no list.
+            val project = all.firstOrNull()
+            if (project != null) {
+                item(key = "/notes") { Column { Notes(context, project.folder.parentFile) } }
+            }
         }
         if (projects.problem != null) {
             Text(
@@ -337,23 +343,28 @@ private fun Lists(context: ToolContext, oneLine: Boolean, ask: (ProjectAsking, S
                 color = TunerColors.Off,
             )
         }
-        Text(
-            phrase(Phrases.editListKept),
-            modifier = Modifier.padding(top = 4.dp).testTag("edit_footer"),
-            style = MaterialTheme.typography.bodySmall,
-            color = dimColor(),
-        )
-        val first = all.firstOrNull()
-        if (first != null) {
-            // Only the PC has a folder that the user can reach.
-            val folder = first.folder.parent.takeIf { context.record.projects.showFolder != null }
-            Text(
-                if (folder == null) phrase(Phrases.projectsUninstall) else phrase(Phrases.projectsFolder, folder),
-                modifier = Modifier.testTag("projects_footer"),
-                style = MaterialTheme.typography.bodySmall,
-                color = dimColor(),
-            )
+        if (all.isEmpty()) {
+            Notes(context, folder = null)
         }
+    }
+}
+
+/**
+ * Under the recordings, where they are handled and, with a project, what becomes of them all. [folder]: that of the
+ * projects, null without one.
+ */
+@Composable
+private fun Notes(context: ToolContext, folder: File?) {
+    val style = MaterialTheme.typography.bodySmall
+    Text(phrase(Phrases.editListKept), Modifier.padding(top = 4.dp).testTag("edit_footer"), dimColor(), style = style)
+    if (folder != null) {
+        // Only the PC has a folder that the user can reach.
+        val text = if (context.record.projects.showFolder == null) {
+            phrase(Phrases.projectsUninstall)
+        } else {
+            phrase(Phrases.projectsFolder, folder.path)
+        }
+        Text(text, Modifier.testTag("projects_footer"), dimColor(), style = style)
     }
 }
 

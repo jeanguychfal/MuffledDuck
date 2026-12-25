@@ -387,15 +387,19 @@ TEST_P(RepeatLayerTest, RepeatsAndCutsOnEachOthersJointsAreReadToTheEnd) {
 }
 
 TEST_P(RepeatLayerTest, AJointThatCouldNotBeReadIsReadAgain) {
-    for (const Edit& change : {repeatOf(5000, 9000, 2, 4000), Edit{EditKind::Cut, {5000, 9000}}}) {
+    struct Case {
+        Edit change;
+        std::uint64_t at;  ///< Frames that only the joint gives: the layer reads nothing below before it.
+    };
+    const std::vector<Case> cases = {{repeatOf(5000, 9000, 2, 7000), 11980}, {{EditKind::Cut, {5000, 9000}}, 4992}};
+    for (const Case& failing : cases) {
         EditSession good = sessionOf(noise(20000));
-        ASSERT_TRUE(good.apply(change));
+        ASSERT_TRUE(good.apply(failing.change));
         EditSession session(std::make_unique<FailingOnceSource>(noise(20000)), static_cast<double>(m_rate));
-        ASSERT_TRUE(session.apply(change));
+        ASSERT_TRUE(session.apply(failing.change));
         std::vector<float> joint(16);
-        const std::uint64_t at = change.kind == EditKind::Cut ? 4992 : 8992;  // only the joint is read there
 
-        EXPECT_THROW(session.sound().read(at, joint), std::runtime_error);
+        EXPECT_THROW(session.sound().read(failing.at, joint), std::runtime_error);
 
         EXPECT_EQ(readAll(session.sound()), readAll(good.sound()));
     }

@@ -255,7 +255,12 @@ private fun Lane(
     val spoken = phrase(
         Phrases.mixLane, track.recording.name, TimeLine.text(start), TimeLine.text(track.end - track.start),
     )
-    val label = if (track.muted) "$spoken, ${phrase(Phrases.mixMuted)}" else spoken
+    val tuned = track.autotune?.on == true
+    val label = listOfNotNull(
+        spoken,
+        if (tuned) phrase(Phrases.autotuneInLane) else null,
+        if (track.muted) phrase(Phrases.mixMuted) else null,
+    ).joinToString(", ")
     val latest = Placing.placed(track, TimeLine.LONGEST)
     val frame = if (selected) {
         Modifier.border(FRAME, MaterialTheme.colorScheme.primary, RoundedCornerShape(6.dp))
@@ -363,6 +368,9 @@ private fun Lane(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+                if (tuned) {
+                    Text(phrase(Phrases.mixMutedAfterName, phrase(Phrases.autotuneInLane)), style = style, color = color)
+                }
                 if (track.muted) {
                     Text(phrase(Phrases.mixMutedAfterName, phrase(Phrases.mixMuted)), style = style, color = color)
                 }

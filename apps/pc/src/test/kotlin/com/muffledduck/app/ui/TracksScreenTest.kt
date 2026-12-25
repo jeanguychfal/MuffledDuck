@@ -37,6 +37,7 @@ import com.muffledduck.app.edit.EditKind
 import com.muffledduck.app.edit.FrameRange
 import com.muffledduck.app.fakes.FakeRecorderEngine
 import com.muffledduck.app.fakes.FakeRecordingSharer
+import com.muffledduck.app.fakes.pitchMap
 import com.muffledduck.app.pc.KeepStateAcrossLayouts
 import com.muffledduck.app.record.Recording
 import com.muffledduck.app.settings.Settings
@@ -65,6 +66,9 @@ private const val RATE = 48_000L
 private const val SECOND = TICKS_PER_SECOND.toLong()
 private const val HINT_ONE = "Drag on the waveform to trim, cut or fade."
 private const val HINT_SEVERAL = "Waveform: drag to select. Track: drag to move."
+private const val AUTOTUNE_HINT = "Whole track. \u25b6 to hear, switch off to compare."
+private const val NO_CLEAR_NOTE = "No clear note found: one note at a time only."
+private const val FEW_CLEAR_NOTES = "Few clear notes: chords cannot be tuned."
 
 /** The Edit tab as the window of the tracks: what task 14 will make of it, without the first screen. */
 internal val TRACKS_TOOLS: List<Tool> = ToolRegistry.tools.map { tool ->
@@ -112,7 +116,7 @@ internal class TracksApp {
         CoroutineScope(Dispatchers.Unconfined), engine, postToMain = { it() },
         previewFile = app.preview,
         importEngine = app.importing, importCopies = app.importCopies, importDispatcher = importThread,
-        trackEngine = app.tracking,
+        trackEngine = app.tracking, pitchEngine = app.pitch,
     )
     val tracks = record.tracks
     private val context = ToolContext(app.audio, app.store, record)
@@ -121,6 +125,9 @@ internal class TracksApp {
     var height by mutableStateOf(640)
     var fontScale = 1f
     var picks = 0
+
+    /** What the shell last asked of the screen: to stay on, or not. */
+    var keptOn = false
 
     val state: TracksState get() = tracks.state.value
     val current: Track get() = checkNotNull(state.current)
@@ -151,7 +158,7 @@ internal class TracksApp {
                 KeepStateAcrossLayouts(toolLayoutFor(width, height)) {
                     AppShell(
                         context, width, height, onRequestMicPermission = {}, initialToolId = EditTool.id,
-                        tools = TRACKS_TOOLS,
+                        tools = TRACKS_TOOLS, onKeepScreenOn = { keptOn = it },
                     )
                 }
             }
@@ -701,6 +708,74 @@ class TracksScreenTest {
         }
     }
 
+    // Autotune on the second line
+
+    /** Each case against the next one (ADR 0014): a take, opening and errors are above, as without autotune. */
+    @Test
+    fun whatIsSaidOfTheNotesHasItsPlaceOnTheSecondLine() = onTheWindow { ui ->
+        with(ui) {
+            app.pitch.maps[current.recording.file] = pitchMap(midis = emptyList())
+            click("tracks_autotune")
+            text("tracks_info", NO_CLEAR_NOTE)
+            // An error comes before it.
+            app.player.canOpen = false
+            click("play_guitar_E2")
+            text("tracks_info", "Cannot be played now.")
+            app.player.canOpen = true
+            // It comes before what an export says, and before a selection.
+            app.tracking.turnedDownDb = 3.2f
+            click("tracks_export")
+            click("export_confirm")
+            assertEquals("guitar_E2 edited", state.exportedAs)
+            text("tracks_info", NO_CLEAR_NOTE)
+            tracks.select(FrameRange(RATE, 5 * RATE))
+            waitForIdle()
+            text("tracks_info", NO_CLEAR_NOTE)
+            // Only while the controls are open.
+            click("autotune_done")
+            text("tracks_info", "Selected 0:01.00 to 0:05.00")
+        }
+    }
+
+    @Test
+    fun fewClearNotesComeAfterAnExportAndASelectionAndBeforeTheHint() = onTheWindow { ui ->
+        with(ui) {
+            app.pitch.maps[current.recording.file] = pitchMap(clearSeconds = 1.0)
+            click("tracks_autotune")
+            text("tracks_info", FEW_CLEAR_NOTES)
+            tracks.select(FrameRange(RATE, 5 * RATE))
+            waitForIdle()
+            text("tracks_info", "Selected 0:01.00 to 0:05.00")
+            app.tracking.turnedDownDb = 3.2f
+            click("tracks_export")
+            click("export_confirm")
+            text("tracks_info", "Exported as guitar_E2 edited. It is in the Record tab. Too loud: turned down by 4 dB.")
+            tracks.removeSelection()
+            tracks.setStrength(75)
+            waitForIdle()
+            text("tracks_info", FEW_CLEAR_NOTES)
+            click("autotune_done")
+            text("tracks_info", HINT_ONE)
+        }
+    }
+
+    @Test
+    fun theSearchComesBeforeASelection() = onTheWindow(open = listOf("guitar_E2", "sax solo")) { ui ->
+        with(ui) {
+            click("tracks_autotune")
+            text("tracks_info", AUTOTUNE_HINT)
+            click("lane_${state.tracks.first().id}")
+            tracks.select(FrameRange(RATE, 5 * RATE))
+            waitForIdle()
+            importThread.held = true
+            click("autotune_switch")
+            assertTrue(state.selection != null)
+            text("tracks_info", "Finding the notes\u2026 0%")
+            takeStarts()
+            text("tracks_info", "Stop recording to edit.")
+        }
+    }
+
     // Export
 
     @Test
@@ -1021,6 +1096,13 @@ class TracksScreenTest {
                 tracks.closePicker()
                 click("tracks_export")
                 picture("export_$size")
+                click("export_cancel")
+                onNodeWithTag("tracks_autotune").performScrollTo()
+                click("tracks_autotune")
+                picture("window_autotune_$size")
+                onNodeWithTag("autotune_key").performScrollTo()
+                click("autotune_key")
+                picture("window_key_$size")
             }
         }
     }

@@ -479,7 +479,9 @@ class TracksController(
         goesOn: Boolean = false,
         held: Boolean = false,
     ): TracksState {
-        history.push(Step(s.tracks, trackId, s.selection.takeIf { trackId == s.currentId }, held), goesOn)
+        val selection = s.selection.takeIf { trackId == s.currentId }
+        // Task 05: the project's sounds.
+        history.push(Step(s.tracks, trackId, selection, held, sounds = emptyList()), goesOn)
         return cleared(s).copy(tracks = tracks, undoable = true)
     }
 

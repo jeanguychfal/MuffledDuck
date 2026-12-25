@@ -22,6 +22,8 @@ data class MixPart(
     val edits: List<Edit>,
     val startFrame: Long,
     val levelDb: Int,
+    /** The shown name, for [TracksProblem.SoundGone]. */
+    val name: String = file.name.removeSuffix(".wav"),
 )
 
 enum class MixStep { More, Done, SoundGone, NotWritten }

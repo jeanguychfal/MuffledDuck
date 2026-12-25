@@ -381,6 +381,8 @@ fun saveSound(replace: Boolean, copyName: String); fun proposedCopyName(): Strin
 `createRecordController` gets `projectsFolder: File? = null`, `safetyFile: File? = null`, `safetyThread`, `showFolder` (null on the phone, whose projects' folder is then private), and last `disk: Disk = SystemDisk()` (for the tests of a failing disk); without a folder there are no projects. `RecordController` has `val projects`, and `awaitSafetyCopy(limitMs)`.
 
 What the window does with files and needs none of its state is `tracks/ProjectFiles.kt`, on audio-control: reading a project and its sounds, the save, the names taken on disk, tidying. It also holds back `SafetyCopy.changed` until the copy of the start is read, and while its work waits.
+
+What the window holds of its project, and everything that follows from it, is `tracks/ProjectSession.kt`, on the main thread: nothing to lose and the safety copy, opening, save, Save as, the name, what follows a save. `TracksController` creates it and is its `Window`: `state`, `number`, `disposable`, `pause`, `cleared`, `closeAndGoOn`, `saved`, `show`. Its public functions call it.
 **Log**, one line each, no names: saved with ms, sounds, bytes, tracks; not saved, with the step and the free space; recovered or tidied, with counts; damaged, with `why`; a safety copy not written.
 
 ## Tests

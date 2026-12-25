@@ -50,6 +50,9 @@ internal fun keyName(key: MusicalKey?): String = when {
  * [instrument] also reads the key as it is written for it. [a4Hz] is the tuning that OK applies.
  *
  * OK calls [onOk] with the choice (null: all 12 notes), then [onDismiss]; Cancel calls [onDismiss] alone.
+ *
+ * What is chosen is saved under [saveKey], one for each time the dialog is asked for: it is found again in the other
+ * layout, and never by a later dialog.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -59,11 +62,12 @@ internal fun KeyDialog(
     instrument: Instrument,
     onOk: (MusicalKey?) -> Unit,
     onDismiss: () -> Unit,
+    saveKey: String = "key_dialog",
 ) {
     // With all 12 notes, the note and the mode are kept: they are shown disabled.
-    var all by rememberSaveable { mutableStateOf(key == null) }
-    var tonic by rememberSaveable { mutableStateOf(key?.tonic ?: 0) }
-    var minor by rememberSaveable { mutableStateOf(key?.minor ?: false) }
+    var all by rememberSaveable(key = "${saveKey}_all") { mutableStateOf(key == null) }
+    var tonic by rememberSaveable(key = "${saveKey}_tonic") { mutableStateOf(key?.tonic ?: 0) }
+    var minor by rememberSaveable(key = "${saveKey}_minor") { mutableStateOf(key?.minor ?: false) }
     AlertDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier.testTag("key_dialog"),

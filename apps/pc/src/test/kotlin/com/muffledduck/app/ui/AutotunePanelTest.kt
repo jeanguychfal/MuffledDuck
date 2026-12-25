@@ -11,6 +11,7 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performMouseInput
@@ -178,6 +179,26 @@ class AutotunePanelTest {
             assertNull(current.autotune!!.key)
             click("tracks_undo")
             assertNull(current.autotune)
+        }
+    }
+
+    @Test
+    fun theDialogOfTheKeyKeepsItsChoiceWhenTheLayoutChangesAndTheNextOneDoesNot() = onTheWindow { ui ->
+        with(ui) {
+            click("tracks_autotune")
+            click("autotune_key")
+            click("key_minor")
+            click("key_note_4")
+            width = 360
+            waitForIdle()
+            click("key_ok")
+            assertEquals(MusicalKey(4, minor = true), current.autotune!!.key)
+            // Cancelled: the next dialog shows the key of the track, not what was chosen in this one.
+            click("autotune_key")
+            click("key_note_7")
+            click("key_cancel")
+            click("autotune_key")
+            onNodeWithTag("key_note_4").assertIsSelected()
         }
     }
 

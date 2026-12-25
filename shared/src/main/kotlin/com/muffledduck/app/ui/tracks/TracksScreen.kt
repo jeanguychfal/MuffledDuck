@@ -86,11 +86,11 @@ internal fun TracksScreen(context: ToolContext, landscape: Boolean) {
     var dragged by remember { mutableStateOf<Long?>(null) }
     var exportAsked by rememberSaveable(key = "tracks_export") { mutableStateOf(false) }
     var timeAsked by rememberSaveable(key = "tracks_time") { mutableStateOf<Int?>(null) }
-    var keyAsked by rememberSaveable(key = "tracks_key") { mutableStateOf(false) }
+    var keyAsked by rememberSaveable(key = "tracks_key") { mutableStateOf<Long?>(null) }
     val settings by context.settings.settings.collectAsState()
     // The dialog of the key closes with the controls it was asked from.
     if (!state.autotuneOpen) {
-        LaunchedEffect(Unit) { keyAsked = false }
+        LaunchedEffect(Unit) { keyAsked = null }
     }
     // As in ForgetDialogs, while the first recording is being opened.
     if (state.tracks.isEmpty()) {
@@ -114,7 +114,8 @@ internal fun TracksScreen(context: ToolContext, landscape: Boolean) {
             val panel = @Composable {
                 TrackPanel(
                     tracks, state, dragged, landscape, onTypeTime = { timeAsked = it }, a4Hz = settings.a4Hz,
-                    onKey = { keyAsked = true },
+                    // A number of its own: what one dialog saved is not shown by the next.
+                    onKey = { keyAsked = System.nanoTime() },
                 )
             }
             if (state.tracks.isEmpty()) {
@@ -175,11 +176,13 @@ internal fun TracksScreen(context: ToolContext, landscape: Boolean) {
         ExportDialog(context, state, onDismiss = { exportAsked = false })
     }
     val autotune = state.current?.autotune
-    if (keyAsked && state.autotuneOpen && autotune != null) {
+    val keyRun = keyAsked
+    if (keyRun != null && state.autotuneOpen && autotune != null) {
         KeyDialog(
             autotune.key, settings.a4Hz, settings.instrument,
             onOk = { tracks.setKey(it, settings.a4Hz) },
-            onDismiss = { keyAsked = false },
+            onDismiss = { keyAsked = null },
+            saveKey = "tracks_key_$keyRun",
         )
     }
     Questions(tracks, state)
@@ -193,11 +196,11 @@ internal fun TracksScreen(context: ToolContext, landscape: Boolean) {
 internal fun ForgetDialogs() {
     var exportAsked by rememberSaveable(key = "tracks_export") { mutableStateOf(false) }
     var timeAsked by rememberSaveable(key = "tracks_time") { mutableStateOf<Int?>(null) }
-    var keyAsked by rememberSaveable(key = "tracks_key") { mutableStateOf(false) }
+    var keyAsked by rememberSaveable(key = "tracks_key") { mutableStateOf<Long?>(null) }
     LaunchedEffect(Unit) {
         exportAsked = false
         timeAsked = null
-        keyAsked = false
+        keyAsked = null
     }
 }
 

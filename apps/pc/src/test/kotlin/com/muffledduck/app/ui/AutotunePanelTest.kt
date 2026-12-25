@@ -1,5 +1,6 @@
 package com.muffledduck.app.ui
 
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.state.ToggleableState
@@ -12,6 +13,7 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performMouseInput
@@ -21,16 +23,34 @@ import com.muffledduck.app.edit.FrameRange
 import com.muffledduck.app.fakes.pitchMap
 import com.muffledduck.app.tracks.Autotune
 import com.muffledduck.app.tracks.MusicalKey
+import com.muffledduck.app.tracks.NoteFix
 import com.muffledduck.app.ui.tracks.strengthWord
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 private const val RATE = 48_000L
 private const val HINT = "Whole track. \u25b6 to hear, switch off to compare."
+
+/** With the notes shown. */
+private const val NOTES_HINT = "Tap a note. \u25b6 to hear, switch off to compare."
+
+/** The controls of the chosen notes. */
+private val NOTE_CONTROLS =
+    listOf(
+        "notes_lower", "notes_name", "notes_higher", "notes_automatic", "notes_original", "tracks_unselect",
+        "autotune_done",
+    )
+
+/**
+ * Three notes of 1.67 s: C4 played 38 cents high from 0.83 s, D4 from 4.17 s and E4 from 7.5 s. Their frames go from
+ * 40 000, 200 000 and 360 000 over 80 000 each.
+ */
+private val THREE_NOTES = listOf(60.38, 62.0, 64.0)
+private val FIRST_NOTE = FrameRange(40_000, 120_001)
 
 /** The controls of the autotune in the panel of the window, with the real controller and a fake search (ADR 0014). */
 @OptIn(ExperimentalTestApi::class)
@@ -67,7 +87,7 @@ class AutotunePanelTest {
                     assertEquals(ToggleableState.Off, toggled("tracks_autotune"))
                     onNodeWithTag("tracks_autotune").assertContentDescriptionEquals("Autotune of guitar_E2")
                     click("tracks_autotune")
-                    text("tracks_info", HINT)
+                    text("tracks_info", NOTES_HINT)
                     onNodeWithTag("autotune_switch").assertIsOn()
                         .assertContentDescriptionEquals("Autotune of guitar_E2")
                     onNodeWithTag("autotune_key").assertIsEnabled()
@@ -103,7 +123,7 @@ class AutotunePanelTest {
             enabled("tracks_unselect", "tracks_autotune")
             click("tracks_autotune")
             assertNull(state.selection)
-            text("tracks_info", HINT)
+            text("tracks_info", NOTES_HINT)
             // A selection made meanwhile leaves the controls where they are.
             tracks.select(FrameRange(RATE, 5 * RATE))
             waitForIdle()
@@ -253,6 +273,7 @@ class AutotunePanelTest {
             disabled("autotune_key", "autotune_strength")
             assertNull(current.autotune)
             strengthShows(this, 50, "Natural")
+            text("tracks_info", HINT)
         }
     }
 
@@ -300,7 +321,7 @@ class AutotunePanelTest {
             goesOn.countDown()
             search.join()
             waitForIdle()
-            text("tracks_info", HINT)
+            text("tracks_info", NOTES_HINT)
             onNodeWithTag("autotune_switch").assertIsOn()
         }
     }
@@ -387,4 +408,198 @@ class AutotunePanelTest {
 
     @Test
     fun everyControlIsReachedWithLargeTextInLandscape() = allReachedAt(640, 360, 1.5f)
+
+    // The chosen notes
+
+    /** The autotune of the current track, on, with [THREE_NOTES]. */
+    private fun TracksApp.withThreeNotes(ui: DesktopComposeUiTest, clearSeconds: Double = 10.0) = with(ui) {
+        app.pitch.maps[current.recording.file] = pitchMap(midis = THREE_NOTES, clearSeconds = clearSeconds)
+        click("tracks_autotune")
+    }
+
+    private fun TracksApp.choose(ui: DesktopComposeUiTest, range: FrameRange) = with(ui) {
+        tracks.select(range)
+        waitForIdle()
+    }
+
+    private val TracksApp.fixes: List<NoteFix> get() = current.autotune!!.fixes
+
+    /** The name between the buttons and the second line. */
+    private fun TracksApp.noteShows(ui: DesktopComposeUiTest, name: String, told: String) = with(ui) {
+        text("notes_name", name)
+        text("tracks_info", told)
+    }
+
+    /** AC25, AC26. */
+    @Test
+    fun aChosenNoteIsNamedAndThePanelTakesThePlaceOfTheSwitch() {
+        for ((width, height) in listOf(1000 to 640, 360 to 640)) {
+            onTheWindow(width, height) { ui ->
+                with(ui) {
+                    withThreeNotes(this)
+                    choose(this, FIRST_NOTE)
+                    noteShows(this, "C4", "C4, played C4 +38 cents")
+                    gone("autotune_switch", "autotune_key", "autotune_strength", "tracks_trim", "tracks_start")
+                    enabled(*NOTE_CONTROLS.filter { it != "notes_name" }.toTypedArray())
+                    onNodeWithTag("notes_lower").assertContentDescriptionEquals("One semitone lower")
+                    onNodeWithTag("notes_higher").assertContentDescriptionEquals("One semitone higher")
+                    val name = onNodeWithTag("notes_name").fetchSemanticsNode().config
+                    assertEquals("read aloud", LiveRegionMode.Polite, name[SemanticsProperties.LiveRegion])
+                    click("tracks_unselect")
+                    assertNull(state.selection)
+                    text("tracks_info", NOTES_HINT)
+                    gone("notes_lower", "notes_name")
+                    enabled("autotune_switch")
+                }
+            }
+        }
+    }
+
+    /** AC26, AC28, AC30. */
+    @Test
+    fun eachButtonIsOneStepThatUndoTakesBackWithTheNotesChosen() = onTheWindow { ui ->
+        with(ui) {
+            withThreeNotes(this)
+            choose(this, FIRST_NOTE)
+            click("notes_higher")
+            assertEquals(listOf(NoteFix(80_000, 61)), fixes)
+            noteShows(this, "C\u266f4", "C\u266f4, played C4 +38 cents")
+            click("notes_lower")
+            click("notes_lower")
+            assertEquals(listOf(NoteFix(80_000, 59)), fixes)
+            noteShows(this, "B3", "B3, played C4 +38 cents")
+            click("notes_original")
+            assertEquals(listOf(NoteFix(80_000, null)), fixes)
+            noteShows(this, "C4", "C4, played C4 +38 cents")
+            click("notes_automatic")
+            assertEquals(emptyList<NoteFix>(), fixes)
+            // Back through the five steps.
+            for (midi in listOf(listOf<Int?>(null), listOf(59), listOf(60), listOf(61), emptyList())) {
+                val expected = midi.map { NoteFix(80_000, it) }
+                click("tracks_undo")
+                assertEquals(expected, fixes)
+                assertEquals(FIRST_NOTE, state.selection)
+                text("tracks_info", "${noteOf(expected)}, played C4 +38 cents")
+            }
+        }
+    }
+
+    /** The name of the first note with [fixes]. */
+    private fun noteOf(fixes: List<NoteFix>): String = when (fixes.firstOrNull()?.midi) {
+        59 -> "B3"
+        61 -> "C\u266f4"
+        else -> "C4"
+    }
+
+    @Test
+    fun severalChosenNotesAreCountedAndMoveTogether() = onTheWindow { ui ->
+        with(ui) {
+            withThreeNotes(this)
+            choose(this, FrameRange(0, 480_000))
+            noteShows(this, "3 notes", "3 notes")
+            click("notes_higher")
+            assertEquals(listOf(61, 63, 65), fixes.map { it.midi })
+            noteShows(this, "3 notes", "3 notes")
+            click("notes_original")
+            assertEquals(listOf(null, null, null), fixes.map { it.midi })
+            click("notes_automatic")
+            assertEquals(emptyList<NoteFix>(), fixes)
+        }
+    }
+
+    /** The name of the chosen note comes before what an export says, and before "Few clear notes". */
+    @Test
+    fun theNoteIsNamedWithFewClearNotesAndAfterAnExport() = onTheWindow { ui ->
+        with(ui) {
+            withThreeNotes(this, clearSeconds = 1.0)
+            text("tracks_info", "Few clear notes: chords cannot be tuned.")
+            choose(this, FIRST_NOTE)
+            text("tracks_info", "C4, played C4 +38 cents")
+            app.tracking.turnedDownDb = 3.2f
+            click("tracks_export")
+            click("export_confirm")
+            assertEquals("guitar_E2 edited", state.exportedAs)
+            assertEquals(4, state.turnedDownDb)
+            noteShows(this, "C4", "C4, played C4 +38 cents")
+            click("tracks_unselect")
+            text("tracks_info", "Few clear notes: chords cannot be tuned.")
+        }
+    }
+
+    /** AC31. */
+    @Test
+    fun aNoteIsChosenAndCorrectedWithTheSpokenLabelsAlone() = onTheWindow { ui ->
+        with(ui) {
+            app.pitch.maps[current.recording.file] = pitchMap(midis = THREE_NOTES)
+            onNodeWithContentDescription("Autotune of guitar_E2").performClick()
+            waitForIdle()
+            onNodeWithContentDescription("Notes, 0:10 long").performSemanticsAction(SemanticsActions.SetProgress) {
+                it(1.5f)
+            }
+            waitForIdle()
+            val actions = onNodeWithTag("notes").fetchSemanticsNode().config[SemanticsActions.CustomActions]
+            runOnIdle { actions.single { it.label == "Choose the note here" }.action() }
+            waitForIdle()
+            onNodeWithContentDescription("One semitone higher").performClick()
+            waitForIdle()
+            assertEquals(listOf(NoteFix(80_000, 61)), fixes)
+            onNodeWithContentDescription("One semitone lower").performClick()
+            waitForIdle()
+            assertEquals(listOf(NoteFix(80_000, 60)), fixes)
+        }
+    }
+
+    @Test
+    fun duringATakeOnlyDoneWorksForTheChosenNotes() = onTheWindow { ui ->
+        with(ui) {
+            withThreeNotes(this)
+            choose(this, FIRST_NOTE)
+            takeStarts()
+            text("tracks_info", "Stop recording to edit.")
+            disabled("notes_lower", "notes_higher", "notes_automatic", "notes_original", "tracks_unselect")
+            enabled("autotune_done")
+            click("autotune_done")
+            gone("notes_lower")
+        }
+    }
+
+    @Test
+    fun thePanelHasTheSameHeightWithChosenNotes() {
+        for (width in listOf(360, 480)) {
+            onTheWindow(width, 800) { ui ->
+                with(ui) {
+                    fun height() = onNodeWithTag("tracks_panel").fetchSemanticsNode().size.height
+                    val closed = height()
+                    withThreeNotes(this)
+                    choose(this, FIRST_NOTE)
+                    assertEquals("$width dp", closed, height())
+                }
+            }
+        }
+    }
+
+    private fun chosenReachedAt(width: Int, height: Int, fontScale: Float = 1f) =
+        onTheWindow(width, height, fontScale = fontScale) { ui ->
+            with(ui) {
+                app.pitch.maps[current.recording.file] = pitchMap(midis = THREE_NOTES)
+                onNodeWithTag("tracks_autotune").performScrollTo().performClick()
+                waitForIdle()
+                choose(this, FIRST_NOTE)
+                for (tag in NOTE_CONTROLS) {
+                    onNodeWithTag(tag).performScrollTo().assertIsDisplayed()
+                }
+            }
+        }
+
+    @Test
+    fun theControlsOfTheNotesAreReachedAt1000x640() = chosenReachedAt(1000, 640)
+
+    @Test
+    fun theControlsOfTheNotesAreReachedAt360x480() = chosenReachedAt(360, 480)
+
+    @Test
+    fun theControlsOfTheNotesAreReachedWithLargeText() = chosenReachedAt(360, 640, 1.5f)
+
+    @Test
+    fun theControlsOfTheNotesAreReachedWithLargeTextInLandscape() = chosenReachedAt(640, 360, 1.5f)
 }

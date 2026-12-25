@@ -32,17 +32,23 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.muffledduck.app.tracks.Autotune
 import com.muffledduck.app.tracks.Clarity
+import com.muffledduck.app.tracks.NoteBars
+import com.muffledduck.app.tracks.NoteRules
 import com.muffledduck.app.tracks.Track
 import com.muffledduck.app.tracks.TracksController
 import com.muffledduck.app.tracks.TracksState
+import com.muffledduck.app.tracks.of
 import com.muffledduck.app.ui.Phrase
 import com.muffledduck.app.ui.Phrases
 import com.muffledduck.app.ui.phrase
@@ -58,6 +64,11 @@ private const val STRENGTH_STEP = 5
 
 /** The strength that is heard as each note in tune on average, with its vibrato. */
 private const val NATURAL_STRENGTH = 50
+
+private val SIGN = 16.dp
+
+/** As wide as "C♯4", so that the two buttons beside the name stay where they are. */
+private val NOTE_NAME_WIDTH = 48.dp
 
 /** The word for a strength of 0 to 100, by 5. */
 internal fun strengthWord(percent: Int): Phrase = when {
@@ -245,4 +256,128 @@ private fun StrengthSlider(
         colors = noTicks,
         modifier = modifier.semantics { contentDescription = label }.testTag("autotune_strength"),
     )
+}
+
+/**
+ * The notes chosen on the large view: [count] of them. [midi] is the MIDI number that the first is moved from, its place
+ * now, and [played] what was played of it: what is said where it is the only one.
+ */
+internal class ChosenNotes(val count: Int, val midi: Int, val played: Double) {
+    /** The name of the one note, [by] semitones from its place, or how many there are. */
+    @Composable
+    fun name(by: Int = 0): String =
+        if (count == 1) noteName(midi + by) else phrase(Phrases.autotuneNotes, count)
+
+    /** As the second line says it: with the note played, for one note. */
+    @Composable
+    fun told(by: Int): String {
+        if (count != 1) {
+            return name()
+        }
+        val nearest = played.roundToInt()
+        return phrase(Phrases.autotuneNotePlayed, name(by), noteName(nearest), ((played - nearest) * 100).roundToInt())
+    }
+}
+
+/** Null: the notes are not shown, or the switch is off, or none is chosen. */
+@Composable
+internal fun rememberChosenNotes(state: TracksState): ChosenNotes? {
+    val track = state.current
+    val selection = state.selection
+    if (!state.notesShown || track?.autotune?.on != true || selection == null) {
+        return null
+    }
+    val map = state.pitchMaps.of(track) ?: return null
+    val bars = remember(map, track.edits, track.autotune) { NoteBars.of(track, map) }
+    return remember(bars, selection) {
+        val from = NoteBars.reach(NoteBars.chosen(bars, selection), track, map).from
+        from.entries.firstOrNull()?.let { (note, midi) ->
+            ChosenNotes(from.size, midi, NoteRules.played(map.notes[note], track.autotune.a4Hz))
+        }
+    }
+}
+
+/** What is done with the [chosen] notes, in portrait: two rows, or more with large text. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun NotesRows(tracks: TracksController, state: TracksState, chosen: ChosenNotes) {
+    Column(Modifier.fillMaxWidth()) {
+        FlowRow(Modifier.fillMaxWidth().heightIn(min = ROW), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            val middle = Modifier.align(Alignment.CenterVertically)
+            Box(middle) { NoteStepper(tracks, state, chosen) }
+            Box(middle) { AutomaticButton(tracks, state) }
+        }
+        FlowRow(Modifier.fillMaxWidth().heightIn(min = ROW), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            val middle = Modifier.align(Alignment.CenterVertically)
+            Box(middle) { Unselect(tracks, state) }
+            Box(middle) { OriginalButton(tracks, state) }
+            Box(middle) { DoneButton(tracks) }
+        }
+    }
+}
+
+/** The same in the column of the landscape layout. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun NotesColumn(tracks: TracksController, state: TracksState, chosen: ChosenNotes) {
+    Column(Modifier.fillMaxWidth()) {
+        NoteStepper(tracks, state, chosen)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            AutomaticButton(tracks, state)
+            OriginalButton(tracks, state)
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Unselect(tracks, state)
+            DoneButton(tracks)
+        }
+    }
+}
+
+/** − the name of the note +: one semitone for each tap. */
+@Composable
+private fun NoteStepper(tracks: TracksController, state: TracksState, chosen: ChosenNotes) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        SemitoneButton(Phrases.autotuneLower, "notes_lower", plus = false, state.ready) { tracks.moveNotes(-1) }
+        Text(
+            chosen.name(),
+            // Read aloud each time it changes.
+            modifier = Modifier.widthIn(min = NOTE_NAME_WIDTH).padding(horizontal = 4.dp)
+                .semantics { liveRegion = LiveRegionMode.Polite }
+                .testTag("notes_name"),
+            textAlign = TextAlign.Center,
+        )
+        SemitoneButton(Phrases.autotuneHigher, "notes_higher", plus = true, state.ready) { tracks.moveNotes(1) }
+    }
+}
+
+/** − or + of the chosen notes. Held, it does not repeat: each tap is a step. */
+@Composable
+private fun SemitoneButton(label: Phrase, tag: String, plus: Boolean, enabled: Boolean, onClick: () -> Unit) {
+    val description = phrase(label)
+    OutlinedButton(
+        onClick = onClick,
+        enabled = enabled,
+        contentPadding = NARROW_PADDING,
+        modifier = Modifier.testTag(tag).semantics { contentDescription = description },
+    ) {
+        val color = LocalContentColor.current
+        Canvas(Modifier.size(SIGN)) { drawSign(color, plus) }
+    }
+}
+
+@Composable
+private fun AutomaticButton(tracks: TracksController, state: TracksState) {
+    NoteButton(Phrases.autotuneAutomatic, "notes_automatic", state.ready, tracks::automaticNotes)
+}
+
+@Composable
+private fun OriginalButton(tracks: TracksController, state: TracksState) {
+    NoteButton(Phrases.autotuneOriginal, "notes_original", state.ready, tracks::originalNotes)
+}
+
+@Composable
+private fun NoteButton(label: Phrase, tag: String, enabled: Boolean, onClick: () -> Unit) {
+    OutlinedButton(onClick = onClick, enabled = enabled, contentPadding = NARROW_PADDING, modifier = Modifier.testTag(tag)) {
+        Text(phrase(label))
+    }
 }

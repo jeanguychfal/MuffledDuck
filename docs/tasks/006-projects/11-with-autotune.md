@@ -38,6 +38,8 @@ Agreed between the two Production Managers on 2026-12-24:
 - [ ] All tests of both features pass, in a full CI run
 - [ ] Reviewer approved, dev log written
 
+After it: the check of the whole feature, then the pull request into `main`. The Product Owner said on 2026-12-25 to open it once this task is done, without being asked again. They merge it.
+
 ## Out of scope
 
 New behavior of either feature.

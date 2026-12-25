@@ -11,8 +11,11 @@ sealed interface Place {
     data class Project(val name: String) : Place
 }
 
-/** [name] is shown; [file] is a name in the folder of [place]. */
-data class SoundRef(val name: String, val file: String, val place: Place = Place.Own)
+/**
+ * [name] is shown; [file] is a name in the folder of [place]. [made] is the file as the app made it, in a project file:
+ * null if the app never made it, and always in a safety copy.
+ */
+data class SoundRef(val name: String, val file: String, val place: Place = Place.Own, val made: OwnedFile? = null)
 
 /**
  * A track as saved. [sound] is an index into [ProjectDocument.sounds], from 0. [sampleRate] and [recordedFrames] are

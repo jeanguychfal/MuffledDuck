@@ -83,9 +83,13 @@ saved=1798135445000
 [sound]
 name=guitar_E2
 file=guitar_E2.wav
+bytes=6048044
+modified=1798050000000
 [sound]
 name=sax solo
 file=sax solo (2).wav
+bytes=4630544
+modified=1798056000000
 [track]
 sound=1
 rate=48000
@@ -117,6 +121,7 @@ end
 | `work`, `revision` | Which window saved it, and how many changes it had: see [the safety copy](#the-safety-copy) |
 | `saved`, `modified` | Milliseconds since 1970 |
 | `sound` | 1 = the first `[sound]` of the file |
+| `bytes`, `modified` of a `[sound]` | The size and time of its file when the app made it, as for a leftover. Both or neither: neither if the app never made the file (a source missing at the save). Not in the safety copy |
 | `rate`, `frames` | Of the sound's file, unedited. With the edits they give the length without reading it (AC24) |
 | `scale` | What the waveform is drawn times, in thousandths. Only for drawing |
 | `start` | Ticks (0012). `edit`: kind, first and end, in frames of the sound that the edits before it leave |
@@ -129,7 +134,7 @@ end
 | What | Limit |
 |---|---|
 | File | 4 MB, checked before reading; valid UTF-8; first line, `version` and `end` there |
-| Keys | Each needed one exactly once in its section (`edit`: any number) |
+| Keys | Each needed one exactly once in its section (`edit`: any number; `bytes` and `modified` of a `[sound]`: both once, or neither) |
 | Numbers | ASCII digits, 18 at most, `-` only for `level` |
 | Tracks; sounds; leftovers; edits of a track | 1 to 8; 1 to 1000; 0 to 1000; 0 to 1000. A save that would pass one fails as `NotSaved`, with a log line |
 | `rate`; `frames`; `start`; `level`; `scale` | 8000 to 192000; 1 to 31 minutes; 0 to `TimeLine.LONGEST`; -30 to 12; 1 to 20000 |
@@ -147,7 +152,7 @@ All on `audio-control`. `Disk` does each operation, so a test can stop at each o
 | Step | What | Killed just after it: at the next start |
 |---|---|---|
 | 0 | Existing project: its project file must be there and readable, or it fails. Free space for all copies and 1 MB, or it fails at once | As before |
-| 1 | Folder if new, then `save.muffledduck` (the journal), empty | As before. Journal deleted, and a new folder with it. Killed between the two: an empty folder, not listed, used by the next project of that name |
+| 1 | Folder if new, and then the folder of projects is synced; then `save.muffledduck` (the journal), empty | As before. Journal deleted, and a new folder with it. Killed between the two: an empty folder, not listed, used by the next project of that name |
 | 2 | Each new sound is written as `new-1.wav.saving`..., and synced | As before. These files are deleted |
 | 3 | The journal is replaced: final name, size and time of each. Synced | The same |
 | 4 | Each is renamed to its final name, never over a file. The folder is synced | As before. A file of the journal that the project file does not list is deleted **if its size and time are those of the journal** |
@@ -160,6 +165,9 @@ All on `audio-control`. `Disk` does each operation, so a test can stop at each o
   Windows refuses it while another program (antivirus, OneDrive) holds the file: 5 tries, 100 ms apart.
 - **Sync:** `FileChannel.force(true)`; for a folder, the same on a channel opened for reading. Windows cannot do that: skipped there. Order after a power cut on Windows is then left to NTFS: an assumption.
 - **Copy:** pieces of 8 MB, into a file that must not exist. The size must be the source's.
+- **A save keeps what was recorded of a sound** that it keeps, whatever the file is now: it never adopts the new size or time. A new file is recorded as the journal has it.
+- **Keep** is only for a file of the project's folder that the project file lists, as a sound or a leftover, or that is not there. Another is the user's: the save fails as `NotSaved`.
+- **Save as…** of a sound whose file in a project is a link counts it as missing: the link is not followed.
 - **A source that is missing** (a recording deleted outside the app; the sounds of a deleted project, with **Save as…**) does not stop the save: its `[sound]` names a file that is not there, the track stays flat, and both "Saved in" and "*name* can no longer be read" are shown (`savedAs` and `problem` together).
   **A source that is there but fails while being read** stops the save with the same message: it may be a passing trouble, and nothing must be lost in silence.
 - **Record during a save** waits behind it on `audio-control`, as behind an export. A long save keeps the screen on.
@@ -170,10 +178,20 @@ All on `audio-control`. `Disk` does each operation, so a test can stop at each o
 - **What Undo brings back** is a `Step`; it now also holds the project's sounds as they were. After a save, `ProjectWork.saved` gives the map that changes the files of the tracks, of all steps and of the sounds; copies made by this save are added to the sounds of every step.
 - **Nothing is read again:** ids and edits do not change, so the peaks stay. `TrackPlayer.moved` changes the names in the prepared preview, whose bytes are still right. The cache of shapes is known by file *and* edits: after a Replace, the shape stays; its Undo reads the former sound again.
 - **`used`** follows by itself: recordings of the tracks are free. A recording whose track was **removed before the save** stays locked while Undo can bring it back: [objection 1](#objections-to-the-design).
+- **A sound's file that differs** from what was recorded is still opened and played: the user may have changed it in another program.
+- **A sound that becomes a leftover takes its recorded values with it**, never those of the file now: a file that the user changed, or put there, is then not deleted by `tidy`. A sound without a record, at whose name there is a file, is listed as a leftover with `bytes=0` and `modified=0`, so that Undo and **Save** can keep it; no file matches that record.
 - **Replace** never touches the former file: the new sound has a file of its own, takes its place in the list and its shown name, and the former one becomes a leftover. In general, leftovers are *the files that the project made and that are not among the sounds to save*. So Undo then **Save** lists the former sound again, and the replaced one becomes the leftover.
 - **When leftovers are deleted** (`tidy`): when the window closes, and at the start of the app. Only with the size and time of the list; then the project file is replaced without them. At closing it first waits until the safety copy is deleted, and gives up if it is not. A file that differs is the user's now: it stays, and leaves the list. **Not while a safety copy that names this project waits**: it may need them.
-- **Remove unused sounds** makes them leftovers in one replacement, then calls `tidy`. A crash in between finishes at the next start.
-- **Delete** renames the project file to `project.muffledduck.deleting`, deletes the sounds and leftovers that it lists, then this file, then the folder if it is empty. The next start finishes one that was interrupted. The question names the sounds: `ProjectEntry.sounds`.
+- **Deleting, one rule for all:**
+  - A sound that the app never made (no `bytes` and `modified`) is never deleted, by **Delete**, **Remove unused sounds** or `tidy`: only its entry goes.
+  - An entry that differs from the listed name by case is deleted only if it has the recorded size and time. A save keeps the listed name, unless the file of the other case matches.
+  - A named sound of ours that the user changed is deleted, under its exact name, when **Delete** or **Remove unused sounds** is asked: its question names it.
+  - What is **resumed at a start** deletes only files that match their record: the yes was for what was there when asked. The rest stays, and the folder with it.
+- **Remove unused sounds** makes them leftovers, with their recorded values, in one replacement, deletes the files as above, then calls `tidy`.
+- **Delete** renames the project file to `project.muffledduck.deleting`, syncs the project's folder, deletes the sounds that it lists, as above, and the leftovers that still have the size and time of the list, then this file, then the folder if it is empty. The next start finishes one that was interrupted. The question names the sounds: `ProjectEntry.sounds`.
+- **A folder with a journal that the app did not write:** nothing is cleaned there, by a save, the start, `tidy` or **Remove unused sounds**. **Delete** leaves that journal and the temporary files, and deletes the project's own files as above.
+- **A project folder that is a link:** nothing is deleted through it at the start or by `tidy`. Replaced sounds thus keep their space there, and an interrupted delete is not finished.
+- **After a rename or a delete of a project**, as after making its folder, the folder of projects is synced.
 - **Delete of a damaged or newer project:** nobody knows whose the files are. On the PC it is refused (`canDelete` is false). On the phone, whose folder is private (`privateFolder`), everything in the folder goes, after the same rename; a link is deleted, never followed.
 
 ### The safety copy
@@ -229,7 +247,7 @@ Everything is Kotlin, in `shared/`. Failures are values: only `Disk` throws, and
 ```kotlin
 // projects/ProjectDocument.kt. Plain data
 sealed interface Place { data object Own : Place; data object Recordings : Place; data class Project(val name: String) : Place }   // Own: in a project file only
-data class SoundRef(val name: String, val file: String, val place: Place = Place.Own)
+data class SoundRef(val name: String, val file: String, val place: Place = Place.Own, val made: OwnedFile? = null)   // made: null if never made, and in a safety copy
 data class SavedTrack(val sound: Int, val sampleRate: Int, val recordedFrames: Long, val scale: Int, val edits: List<Edit>,        // sound: index from 0
                       val start: Long, val levelDb: Int, val muted: Boolean)
 data class OwnedFile(val file: String, val bytes: Long, val modifiedMs: Long)

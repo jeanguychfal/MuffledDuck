@@ -7,6 +7,7 @@ import com.muffledduck.app.tracks.TICKS_PER_SECOND
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.random.Random
@@ -22,9 +23,13 @@ class ProjectTextTest {
         [sound]
         name=guitar_E2
         file=guitar_E2.wav
+        bytes=6048044
+        modified=1798050000000
         [sound]
         name=sax solo
         file=sax solo (2).wav
+        bytes=4630544
+        modified=1798056000000
         [track]
         sound=1
         rate=48000
@@ -55,7 +60,10 @@ class ProjectTextTest {
         work = "9f3c2a7b51d04e68",
         revision = 41,
         savedAtMs = 1798135445000,
-        sounds = listOf(SoundRef("guitar_E2", "guitar_E2.wav"), SoundRef("sax solo", "sax solo (2).wav")),
+        sounds = listOf(
+            SoundRef("guitar_E2", "guitar_E2.wav", made = OwnedFile("guitar_E2.wav", 6048044, 1798050000000)),
+            SoundRef("sax solo", "sax solo (2).wav", made = OwnedFile("sax solo (2).wav", 4630544, 1798056000000)),
+        ),
         tracks = listOf(
             SavedTrack(0, 48000, 2016000, 1333, emptyList(), 0, -3, false),
             SavedTrack(
@@ -129,6 +137,29 @@ class ProjectTextTest {
         assertEquals(unsaved, document(text, TextKind.Unsaved))
         val without = unsaved.copy(project = null)
         assertEquals(without, document(ProjectText.write(without, TextKind.Unsaved).decodeToString(), TextKind.Unsaved))
+    }
+
+    @Test
+    fun aSoundHasBothBytesAndTimeOrNeither() {
+        val neither = with("modified=1798050000000", "", with("bytes=6048044", ""))
+        assertNull(document(neither).sounds[0].made)
+        assertEquals(neither, written(document(neither)))
+        assertDamaged(with("bytes=6048044", ""))
+        assertDamaged(with("modified=1798050000000", ""))
+        assertDamaged(with("bytes=6048044", "bytes=-1"))
+        assertDamaged(with("modified=1798050000000", "modified=x"))
+    }
+
+    @Test
+    fun aSafetyCopyHasNoBytesNorTimesOfSounds() {
+        val text = ProjectText.write(unsaved, TextKind.Unsaved).decodeToString()
+        assertTrue(!text.contains("bytes=") && !text.contains("modified="))
+        val made = unsaved.copy(sounds = unsaved.sounds.map { it.copy(made = OwnedFile(it.file, 1, 2)) })
+        assertThrows(IllegalArgumentException::class.java) { ProjectText.write(made, TextKind.Unsaved) }
+        val other = document.copy(sounds = listOf(document.sounds[0].copy(made = OwnedFile("x.wav", 1, 2))))
+        assertThrows(IllegalArgumentException::class.java) { written(other) }
+        val extra = text.replace("in=recordings\n", "in=recordings\nbytes=1\n")
+        assertEquals(unsaved, document(extra, TextKind.Unsaved))
     }
 
     @Test
@@ -421,7 +452,7 @@ class ProjectTextTest {
 
     @Test
     fun aLineBreakInAValueCannotAddALine() {
-        val hostile = document.copy(sounds = listOf(SoundRef("a\nfile=b.wav", "c.wav"), document.sounds[1]))
+        val hostile = document.copy(sounds = listOf(document.sounds[0].copy(name = "a\nfile=b.wav"), document.sounds[1]))
         assertDamaged(written(hostile))
         assertEquals(written(document).lines().size, written(hostile).lines().size)
     }
@@ -449,24 +480,23 @@ class ProjectTextTest {
         )
     }
 
-    /** As much as the limits allow: 16 071 lines in 2 009 sections, with the first and the last. */
-    private val fullest = unsaved.copy(
-        sounds = List(1000) { SoundRef("s$it", "s$it.wav", Place.Recordings) },
+    /** As much as the limits allow: 17 070 lines in 2 009 sections, with the first and the last. */
+    private val fullest = document.copy(
+        sounds = List(1000) { SoundRef("s$it", "s$it.wav", made = OwnedFile("s$it.wav", 1, 2)) },
         tracks = List(8) { document.tracks[0].copy(edits = List(1000) { Edit(EditKind.FadeIn, FrameRange(0, 5)) }) },
         leftovers = List(1000) { OwnedFile("l$it.wav", 1, 2) },
     )
 
     @Test
     fun theFullestDocumentIsRead() {
-        val text = ProjectText.write(fullest, TextKind.Unsaved).decodeToString()
-        assertEquals(16_071, text.count { it == '\n' })
-        assertEquals(fullest, document(text, TextKind.Unsaved))
+        val text = written(fullest)
+        assertEquals(17_070, text.count { it == '\n' })
+        assertEquals(fullest, document(text))
     }
 
     @Test
     fun moreLinesOrSectionsThanTheLimitsNeedAreDamaged() {
-        val text = ProjectText.write(fullest, TextKind.Unsaved).decodeToString()
-        assertDamaged(with("project=Jam", "project=Jam\nk=v", text), TextKind.Unsaved)
+        assertDamaged(with("revision=41", "revision=41\nk=v", written(fullest)))
         // 2 009 sections with the lines before the first one.
         val sections = example.removeSuffix("end\n")
         assertRead(sections + "[x]\n".repeat(2008 - 5) + "end\n")

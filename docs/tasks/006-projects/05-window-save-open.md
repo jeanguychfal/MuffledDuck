@@ -33,6 +33,7 @@ Short names: `S/` = `shared/src/main/kotlin/com/muffledduck/app/`, `F/` = `share
 2. `TracksController` is already 800 lines: what does not need its state goes in `ProjectWork` or a file of its own, asked to the PM first.
 3. From 006-02: the store checks neither the rate nor the length of a sound; `open` gives a null duration for one that cannot be read, or that is a link. Such a file is never opened: its track is flat. A rate or a length that differs from the project file is treated the same.
 4. A folder that holds only the user's files keeps its name taken, and a save there answers `NotSaved`: the dialog must refuse the name before, as one that is used.
+5. From 006-03: `SafetyCopy.changed(null)` also deletes the copy that `readAtStart` returned. It must not be called before the user has answered (**Continue** or **Discard**, task 06). Its thread is used for nothing else.
 
 ## Done when
 

@@ -1,6 +1,7 @@
 * text=auto eol=lf
 *.bat text eol=crlf
 gradlew text eol=lf
+third_party/**/*.h -text linguist-vendored
 *.jar binary
 *.wav binary
 *.mp3 binary

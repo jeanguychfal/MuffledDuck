@@ -65,10 +65,19 @@ class ProjectsTest {
 
     private fun onMain(work: () -> Unit) = instrumentation.runOnMainSync(work)
 
-    /** Milliseconds it took. */
+    private fun onMainNow(condition: () -> Boolean): Boolean {
+        var holds = false
+        onMain { holds = condition() }
+        return holds
+    }
+
+    /**
+     * Milliseconds it took. [condition] is read on the main thread, between two pieces of the app's work: a window that
+     * opens changes its state several times in one piece, and another thread can see it half done.
+     */
     private fun poll(what: String, timeoutMs: Long = 20_000, condition: () -> Boolean): Long {
         val begin = System.currentTimeMillis()
-        while (!condition()) {
+        while (!onMainNow(condition)) {
             check(System.currentTimeMillis() - begin < timeoutMs) {
                 "timed out waiting for: $what (window ${tracks.state.value}, projects ${record.projects.state.value}, " +
                     "safety copy ${safety.length()} bytes, in front ${device.currentPackageName})"

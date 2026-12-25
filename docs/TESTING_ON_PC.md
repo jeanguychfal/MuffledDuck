@@ -330,8 +330,8 @@ Commands are given for **Windows** (`.bat` scripts, Visual Studio) first, then L
 ### Option A: build them (recommended for development)
 
 Needs **Visual Studio 2022** with *Desktop development with C++*, and **Git** on the PATH (Visual
-Studio's installer includes it). The first build needs internet: CMake downloads Dear ImGui, ImPlot,
-GLFW, miniaudio and pocketfft (pinned versions), then caches them in `build\windows`.
+Studio's installer includes it). The first build needs internet: CMake downloads Dear ImGui, ImPlot
+and GLFW (pinned versions), then caches them in `build\windows`.
 
 ```bat
 build.bat

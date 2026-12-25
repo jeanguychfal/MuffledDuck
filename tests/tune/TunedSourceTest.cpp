@@ -382,32 +382,44 @@ double largestStep(const std::vector<float>& samples) {
     return largest;
 }
 
-// AC8: formants. Also the level, and no click.
+// AC8: formants, over the 70 cases of ADR 0013. Also the level, and no click, for moves of 2 and of 5.
 TEST(TunedSource, KeepsTheFormantsTheLevelAndNoClickOfAVoice) {
     constexpr double kRate = 48000.0;
     const VoiceSettings settings{.jitter = 0.002, .breath = 0.001};
     const std::array<MelodyNote, 1> buzz{{{0.05, 3.0, 69.0 + 12.0 * std::log2(40.0 / 440.0)}}};
     const std::vector<Harmonic> reference =
         harmonics(muffledduck::test::synthVoice(buzz, kRate, 3.1, settings), kRate, 40.0, 0.3, 2.8);
-    for (const double midi : {43.0, 46.4, 49.8, 53.2, 56.6, 60.0}) {
+    std::vector<double> firstTwo;  // how far the first two formants moved, in percent, one for each case
+    for (int i = 0; i <= 34; ++i) {
+        const double midi = 43.0 + 0.5 * i;
         const std::array<MelodyNote, 1> notes{{{0.1, 1.6, midi}}};
         const std::vector<float> samples = muffledduck::test::synthVoice(notes, kRate, 1.8, settings);
         const PitchMap map = analyze(samples, 48000);
         ASSERT_EQ(map.notes.size(), 1u) << midi;
-        for (const double by : {-5.0, -2.0, 2.0, 5.0}) {
+        // Every sixth pitch and C4 are moved by 5 as well, where the formants have no limit.
+        for (const float by : {-5.0f, -2.0f, 2.0f, 5.0f}) {
+            const bool small = std::fabs(by) < 3.0f;
+            if (!small && i % 6 != 0 && i != 34) {
+                continue;
+            }
             SCOPED_TRACE(testing::Message() << midi << " moved by " << by);
-            const double target = std::round(midi) + by;
-            const std::vector<float> out = tune(samples, map, std::array{moveTo(map.notes[0], target)});
-            if (std::fabs(by) < 3.0) {
-                const std::vector<Harmonic> found = harmonics(out, kRate, hertz(target), 0.3, 1.4);
+            const std::vector<float> out = tune(samples, map, std::array{NoteMove{by, 0.0f}});
+            if (small) {
+                const std::vector<Harmonic> found = harmonics(out, kRate, hertz(midi + by), 0.3, 1.4);
                 EXPECT_NEAR(formantShift(found, reference, 200.0, 4200.0), 0.0, 3.0);
-                EXPECT_NEAR(formantShift(found, reference, 350.0, 1700.0), 0.0, 5.0);
+                firstTwo.push_back(std::fabs(formantShift(found, reference, 350.0, 1700.0)));
             }
             EXPECT_NEAR(20.0 * std::log10(rms(out, kRate, 0.3, 1.4) / rms(samples, kRate, 0.3, 1.4)), 0.0,
-                        std::fabs(by) < 3.0 ? 2.0 : 2.5);
+                        small ? 2.0 : 2.5);
             EXPECT_LT(largestStep(out), 1.2 * largestStep(samples));
         }
     }
+    // The first two alone: the band holds few harmonics, so their limits are over all the cases (ADR 0013).
+    ASSERT_EQ(firstTwo.size(), 70u);
+    std::sort(firstTwo.begin(), firstTwo.end());
+    EXPECT_LE((firstTwo[34] + firstTwo[35]) / 2.0, 2.0);
+    EXPECT_LE(std::count_if(firstTwo.begin(), firstTwo.end(), [](double shift) { return shift > 5.0; }), 8);
+    EXPECT_LE(firstTwo.back(), 8.5);
 }
 
 /// The time of the largest rise of the energy of the differences over 2 ms, within 25 ms of `seconds`.

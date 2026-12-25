@@ -86,6 +86,12 @@ Have four takes of 2 minutes made on this PC. Most important first.
 - [ ] After saving, rename and delete the recordings in the **Record** tab: the project still opens and plays.
 - [ ] With large tracks (30 minutes if you have them): make a change, **Save as…** a new name, and close the window while it reads **Saving…**. At the
       next start the project opens, or the work is offered; nothing is half.
+- [ ] **Autotune in a project.** Open a sung or played take, **Autotune**, choose a key, move one note, **Done**, then
+      **Export** it from **⋮** under a name. **Save** as a project and close the window with **X**. Start the app and
+      open the project: "Finding the notes…" shows, then the track reads "autotune", the moved note is where you left
+      it, and a new **Export** sounds the same.
+- [ ] **⋮**, **Save this sound…** on that track, **Replace it in this project**: it sounds corrected, and **Autotune**
+      is off. **Undo**: the former sound is back, with its notes, at once.
 
 ### Tracks: checks by hand on the PC
 

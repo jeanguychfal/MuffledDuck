@@ -235,6 +235,8 @@ Reasons: [ADR 0013](adr/0013-autotune-sound.md) (the sound) and [ADR 0014](adr/0
   on the same time line and with the same gestures. `EditedTime` says where the recording is after the edits, and
   `NoteBars` gives one bar for each part of a note that is left. A chosen note is a selection that holds its middle,
   so there is no second kind of selection.
+- In a project the autotune is saved with its track (ADR 0015, "Autotune"), never the notes found: after **Open** or
+  **Continue**, `TracksController` searches them again before the window is ready. After a save they follow the copies.
 
 ### Threads
 

@@ -43,9 +43,11 @@ import org.junit.Test
 import java.io.ByteArrayOutputStream
 import java.util.Base64
 import javax.imageio.ImageIO
+import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.math.sign
+import kotlin.math.sin
 
 private const val HEIGHT = 400
 
@@ -53,7 +55,14 @@ private const val HEIGHT = 400
 private const val MARK = 480
 
 /** A note of a test map: its frames, the pitch played, and how far its vibrato goes from it. */
-internal class Sung(val first: Long, val last: Long, val midi: Double, val vibrato: Double = 0.0)
+internal class Sung(
+    val first: Long,
+    val last: Long,
+    val midi: Double,
+    val vibrato: Double = 0.0,
+    /** The vibrato as a sine, for the pictures, or as two pitches in turn. */
+    val smooth: Boolean = false,
+)
 
 internal fun mapOfNotes(vararg sung: Sung): PitchMap {
     val marks = mutableListOf<Double>()
@@ -62,7 +71,8 @@ internal fun mapOfNotes(vararg sung: Sung): PitchMap {
         val from = marks.size
         for (frame in note.first..note.last step MARK.toLong()) {
             marks.add(frame.toDouble())
-            val side = if (marks.size % 20 < 10) 1 else -1
+            val turn = sin(2 * PI * marks.size / 20)
+            val side = if (note.smooth) turn else if (marks.size % 20 < 10) 1.0 else -1.0
             pitches.add((note.midi + side * note.vibrato).toFloat())
         }
         FoundNote(from, marks.size, note.midi, joined = false)
@@ -345,7 +355,8 @@ class TrackNotesTest {
             val y = y(64.0).roundToInt() + (row() * 0.2f).roundToInt()
             assertTrue("chosen", close(image[x(168_000).roundToInt(), y], chosenColor))
             val top = 1
-            assertTrue("left border", close(image[x(144_000).roundToInt() - 1, top], chosenColor))
+            // 2 px before the start: the cursor is on the start.
+            assertTrue("left border", close(image[x(144_000).roundToInt() - 2, top], chosenColor))
             assertTrue("right border", close(image[x(end(1)).roundToInt() + 1, top], chosenColor))
             assertTrue("tinted, not full", !close(image[x(168_000).roundToInt(), top], chosenColor))
             assertTrue("tinted", image[x(168_000).roundToInt(), top] != image[x(216_000).roundToInt(), top])
@@ -811,8 +822,9 @@ class TrackNotesTest {
         selection: FrameRange? = null,
     ) = runDesktopComposeUiTest(width, height) {
         val map = mapOfNotes(
-            Sung(9_600, 96_000, 60.3, 0.3), Sung(105_600, 201_600, 62.4, 0.4), Sung(216_000, 288_000, 59.2, 0.2),
-            Sung(297_600, 384_000, 64.3, 0.4), Sung(393_600, 470_400, 61.3, 0.3),
+            Sung(9_600, 96_000, 60.3, 0.3, smooth = true), Sung(105_600, 201_600, 62.4, 0.4, smooth = true),
+            Sung(216_000, 288_000, 59.2, 0.2, smooth = true), Sung(297_600, 384_000, 64.3, 0.4, smooth = true),
+            Sung(393_600, 470_400, 61.3, 0.3, smooth = true),
         )
         val window = FakeWindow(listOf(track(1, "voice")))
         window.change(1) { it.copy(autotune = autotune) }

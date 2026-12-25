@@ -298,6 +298,7 @@ All at a peak of 0.5, with noise of 0.0003 added. Random numbers from `std::mt19
 - **Speed on a phone:** the factor 10 is an assumption, as in 0008 and 0011.
 - **Octaves, what is left on synthetic sounds.** *An octave up:* an "a" with a first formant of 840 Hz, just under the second (1090 Hz), near 68.25 (A♭4); with more noise or a vibrato, up to 68.5. *An octave down or more:* very high notes whose period has few samples. From 22 kHz up, only a guitar at 48 and 96 kHz, near 87.5 (between D♯6 and E6), in 1 of 67 pitches.
   At 8 and 11 kHz, some notes from 75.5 (D♯5) up: 1 of 67 pitches for the voice, 3 for the sax, 7 for the guitar at 8 kHz. The first cost did not have these, but a phone or a PC records at 44.1 or 48 kHz.
+- **At 8 kHz, high joined notes:** a guitar from 69 (A4) with notes of 0.3 s is read up to 5.7 cents off (review of 007-02). With notes of 0.5 s, within 2.5 cents. AC3 is not guaranteed there; a phone or a PC records at 44.1 or 48 kHz.
 - **Chords:** four strummed chords out of five gave no note. The fifth, D3 A3 D4 F♯4, gave one clear note for 96% of the time: its strings are harmonics of one low D. No detector of a single pitch can tell.
 - If AC22 fails on one instrument: first look at the map, then change `0.45`, `0.04` (step 1), `0.7` (step 2, short gaps) or `6` (step 5). They are the settings with the most effect on what counts as a note.
 

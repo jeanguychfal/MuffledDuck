@@ -28,6 +28,14 @@ The architect's throwaway prototype may help to understand the ADR, if it still 
 If a threshold of the ADR is not met, compare with the prototype, then stop and report: do not loosen it.
 - Clicks: keep to the cases of the ADR. Jumps of up to 7 semitones moved by 5 reach 1.22 times, against a limit of 1.2: known, and not to be tested.
 
+**First, a leftover of 007-02** (its own commit, tests only; `tests/tune/{NoteSplitter,PitchAnalysis}Test.cpp` may change for it). Its review broke three rules that no test caught:
+
+- the median weighted by the length of the periods (for example 0.2 s of marks 10 ms apart at 60, then under 60 ms of marks 2 ms apart at 62);
+- the order of the two merge rules: a short piece first joins a neighbour closer than 0.4;
+- `soundSeconds` counts `hop / rate`, not 10 ms, for each frame.
+
+And assert the scale from 69 at 8 kHz with notes of 0.5 s, which holds.
+
 ## Done when
 
 - [ ] Criteria: AC3, AC5 to AC8, AC11, AC27, AC28 on the C++ side.

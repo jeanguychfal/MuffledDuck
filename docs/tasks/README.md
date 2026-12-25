@@ -91,8 +91,8 @@ Kept by the Production Manager. Status: `Waiting` · `Todo` · `Ready` · `In pr
 | [008-07](008-sound-tools/07-both-apps.md) | 008-sound-tools | Repeat complete in both apps | 008-03, 008-04, 008-06 | Waiting | `task/008-sound-tools-07` |
 | [008-14](008-sound-tools/14-tempo-library.md) | 008-sound-tools | Tempo library, and the `stretch` command | none | Merged | `task/008-sound-tools-14` |
 | [008-23](008-sound-tools/23-beat-library.md) | 008-sound-tools | Beat library, and the `match` command | 008-14 | Merged | `task/008-sound-tools-23` |
-| [008-08](008-sound-tools/08-volume-layer.md) | 008-sound-tools | The Volume edit and the loudness of a sound | 008-01 | In progress | `task/008-sound-tools-08` |
-| [008-09](008-sound-tools/09-volume-data.md) | 008-sound-tools | Volume as data, the sound finder, project file version 4 | 008-07 | Waiting | `task/008-sound-tools-09` |
+| [008-08](008-sound-tools/08-volume-layer.md) | 008-sound-tools | The Volume edit and the loudness of a sound | 008-01 | In review | `task/008-sound-tools-08` |
+| [008-09](008-sound-tools/09-volume-data.md) | 008-sound-tools | Volume as data, the sound finder, project file version 4 | 008-05 | In progress | `task/008-sound-tools-09` |
 | [008-10](008-sound-tools/10-volume-bridge.md) | 008-sound-tools | Volume with the real library | 008-08, 008-09 | Waiting | `task/008-sound-tools-10` |
 | [008-11](008-sound-tools/11-volume-tool.md) | 008-sound-tools | The Volume tool | 008-09 | Waiting | `task/008-sound-tools-11` |
 | [008-12](008-sound-tools/12-volume-window.md) | 008-sound-tools | The window: Volume | 008-11 | Waiting | `task/008-sound-tools-12` |

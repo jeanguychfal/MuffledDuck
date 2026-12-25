@@ -756,7 +756,8 @@ class ScreenshotTest {
     private fun tracksToolsMenu(size: String) = captureTracks(
         "tracks_tools_menu_$size", dialog = true, whole = emptyList(), waveform = null,
         opened = {
-            compose.onNodeWithTag("tracks_tools").performClick()
+            // In landscape, the column of the panel scrolls to it.
+            compose.onNodeWithTag("tracks_tools").performScrollTo().performClick()
             compose.waitForIdle()
             for (tag in listOf("tools_repeat", "tools_autotune")) {
                 compose.onNodeWithTag(tag).assertIsDisplayed()

@@ -1601,6 +1601,9 @@ class TracksScreenTest {
                 click("tracks_export")
                 picture("export_$size")
                 click("export_cancel")
+                // Autotune is not offered with a selection (008).
+                tracks.removeSelection()
+                waitForIdle()
                 onNodeWithTag("tracks_tools").performScrollTo()
                 openAutotune()
                 picture("window_autotune_$size")

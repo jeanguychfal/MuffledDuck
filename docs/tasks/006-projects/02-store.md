@@ -29,6 +29,9 @@ Short names: `S/` = `shared/src/main/kotlin/com/muffledduck/app/`, `F/` = `share
 ## To do
 
 1. As in the ADR. A step that the crash tests show to be unsafe goes back to the PM; do not change the order on your own.
+2. From the review of 006-01: after writing the project file, read it back and compare it with the document, not only that it can be read. Log the number of ignored keys and sections.
+3. Every file change goes through `Disk`, or the crash tests cannot see it. `Make.Write` writes outside it: its tests must also leave half a file and stop.
+4. The order of syncs and renames is asserted from the list of operations of `FakeDisk`, as a power cut is not simulated.
 
 ## Done when
 

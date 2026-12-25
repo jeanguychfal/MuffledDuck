@@ -59,7 +59,7 @@ Kept by the Production Manager. Status: `Waiting` · `Todo` · `Ready` · `In pr
 | [005-15](005-mix/15-clean-up.md) | 005-mix | Remove the first round, whole-app tests and documentation | 005-14 | Merged | [PR 65](https://github.com/jeanguychfal/MuffledDuck/pull/65) |
 | [006-01](006-projects/01-format.md) | 006-projects | Project file format, names and disk | none | Merged | [PR 70](https://github.com/jeanguychfal/MuffledDuck/pull/70) |
 | [006-02](006-projects/02-store.md) | 006-projects | The project store: save, recovery, list | 006-01 | Merged | [PR 72](https://github.com/jeanguychfal/MuffledDuck/pull/72) |
-| [006-03](006-projects/03-safety-copy.md) | 006-projects | The safety copy | 006-01 | In review | [PR 75](https://github.com/jeanguychfal/MuffledDuck/pull/75) |
+| [006-03](006-projects/03-safety-copy.md) | 006-projects | The safety copy | 006-01 | Merged | [PR 75](https://github.com/jeanguychfal/MuffledDuck/pull/75) |
 | [006-04](006-projects/04-moving-tracks.md) | 006-projects | Tracks that can move to the project's copies | 006-01 | In progress | `task/006-projects-04` |
 | [006-05](006-projects/05-window-save-open.md) | 006-projects | The window: save, Save as, open, leave | 006-02, 006-03, 006-04 | Todo | `task/006-projects-05` |
 | [006-06](006-projects/06-window-the-rest.md) | 006-projects | The window: Save this sound, damaged project, waiting work | 006-05, 006-07 | Todo | `task/006-projects-06` |

@@ -2,6 +2,8 @@ package com.muffledduck.app.pc
 
 import androidx.compose.runtime.MonotonicFrameClock
 import com.muffledduck.app.audio.AudioNeed
+import com.muffledduck.app.createRecordController
+import com.muffledduck.app.fakes.FakeRecordingSharer
 import com.muffledduck.app.fakes.FakePickedSound
 import com.muffledduck.app.fakes.FakeRecorderEngine
 import com.muffledduck.app.record.RecordNotice
@@ -157,6 +159,28 @@ class PcLoopTest {
         scope.runCurrent()
         assertFalse(tracks.state.value.playing)
         assertEquals(listOf(false, true, false, true, false), awake)
+    }
+
+    @Test
+    fun theComputerIsKeptAwakeDuringASave() {
+        val disk = StandardTestDispatcher(scope.testScheduler)
+        val record = createRecordController(
+            app.audio, app.recorder, app.folder, app.calls, app.player, FakeRecordingSharer(), scope.backgroundScope,
+            engineDispatcher = disk, postToMain = { it() }, previewFile = app.preview, trackEngine = app.tracking,
+            projectsFolder = app.projects, safetyFile = app.safety,
+        )
+        FakeRecorderEngine.writeWav(File(app.folder, "old.wav"), 3000)
+        PcLoop(app.audio, record, scope.backgroundScope, frames, { slept }, {}, disk, keepAwake = awake::add).start()
+        scope.runCurrent()
+        record.tracks.open(record.recordings.value!!.single())
+        scope.runCurrent()
+        record.tracks.save()
+        scope.runCurrent()
+        record.tracks.saveNamed("Jam")
+        assertTrue(record.tracks.state.value.saving)
+        scope.runCurrent()
+        assertEquals("on during the save, off after it", listOf(false, true, false), awake)
+        assertEquals("Jam", record.tracks.state.value.savedAs)
     }
 
     @Test

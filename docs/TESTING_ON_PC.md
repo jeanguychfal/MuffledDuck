@@ -25,6 +25,8 @@ To update, extract the new zip and delete the old folder: recordings and setting
 `MuffledDuck` folder of your Music folder; the path is written under the list. The log, for a bug report, is
 `%LOCALAPPDATA%\MuffledDuck\muffledduck.log` (`muffledduck.previous.log` for the run before).
 
+Projects are ordinary folders in `Projects`, inside the folder of the recordings. To keep one, copy its folder.
+
 ### Checks by hand on the PC
 
 CI has no microphone, no speakers, no graphics card and cannot sleep. In this order:
@@ -58,6 +60,33 @@ CI has no microphone, no speakers, no graphics card and cannot sleep. In this or
       1 second recorded after waking.
 - [ ] Change the computer's clock during a take: the take goes on.
 
+### Projects: checks by hand on the PC
+
+Have four takes of 2 minutes made on this PC. Most important first.
+
+- [ ] **Save and come back.** Open a take, **Add a track** three times, move one, mute one, set a level, make a cut.
+      **Save**, type "Jam", **Save**: the line says "Saved in Jam." Close the window with **X**, start the app:
+      "Jam" is under **Projects**. Click it: the same tracks, places, levels, mute and cut. **▶** sounds as before.
+- [ ] **Closing gives the work back.** In "Jam", change a level and close the window at once with **X**. Start the app:
+      "Not saved: Jam, 4 tracks" is first. **Continue**: the level is as you set it, "Jam · changes not saved".
+- [ ] **Ended by the system.** Change something, wait 3 seconds, end MuffledDuck in the Task Manager. Start it:
+      **Continue** gives the change back.
+- [ ] **The folder.** In the list, **⋮**, **Show in folder:** File Explorer shows the folder of Jam, with a WAV for each
+      sound and `project.muffledduck`. Copy the folder to another place, then **⋮**, **Delete** in the app: it is gone
+      from the list and from the disk. Copy it back into `Projects`, start the app: it opens.
+- [ ] **Your files stay.** Put a text file in a project's folder, then delete the project in the app: the text file and
+      the folder stay.
+- [ ] **A recordings folder that is in OneDrive** (your Music folder is synchronised; skip if it is not). Save a
+      project, wait until OneDrive shows it as synchronised. Choose a track with a cut, **⋮**, **Save this sound…**,
+      **Replace it in this project**, **Save**. Go back to the list with **←**, but do not close the app: the former
+      file stays until then, for **Undo**. Wait a moment and look in the folder: **the former file is gone**, one WAV
+      is there for that sound. If two are left, say so: the app does not see the folder as an ordinary one.
+- [ ] **A file in use.** Open a sound of a project in a player that holds it, then **Rename** the project in the list:
+      either it works, or "The project could not be changed…" and the old name stays, with all its sounds.
+- [ ] After saving, rename and delete the recordings in the **Record** tab: the project still opens and plays.
+- [ ] With large tracks (30 minutes if you have them): make a change, **Save as…** a new name, and close the window while it reads **Saving…**. At the
+      next start the project opens, or the work is offered; nothing is half.
+
 ### Tracks: checks by hand on the PC
 
 Have four takes of 2 minutes made on this PC (their sample rate is then the same), a sound at another rate (a WAV or
@@ -83,11 +112,11 @@ Several tracks:
       without visible jerks, with 8 tracks too. A click without moving only chooses the track.
 - [ ] While it plays, open another tab, then come back: it is paused, everything is as it was, and it does not start
       again by itself. Unplug the headphones while it plays: **▶** still works.
-- [ ] **Export**, then listen to the new recording in the **Record** tab and in another program: it is what **▶** played.
+- [ ] **⋮**, **Export…**, then listen to the new recording in the **Record** tab and in another program: it is what **▶** played.
       The originals are as before.
 - [ ] Delete the file of one track in File Explorer, then **▶:** the line names it, and **✕** removes it.
 - [ ] Make the window narrow and low: every control is still reached, by scrolling where needed.
-- [ ] With tracks of 30 minutes if you have them, **Export**, and close the window at once: at the next start, the
+- [ ] With tracks of 30 minutes if you have them, **⋮**, **Export…**, **Export**, and close the window at once: at the next start, the
       export is either complete or absent, and no message shows.
 
 ### Import: checks by hand on the PC
@@ -167,16 +196,44 @@ Several tracks:
       unplug the headphones. Each pauses it, it never starts again by itself, and everything is as it was.
 - [ ] The back gesture: with nothing to lose it returns to the first screen of the **Edit** tab, otherwise it asks first.
       A drag that starts near the edge of the waveform selects and does not go back.
-- [ ] **Export**, and press Home at once. Come back: "Exported as Mix. It is in the Record tab.", and the recording plays
+- [ ] **⋮**, **Export…**, **Export**, and press Home at once. Come back: "Exported as Mix. It is in the Record tab.", and the recording plays
       in full there and is what **▶** played.
-- [ ] Open the **Export** dialog and the typed start time, with the keyboard: both fields and their buttons can be used.
+- [ ] Open the **Export** dialog (**⋮**, **Export…**) and the typed start time, with the keyboard: both fields and their buttons can be used.
 - [ ] With TalkBack: every control is spoken, the waveform says its length, position and selection, its slider moves
       the cursor, the three actions of its menu make and remove a selection, and the slider of a track moves it by
       1 second.
 
+### Projects: checks by hand on the phone
+
+Have four takes of 2 minutes made on this phone. Most important first. **Do not uninstall the app: it deletes the
+recordings and the projects.** Install the new APK over the old one.
+
+- [ ] **Nothing is lost by the update:** all recordings are there and play, the settings are as before, and the **Edit**
+      tab has no **Projects** heading yet.
+- [ ] **Save and come back.** Open a take, **Add a track** three times, move one, mute one, set a level, make a cut.
+      **Save**, type "Jam", **Save**: "Saved in Jam." Swipe the app away from the recent apps, open it, tap "Jam": the
+      same tracks, places, levels, mute and cut, and **▶** sounds as before.
+- [ ] **Swiped away with changes.** Change a level, swipe the app away at once. Open it: "Not saved: Jam, 4 tracks".
+      **Continue**: the change is there.
+- [ ] **Ended by Android.** Change something, press Home, then in **Settings**, **Apps**, **MuffledDuck**,
+      **Force stop**. Open the app: **Continue** gives the change back.
+- [ ] **A long save.** Save 8 tracks of 2 minutes under a new name (**⋮**, **Save as…**) and note how long
+      **Saving…** shows (it should be a few seconds at most). With tracks of 30 minutes if you have them: the screen
+      stays on while it saves; press Home during the save, wait, come back: "Saved in …".
+- [ ] A call, and a take in the **Record** tab while a project is open: the project is as it was after.
+- [ ] After saving, delete one of the recordings in the **Record** tab: the project still opens and plays.
+- [ ] **Turn the phone** while the name of a project is being typed, and while **Save this sound…** is open: what was
+      typed and chosen stays.
+- [ ] **TalkBack**, first screen of the **Edit** tab: each project says "Open project Jam, 4 tracks", its menu is
+      spoken, so are **Continue** and **Discard**. In the window: **Save**, **⋮** ("More actions for the tracks"), and
+      whether an item is disabled, with its reason.
+- [ ] **The largest text size** (**Settings**, **Display**, **Font size and style**), upright and sideways: in the list,
+      in the window with a long project name, and in each dialog, every text and button can be read and reached, by
+      scrolling where needed. Put the size back.
+
 ### Checks by hand on the phone
 
-The phone app should be the same as before. In this order:
+Without projects, the phone app should be the same as before. In this order:
 
 - [ ] Before updating, note your recordings and change a setting from its usual value.
 - [ ] Install the new APK over the installed app, without uninstalling.

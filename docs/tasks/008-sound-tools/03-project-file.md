@@ -25,6 +25,12 @@ Read `docs/devlog/006-11.md` first: what something new in a track must do to be 
 
 A file of version 2 or older still opens. The limits against hostile files are in 0016. If the test with the real library cannot pass before 04 is merged, say it in the dev log and leave that test to 04; do not weaken it.
 
+From the review of 008-02:
+
+- `edit=repeat 0 100`, without copies, is read today as a Repeat with none. It must be Damaged, with a test.
+- The loop of `ProjectTextTest` over the kinds writes a Repeat without copies: give it copies.
+- `ProjectText` keeps its own `MAX_EDITS`: use the one of `Track.kt`.
+
 ## Done when
 
 - [ ] Criteria covered: AC11 (file)

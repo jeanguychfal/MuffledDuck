@@ -23,6 +23,8 @@ Write the tests first: those that the ADR lists for this part, and the criteria 
 
 Also the test with the real library that 03 left, if any: then its file is part of this task.
 
+From the review of 008-02: compare `Shapes` with the peaks of the real library in `NativeTracksTest`. "Never lower" cannot hold within 5 ms of a joint, because `Shapes.repeated` does not know the blends: leave that part out, and say so in the test.
+
 ## Done when
 
 - [ ] Criteria covered: AC5, AC6, AC11 (export), on the real library

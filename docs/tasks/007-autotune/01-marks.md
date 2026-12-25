@@ -22,10 +22,12 @@ Only these may change, plus the dev log `docs/devlog/007-01.md`.
 
 Write the tests first. The ADR has the formulas, the signatures and the thresholds: follow them to the letter.
 
-- Tests: the meter on every synthetic sound, within 5 cents; no octave error for 5 vowels, E2 to B♭5; white noise and silence without a mark; marks within 0.5% of a period of the known ones on a steady tone; 80 plucks found, no false attack for voice and sax
+- Tests: the meter on every synthetic sound, within 5 cents; no octave error for 5 vowels, E2 to B♭5; white noise and silence without a mark; marks on a steady tone within 0.5% of a period: of the known ones up to 441 Hz, of the mark before above; 80 plucks found, no false attack for voice and sax
 
 The architect's throwaway prototype may help to understand the ADR, if it still exists: `Tune.hpp` and `Synth.hpp` in `/tmp/claude-0/s/020042404137/scratchpad/arch007/p/`. It is not in the project's style: do not copy it. The ADR wins.
 If a threshold of the ADR is not met, compare with the prototype, then stop and report: do not loosen it.
+
+Added on 2026-12-24, after a finding of this task (ADR 0013, end of step 2): `PathFrame` gets `lowest`, and `findPath()` fills short gaps between two joined notes. With its test.
 
 ## Done when
 

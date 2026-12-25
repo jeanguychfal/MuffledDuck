@@ -144,6 +144,14 @@ Correct the pitch of a track, as an editing tool of the tracks window. On the ph
 
 [Design](design/007-autotune.md), with the [choices made for the PO](design/007-autotune.md#choices-made-for-the-po). Tasks 01 to 09 are the automatic part, usable alone; 10 to 14 are note by note.
 
+**Built at the same time as 006**, in another session with its own Production Manager. Agreed between the two on 2026-12-24:
+
+- Each on its own branch from `main`, 1 developer each. New fields come last and are passed by name; no code is moved outside a task.
+- The second to reach `main` integrates the other, in one task with a full run of CI. Expected: 006, as its task 11. If 006 is first, it is the last task of 007.
+- The integration covers: autotune in the project file, in the safety copy and in "changes not saved"; `pitchMaps` that follow the files after a save; the search for notes when a project is opened, but for a sound that is missing;
+  *Save this sound* with the correction, and then without autotune; its Undo; limits on corrections read from a file.
+- 006 is told of any change to `Autotune` or `NoteFix`: its file format holds them.
+
 ## Backlog
 
 Ideas accepted by the PO for later, not designed yet.

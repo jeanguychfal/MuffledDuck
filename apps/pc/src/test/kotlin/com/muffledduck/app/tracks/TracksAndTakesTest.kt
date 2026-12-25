@@ -7,6 +7,7 @@ import com.muffledduck.app.edit.EditKind
 import com.muffledduck.app.edit.FrameRange
 import com.muffledduck.app.fakes.FakeCallMonitor
 import com.muffledduck.app.fakes.FakeFilePlayer
+import com.muffledduck.app.fakes.FakePitchEngine
 import com.muffledduck.app.fakes.FakeRecorderEngine
 import com.muffledduck.app.fakes.FakeRecordingSharer
 import com.muffledduck.app.fakes.FakeToneEngine
@@ -43,6 +44,7 @@ class TracksAndTakesTest {
     private val engine = FakeTrackEngine()
     private val player = FakeFilePlayer()
     private val recorder = FakeRecorderEngine()
+    private val pitch = FakePitchEngine()
     private val scope = TestScope(StandardTestDispatcher())
     private val dispatcher = StandardTestDispatcher(scope.testScheduler)
     private val audio =
@@ -67,7 +69,8 @@ class TracksAndTakesTest {
         preview.writeText("left by the last run")
         record = createRecordController(
             audio, recorder, folder, FakeCallMonitor(), player, FakeRecordingSharer(), scope, dispatcher,
-            postToMain = { it() }, previewFile = preview, trackEngine = engine,
+            postToMain = { it() }, previewFile = preview, importDispatcher = dispatcher, trackEngine = engine,
+            pitchEngine = pitch,
         )
         tracks = record.tracks
         player.durationMs = 20_000
@@ -213,6 +216,27 @@ class TracksAndTakesTest {
     }
 
     @Test
+    fun aTakeDuringASearchForNotesLeavesTheTrackUnchanged() {
+        openWithAnEdit()
+        val before = state.current
+        pitch.steps = 100
+        pitch.onStep = { taken ->
+            if (taken == 0) {
+                record.record()
+            }
+        }
+        tracks.openAutotune(440f)
+        run()
+        assertEquals(1, pitch.stepsTaken)
+        assertEquals(1, pitch.closes)
+        assertNull(state.finding)
+        hear()
+        stopTake()
+        assertEquals(before, state.current)
+        assertTrue(state.autotuneOpen)
+    }
+
+    @Test
     fun aTakeDuringAnExportGivesBoth() {
         openWithAnEdit()
         engine.steps = 5
@@ -313,6 +337,18 @@ class TracksAndTakesTest {
         run()
         assertTrue(record.canEdit())
         assertEquals(1, state.tracks.size)
+    }
+
+    @Test
+    fun nothingCanBeEditedWhileTheNotesAreSearched() {
+        tracks.open(guitar)
+        run()
+        tracks.openAutotune(440f)
+        assertFalse(record.canEdit())
+        record.edit(sax)
+        assertNull(state.question)
+        run()
+        assertTrue(record.canEdit())
     }
 
     @Test

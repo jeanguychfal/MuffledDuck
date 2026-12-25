@@ -1,6 +1,7 @@
 package com.muffledduck.app.tracks
 
 import com.muffledduck.app.edit.FrameRange
+import java.io.File
 
 /**
  * What is heard or exported. [first] and [end] are frames at [sampleRate], without [end]; an [end] of
@@ -10,9 +11,16 @@ data class Program(val parts: List<MixPart>, val sampleRate: Int, val first: Lon
 
 /**
  * Everything that is not muted, or with [only] and two tracks or more the [current] one, muted or not. A [selection]
- * of [current], in its frames, keeps that stretch of time. Null: nothing to hear.
+ * of [current], in its frames, keeps that stretch of time. A track is tuned if [pitchMaps] has the map of its file.
+ * Null: nothing to hear.
  */
-internal fun programOf(tracks: List<Track>, current: Track, only: Boolean, selection: FrameRange?): Program? {
+internal fun programOf(
+    tracks: List<Track>,
+    current: Track,
+    only: Boolean,
+    selection: FrameRange?,
+    pitchMaps: Map<File, PitchMap> = emptyMap(),
+): Program? {
     val alone = only && tracks.size > 1
     val heard = if (alone) listOf(current) else tracks.filterNot { it.muted }
     if (heard.isEmpty()) {
@@ -32,7 +40,8 @@ internal fun programOf(tracks: List<Track>, current: Track, only: Boolean, selec
         }
     }
     val parts = heard.map {
-        MixPart(it.recording.file, it.sampleRate, it.recordedFrames, it.edits, frame(it.start), it.levelDb)
+        val tuning = NoteRules.tuning(it.autotune, pitchMaps[it.recording.file])
+        MixPart(it.recording.file, it.sampleRate, it.recordedFrames, it.edits, frame(it.start), it.levelDb, tuning)
     }
     return Program(parts, sampleRate, first, end)
 }

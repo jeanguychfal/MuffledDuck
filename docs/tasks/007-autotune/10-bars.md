@@ -26,6 +26,7 @@ Short names: `S/` = `shared/src/main/kotlin/com/muffledduck/app/`, `F/` = `share
 Write the tests first. The ADR has the formulas, the signatures and the thresholds: follow them to the letter.
 
 - Tests: pieces against the lengths and samples of `FakeTrackEngine` for ten mixed edits; a note cut in two, removed, trimmed; the limit of several notes
+- The limit of a correction by hand, `round(played)` - 5 to + 5, has no function and no test before this task (review of 007-04): `NoteBars.moved` holds it.
 
 ## Done when
 

@@ -66,10 +66,14 @@ autotune computes no waveform**.
 - `D = max(1, fs / 16000)`, integer division. If `D > 1`, a low-pass and one sample kept out of `D`: `16 D + 1` points, `sinc(0.9 i / D)` × `0.5 + 0.5 cos(pi i / (8D + 1))`, `i` from `-8D` to `8D`, divided by their sum. Silence outside the sound. Add the products in 8 separate sums (0011).
 - `YinPitchDetector` at `fs / D`: 69 to `min(1400, fs / D / 3)` Hz, `silenceRms` 0.0005, window the smallest power of two whose half is greater than `ceil(fs / D / 69) + 2`. Window centered on the frame. Only its `rms` and `normalizedDifference()` are used; below `silenceRms` the frame has no candidate, and the difference must not be read.
 - **Candidates:** each lag from `minLag` to `maxLag` where the difference `c` is a local minimum (`c[t] <= c[t-1]`, `c[t] < c[t+1]`) under 0.45. Parabola through the three points for the lag and the value. `cost = max(0, value) + 0.08 log2(1400 * period)`, `period` in seconds. Keep the 4 lowest costs.
+- Also keep, for each frame, `lowest`: the smallest `c[t]` from `minLag` to `maxLag`, as read, without the parabola. Without a candidate because of `silenceRms`: infinity.
 
 **2. Path.** States of a frame: its candidates, and "no note", which costs 0.45. From one candidate to the next: `|log2(lag / lag before)|`. Into or out of "no note": 0.15. Before the first frame: "no note". Keep the cheapest path (Viterbi).
 
 - The 0.08 for each octave is what prevents a period of two or three times the right one. With 0.02, and 0.25 for "no note", 8 notes of a high voice became 28 pieces; with these values there was no octave error for 5 vowels on 43 pitches (E2 to B♭5).
+- **Short gaps are filled**, after the best path, from left to right. For 1 to 6 frames of "no note" between two frames with a period `p0` (before) and `p1` (after), if `lowest < 0.7` in **every** one of them: the `i`-th of the `n` gets the period `p0 * (p1 / p0)^(i / (n + 1))`. Nothing else changes.
+  A fast slide between two joined notes gives no candidate for 10 to 50 ms, as the window holds both. Without this rule the phrase ended there: the slide was left as played between two corrected notes, and the second was not `joined`.
+  For 424 joined steps of 1 to 7 semitones, D2 to B♭5, voice and sax: 173 were split with slides of 30 ms and 98 with 60 ms; with the rule, 6 and 3. An "s", an "h" or a silence of 40 to 60 ms still ends the phrase (1512 notes, no error). With 0.8, consonants are filled; with 0.6, 36 steps are still split.
 
 **3. Marks** (`PeriodMarks`), for each run of frames with a candidate, of 50 ms or more. **A run is ended after 10 s**, so that no step is long. The run goes from half a frame before its first frame to half a frame after its last.
 
@@ -258,12 +262,15 @@ All at a peak of 0.5, with noise of 0.0003 added. Random numbers from `std::mt19
 |---|---|---|
 | **AC3.** Scale of 8 notes, 10 to 40 cents off, three sounds; low, middle, high; joined or 80 ms apart; 8, 44.1, 48, 96 kHz: 66 cases | 0.8 cent. 8 notes each time | **3 cents, 8 notes** |
 | Notes of 0.3 s | 0.8 cent | 3 |
+| Joined scales of AC3, voice and sax, slides of 30 ms: phrases | One for each scale, at every rate | One phrase: every note but the first is `joined` |
+| The same voice with an "s" of 50 ms between the notes | One phrase for each note | The same |
+| Marks on a steady tone, 44.1 to 96 kHz | Up to 440 Hz: 0.4% of a period from a fixed grid after 1 s. Above, the error of each step adds up (6% after 1 s at 988 Hz) | Up to 441 Hz: 0.5% from the grid. Above: 0.5% from one mark to the next |
 | Noise at -40, -30, -20 dB under the sound; simulated echo of 0.3 and 0.6 s | 1.9 cents, 8 notes | 4 (noise only) |
 | **AC5.** Vibrato ±50 and ±100 cents, 4.5 to 7 Hz, 35 cents off, move only | One note. Width 99 to 101%. Mean 1.3 cents (±50), 3.0 (±100) | One note, 95 to 105%, 3 and 5 cents |
 | **AC6.** The same, `flatten` 1 | ±3.3 cents (±50), ±6.2 (±100) | ±6, ±10 |
 | **AC27.** One of three joined notes moved by ±2, ±3, ±5 | 0.5 cent. Notes before: same samples. Notes after: 0.13 cent | 3; `==`; 2 |
 | **AC28.** Move 0 beside a moved note | 0.1 cent | 2 |
-| **AC7.** 80 guitar melodies (D2 to E5, steps of 0, 1, 2, 5), moved by 0, ±2, ±5: the largest rise of the energy of the differences over 2 ms | 1.8 ms. 8 notes each time, also on one pitch | 5 ms |
+| **AC7.** 80 guitar melodies (D2 to E5, steps of 0, 1, 2, 5), moved by 0, ±2, ±5: the largest rise of the energy of the differences over 2 ms | Under 0.25 ms (1.8 before short gaps were filled). 8 notes each time, also on one pitch | 5 ms |
 | Start of a phrase, voice and sax: half of the level, over 15 ms | 3.3 ms. No false attack | 7 ms |
 | **AC8.** Formants of the voice (jitter 0.002, little breath), G2 to C4, moved by 2 semitones, up and down | 1.3% overall; 3.8% for 350 to 1700 Hz alone. At 5 semitones: 1.2% and 5.0% | 3%, 5% |
 | **AC8.** Noise and silence after 4 s of notes | Same samples | `==` |
@@ -285,7 +292,7 @@ All at a peak of 0.5, with noise of 0.0003 added. Random numbers from `std::mt19
 - **Any real voice, sax or guitar.** Not covered by synthetic sounds: breathy or creaky voice, growl, voiced consonants ("v", "z", "m"), strings that ring together, clicks of keys and frets, a real room, a second person in the background. Only AC22 decides.
 - **Speed on a phone:** the factor 10 is an assumption, as in 0008 and 0011.
 - **Chords:** four strummed chords out of five gave no note. The fifth, D3 A3 D4 F♯4, gave one clear note for 91% of the time: its strings are harmonics of one low D. No detector of a single pitch can tell.
-- If AC22 fails on one instrument: first look at the map, then change `0.45`, `0.08` (step 1) or `6` (step 5). They are the only settings with an effect on what counts as a note.
+- If AC22 fails on one instrument: first look at the map, then change `0.45`, `0.08` (step 1), `0.7` (step 2, short gaps) or `6` (step 5). They are the settings with the most effect on what counts as a note.
 
 ## Parts that can be built in parallel
 
@@ -295,6 +302,8 @@ The Kotlin data and rules do not wait for `tune/`. See the [tasks of 0014](0014-
 
 - No new dependency. A new library: `affected.py` reads it from the CMake files.
 - Two joined notes are found as two only if they were played far enough apart: 70 cents for notes of 0.3 s, 60 for 0.5 s. Below that they look like one unsteady note.
+- The marks of a high note drift slowly against the wave: up to 2 periods in 9 s at 44.1 kHz. `TunedSource` only needs neighbouring marks to agree. Moved by 2 semitones, the pitch stays within 0.2 cent; the level of single harmonics changes slowly, by up to 6.5 dB at B5.
+- Some wide joined steps still have a gap of 30 to 90 ms left as played: with a slide of 100 ms, 7 in 100 for 5 semitones, 16 in 100 for 7.
 - A note held for more than 10 s is several notes, with one period in each cut that is a little irregular.
 - The map belongs to a version of this code. What the user saves (0014) is placed by time, so a better detection later does not break it.
 - Unmix, or a transcription, can use `PitchAnalysis` as it is.

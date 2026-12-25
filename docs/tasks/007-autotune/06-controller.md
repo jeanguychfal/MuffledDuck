@@ -25,8 +25,14 @@ Short names: `S/` = `shared/src/main/kotlin/com/muffledduck/app/`, `F/` = `share
 
 Write the tests first. The ADR has the formulas, the signatures and the thresholds: follow them to the letter.
 
-- A late outcome must arrive after the next opening, or its test passes without the check ([003-03](../devlog/003-03.md))
+- A late outcome must arrive after the next opening, or its test passes without the check ([003-03](../../devlog/003-03.md))
 - Tests: `openAutotune` just after an export and after "Too loud", for a map with notes, `None`, no map, and an autotune already there: both messages are gone. A lone track replaced with the panel open: closed; one that cannot be read, or is already open: the panel stays
+
+From the review of 007-04:
+
+- Do not call `TrackHistory.pushSwitch` when `setAutotune` changes nothing: it would add a step.
+- Log a line when `PitchEngine.open` gives null: `NoPitchEngine` logs nothing.
+- Switch off, change the level, **Undo**, switch on: `pushSwitch` joins the two switches. The ADR words it so; keep it.
 
 ## Done when
 

@@ -139,6 +139,17 @@ class TrackPlayerTest {
     }
 
     @Test
+    fun aTrackAloneThatIsTunedIsWrittenToThePreview() {
+        val note = FoundNote(0, 1, 60.4, false)
+        val map = PitchMap(RATE, 10L * RATE, doubleArrayOf(0.0), floatArrayOf(60.4f), listOf(note), 1.0, 1.0)
+        val tuned = part(guitar).copy(tuning = Tuning(map, listOf(NoteMove(-0.4f, 0f))))
+        val program = Program(listOf(tuned), RATE, 0, Long.MAX_VALUE)
+        play(program)
+        assertPlayingThePreview()
+        assertEquals(program, engine.writes.single().program)
+    }
+
+    @Test
     fun thePreviewStartsAtTheRangeAndTheTimeIsThatOfTheMix() {
         engine.turnedDownDb = 3.2f
         play(program(start = 4), from = 6 * SECOND)

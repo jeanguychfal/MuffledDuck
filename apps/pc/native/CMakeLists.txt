@@ -14,6 +14,7 @@ endif()
 add_library(muffledduck_jni SHARED
   ${PROJECT_SOURCE_DIR}/bridge/jni/ImportJni.cpp
   ${PROJECT_SOURCE_DIR}/bridge/jni/JniBridge.cpp
+  ${PROJECT_SOURCE_DIR}/bridge/jni/PitchJni.cpp
   ${PROJECT_SOURCE_DIR}/bridge/jni/TrackJni.cpp
   JniPlatformPc.cpp
   PcJni.cpp

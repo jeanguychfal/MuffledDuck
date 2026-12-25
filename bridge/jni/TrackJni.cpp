@@ -11,7 +11,9 @@
 
 #include <jni.h>
 
+#include <cmath>
 #include <cstdint>
+#include <limits>
 #include <memory>
 #include <new>
 #include <optional>
@@ -28,6 +30,7 @@ using muffledduck::bridge::jni::pathFromUtf8;
 namespace edit = muffledduck::edit;
 namespace io = muffledduck::io;
 namespace mix = muffledduck::mix;
+namespace tune = muffledduck::tune;
 namespace platform = muffledduck::bridge::jni;
 
 namespace {
@@ -67,13 +70,69 @@ std::optional<std::vector<edit::Edit>> editsFrom(JNIEnv* env, jlongArray numbers
     return edits;
 }
 
-/// Empty: the arrays do not say the same number of sounds, a number is negative or the edits of a sound are refused.
+/// What a sound is tuned with. No map: it is not tuned.
+struct Tuning {
+    std::shared_ptr<const tune::PitchMap> pitch;
+    std::vector<tune::NoteMove> moves;
+};
+
+/// Whether a number is the index of a mark: whole, and not negative.
+bool isIndex(jdouble value) {
+    return value >= 0.0 && value <= std::numeric_limits<std::uint32_t>::max() && value == std::floor(value);
+}
+
+/// The four arrays of a sound: nothing if only some are null, their sizes do not match or an index is none. All four
+/// null: not tuned.
+std::optional<Tuning> tuningFrom(JNIEnv* env, jdoubleArray marks, jfloatArray pitches, jdoubleArray notes,
+                                 jfloatArray moves, jint sampleRate, jlong frames) {
+    if (marks == nullptr && pitches == nullptr && notes == nullptr && moves == nullptr) {
+        return Tuning{};
+    }
+    if (marks == nullptr || pitches == nullptr || notes == nullptr || moves == nullptr) {
+        return std::nullopt;
+    }
+    const jsize numMarks = env->GetArrayLength(marks);
+    const jsize numNoteNumbers = env->GetArrayLength(notes);
+    const jsize numNotes = numNoteNumbers / 4;
+    if (env->GetArrayLength(pitches) != numMarks || numNoteNumbers % 4 != 0 ||
+        env->GetArrayLength(moves) != 2 * numNotes) {
+        return std::nullopt;
+    }
+    std::shared_ptr<tune::PitchMap> map = std::make_shared<tune::PitchMap>();
+    map->sampleRate = static_cast<std::uint32_t>(sampleRate);
+    map->numFrames = static_cast<std::uint64_t>(frames);
+    map->marks.resize(static_cast<std::size_t>(numMarks));
+    env->GetDoubleArrayRegion(marks, 0, numMarks, map->marks.data());
+    map->pitches.resize(static_cast<std::size_t>(numMarks));
+    env->GetFloatArrayRegion(pitches, 0, numMarks, map->pitches.data());
+    Tuning tuning;
+    for (jsize i = 0; i < numNotes; ++i) {
+        jdouble note[4] = {};
+        env->GetDoubleArrayRegion(notes, 4 * i, 4, note);
+        if (!isIndex(note[0]) || !isIndex(note[1])) {
+            return std::nullopt;
+        }
+        map->notes.push_back({static_cast<std::uint32_t>(note[0]), static_cast<std::uint32_t>(note[1]), note[2],
+                              note[3] != 0.0});
+        jfloat move[2] = {};
+        env->GetFloatArrayRegion(moves, 2 * i, 2, move);
+        tuning.moves.push_back({move[0], move[1]});
+    }
+    tuning.pitch = std::move(map);
+    return tuning;
+}
+
+/// Empty: the arrays do not say the same number of sounds, a number is negative or the edits or the tuning of a sound
+/// are refused.
 std::vector<MixWriter::Sound> soundsFrom(JNIEnv* env, jobjectArray paths, jintArray sampleRates,
-                                         jlongArray recordedFrames, jobjectArray edits, jlongArray starts,
-                                         jfloatArray levelsDb) {
+                                         jlongArray recordedFrames, jobjectArray edits, jobjectArray marks,
+                                         jobjectArray pitches, jobjectArray notes, jobjectArray moves,
+                                         jlongArray starts, jfloatArray levelsDb) {
     const jsize count = env->GetArrayLength(paths);
     if (env->GetArrayLength(sampleRates) != count || env->GetArrayLength(recordedFrames) != count ||
-        env->GetArrayLength(edits) != count || env->GetArrayLength(starts) != count ||
+        env->GetArrayLength(edits) != count || env->GetArrayLength(marks) != count ||
+        env->GetArrayLength(pitches) != count || env->GetArrayLength(notes) != count ||
+        env->GetArrayLength(moves) != count || env->GetArrayLength(starts) != count ||
         env->GetArrayLength(levelsDb) != count) {
         return {};
     }
@@ -93,13 +152,28 @@ std::vector<MixWriter::Sound> soundsFrom(JNIEnv* env, jobjectArray paths, jintAr
         if (sampleRate < 0 || frames < 0 || start < 0 || !soundEdits) {
             return {};
         }
+        const jdoubleArray soundMarks = static_cast<jdoubleArray>(env->GetObjectArrayElement(marks, i));
+        const jfloatArray soundPitches = static_cast<jfloatArray>(env->GetObjectArrayElement(pitches, i));
+        const jdoubleArray soundNotes = static_cast<jdoubleArray>(env->GetObjectArrayElement(notes, i));
+        const jfloatArray soundMoves = static_cast<jfloatArray>(env->GetObjectArrayElement(moves, i));
+        std::optional<Tuning> tuning =
+            tuningFrom(env, soundMarks, soundPitches, soundNotes, soundMoves, sampleRate, frames);
+        env->DeleteLocalRef(soundMarks);
+        env->DeleteLocalRef(soundPitches);
+        env->DeleteLocalRef(soundNotes);
+        env->DeleteLocalRef(soundMoves);
+        if (!tuning) {
+            return {};
+        }
         const jbyteArray path = static_cast<jbyteArray>(env->GetObjectArrayElement(paths, i));
         sounds[static_cast<std::size_t>(i)] = {pathFromUtf8(env, path),
                                                static_cast<std::uint32_t>(sampleRate),
                                                static_cast<std::uint64_t>(frames),
                                                static_cast<std::uint64_t>(start),
                                                levelDb,
-                                               std::move(*soundEdits)};
+                                               std::move(*soundEdits),
+                                               std::move(tuning->pitch),
+                                               std::move(tuning->moves)};
         env->DeleteLocalRef(path);
     }
     return sounds;
@@ -149,14 +223,15 @@ JNIEXPORT jfloatArray JNICALL Java_com_muffledduck_app_tracks_NativeTrackEngine_
 
 JNIEXPORT jlong JNICALL Java_com_muffledduck_app_tracks_NativeTrackEngine_nativeOpen(
     JNIEnv* env, jclass, jobjectArray paths, jintArray sampleRates, jlongArray recordedFrames, jobjectArray edits,
-    jlongArray starts, jfloatArray levelsDb, jint sampleRate, jlong first, jlong end, jbyteArray target,
-    jboolean durable) {
+    jobjectArray marks, jobjectArray pitches, jobjectArray notes, jobjectArray moves, jlongArray starts,
+    jfloatArray levelsDb, jint sampleRate, jlong first, jlong end, jbyteArray target, jboolean durable) {
     try {
         if (sampleRate < 0 || first < 0 || end < 0) {
             throw std::invalid_argument("a negative number");
         }
         std::unique_ptr<MixWriter> writer = std::make_unique<MixWriter>(
-            soundsFrom(env, paths, sampleRates, recordedFrames, edits, starts, levelsDb),
+            soundsFrom(env, paths, sampleRates, recordedFrames, edits, marks, pitches, notes, moves, starts,
+                       levelsDb),
             static_cast<std::uint32_t>(sampleRate), pathFromUtf8(env, target), durable == JNI_TRUE,
             MixWriter::Range{static_cast<std::uint64_t>(first), static_cast<std::uint64_t>(end)});
         return reinterpret_cast<jlong>(writer.release());

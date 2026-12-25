@@ -55,6 +55,7 @@ internal fun ProjectDialogs(context: ToolContext, asking: ProjectAsking?, about:
             project.name,
             others = record.projects.takenNames() - project.name,
             onSave = {
+                record.tracks.clearMessage()
                 record.projects.rename(project, it)
                 close()
             },
@@ -68,6 +69,7 @@ internal fun ProjectDialogs(context: ToolContext, asking: ProjectAsking?, about:
             deleteQuestion(project, onPc = record.projects.showFolder != null),
             Phrases.recordingDelete,
             onConfirm = {
+                record.tracks.clearMessage()
                 record.projects.delete(project)
                 close()
             },
@@ -78,6 +80,7 @@ internal fun ProjectDialogs(context: ToolContext, asking: ProjectAsking?, about:
             removeQuestion(project),
             Phrases.projectRemove,
             onConfirm = {
+                record.tracks.clearMessage()
                 record.projects.removeUnused(project)
                 close()
             },

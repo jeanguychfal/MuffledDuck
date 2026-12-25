@@ -793,6 +793,27 @@ class EditTabProjectsTest {
 
     private val importThread = HandDispatcher()
 
+    /** The work of the engine waits while true. */
+    private var held = false
+    private val queued = mutableListOf<Runnable>()
+    private val engineThread = object : CoroutineDispatcher() {
+        override fun dispatch(context: CoroutineContext, block: Runnable) {
+            if (held) {
+                queued.add(block)
+            } else {
+                block.run()
+            }
+        }
+    }
+
+    private fun DesktopComposeUiTest.releaseTheEngine() {
+        held = false
+        while (queued.isNotEmpty()) {
+            queued.removeAt(0).run()
+        }
+        waitForIdle()
+    }
+
     /** [bytes]: the size of the file, in zeros before its length in ms, which the fake still reads. */
     private fun addRecording(name: String, age: Int = 0, bytes: Int = 0) {
         val file = File(app.folder, "$name.wav")
@@ -865,7 +886,7 @@ class EditTabProjectsTest {
         seed()
         record = createRecordController(
             app.audio, app.recorder, app.folder, app.calls, app.player, FakeRecordingSharer(),
-            CoroutineScope(Dispatchers.Unconfined), Dispatchers.Unconfined, postToMain = { it() },
+            CoroutineScope(Dispatchers.Unconfined), engineThread, postToMain = { it() },
             previewFile = app.preview,
             importEngine = app.importing, importCopies = app.importCopies, importDispatcher = importThread,
             trackEngine = app.tracking,
@@ -1224,6 +1245,17 @@ class EditTabProjectsTest {
     }
 
     @Test
+    fun continueForgetsWhatTheLastImportSaid() = onTheFirstScreen(seed = unsaved) {
+        app.importing.end = ImportStep.NotASound
+        record.importer.start(FakePickedSound())
+        importThread.runNext()
+        waitForIdle()
+        onNodeWithTag("import_error").assertExists()
+        click("unsaved_continue")
+        assertEquals(null, record.importer.state.value.problem)
+    }
+
+    @Test
     fun workWithoutAProjectHasTheNameOfItsFirstTrack() = onTheFirstScreen(seed = { leaveUnsaved(null, "guitar_E2") }) {
         onNodeWithTag("unsaved_text").assertTextEquals("Not saved: guitar_E2, 1 track")
         gone("projects_title", "projects_footer")
@@ -1338,7 +1370,65 @@ class EditTabProjectsTest {
             onNodeWithTag("edit_saved").assertTextEquals("Saved in Jam.")
             onNodeWithTag("edit_problem").assertTextEquals("drums can no longer be read. Remove it.")
             onNodeWithTag("project_Jam").assertIsDisplayed()
+            menu("Jam")
+            click("project_rename")
+            onNodeWithTag("rename_field").performTextClearance()
+            onNodeWithTag("rename_field").performTextInput("Jam 2")
+            click("rename_save")
+            gone("edit_saved", "edit_problem")
         }
+
+    @Test
+    fun theMessageOfASaveGoesAtARemovalAndAtADelete() {
+        for (remove in listOf(true, false)) {
+            onTheFirstScreen(seed = {
+                save("Jam", "guitar_E2", "sax solo", "drums")
+                val seeding = app.record.tracks
+                seeding.openProject("Jam")
+                seeding.remove(seeding.state.value.tracks[1].id)
+                seeding.save()
+                seeding.leave()
+            }) {
+                saveAndCloseWithASoundGone()
+                onNodeWithTag("edit_saved").assertIsDisplayed()
+                menu("Jam")
+                click(if (remove) "project_remove_unused" else "project_delete")
+                click(if (remove) "remove_unused_confirm" else "project_delete_confirm")
+                gone("edit_saved", "edit_problem")
+            }
+        }
+    }
+
+    @Test
+    fun rowsAndMenusWaitWhileTheListIsChanged() = onTheFirstScreen(seed = {
+        save("Blues", "drums")
+        save("Jam", "guitar_E2")
+    }) {
+        held = true
+        record.projects.rename(record.projects.state.value.projects!!.single { it.name == "Blues" }, "Rock")
+        waitForIdle()
+        disabled("project_Jam", "project_menu_Jam", "project_Blues", "project_menu_Blues")
+        releaseTheEngine()
+        enabled("project_Jam", "project_menu_Jam", "project_Rock", "project_menu_Rock")
+    }
+
+    // 005: Edit in the menu of a recording
+
+    @Test
+    fun editInAMenuLeftOpenAcrossASaveIsEnabledAgain() = onTheFirstScreen(seed = { save("Jam", "guitar_E2") }) {
+        click("project_Jam")
+        tracks.select(FrameRange(0, 96_000))
+        tracks.apply(EditKind.FadeIn)
+        held = true
+        tracks.save()
+        waitForIdle()
+        assertTrue(state.saving)
+        click("nav_record")
+        click("menu_drums")
+        disabled("menu_edit")
+        releaseTheEngine()
+        enabled("menu_edit")
+    }
 
     // A take and an import
 
@@ -1418,6 +1508,42 @@ class EditTabProjectsTest {
         }
     }
 
+    private fun DesktopComposeUiTest.part(tag: String) = onNodeWithTag(tag, useUnmergedTree = true).getBoundsInRoot()
+
+    private fun DesktopComposeUiTest.assertDetailsUnderTheName(name: String, under: Boolean) {
+        scrollTo("project_$name")
+        val title = part("project_name_$name")
+        val details = part("project_details_$name")
+        assertEquals("$name $title $details", under, details.top >= title.bottom - 1.dp)
+    }
+
+    @Test
+    fun inLandscapeAShortNameHasItsDetailsBeside() =
+        onTheFirstScreen(640, 360, seed = { save("Jam", "guitar_E2") }) { assertDetailsUnderTheName("Jam", false) }
+
+    @Test
+    fun inLandscapeWithVeryLargeTextANameKeepsAReadableWidth() = onTheFirstScreen(640, 360, fontScale = 2f, seed = {
+        save(long, "drums")
+        save("Blues in E", "guitar_E2", "sax solo", "drums")
+    }) {
+        for (name in listOf("Blues in E", long)) {
+            assertDetailsUnderTheName(name, true)
+            val title = part("project_name_$name")
+            assertTrue("$name $title", title.right - title.left >= 100.dp)
+        }
+        // On lines, as a long name of a recording.
+        val title = part("project_name_$long")
+        assertTrue("$title", title.bottom - title.top >= 60.dp)
+    }
+
+    @Test
+    fun discardAndContinueDoNotTouchWhenTheyWrap() = onTheFirstScreen(fontScale = 2f, seed = unsaved) {
+        scrollTo("unsaved_card")
+        val discard = onNodeWithTag("unsaved_discard").getBoundsInRoot()
+        val goOn = onNodeWithTag("unsaved_continue").getBoundsInRoot()
+        assertTrue("$discard $goOn", goOn.top - discard.bottom >= 4.dp)
+    }
+
     // Pictures
 
     private fun DesktopComposeUiTest.print(name: String) {
@@ -1470,6 +1596,13 @@ class EditTabProjectsTest {
 
     @Test
     fun picturesWithLargeText() = picturesAt(360, 640, fontScale = 2f)
+
+    @Test
+    fun picturesInLandscapeWithLargeText() = onTheFirstScreen(640, 360, fontScale = 2f, seed = pictured) {
+        print("projects_640x360_large")
+        scrollTo("project_Blues in E")
+        print("projects_640x360_large_next")
+    }
 
     @Test
     fun picturesOfTheMessagesAndOfWhatWaits() {

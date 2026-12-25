@@ -30,6 +30,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.unit.dp
 import com.muffledduck.app.edit.ImportPhase
 import com.muffledduck.app.projects.ProjectEntry
@@ -68,7 +69,11 @@ internal fun UnsavedCard(waiting: Waiting, enabled: Boolean, onContinue: () -> U
             }
             Text(text, Modifier.alpha(if (enabled) 1f else DIMMED_ALPHA).testTag("unsaved_text"))
             // One below the other where the two do not fit, as with large text.
-            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
+            FlowRow(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
                 OutlinedButton(onClick = onDiscard, enabled = enabled, modifier = Modifier.testTag("unsaved_discard")) {
                     Text(phrase(Phrases.unsavedDiscard))
                 }
@@ -83,6 +88,7 @@ internal fun UnsavedCard(waiting: Waiting, enabled: Boolean, onContinue: () -> U
 /**
  * A project: a tap opens it, ⋮ has the rest. [oneLine]: the short rows of landscape. [ask] opens a dialog of the menu.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ProjectRow(
     context: ToolContext,
@@ -114,21 +120,29 @@ internal fun ProjectRow(
                 .heightIn(min = 48.dp),
             contentAlignment = Alignment.CenterStart,
         ) {
-            var content = Modifier.fillMaxWidth().alpha(if (idle) 1f else DIMMED_ALPHA).padding(vertical = 4.dp)
-            if (label != null) {
-                // The row's label says it all: the texts would be read a second time.
-                content = content.clearAndSetSemantics {}
+            val content = Modifier.fillMaxWidth().alpha(if (idle) 1f else DIMMED_ALPHA).padding(vertical = 4.dp)
+            // The row's label says it all: the texts would be read a second time. Without one, they are read.
+            val part = { tag: String ->
+                if (label == null) Modifier.testTag(tag) else Modifier.clearAndSetSemantics { testTag = tag }
             }
+            val name = part("project_name_${entry.name}")
+            val detailsPart = part("project_details_${entry.name}")
             val details = projectDetails(entry)
             if (oneLine) {
-                Row(content, verticalAlignment = Alignment.CenterVertically) {
-                    Text(entry.name, modifier = Modifier.weight(1f))
-                    Text(details, Modifier.padding(start = 8.dp), style = MaterialTheme.typography.bodySmall, color = dimColor())
+                // Beside the name where both fit on one line, under it where they do not.
+                FlowRow(content, horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(entry.name, name.padding(end = 8.dp).align(Alignment.CenterVertically))
+                    Text(
+                        details,
+                        detailsPart.align(Alignment.CenterVertically),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = dimColor(),
+                    )
                 }
             } else {
                 Column(content) {
-                    Text(entry.name)
-                    Text(details, style = MaterialTheme.typography.bodySmall, color = dimColor())
+                    Text(entry.name, name)
+                    Text(details, detailsPart, style = MaterialTheme.typography.bodySmall, color = dimColor())
                 }
             }
         }

@@ -285,7 +285,10 @@ private fun Lists(context: ToolContext, oneLine: Boolean, ask: (ProjectAsking, S
                         UnsavedCard(
                             waiting,
                             enabled,
-                            onContinue = { context.record.tracks.continueWork() },
+                            onContinue = {
+                                context.record.importer.clearMessage()
+                                context.record.tracks.continueWork()
+                            },
                             onDiscard = { ask(ProjectAsking.Discard, null) },
                         )
                     }

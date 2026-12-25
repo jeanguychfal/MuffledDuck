@@ -300,7 +300,7 @@ private fun RowMenu(
             val projects by record.projects.state.collectAsState()
             val needed = projects.waiting?.document?.sounds.orEmpty()
                 .any { it.place == Place.Recordings && it.file == recording.file.name }
-            val canEdit = remember(take.phase, importing.phase, window.exporting, window.opening, window.busy) {
+            val canEdit = remember(take.phase, importing.phase, window.exporting, window.saving, window.opening, window.busy) {
                 record.canEdit()
             }
             val free = recording.file !in used

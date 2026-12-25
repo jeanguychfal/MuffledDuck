@@ -973,4 +973,9 @@ class TracksController(
             }
         }
     }
+
+    /** What the last save said, once the list of the first screen does something else. */
+    fun clearMessage() {
+        _state.value = _state.value.copy(savedAs = null, problem = null)
+    }
 }

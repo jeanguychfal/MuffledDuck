@@ -259,6 +259,7 @@ class ProjectsTest {
             assertNull("the phone shows no folder", next.projects.showFolder)
             assertEquals(listOf("old take"), next.recordings.value!!.map { it.name })
             assertArrayEquals(before, File(recordings, "old take.wav").readBytes())
+            assertEquals("nothing else is made", listOf("recordings"), root.list()!!.toList())
         } finally {
             root.deleteRecursively()
         }

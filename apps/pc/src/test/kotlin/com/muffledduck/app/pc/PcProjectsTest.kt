@@ -155,10 +155,13 @@ internal object ProjectsChild {
                     running.tracks.apply(com.muffledduck.app.edit.EditKind.FadeIn)
                 }
                 running.waitFor("the edit") { running.tracks.state.value.current?.edits?.size == 1 }
+                // The work is on the disk before the save begins: what is tested is the end during the save.
+                check(running.record.awaitSafetyCopy(5_000))
                 running.onMain { running.tracks.saveSound(replace = true, copyName = "") }
                 val folder = projectFile(File(recordings), "Jam").parentFile
                 while (folder.listFiles().orEmpty().none { it.name.endsWith(".saving") && it.length() > 100_000 }) {
-                    Thread.sleep(1)
+                    check(running.tracks.state.value.saving) { "the save ended before it was seen" }
+                    Thread.onSpinWait()
                 }
                 Runtime.getRuntime().halt(ENDED_AT_ONCE)
             }
@@ -260,6 +263,7 @@ class PcProjectsTest {
         assertNotNull("Show in folder", running.record.projects.showFolder)
         assertEquals(listOf("old take", "other"), running.record.recordings.value!!.map { it.name }.sorted())
         assertEquals(before.keys, recordings.list()!!.toSet())
+        assertTrue("no safety copy", !safetyFile(data).exists())
         before.forEach { (name, bytes) -> assertArrayEquals(bytes, File(recordings, name).readBytes()) }
         assertTrue("the settings", File(data, "settings.properties").readText().contains("theme=Light"))
     }

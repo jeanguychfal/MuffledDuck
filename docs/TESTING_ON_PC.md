@@ -78,13 +78,13 @@ Have four takes of 2 minutes made on this PC. Most important first.
       the folder stay.
 - [ ] **A recordings folder that is in OneDrive** (your Music folder is synchronised; skip if it is not). Save a
       project, wait until OneDrive shows it as synchronised. Choose a track with a cut, **⋮**, **Save this sound…**,
-      **Replace it in this project**, **Save**. Close the window, wait a moment, and look in the folder: **the former
-      file is gone**, one WAV is there for that sound. If two are left, say so: the app does not see the folder as an
-      ordinary one.
+      **Replace it in this project**, **Save**. Go back to the list with **←**, but do not close the app: the former
+      file stays until then, for **Undo**. Wait a moment and look in the folder: **the former file is gone**, one WAV
+      is there for that sound. If two are left, say so: the app does not see the folder as an ordinary one.
 - [ ] **A file in use.** Open a sound of a project in a player that holds it, then **Rename** the project in the list:
       either it works, or "The project could not be changed…" and the old name stays, with all its sounds.
 - [ ] After saving, rename and delete the recordings in the **Record** tab: the project still opens and plays.
-- [ ] With large tracks (30 minutes if you have them): **Save**, and close the window while it reads **Saving…**. At the
+- [ ] With large tracks (30 minutes if you have them): make a change, **Save as…** a new name, and close the window while it reads **Saving…**. At the
       next start the project opens, or the work is offered; nothing is half.
 
 ### Tracks: checks by hand on the PC

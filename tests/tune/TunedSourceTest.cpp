@@ -758,7 +758,7 @@ TEST(TunedSource, InterpolatesWithSixteenPointsInAKaiserWindowAt256Fractions) {
     constexpr int kImpulse = 1100;
     std::vector<float> samples(kLength, 0.0f);
     samples[kImpulse] = 1.0f;
-    const double semitones = static_cast<float>(semitonesForPeriod(90.3));
+    const double semitones = static_cast<float>(semitonesForPeriod(90.298));
     const double period = kPeriod * std::exp2(-semitones / 12.0);
     const std::vector<float> out = tune(samples, map, std::array{NoteMove{static_cast<float>(semitones), 0.0f}});
     // The grain at 1000 + period takes the mark 1100: it is heard `shift` frames later, and whole for 0.3 period.

@@ -34,6 +34,7 @@ bridge/      What the two apps call from Kotlin, over the C++ libraries (JNI)
 shared/      Kotlin shared by the two apps: all screens, controllers, models
 android/     Android app: the shared screens + JNI + Oboe around the same C++ libraries
 apps/pc/     PC app (Compose): the shared screens, miniaudio, Windows adapters; its own Gradle build
+third_party/ Headers of others, kept here so that a build does not download them (miniaudio, pocketfft)
 tests/       GoogleTest unit tests for every library, golden recordings
 docs/        Plan, pipeline, architecture, engineering rules, PC testing and Android guides
 ```

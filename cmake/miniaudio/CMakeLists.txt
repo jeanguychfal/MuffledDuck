@@ -1,20 +1,10 @@
-# miniaudio: one public-domain header, pinned and checked by hash. A target of its own, shared by the devices (audio)
-# and the decoders (io). Its settings are definitions of the target, so that every user of the header has the same ones.
-set(MD_MINIAUDIO_DIR ${CMAKE_BINARY_DIR}/external/miniaudio)
-if(NOT EXISTS ${MD_MINIAUDIO_DIR}/miniaudio.h)
-  message(STATUS "Downloading miniaudio 0.11.26")
-  file(DOWNLOAD
-    https://raw.githubusercontent.com/mackron/miniaudio/0.11.26/miniaudio.h
-    ${MD_MINIAUDIO_DIR}/miniaudio.h
-    EXPECTED_HASH SHA256=6b376c7fbb1352ba1e0e432ab66069b335ea9405e45cb6c30b97ef0f3c9c3e0e
-    TLS_VERIFY ON)
-endif()
-
+# miniaudio: one public-domain header, kept in third_party/. A target of its own, shared by the devices (audio) and the
+# decoders (io). Its settings are definitions of the target, so that every user of the header has the same ones.
 find_package(Threads REQUIRED)
 
 # Our strict warning flags do not apply to third-party code.
 add_library(md_miniaudio STATIC MiniaudioImplementation.cpp)
-target_include_directories(md_miniaudio SYSTEM PUBLIC ${MD_MINIAUDIO_DIR})
+target_include_directories(md_miniaudio SYSTEM PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/../../third_party/miniaudio)
 # Only the low-level device API and the decoders are used: leave the rest out of the build.
 target_compile_definitions(md_miniaudio PUBLIC
   MA_NO_ENCODING

@@ -150,7 +150,8 @@ internal class ProjectWork(private val projects: File?) {
      * Save as, which copies every sound.
      *
      * *Save this sound*: [written] is the sound worked out from the edits of the track [of], under its own shown name
-     * for a copy. With [replace] it takes the place of the track's sound, which no other track may use.
+     * for a copy. With [replace] it takes the place of the track's sound, which no other track may use. That track
+     * then has the autotune [kept].
      */
     fun request(
         name: String?,
@@ -159,6 +160,7 @@ internal class ProjectWork(private val projects: File?) {
         written: ProjectSound? = null,
         of: Int? = null,
         replace: Boolean = false,
+        kept: Autotune? = null,
     ): SaveRequest {
         val target = requireNotNull(name ?: this.name) { "no project to save into" }
         require((written == null) == (of == null)) { "a written sound and its track go together" }
@@ -187,9 +189,9 @@ internal class ProjectWork(private val projects: File?) {
         val saved = tracks.map { track ->
             if (written != null && track.id == of) {
                 val frames = requireNotNull(lengthAfter(track.recordedFrames, track.edits)) { "an edit is out" }
-                // The written sound has the correction: it has no autotune (007).
-                saved(track, entries.indexOf(written))
-                    .copy(recordedFrames = frames, edits = emptyList(), autotune = null)
+                // What of its autotune is not in the written sound: see NoteRules.kept.
+                saved(track.copy(autotune = kept), entries.indexOf(written))
+                    .copy(recordedFrames = frames, edits = emptyList())
             } else {
                 saved(track, indexes.getValue(track.recording.file))
             }
@@ -240,9 +242,10 @@ internal class ProjectWork(private val projects: File?) {
         val tracks = made.tracks.map { track ->
             if (made.written != null && track.id == made.of) {
                 val new = outcome.sounds[request.sounds.indexOf(made.written)]
-                val frames = document.tracks[made.tracks.indexOf(track)].recordedFrames
+                val saved = document.tracks[made.tracks.indexOf(track)]
                 track.copy(
-                    recording = new, recordedFrames = frames, edits = emptyList(), numFrames = frames, autotune = null,
+                    recording = new, recordedFrames = saved.recordedFrames, edits = emptyList(),
+                    numFrames = saved.recordedFrames, autotune = saved.autotune,
                 )
             } else {
                 files[track.recording.file]?.let { track.copy(recording = it) } ?: track

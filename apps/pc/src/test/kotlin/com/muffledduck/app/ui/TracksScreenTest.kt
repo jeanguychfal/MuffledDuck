@@ -1834,6 +1834,37 @@ class TracksProjectScreenTest {
         }
     }
 
+    /** 006 with 007: what *Save this sound* cannot keep of an autotune is said. */
+    @Test
+    fun theSoundDialogSaysThatCorrectedNotesAreRemovedAndFitsASmallScreenWithLargeText() {
+        for ((scale, off) in listOf(1f to true, 2f to true, 2f to false)) {
+            onTheWindow(320, 640, fontScale = scale) { ui ->
+                with(ui) {
+                    tracks.openAutotune(440f)
+                    waitForIdle()
+                    tracks.select(FrameRange(0, state.current!!.numFrames))
+                    if (off) {
+                        tracks.moveNotes(1)
+                        tracks.setAutotune(false, 440f)
+                    } else {
+                        tracks.originalNotes()
+                    }
+                    tracks.closeAutotune()
+                    tracks.removeSelection()
+                    fade(ui)
+                    saved(ui)
+                    click("tracks_more")
+                    click("more_save_sound")
+                    val said = "Removes the notes you corrected in Autotune" + if (off) ", which is off." else "."
+                    onNodeWithTag("sound_fixes").performScrollTo().assertIsDisplayed().assertTextEquals(said)
+                    onNodeWithTag("sound_confirm").assertIsDisplayed()
+                    onNodeWithTag("sound_cancel").assertIsDisplayed()
+                    click("sound_cancel")
+                }
+            }
+        }
+    }
+
     @Test
     fun aMissingSoundIsSaidAfterWhereItWasSaved() = onTheWindow(open = listOf("guitar_E2", "sax solo")) { ui ->
         with(ui) {

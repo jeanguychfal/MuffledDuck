@@ -222,9 +222,7 @@ internal class ProjectSession(
     fun saveNamed(name: String) {
         val s = window.state
         val naming = s.naming ?: return
-        if (s.blocked || s.saving || s.busy || s.opening || s.finding != null ||
-            FileNames.problem(name, naming.taken) != null
-        ) {
+        if (s.blocked || s.saving || s.busy || s.opening || FileNames.problem(name, naming.taken) != null) {
             return
         }
         write(RecordingNames.clean(name), isNew = true, naming.then)
@@ -375,7 +373,8 @@ internal class ProjectSession(
             )
         }
         val tracks = window.state.tracks
-        val request = work.request(name, isNew, tracks, written, worked?.track?.id, worked?.replace == true)
+        val kept = worked?.let { NoteRules.kept(it.track.autotune, window.state.pitchMaps.of(it.track)) }
+        val request = work.request(name, isNew, tracks, written, worked?.track?.id, worked?.replace == true, kept)
         val step = worked?.let { Step(tracks, it.track.id, it.selection, sounds = work.sounds) }
         after = then
         window.state = window.cleared(window.state).copy(saving = true, naming = null, question = null)

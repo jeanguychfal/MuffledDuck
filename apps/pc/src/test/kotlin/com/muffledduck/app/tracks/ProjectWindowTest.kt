@@ -2892,4 +2892,140 @@ class ProjectWindowTest {
         tracks.setAutotune(false, 440f)
         assertFalse(state.canSaveSound)
     }
+
+    @Test
+    fun workWithoutAProjectCanBeSavedOnLeavingWhileItsNotesAreSearched() {
+        open()
+        autotune()
+        pass(1_000)
+        startAgain()
+        var done = false
+        pitch.onStep = {
+            if (!done) {
+                done = true
+                assertNotNull(state.finding)
+                tracks.leave()
+                tracks.answer(Answer.Save)
+                run()
+                tracks.saveNamed("Jam")
+                run()
+            }
+        }
+        tracks.continueWork()
+        run()
+        assertEquals(Autotune(), document().tracks.single().autotune)
+        assertClosed()
+        assertNull(state.finding)
+    }
+
+    /** A move of all the notes, which the fake map has in the middle of the sound. */
+    private fun correctByHand(original: Boolean = false) {
+        tracks.openAutotune(440f)
+        run()
+        tracks.select(FrameRange(0, current.numFrames))
+        if (original) {
+            tracks.originalNotes()
+        } else {
+            tracks.moveNotes(1)
+        }
+        tracks.removeSelection()
+        tracks.closeAutotune()
+        run()
+        assertTrue(current.autotune!!.fixes.isNotEmpty())
+    }
+
+    private fun fadeIn() {
+        tracks.select(FrameRange(0, RATE))
+        tracks.apply(EditKind.FadeIn)
+        run()
+        tracks.removeSelection()
+        assertEquals(1, current.edits.size)
+    }
+
+    private fun writeSound(replace: Boolean = true) {
+        tracks.saveSound(replace, "copy")
+        run()
+        assertNull(state.problem)
+        assertTrue(current.edits.isEmpty())
+    }
+
+    @Test
+    fun aNoteCorrectedByHandIsThereAfterSaveAndOpen() {
+        open()
+        autotune()
+        correctByHand()
+        val corrected = current.autotune
+        saveFirst()
+        assertEquals(corrected, document().tracks.single().autotune)
+        leave()
+        openProject()
+        assertEquals(corrected, current.autotune)
+    }
+
+    @Test
+    fun anAutotuneThatIsSwitchedOffStaysWithTheSoundThatIsSavedButItsCorrectedNotes() {
+        open()
+        autotune()
+        tracks.setKey(MusicalKey(2, minor = true), 442f)
+        tracks.setStrength(80)
+        correctByHand()
+        tracks.setAutotune(false, 440f)
+        fadeIn()
+        saveFirst()
+        val before = current.autotune
+        pitch.opens.clear()
+        val kept = Autotune(on = false, key = MusicalKey(2, minor = true), strength = 80, a4Hz = 442f)
+
+        writeSound()
+
+        assertNull(engine.writes.last().program.parts.single().tuning)
+        assertEquals(kept, current.autotune)
+        assertEquals(kept, document().tracks.single().autotune)
+        assertFalse(state.unsaved)
+        assertNull(map())
+        assertEquals("the save searches nothing", 0, pitch.opens.size)
+
+        tracks.undo()
+        run()
+        assertEquals(before, current.autotune)
+        assertNotNull(map())
+        assertTrue(state.unsaved)
+        assertEquals(0, pitch.opens.size)
+
+        // Done again, then switched on: the notes of the new sound are searched.
+        writeSound(replace = false)
+        assertEquals(kept, current.autotune)
+        tracks.setAutotune(true, 440f)
+        run()
+        assertEquals(listOf(current.recording.file), pitch.opens)
+        assertNotNull(map())
+        assertTrue(state.unsaved)
+    }
+
+    @Test
+    fun anAutotuneWithoutEffectIsKeptSwitchedOffAfterTheSoundIsSaved() {
+        open()
+        autotune()
+        tracks.setKey(MusicalKey(0, minor = false), 440f)
+        correctByHand(original = true)
+        assertNull(NoteRules.tuning(current.autotune, map()))
+        fadeIn()
+        saveFirst()
+        writeSound()
+        assertEquals(Autotune(on = false, key = MusicalKey(0, minor = false)), current.autotune)
+        assertEquals(current.autotune, document().tracks.single().autotune)
+    }
+
+    @Test
+    fun noAutotuneIsKeptWhereOnlyTheDefaultsAreLeft() {
+        open()
+        autotune()
+        tracks.setAutotune(false, 440f)
+        fadeIn()
+        saveFirst()
+        writeSound()
+        assertNull(current.autotune)
+        assertNull(document().tracks.single().autotune)
+        assertTrue(projectFile().readText().contains("\nversion=1\n"))
+    }
 }

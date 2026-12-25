@@ -14,7 +14,7 @@ Then, if one note is still wrong, they want to correct that one.
 | **1. Automatic** | Every note goes to the nearest allowed one. Complete and usable alone | AC1 to AC22 |
 | **2. Note by note** | The notes are drawn, and single ones are corrected | AC23 to AC33 |
 
-**Autotune is a setting of the track, like its level, not an edit of a part.** A track has one, or none. It covers the whole track, stays open to change, and is saved nowhere until Export, like the rest.
+**Autotune is a setting of the track, like its level, not an edit of a part.** A track has one, or none. It covers the whole track, stays open to change, and is saved with a [project](006-projects.md); outside one it is in no file until Export, like the rest.
 
 ## Main path
 

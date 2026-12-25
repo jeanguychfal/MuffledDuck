@@ -169,12 +169,17 @@ class NativeProjectsTest {
         run()
         tracks.setKey(MusicalKey(0, minor = false), 442f)
         tracks.setStrength(80)
+        // The second note goes a semitone up, by hand.
+        val rate = 48_000L
+        tracks.select(FrameRange(rate, 2 * rate))
         tracks.moveNotes(1)
+        tracks.removeSelection()
         tracks.closeAutotune()
         run()
         val before = export("before")
         assertTrue("corrected", !before.contentEquals(plain))
         val autotune = tracks.state.value.current!!.autotune
+        assertTrue("a note corrected by hand", autotune!!.fixes.isNotEmpty())
 
         saveFirst("Jam")
         tracks.leave()

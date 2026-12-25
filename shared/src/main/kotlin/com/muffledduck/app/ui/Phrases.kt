@@ -282,6 +282,10 @@ object Phrases {
     /** A sound of a project may have the name that was typed: nameUsed would say a recording has it. */
     val soundNameUsed = Phrase("Another sound has this name.")
 
+    // *Save this sound* of a track with an autotune that is not in the written sound (006 with 007).
+    val soundFixesRemovedOff = Phrase("Removes the notes you corrected in Autotune, which is off.")
+    val soundFixesRemoved = Phrase("Removes the notes you corrected in Autotune.")
+
 
     // Autotune of a track. "Cancel", "OK", "A4 = …" and "Concert pitch · written …" are above.
     val autotune = Phrase("Autotune")

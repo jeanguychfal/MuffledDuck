@@ -39,8 +39,10 @@ import com.muffledduck.app.projects.FileNames
 import com.muffledduck.app.record.NameProblem
 import com.muffledduck.app.record.RecordingNames
 import com.muffledduck.app.tracks.Naming
+import com.muffledduck.app.tracks.NoteRules
 import com.muffledduck.app.tracks.TracksController
 import com.muffledduck.app.tracks.TracksState
+import com.muffledduck.app.tracks.of
 import com.muffledduck.app.ui.Phrase
 import com.muffledduck.app.ui.Phrases
 import com.muffledduck.app.ui.edit.megabytes
@@ -202,6 +204,17 @@ internal fun SoundDialog(tracks: TracksController, state: TracksState, id: Int, 
                         modifier = Modifier.padding(start = 28.dp).testTag("sound_shared"),
                         style = MaterialTheme.typography.bodySmall,
                         color = dimColor(),
+                    )
+                }
+                val autotune = track.autotune
+                // Lost unless it is in the written sound.
+                if (autotune != null && autotune.fixes.isNotEmpty() &&
+                    NoteRules.tuning(autotune, state.pitchMaps.of(track)) == null
+                ) {
+                    Text(
+                        phrase(if (autotune.on) Phrases.soundFixesRemoved else Phrases.soundFixesRemovedOff),
+                        modifier = Modifier.padding(top = 8.dp).testTag("sound_fixes"),
+                        style = MaterialTheme.typography.bodySmall,
                     )
                 }
                 Text(

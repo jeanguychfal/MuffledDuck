@@ -748,6 +748,181 @@ class AutotuneControllerTest {
         assertNotNull(autotune)
     }
 
+    // Corrections by hand
+
+    /** The guitar with four notes, tuned, the panel open. Note i is at i * 120_000 + 60_000, played 60.3 to 67. */
+    private fun fourNotes() {
+        pitch.maps[guitar.file] = pitchMap(midis = listOf(60.3, 62.0, 63.8, 67.0))
+        open()
+    }
+
+    private fun choose(first: Int, last: Int = first) =
+        tracks.select(FrameRange(first * 120_000L + 30_000, last * 120_000L + 90_001))
+
+    private fun fix(note: Int, midi: Int?) = NoteFix(note * 120_000L + 60_000, midi)
+
+    private val fixes: List<NoteFix>? get() = autotune?.fixes
+
+    @Test
+    fun theChosenNotesAreMovedAndStayChosen() {
+        fourNotes()
+        choose(1, 2)
+        tracks.moveNotes(2)
+        assertEquals(listOf(fix(1, 64), fix(2, 66)), fixes)
+        assertEquals(FrameRange(150_000, 330_001), state.selection)
+        tracks.moveNotes(-1)
+        assertEquals(listOf(fix(1, 63), fix(2, 65)), fixes)
+    }
+
+    @Test
+    fun theChosenNotesAreLeftAsTheOriginalOrGivenBackToTheAutomaticCorrection() {
+        fourNotes()
+        choose(0)
+        tracks.moveNotes(1)
+        choose(1, 2)
+        tracks.originalNotes()
+        assertEquals(listOf(fix(0, 61), fix(1, null), fix(2, null)), fixes)
+        assertEquals(FrameRange(150_000, 330_001), state.selection)
+        choose(0, 1)
+        tracks.automaticNotes()
+        assertEquals(listOf(fix(2, null)), fixes)
+        assertEquals(FrameRange(30_000, 210_001), state.selection)
+    }
+
+    @Test
+    fun eachCommandIsOneStepOfUndoThatChoosesTheNotesAgain() {
+        fourNotes()
+        val before = mutableListOf<Pair<Autotune?, FrameRange?>>()
+        fun step(first: Int, last: Int, command: () -> Unit) {
+            choose(first, last)
+            before.add(autotune to state.selection)
+            command()
+            run()
+        }
+        step(0, 1) { tracks.moveNotes(1) }
+        step(0, 1) { tracks.moveNotes(1) }
+        step(2, 3) { tracks.originalNotes() }
+        step(1, 2) { tracks.automaticNotes() }
+        for ((settings, selection) in before.reversed()) {
+            tracks.removeSelection()
+            undo()
+            assertEquals(settings, autotune)
+            assertEquals(selection, state.selection)
+        }
+        assertEquals("the turning on", 1, steps())
+    }
+
+    private fun assertNothingChanges() {
+        val before = state
+        tracks.moveNotes(1)
+        tracks.originalNotes()
+        tracks.automaticNotes()
+        assertEquals(before, state)
+    }
+
+    @Test
+    fun aCommandThatChangesNothingIsNotAStep() {
+        fourNotes()
+        export()
+        // No note chosen, then a selection without the middle of one.
+        assertNothingChanges()
+        tracks.select(FrameRange(90_000, 150_000))
+        assertNothingChanges()
+        choose(0)
+        tracks.moveNotes(0)
+        tracks.automaticNotes()
+        assertEquals("the turning on", 1, steps())
+        openAutotune()
+        choose(0)
+        tracks.originalNotes()
+        val original = state
+        tracks.originalNotes()
+        assertEquals(original, state)
+        tracks.moveNotes(9)
+        val farthest = state
+        tracks.moveNotes(1)
+        assertEquals(farthest, state)
+        assertEquals("the turning on, original, the move", 3, steps())
+    }
+
+    /** A note with a fix, chosen: all three commands would change something. */
+    private fun aNoteByHand() {
+        fourNotes()
+        choose(0)
+        tracks.moveNotes(1)
+    }
+
+    @Test
+    fun withTheSwitchOffTheNotesDoNotChange() {
+        aNoteByHand()
+        tracks.setAutotune(false, 440f)
+        assertNotNull(state.selection)
+        assertNothingChanges()
+    }
+
+    @Test
+    fun withThePanelClosedTheNotesDoNotChange() {
+        aNoteByHand()
+        tracks.closeAutotune()
+        assertNothingChanges()
+    }
+
+    @Test
+    fun withoutAnAutotuneTheCommandsDoNothing() {
+        fourNotes()
+        undo()
+        choose(0)
+        assertNull(autotune)
+        assertNothingChanges()
+        assertFalse(state.undoable)
+    }
+
+    @Test
+    fun duringASearchTheCommandsDoNothing() {
+        open(guitar)
+        tracks.openAutotune(440f)
+        assertEquals(0, state.finding)
+        assertNothingChanges()
+        run()
+        assertEquals("the turning on", 1, steps())
+    }
+
+    @Test
+    fun whileAnEditIsWorkedOutTheNotesDoNotChange() {
+        aNoteByHand()
+        tracks.apply(EditKind.FadeIn)
+        assertNothingChanges()
+    }
+
+    @Test
+    fun theNotesAreChosenWhereTheyAreInTheEditedSound() {
+        fourNotes()
+        tracks.select(FrameRange(0, 120_000))
+        tracks.apply(EditKind.Cut)
+        run()
+        // Where note 2 is now; note 1 was there before the cut.
+        tracks.select(FrameRange(150_000, 210_001))
+        tracks.moveNotes(1)
+        assertEquals(listOf(fix(2, 65)), fixes)
+    }
+
+    @Test
+    fun aCommandWhilePlayingIsHeard() {
+        fourNotes()
+        choose(0)
+        play()
+        tracks.moveNotes(3)
+        pass(300)
+        assertTrue(state.playing)
+        assertEquals(2.7f, engine.writes.last().program.parts.single().tuning!!.moves.first().semitones, 1e-5f)
+        tracks.originalNotes()
+        pass(300)
+        assertEquals(0f, engine.writes.last().program.parts.single().tuning!!.moves.first().semitones)
+        tracks.automaticNotes()
+        pass(300)
+        assertEquals(-0.3f, engine.writes.last().program.parts.single().tuning!!.moves.first().semitones, 1e-5f)
+    }
+
     // What is heard and exported
 
     @Test

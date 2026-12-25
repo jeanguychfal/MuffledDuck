@@ -499,6 +499,21 @@ class TracksController(
         tune { it.copy(strength = (percent.coerceIn(0, 100) + 2) / 5 * 5) }
     }
 
+    /** The chosen notes go [by] semitones up, or less if one of them reaches its limit. */
+    fun moveNotes(by: Int) {
+        correctByHand { notes, track, map -> NoteBars.moved(notes, by, track, map) }
+    }
+
+    /** The chosen notes are left as they were played. */
+    fun originalNotes() {
+        correctByHand(NoteBars::original)
+    }
+
+    /** The chosen notes go back to the key and the strength. */
+    fun automaticNotes() {
+        correctByHand(NoteBars::automatic)
+    }
+
     /** While blocked, playback is paused and the question is closed. Set by RecordController. */
     internal fun setBlocked(value: Boolean) {
         if (value) {
@@ -640,6 +655,18 @@ class TracksController(
     private fun tune(change: (Autotune) -> Autotune) {
         val id = _state.value.currentId ?: return
         alter(id) { track -> track.autotune?.let { track.copy(autotune = change(it)) } ?: track }
+    }
+
+    /** One step, if [change] of the chosen notes gives another autotune. Nothing if they cannot change. */
+    private fun correctByHand(change: (notes: Set<Int>, track: Track, map: PitchMap) -> Autotune?) {
+        val s = _state.value
+        if (!s.notesCanChange) {
+            return
+        }
+        val track = checkNotNull(s.current)
+        val map = checkNotNull(s.pitchMaps.of(track))
+        val autotune = change(NoteBars.chosen(NoteBars.of(track, map), s.selection), track, map) ?: return
+        alter(track.id) { it.copy(autotune = autotune) }
     }
 
     private fun close() {

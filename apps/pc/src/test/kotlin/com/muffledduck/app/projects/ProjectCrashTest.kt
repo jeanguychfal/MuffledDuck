@@ -27,6 +27,8 @@ class ProjectCrashTest {
         val theirs: String? = null,
         /** A changed sound that the question names: gone, or, after a stop, still there as the user wrote it. */
         val mayStay: String? = null,
+        /** The safety copy that waits at the start. It names "Jam". */
+        val waiting: ProjectDocument? = null,
     )
 
     private fun jam(world: ProjectWorld): SaveOutcome.Saved {
@@ -178,6 +180,20 @@ class ProjectCrashTest {
         action
     }, theirs = "sax.wav".takeIf { missing }, mayStay = "sax.wav".takeUnless { missing })
 
+    private val rename = Scenario({ world ->
+        jam(world)
+        val action: (ProjectStore) -> Unit = { it.rename("Jam", "Blues") }
+        action
+    })
+    private val intoAnEmptyFolder = Scenario({ world ->
+        world.folder("jam").mkdirs()
+        saving(world.request("Jam", listOf(world.copy("guitar"), world.copy("sax"))))
+    })
+    private val replaceWhileWorkWaits = Scenario(
+        replace.prepare,
+        waiting = ProjectDocument("w", 1, 0, emptyList(), emptyList(), project = "Jam"),
+    )
+
     private var worlds = 0
 
     private fun world() = ProjectWorld(temporary.newFolder("world${worlds++}"))
@@ -212,16 +228,20 @@ class ProjectCrashTest {
         if (mayStay != null && world.file("Jam", mayStay).exists()) {
             assertEquals("$at: the user's sound", usersSound, world.file("Jam", mayStay).readText())
         }
-        val users = setOf("mine.wav", "notes.txt", "takes") + listOfNotNull(theirs, mayStay)
+        val users = setOf("mine.wav", "notes.txt", "takes") + listOfNotNull(world.otherCase, theirs, mayStay)
         if (theirs != null) {
             assertEquals("$at: the user's sound", usersSound, world.file("Jam", theirs).readText())
         }
         for (folder in world.projects.listFiles().orEmpty()) {
             val names = folder.list()!!.toSet() - users
-            if (folder.name == "Jam" && File(folder, "notes.txt").exists()) {
-                assertEquals("$at: the user's files", 4, world.usersFiles("Jam").size)
+            if (File(folder, "notes.txt").exists()) {
+                val expected = if (world.otherCase == null) 4 else 5
+                assertEquals("$at: the user's files", expected, world.usersFiles(folder.name).size)
                 assertEquals("$at: the user's files", "my own sound", File(folder, "mine.wav").readText())
                 assertEquals("$at: the user's files", "my own take", File(folder, "takes/one.wav").readText())
+                world.otherCase?.let {
+                    assertEquals("$at: the user's files", "my own other case", File(folder, it).readText())
+                }
             }
             if (File(folder, project).isFile) {
                 val read = ProjectText.read(File(folder, project).readBytes(), TextKind.Project)
@@ -296,10 +316,15 @@ class ProjectCrashTest {
         assertTrue(name, ended { action(world.store(disk, scenario.private)) })
         if (again != null) {
             val stopping = FakeDisk(unflushed).apply { stop(again, second) }
-            ended { world.store(stopping, scenario.private).recover(null) }
+            ended { world.store(stopping, scenario.private).recover(scenario.waiting) }
         }
         val recovery = FakeDisk(unflushed)
-        world.store(recovery, scenario.private).recover(null)
+        world.store(recovery, scenario.private).recover(scenario.waiting)
+        if (scenario.waiting != null) {
+            // What the waiting work may need stays until it is answered.
+            assertTrue("$name: a leftover of the waiting work", world.file("Jam", "guitar.wav").isFile)
+            world.store(unflushed, scenario.private).recover(null)
+        }
         val now = view(world, scenario.private)
         assertTrue("$name: neither before nor after: $now", now == before || now == after)
         checkClean(world, scenario, name)
@@ -383,6 +408,21 @@ class ProjectCrashTest {
 
     @Test
     fun aDeleteWithAUsersFileInPlaceOfASound() = everyStop(deleteOfTheirs(false))
+
+    @Test
+    fun aRename() = everyStop(rename)
+
+    @Test
+    fun aFirstSaveIntoAnEmptyFolderOfAnotherCase() = everyStop(intoAnEmptyFolder)
+
+    @Test
+    fun aReplaceWhileWorkWaits() = everyStop(replaceWhileWorkWaits)
+
+    @Test
+    fun aFailureInARename() = everyFailure(rename)
+
+    @Test
+    fun aFailureInAFirstSaveIntoAnEmptyFolderOfAnotherCase() = everyFailure(intoAnEmptyFolder)
 
     @Test
     fun aFailureInAFirstSave() = everyFailure(firstSave)

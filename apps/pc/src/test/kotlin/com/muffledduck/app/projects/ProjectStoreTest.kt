@@ -118,16 +118,22 @@ class ProjectWorld(val root: File) {
         return at
     }
 
-    /** A .wav, a text and a folder that the user put into [project]. */
+    /** Where case tells files apart, a name of ours in another case is one more file of the user. */
+    val otherCase = "Guitar.wav".takeUnless { System.getProperty("os.name").startsWith("Windows") }
+
+    /** A .wav, a text and a folder that the user put into [project], and [otherCase]. */
     fun putUsersFiles(project: String) {
         file(project, "mine.wav").writeText("my own sound")
         file(project, "notes.txt").writeText("my own notes")
         file(project, "takes").mkdirs()
         file(project, "takes/one.wav").writeText("my own take")
+        otherCase?.let { file(project, it).writeText("my own other case") }
     }
 
     fun usersFiles(project: String): Map<String, String> =
-        snapshot(folder(project)).filterKeys { it == "mine.wav" || it == "notes.txt" || it.startsWith("takes") }
+        snapshot(folder(project)).filterKeys {
+            it == "mine.wav" || it == "notes.txt" || it.startsWith("takes") || it == otherCase
+        }
 
     companion object {
         const val PROJECT = "project.muffledduck"
@@ -995,7 +1001,7 @@ class ProjectStoreTest {
         unchanged("tidy")
         assertTrue(store.delete("Jam"))
         unchanged("delete")
-        assertEquals(listOf("mine.wav", "notes.txt", "takes"), world.names("Jam"))
+        assertEquals(listOfNotNull(world.otherCase, "mine.wav", "notes.txt", "takes"), world.names("Jam"))
         assertEquals(emptyList<ProjectEntry>(), store.list())
     }
 

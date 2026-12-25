@@ -175,7 +175,7 @@ All on `audio-control`. `Disk` does each operation, so a test can stop at each o
 
 ### Undo and leftovers
 
-- **What Undo brings back** is a `Step`; it now also holds the project's sounds as they were. After a save, `ProjectWork.saved` gives the map that changes the files of the tracks, of all steps and of the sounds; the copies that this save made of sounds that were not the project's are added to the sounds of every step (after **Save as…**, a step from before a Replace does not get the replacement).
+- **What Undo brings back** is a `Step`; it now also holds the project's sounds as they were. After a save, `ProjectWork.afterSave` gives the map that changes the files of the tracks, of all steps and of the sounds; the copies that this save made of sounds that were not the project's are added to the sounds of every step (after **Save as…**, a step from before a Replace does not get the replacement).
 - **Nothing is read again:** ids and edits do not change, so the peaks stay. `TrackPlayer.moved` changes the names in the prepared preview, whose bytes are still right. The cache of shapes is known by file *and* edits: after a Replace, the shape stays; its Undo reads the former sound again.
 - **`used`** follows by itself: recordings of the tracks are free. A recording whose track was **removed before the save** stays locked while Undo can bring it back: [objection 1](#objections-to-the-design).
 - **A sound's file that differs** from what was recorded is still opened and played: the user may have changed it in another program.
@@ -204,7 +204,7 @@ All on `audio-control`. `Disk` does each operation, so a test can stop at each o
 - **PC:** `Closing` waits for this thread, in its 4.5 s. A save that does not end in time is cut, and undone at the next start; the safety copy was written before it began, as nothing can change during a save.
 - **When it goes:** when nothing is left to lose. A crash between a save and that would offer saved work again. So the project file has the `work` and `revision` of the window: **if a project has the same `work` and the same `revision` or a higher one, the safety copy is out of date**, and is deleted at the start. This also covers a first save, whose project it does not know.
 - **At the start**, on `audio-control`, in this order: recover the takes, read the safety copy, recover the projects, list both, and only then show the lists. So nothing it needs can be touched before it is known. Until it is answered, `used` has its recordings, and `locked` its projects.
-- **Continue** gives the window the same data, `work` and `revision` as before. If its project is gone, damaged or newer, the work opens without a project, its sounds read where they are, or flat. A damaged safety copy is deleted, with a log line.
+- **Continue** gives the window the same data, `work` and `revision` as before (the next safety copy can be one revision above, if its project is gone). If its project is gone, damaged or newer, the work opens without a project, its sounds read where they are, or flat. A damaged safety copy is deleted, with a log line.
 - **A safety copy of a newer version, or one that could not be read,** is not offered, and the next change replaces it.
 - **A writing that fails** is tried again at the next change, `flush` or `awaitWritten`.
 

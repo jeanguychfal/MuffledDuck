@@ -67,7 +67,7 @@ Kept by the Production Manager. Status: `Waiting` · `Todo` · `Ready` · `In pr
 | [006-08](006-projects/08-first-screen.md) | 006-projects | First screen of the Edit tab | 006-06 | Merged | [PR 85](https://github.com/jeanguychfal/MuffledDuck/pull/85) |
 | [006-09](006-projects/09-window-screen.md) | 006-projects | The window's bar, second line, dialogs and picker | 006-06 | Merged | [PR 87](https://github.com/jeanguychfal/MuffledDuck/pull/87) |
 | [006-10](006-projects/10-both-apps.md) | 006-projects | Both apps, whole-app tests and documentation | 006-08, 006-09 | Merged | [PR 90](https://github.com/jeanguychfal/MuffledDuck/pull/90) |
-| [006-11](006-projects/11-with-autotune.md) | 006-projects | Projects and autotune together | 006-10, 007 in `main` | In review | [PR 91](https://github.com/jeanguychfal/MuffledDuck/pull/91) |
+| [006-11](006-projects/11-with-autotune.md) | 006-projects | Projects and autotune together | 006-10, 007 in `main` | Merged | [PR 91](https://github.com/jeanguychfal/MuffledDuck/pull/91) |
 | [007-01](007-autotune/01-marks.md) | 007-autotune | Marks of the periods | none | Merged | [PR 67](https://github.com/jeanguychfal/MuffledDuck/pull/67) |
 | [007-02](007-autotune/02-notes.md) | 007-autotune | Notes of a recording | 007-01 | Merged | [PR 73](https://github.com/jeanguychfal/MuffledDuck/pull/73) |
 | [007-03](007-autotune/03-moving.md) | 007-autotune | Moving the notes | 007-02 | Merged | [PR 74](https://github.com/jeanguychfal/MuffledDuck/pull/74) |

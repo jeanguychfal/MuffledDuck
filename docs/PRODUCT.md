@@ -16,7 +16,7 @@ Unmix has the most unknowns: its design may start earlier, alongside another fea
 | [003-waveform-editing](#003-waveform-editing) | Merged into `main` on 2026-12-24 | The editor, phone and PC: waveform, zoom, trim, cut, fades, undo, saved as a new recording |
 | [004-edit-tab-import](#004-edit-tab-import) | Merged into `main` on 2026-12-24 | Edit tab, phone and PC: opens a recording, or imports a WAV, MP3 or FLAC as a mono copy |
 | [005-mix](#005-mix) | Merged into `main` on 2026-12-24 | One window in the Edit tab, phone and PC, to edit and mix up to 8 tracks; **Export** builds the audio file |
-| [006-projects](#006-projects) | In development | Save the work as a small project file, organize sounds by project, save an edited sound back |
+| [006-projects](#006-projects) | In review: the PO checks it by hand, then merges | Save the work as a small project file, organize sounds by project, save an edited sound back |
 | [007-autotune](#007-autotune) | Merged into `main` on 2026-12-25 | Pitch detection |
 | Unmix a file into tracks | Not started | [Brainstorm](brainstorm/plan-v2-separation.md) |
 
@@ -117,7 +117,7 @@ On the same pull request. Built on 2026-12-24. The last column is the PM's readi
 | 4 | Choose sounds with a picker | **Add a track** opens a picker with the recordings, and a way to the phone's or the PC's own files. The list is no longer a screen of its own |
 | 5 | Export | Building the final audio file is called **Export**, so that **Save** is free for the project (006) |
 
-Until 006 exists, tracks and edits are lost when the app is closed, unless they are exported.
+Before 006, tracks and edits were lost when the app was closed, unless they were exported.
 
 ### 006-projects
 
@@ -131,8 +131,11 @@ Organize sounds by project, and save the work without building an audio file. Fr
 
 Decided by the PO: each project has its own copy of its sounds, and saving is a button with a safety copy behind it. See the [design](design/006-projects.md).
 
-Built at the same time as 007-autotune, each on its own branch from `main`. The second one to be merged brings `main` into its branch, in an integration task
-of its own: a project must then also keep the autotune of each track.
+Built at the same time as 007-autotune, each on its own branch from `main`. 007 was merged first; 006 has integrated it: a project
+also keeps the autotune of each track ([006-11](devlog/006-11.md)).
+
+**Known limits:** an edit still being worked out when the PC app is closed is lost. After autotune could not find the notes of a sound, another
+track of the same sound is refused too, until autotune is switched off. An uninstall of the phone app deletes the projects.
 
 ### 007-autotune
 

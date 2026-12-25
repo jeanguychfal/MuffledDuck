@@ -1,0 +1,47 @@
+package com.muffledduck.app.projects
+
+import com.muffledduck.app.tracks.Edit
+
+// What a project file and the safety copy hold (ADR 0015). Plain data.
+
+/** Where the file of a sound is. [Own], the project's folder, is in a project file only. */
+sealed interface Place {
+    data object Own : Place
+    data object Recordings : Place
+    data class Project(val name: String) : Place
+}
+
+/** [name] is shown; [file] is a name in the folder of [place]. */
+data class SoundRef(val name: String, val file: String, val place: Place = Place.Own)
+
+/**
+ * A track as saved. [sound] is an index into [ProjectDocument.sounds], from 0. [sampleRate] and [recordedFrames] are
+ * of the sound's file, unedited. [scale] is what the waveform is drawn times, in thousandths. [start] is in ticks.
+ */
+data class SavedTrack(
+    val sound: Int,
+    val sampleRate: Int,
+    val recordedFrames: Long,
+    val scale: Int,
+    val edits: List<Edit>,
+    val start: Long,
+    val levelDb: Int,
+    val muted: Boolean,
+)
+
+/** A file that the app made, with what it was: only then may it be deleted. */
+data class OwnedFile(val file: String, val bytes: Long, val modifiedMs: Long)
+
+/**
+ * [work] and [revision] say which window saved it, and how many changes it had. [leftovers] are files that the project
+ * made and no longer uses. [project] is in the safety copy only.
+ */
+data class ProjectDocument(
+    val work: String,
+    val revision: Long,
+    val savedAtMs: Long,
+    val sounds: List<SoundRef>,
+    val tracks: List<SavedTrack>,
+    val leftovers: List<OwnedFile> = emptyList(),
+    val project: String? = null,
+)

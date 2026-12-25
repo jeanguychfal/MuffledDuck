@@ -1,0 +1,544 @@
+package com.muffledduck.app.projects
+
+import com.muffledduck.app.edit.EditKind
+import com.muffledduck.app.edit.FrameRange
+import com.muffledduck.app.tracks.Edit
+import com.muffledduck.app.tracks.TICKS_PER_SECOND
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import kotlin.random.Random
+
+class ProjectTextTest {
+    /** The example of ADR 0015. */
+    private val example = """
+        MuffledDuck project
+        version=1
+        work=9f3c2a7b51d04e68
+        revision=41
+        saved=1798135445000
+        [sound]
+        name=guitar_E2
+        file=guitar_E2.wav
+        [sound]
+        name=sax solo
+        file=sax solo (2).wav
+        [track]
+        sound=1
+        rate=48000
+        frames=2016000
+        scale=1333
+        start=0
+        level=-3
+        muted=no
+        [track]
+        sound=2
+        rate=44100
+        frames=1543500
+        scale=2500
+        start=70560000
+        level=0
+        muted=yes
+        edit=trim 4410 1500000
+        edit=cut 88200 132300
+        edit=fadein 0 22050
+        [leftover]
+        file=sax solo.wav
+        bytes=5027444
+        modified=1798056645000
+        end
+    """.trimIndent() + "\n"
+
+    private val document = ProjectDocument(
+        work = "9f3c2a7b51d04e68",
+        revision = 41,
+        savedAtMs = 1798135445000,
+        sounds = listOf(SoundRef("guitar_E2", "guitar_E2.wav"), SoundRef("sax solo", "sax solo (2).wav")),
+        tracks = listOf(
+            SavedTrack(0, 48000, 2016000, 1333, emptyList(), 0, -3, false),
+            SavedTrack(
+                1, 44100, 1543500, 2500,
+                listOf(
+                    Edit(EditKind.Trim, FrameRange(4410, 1500000)),
+                    Edit(EditKind.Cut, FrameRange(88200, 132300)),
+                    Edit(EditKind.FadeIn, FrameRange(0, 22050)),
+                ),
+                70560000, 0, true,
+            ),
+        ),
+        leftovers = listOf(OwnedFile("sax solo.wav", 5027444, 1798056645000)),
+    )
+
+    private val unsaved = document.copy(
+        project = "Jam",
+        leftovers = emptyList(),
+        sounds = listOf(
+            SoundRef("guitar_E2", "guitar_E2.wav", Place.Recordings),
+            SoundRef("sax solo", "sax solo (2).wav", Place.Project("Jam")),
+        ),
+    )
+
+    private fun read(text: String, kind: TextKind = TextKind.Project): ReadText =
+        ProjectText.read(text.encodeToByteArray(), kind)
+
+    private fun document(text: String, kind: TextKind = TextKind.Project): ProjectDocument {
+        val read = read(text, kind)
+        if (read is ReadText.Damaged) {
+            throw AssertionError("damaged: ${read.why}")
+        }
+        return (read as ReadText.Read).document
+    }
+
+    private fun assertDamaged(text: String, kind: TextKind = TextKind.Project) {
+        val read = read(text, kind)
+        assertTrue("not damaged: $text".take(600), read is ReadText.Damaged)
+    }
+
+    private fun assertRead(text: String, kind: TextKind = TextKind.Project) {
+        document(text, kind)
+    }
+
+    /** The example with its first [line] replaced by [by]; "" removes the line. */
+    private fun with(line: String, by: String, text: String = example): String {
+        val lines = text.split("\n").toMutableList()
+        val at = lines.indexOf(line)
+        assertTrue("no line $line", at >= 0)
+        if (by.isEmpty()) {
+            lines.removeAt(at)
+        } else {
+            lines[at] = by
+        }
+        return lines.joinToString("\n")
+    }
+
+    @Test
+    fun theExampleIsReadAndWritten() {
+        assertEquals(document, document(example))
+        assertEquals(example, ProjectText.write(document, TextKind.Project).decodeToString())
+    }
+
+    @Test
+    fun theSafetyCopyKeepsItsProjectAndPlaces() {
+        val text = ProjectText.write(unsaved, TextKind.Unsaved).decodeToString()
+        assertEquals("MuffledDuck unsaved work", text.substringBefore('\n'))
+        assertTrue(text.contains("\nproject=Jam\n"))
+        assertTrue(text.contains("\nin=recordings\n"))
+        assertTrue(text.contains("\nin=project Jam\n"))
+        assertEquals(unsaved, document(text, TextKind.Unsaved))
+        val without = unsaved.copy(project = null)
+        assertEquals(without, document(ProjectText.write(without, TextKind.Unsaved).decodeToString(), TextKind.Unsaved))
+    }
+
+    @Test
+    fun aFileIsOfOneKindOnly() {
+        assertDamaged(example, TextKind.Unsaved)
+        assertDamaged(ProjectText.write(unsaved, TextKind.Unsaved).decodeToString(), TextKind.Project)
+    }
+
+    @Test
+    fun windowsLineEndsAndAByteOrderMarkAreRead() {
+        val windows = example.replace("\n", "\r\n")
+        assertEquals(document, document(windows))
+        assertEquals(document, document("\uFEFF$example"))
+        assertEquals(document, document("\uFEFF$windows"))
+    }
+
+    @Test
+    fun aValueIsTheRestOfItsLine() {
+        val text = with("name=sax solo", "name= a=b [c] \u00e9\uD83C\uDFB7 ")
+        assertEquals(" a=b [c] \u00e9\uD83C\uDFB7 ", document(text).sounds[1].name)
+        assertEquals(document(text), document(ProjectText.write(document(text), TextKind.Project).decodeToString()))
+    }
+
+    @Test
+    fun aNewerVersionIsToldApart() {
+        assertEquals(ReadText.Newer, read(with("version=1", "version=2")))
+        // What a newer version holds is not judged.
+        assertEquals(ReadText.Newer, read("MuffledDuck project\nversion=2\nsomething\n[new]\nend\n"))
+        assertEquals(ReadText.Newer, read("MuffledDuck unsaved work\nversion=7\nend\n", TextKind.Unsaved))
+        assertDamaged(with("version=1", "version=0"))
+        assertDamaged(with("version=1", "version=1.5"))
+        assertDamaged(with("version=1", ""))
+        assertDamaged(with("version=1", "version=1\nversion=1"))
+    }
+
+    @Test
+    fun unknownKeysAndSectionsAreIgnored() {
+        var text = with("revision=41", "revision=41\ncolour=red\nproject=Elsewhere")
+        text = with("name=guitar_E2", "name=guitar_E2\nin=recordings\nnote=x", text)
+        text = with("muted=no", "muted=no\npan=3\n[marker]\nat=5\nname=chorus", text)
+        assertEquals(document, document(text))
+    }
+
+    @Test
+    fun theUnknownKeysAndSectionsAreCounted() {
+        fun ignored(text: String, kind: TextKind = TextKind.Project) = (read(text, kind) as ReadText.Read).ignored
+
+        assertEquals(0, ignored(example))
+        assertEquals(0, ignored(ProjectText.write(unsaved, TextKind.Unsaved).decodeToString(), TextKind.Unsaved))
+        assertEquals(1, ignored(with("revision=41", "revision=41\ncolour=red")))
+        // Each line with an unknown key counts, also a key given twice.
+        assertEquals(2, ignored(with("muted=no", "muted=no\npan=3\npan=4")))
+        // An unknown section counts once, whatever its keys.
+        assertEquals(1, ignored(with("muted=no", "muted=no\n[marker]\nat=5\nname=chorus")))
+        assertEquals(2, ignored(with("muted=no", "muted=no\n[marker]\n[marker]\nat=5")))
+        // Keys of the safety copy are unknown in a project file.
+        val elsewhere = with("revision=41", "revision=41\nproject=Jam")
+        assertEquals(2, ignored(with("name=guitar_E2", "name=guitar_E2\nin=recordings", elsewhere)))
+        // A key of another section is unknown where it stands.
+        assertEquals(1, ignored(with("muted=no", "muted=no\nrevision=1")))
+    }
+
+    @Test
+    fun whatIsNotALineOfTheFormatIsDamaged() {
+        assertDamaged("")
+        assertDamaged("MuffledDuck project\n")
+        assertDamaged(with("MuffledDuck project", "MuffledDuck projects"))
+        assertDamaged(with("revision=41", "revision=41\nnothing"))
+        assertDamaged(with("revision=41", "revision=41\n"))
+        assertDamaged(with("end", ""))
+        assertDamaged(example + "\n")
+        assertDamaged(example + "name=x\n")
+        assertDamaged(example.dropLast(1))
+        assertDamaged(with("muted=no", "muted=no\nend"))
+    }
+
+    @Test
+    fun badUtf8IsDamaged() {
+        val bytes = example.encodeToByteArray()
+        bytes[example.indexOf("guitar")] = 0xFF.toByte()
+        assertTrue(ProjectText.read(bytes, TextKind.Project) is ReadText.Damaged)
+    }
+
+    @Test
+    fun theFileIsAtMost4MB() {
+        val start = example.removeSuffix("end\n") + "[filler]\n"
+        val room = ProjectText.MAX_BYTES - start.length - "end\n".length
+        val atLimit = start + "k=" + "x".repeat(room - 3) + "\nend\n"
+        assertEquals(ProjectText.MAX_BYTES, atLimit.length)
+        assertEquals(document, document(atLimit))
+        assertDamaged(atLimit.replace("k=x", "k=xx"))
+    }
+
+    @Test
+    fun eachNeededKeyIsThereExactlyOnce() {
+        val safety = ProjectText.write(unsaved, TextKind.Unsaved).decodeToString()
+        val cases = listOf(
+            Triple(example, TextKind.Project, listOf("work", "revision", "saved", "name", "file", "sound", "rate", "frames", "scale", "start", "level", "muted", "bytes", "modified")),
+            Triple(safety, TextKind.Unsaved, listOf("in")),
+        )
+        for ((text, kind, keys) in cases) {
+            for (key in keys) {
+                val line = text.split("\n").first { it.startsWith("$key=") }
+                assertDamaged(with(line, "", text), kind)
+                assertDamaged(with(line, "$line\n$line", text), kind)
+                assertDamaged(with(line, "$key=", text), kind)
+            }
+        }
+        assertDamaged(with("project=Jam", "project=Jam\nproject=Jam", safety), TextKind.Unsaved)
+    }
+
+    @Test
+    fun numbersAreAsciiDigits() {
+        for (bad in listOf("+1", " 1", "1 ", "0x1", "1e3", "\u0661", "-1", "", "1234567890123456789")) {
+            assertDamaged(with("revision=41", "revision=$bad"))
+        }
+        assertEquals(999999999999999999L, document(with("revision=41", "revision=999999999999999999")).revision)
+        assertDamaged(with("saved=1798135445000", "saved=-5"))
+        assertDamaged(with("level=-3", "level=-"))
+        assertDamaged(with("level=-3", "level=--3"))
+    }
+
+    @Test
+    fun theNumbersOfATrackHaveLimits() {
+        fun check(line: String, key: String, lowest: Long, highest: Long, text: String = example) {
+            assertRead(with(line, "$key=$lowest", text))
+            assertRead(with(line, "$key=$highest", text))
+            assertDamaged(with(line, "$key=${lowest - 1}", text))
+            assertDamaged(with(line, "$key=${highest + 1}", text))
+        }
+        // The first track has no edits, so any length fits it.
+        check("rate=48000", "rate", 8000, 192000, with("frames=2016000", "frames=1"))
+        check("frames=2016000", "frames", 1, 1860L * 48000)
+        check("start=0", "start", 0, 1860L * TICKS_PER_SECOND)
+        check("level=-3", "level", -30, 12)
+        check("scale=1333", "scale", 1, 20000)
+        check("sound=1", "sound", 1, 2)
+        assertDamaged(with("muted=no", "muted=No"))
+        assertDamaged(with("muted=no", "muted=1"))
+    }
+
+    @Test
+    fun anEditStaysInTheSoundThatIsLeft() {
+        fun second(vararg edits: String): String = with(
+            "edit=trim 4410 1500000",
+            edits.joinToString("\n") { "edit=$it" },
+            with("edit=cut 88200 132300", "", with("edit=fadein 0 22050", "")),
+        )
+        // The track has 1543500 frames.
+        assertRead(second("trim 0 1543500"))
+        assertDamaged(second("trim 0 1543501"))
+        assertDamaged(second("trim 5 5"))
+        assertDamaged(second("trim 6 5"))
+        assertDamaged(second("trim -1 5"))
+        assertRead(second("cut 0 1543499"))
+        assertDamaged(second("cut 0 1543500"))
+        assertRead(second("trim 0 100", "fadeout 90 100"))
+        assertDamaged(second("trim 0 100", "fadeout 90 101"))
+        assertRead(second("cut 0 100", "fadein 0 1543400"))
+        assertDamaged(second("cut 0 100", "fadein 0 1543401"))
+        assertDamaged(second("Trim 0 100"))
+        assertDamaged(second("louder 0 100"))
+        assertDamaged(second("trim 0"))
+        assertDamaged(second("trim 0 100 200"))
+        assertDamaged(second("trim  0 100"))
+        for (kind in EditKind.entries) {
+            val one = document.copy(tracks = listOf(document.tracks[0].copy(edits = listOf(Edit(kind, FrameRange(1, 7))))))
+            assertEquals(one, document(ProjectText.write(one, TextKind.Project).decodeToString()))
+        }
+    }
+
+    private fun written(changed: ProjectDocument): String =
+        ProjectText.write(changed, TextKind.Project).decodeToString()
+
+    @Test
+    fun thereAre1To8Tracks() {
+        val track = document.tracks[0]
+        assertRead(written(document.copy(tracks = List(1) { track })))
+        assertRead(written(document.copy(tracks = List(8) { track })))
+        assertDamaged(written(document.copy(tracks = emptyList())))
+        assertDamaged(written(document.copy(tracks = List(9) { track })))
+    }
+
+    @Test
+    fun thereAre1To1000Sounds() {
+        fun sounds(count: Int) = List(count) { SoundRef("s$it", "s$it.wav") }
+        val one = document.copy(tracks = listOf(document.tracks[0]))
+        assertRead(written(one.copy(sounds = sounds(1))))
+        assertRead(written(one.copy(sounds = sounds(1000))))
+        assertDamaged(written(one.copy(sounds = emptyList())))
+        assertDamaged(written(one.copy(sounds = sounds(1001))))
+    }
+
+    @Test
+    fun thereAreAtMost1000Leftovers() {
+        fun leftovers(count: Int) = List(count) { OwnedFile("l$it.wav", 1, 2) }
+        assertRead(written(document.copy(leftovers = emptyList())))
+        assertRead(written(document.copy(leftovers = leftovers(1000))))
+        assertDamaged(written(document.copy(leftovers = leftovers(1001))))
+    }
+
+    @Test
+    fun aTrackHasAtMost1000Edits() {
+        fun edits(count: Int) = document.copy(
+            tracks = listOf(document.tracks[0].copy(edits = List(count) { Edit(EditKind.FadeIn, FrameRange(0, 5)) })),
+        )
+        assertRead(written(edits(1000)))
+        assertDamaged(written(edits(1001)))
+    }
+
+    @Test
+    fun aShownNameHas1To255CharactersAndNoControlCharacter() {
+        assertRead(with("name=guitar_E2", "name=a"))
+        assertRead(with("name=guitar_E2", "name=" + "a".repeat(255)))
+        assertDamaged(with("name=guitar_E2", "name=" + "a".repeat(256)))
+        assertDamaged(with("name=guitar_E2", "name=a\tb"))
+        assertDamaged(with("name=guitar_E2", "name=a\u0000b"))
+        assertDamaged(with("name=guitar_E2", "name=a\rb"))
+    }
+
+    @Test
+    fun aFileNameCannotLeaveTheFolder() {
+        for (file in listOf("a.wav", "a".repeat(251) + ".wav", "B.WAV")) {
+            assertRead(with("file=guitar_E2.wav", "file=$file"))
+            assertRead(with("file=sax solo.wav", "file=$file"))
+        }
+        val bad = listOf(
+            "../x.wav", "C:x.wav", "a\\b.wav", "NUL.wav", "a/b.wav", "/x.wav", ".x.wav", ".wav", "x.mp3", "x.wav ",
+            "com1.x.wav", "a\tb.wav", "a".repeat(252) + ".wav", "project.muffledduck",
+        )
+        for (file in bad) {
+            assertDamaged(with("file=guitar_E2.wav", "file=$file"))
+            assertDamaged(with("file=sax solo.wav", "file=$file"))
+        }
+    }
+
+    @Test
+    fun noTwoFilesAreEqualIgnoringCase() {
+        assertDamaged(with("file=sax solo (2).wav", "file=GUITAR_e2.wav"))
+        // A leftover is deleted later: it must not be a sound of the project.
+        assertDamaged(with("file=sax solo.wav", "file=Guitar_E2.wav"))
+        // In the safety copy, equal names in two folders are two files.
+        val two = unsaved.copy(
+            sounds = listOf(
+                SoundRef("a", "a.wav", Place.Recordings),
+                SoundRef("a", "a.wav", Place.Project("Jam")),
+                SoundRef("a", "a.wav", Place.Project("Jam (2)")),
+            ),
+        )
+        val text = ProjectText.write(two, TextKind.Unsaved).decodeToString()
+        assertEquals(two, document(text, TextKind.Unsaved))
+        assertDamaged(with("in=project Jam (2)", "in=project JAM", text), TextKind.Unsaved)
+    }
+
+    @Test
+    fun aSoundElsewhereKeepsTheNameItHasThere() {
+        val places = listOf(Place.Recordings, Place.Project("Jam"))
+        // Recordings have their own rules: on the phone one can be called "aux".
+        for (name in listOf("aux", "CON", "NUL", "COM1", "con.take 1")) {
+            for (place in places) {
+                val elsewhere = unsaved.copy(sounds = listOf(SoundRef(name, "$name.wav", place), unsaved.sounds[1]))
+                val text = ProjectText.write(elsewhere, TextKind.Unsaved).decodeToString()
+                assertEquals(elsewhere, document(text, TextKind.Unsaved))
+            }
+            // A file that a project makes never has such a name.
+            assertDamaged(with("file=guitar_E2.wav", "file=$name.wav"))
+            assertDamaged(with("file=sax solo.wav", "file=$name.wav"))
+        }
+        val bad = listOf(
+            "../x.wav", "..\\x.wav", "a/b.wav", "a\\b.wav", "/x.wav", "C:x.wav", ".x.wav", ".wav", "..", "x.mp3",
+            "x.wav.", "x.wav ", "a\tb.wav", "a".repeat(252) + ".wav",
+        )
+        for (place in places) {
+            for (file in bad) {
+                val elsewhere = unsaved.copy(sounds = listOf(SoundRef("a", file, place), unsaved.sounds[1]))
+                assertDamaged(ProjectText.write(elsewhere, TextKind.Unsaved).decodeToString(), TextKind.Unsaved)
+            }
+        }
+    }
+
+    @Test
+    fun aProjectNamedByTheSafetyCopyCannotLeaveTheProjectsFolder() {
+        val text = ProjectText.write(unsaved, TextKind.Unsaved).decodeToString()
+        for (bad in listOf("..", ".", "../x", "a/b", "a\\b", "C:x", "", "a\tb", "a".repeat(256), "Jam.", "Jam ", "CON")) {
+            assertDamaged(with("project=Jam", "project=$bad", text), TextKind.Unsaved)
+            assertDamaged(with("in=project Jam", "in=project $bad", text), TextKind.Unsaved)
+        }
+        assertDamaged(with("in=recordings", "in=own", text), TextKind.Unsaved)
+    }
+
+    @Test
+    fun aLineBreakInAValueCannotAddALine() {
+        val hostile = document.copy(sounds = listOf(SoundRef("a\nfile=b.wav", "c.wav"), document.sounds[1]))
+        assertDamaged(written(hostile))
+        assertEquals(written(document).lines().size, written(hostile).lines().size)
+    }
+
+    @Test
+    fun halfOfACharacterIsNotWrittenAsAnother() {
+        for (half in listOf("a\uD83C", "\uDFB7a", "a\uDFB7\uD83C")) {
+            val named = document.copy(sounds = listOf(SoundRef(half, "c.wav"), document.sounds[1]))
+            assertDamaged(written(named))
+            val filed = document.copy(sounds = listOf(SoundRef("c", "$half.wav"), document.sounds[1]))
+            assertDamaged(written(filed))
+        }
+        // A whole one is.
+        val whole = document.copy(sounds = listOf(SoundRef("\uD83C\uDFB7", "\uD83C\uDFB7.wav"), document.sounds[1]))
+        assertEquals(whole, document(written(whole)))
+    }
+
+    @Test
+    fun aTimeBefore1970IsWrittenAs0() {
+        val old = document.copy(leftovers = listOf(OwnedFile("a.wav", 1, -5)))
+        assertEquals(listOf(OwnedFile("a.wav", 1, 0)), document(written(old)).leftovers)
+        assertEquals(
+            listOf(OwnedFile("a.wav", 1, 0)),
+            ProjectText.readJournal(ProjectText.writeJournal(old.leftovers)),
+        )
+    }
+
+    /** As much as the limits allow: 16 071 lines in 2 009 sections, with the first and the last. */
+    private val fullest = unsaved.copy(
+        sounds = List(1000) { SoundRef("s$it", "s$it.wav", Place.Recordings) },
+        tracks = List(8) { document.tracks[0].copy(edits = List(1000) { Edit(EditKind.FadeIn, FrameRange(0, 5)) }) },
+        leftovers = List(1000) { OwnedFile("l$it.wav", 1, 2) },
+    )
+
+    @Test
+    fun theFullestDocumentIsRead() {
+        val text = ProjectText.write(fullest, TextKind.Unsaved).decodeToString()
+        assertEquals(16_071, text.count { it == '\n' })
+        assertEquals(fullest, document(text, TextKind.Unsaved))
+    }
+
+    @Test
+    fun moreLinesOrSectionsThanTheLimitsNeedAreDamaged() {
+        val text = ProjectText.write(fullest, TextKind.Unsaved).decodeToString()
+        assertDamaged(with("project=Jam", "project=Jam\nk=v", text), TextKind.Unsaved)
+        // 2 009 sections with the lines before the first one.
+        val sections = example.removeSuffix("end\n")
+        assertRead(sections + "[x]\n".repeat(2008 - 5) + "end\n")
+        assertDamaged(sections + "[x]\n".repeat(2008 - 5 + 1) + "end\n")
+        for (line in listOf("[]\n", "a=\n", "\n")) {
+            val room = ProjectText.MAX_BYTES - example.length
+            assertDamaged(sections + line.repeat(room / line.length) + "end\n")
+        }
+        assertDamaged(with("version=1", "version=1\n" + "a=\n".repeat(1_000_000)))
+        // A newer version may hold more.
+        assertEquals(ReadText.Newer, read("MuffledDuck project\nversion=2\n" + "a=\n".repeat(100_000) + "end\n"))
+    }
+
+    @Test
+    fun aFileCutAfterAnyByteIsNeverRead() {
+        val texts = listOf(
+            TextKind.Project to example.encodeToByteArray(),
+            TextKind.Project to example.replace("\n", "\r\n").encodeToByteArray(),
+            TextKind.Unsaved to ProjectText.write(unsaved, TextKind.Unsaved),
+        )
+        for ((kind, bytes) in texts) {
+            for (length in 0 until bytes.size) {
+                assertTrue("cut at $length", ProjectText.read(bytes.copyOf(length), kind) !is ReadText.Read)
+            }
+        }
+    }
+
+    @Test
+    fun randomChangesOfBytesGetAnAnswer() {
+        val random = Random(20261224)
+        val original = example.encodeToByteArray()
+        repeat(10_000) {
+            var bytes = original.copyOf()
+            repeat(1 + random.nextInt(6)) {
+                val at = random.nextInt(bytes.size)
+                bytes = when (random.nextInt(4)) {
+                    0 -> bytes.apply { this[at] = random.nextInt(256).toByte() }
+                    1 -> bytes.apply { this[at] = "0123456789=[]\n -.\\/:"[random.nextInt(20)].code.toByte() }
+                    2 -> bytes.copyOfRange(0, at) + bytes.copyOfRange(at + 1, bytes.size)
+                    else -> bytes.copyOfRange(0, at) + bytes.copyOfRange(random.nextInt(at + 1), bytes.size)
+                }
+            }
+            val read = ProjectText.read(bytes, TextKind.Project)
+            if (read is ReadText.Read) {
+                // What was accepted can be written and read again.
+                val again = ProjectText.write(read.document, TextKind.Project)
+                assertEquals(read.document, (ProjectText.read(again, TextKind.Project) as ReadText.Read).document)
+            }
+            ProjectText.readJournal(bytes)
+        }
+    }
+
+    @Test
+    fun theReasonOfADamagedFileHasNoName() {
+        for (text in listOf(with("name=sax solo", "name=secret\tname"), with("file=sax solo.wav", "file=secret/.wav"), with("muted=no", "secret"))) {
+            val why = (read(text) as ReadText.Damaged).why
+            assertTrue(why, why.isNotEmpty() && !why.contains("secret"))
+        }
+    }
+
+    @Test
+    fun theJournalIsReadOnlyWhenWhole() {
+        val files = listOf(OwnedFile("a.wav", 44, 5), OwnedFile("sax solo (2).wav", 5027444, 1798056645000))
+        val bytes = ProjectText.writeJournal(files)
+        assertEquals(files, ProjectText.readJournal(bytes))
+        assertEquals(emptyList<OwnedFile>(), ProjectText.readJournal(ProjectText.writeJournal(emptyList())))
+        for (length in 0 until bytes.size) {
+            assertNull("cut at $length", ProjectText.readJournal(bytes.copyOf(length)))
+        }
+        assertNull(ProjectText.readJournal(ProjectText.writeJournal(listOf(OwnedFile("../a.wav", 1, 1)))))
+        assertNull(ProjectText.readJournal(ProjectText.writeJournal(listOf(files[0], files[0]))))
+        assertNull(ProjectText.readJournal(example.encodeToByteArray()))
+        assertArrayEquals(bytes, ProjectText.writeJournal(files))
+    }
+}

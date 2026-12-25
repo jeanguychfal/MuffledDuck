@@ -68,7 +68,7 @@ Phone   filesDir/projects/Jam/                 the same content
 ```
 
 - **The name of a project is the name of its folder.** The project file has the same name in each, so renaming is one rename.
-- **Allowed name:** the rules of `RecordingNames`, and none of Windows' reserved ones, on the phone too: `CON`, `PRN`, `AUX`, `NUL`, `COM0` to `COM9`, `LPT0` to `LPT9`, any case, also before a dot (`con.txt`). Taken: any entry of the folder, ignoring case, but an empty folder, which is used.
+- **Allowed name:** the rules of `RecordingNames`, and none of Windows' reserved ones, on the phone too: `CON`, `PRN`, `AUX`, `NUL`, `COM0` to `COM9`, `LPT0` to `LPT9`, `COM¹` to `COM³`, `LPT¹` to `LPT³`, `CONIN$`, `CONOUT$`, any case, also before a dot (`con.txt`). Taken: any entry of the folder, ignoring case, but an empty folder, which is used.
 - **The file of a sound** is made from its shown name: forbidden characters become `-`, a reserved name gets `_` at its end, 60 characters at most, then the first free of "name (2)"... among **all** files of the folder, ignoring case. The shown name is free among the project's sounds in the same way, and has `-` for a control character.
 - **A folder is a project if it has `project.muffledduck`.** The list reads that small file and the sizes, no sound. Order: `saved`, from the file, as a copy to another disk may lose the file's date.
 
@@ -123,7 +123,7 @@ end
 | `[leftover]` | A file that the project made and no longer uses: [deleted later](#undo-and-leftovers) |
 
 - **Only whole numbers**, so ticks and frames are exact and no language changes a comma. `\n` or `\r\n`, with or without a byte order mark.
-- **Version:** any new key raises it, and the app writes the lowest version that holds the content. A higher one is *newer*: refused, and the app changes nothing in its folder but a rename or a delete that the user asks for. Unknown keys and sections of a known version are ignored, with a log line, and go at the next save.
+- **Version:** any new key raises it, and the app writes the lowest version that holds the content. A higher one is *newer*: refused, and the app changes nothing in its folder but a rename or a delete that the user asks for. Unknown keys and sections of a known version are ignored and counted (`ReadText.Read.ignored`), the reader of the file writes a log line, and they go at the next save.
 - **Damaged:** anything else that is wrong. All is checked before anything is used:
 
 | What | Limit |
@@ -135,7 +135,7 @@ end
 | `rate`; `frames`; `start`; `level`; `scale` | 8000 to 192000; 1 to 31 minutes; 0 to `TimeLine.LONGEST`; -30 to 12; 1 to 20000 |
 | An edit | `0 <= first < end <= length left`, and a cut leaves something |
 | Shown name | 1 to 255 characters, no control character |
-| File name | 5 to 255 characters, ends in `.wav`; no `/ \ :`, control character, reserved name, or dot at the start; no two equal, ignoring case |
+| File name | 5 to 255 characters, ends in `.wav`; no `/ \ :`, control character, or dot at the start; no reserved name for a file that the project makes (its sounds and leftovers; a sound of the safety copy keeps the name it has in the recordings or in its project); no two of one folder equal, ignoring case |
 
 - **A name can thus not leave the folder.** The file must also be an ordinary one, not a link (`NOFOLLOW_LINKS`): otherwise its track is flat, as for a missing file. A name that differs only by case is found on the phone too.
 - **1000 edits on one track** are read on a stack of 512 KB (x86-64). 1000 fades over 2 minutes take 14 s here: a hostile file can be slow to open, not crash. The reading stops between two tracks when the window is left. The app stops at 1000 too: the edit buttons are then disabled; *Save this sound* starts again from 0.
@@ -238,7 +238,7 @@ data class ProjectDocument(val work: String, val revision: Long, val savedAtMs: 
 
 // projects/ProjectText.kt. Pure, any thread
 enum class TextKind { Project, Unsaved }
-sealed interface ReadText { class Read(val document: ProjectDocument) : ReadText; data object Newer : ReadText; class Damaged(val why: String) : ReadText }
+sealed interface ReadText { class Read(val document: ProjectDocument, val ignored: Int = 0) : ReadText; data object Newer : ReadText; class Damaged(val why: String) : ReadText }
 object ProjectText {                                       // why: for the log, never a name
     const val MAX_BYTES = 4_000_000
     fun write(document: ProjectDocument, kind: TextKind): ByteArray

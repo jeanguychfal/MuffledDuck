@@ -216,6 +216,7 @@ It does not change. **Takes always go to the recordings**, also while a project 
 | A sound of the project is missing or damaged | The project opens. "*name* cannot be opened." The track is there, flat, with its place, level and edits; saving keeps them. **▶** and **Export** say "*name* can no longer be read. Remove it.", as today. If the file comes back, so does the sound |
 | The project file is damaged | In the list it shows only its size, and *Remove unused sounds* is disabled. A tap: "*Jam* is damaged. Open all the sound files of its folder, without their places and edits? *Jam* does not change. **Save** makes a new project." **[Cancel] [Open its sounds]**: the first 8 are tracks at 0:00, the others are in the picker. **Save** copies all of them, used or not, into a new project; the damaged folder is never changed |
 | The project was saved by a newer version | "*Jam* was saved by a newer version of the app. Update the app to open it." In the list, as a damaged one. Only *Rename*, and *Delete* on the phone, act on it |
+| Rename, Delete or Remove unused sounds fails | "The project could not be changed. Another program may be using its files." under the list; the list then shows what is there |
 | The project was deleted outside the app (PC) | "*Jam* cannot be opened." If it was open, **Save** says "Could not be saved. Check the free space."; **Save as…** works, and says which sounds are missing. If it had unsaved work, **Continue** opens that without a project, its sounds flat. The same if its project is now damaged or newer, with the sounds that can still be read |
 | **Record** during a save | The save ends first; the button reads **Starting…**, as for an export |
 | A take is running | Projects, **Save**, **Continue** and the menus are disabled: "Stop recording to edit." The safety copy stays |
@@ -229,7 +230,7 @@ Nothing to convert, move or lose. The recordings stay where they are, and the li
 ## New texts
 
 Projects · Show all *n* · *n* tracks · Not saved: *name*, *n* tracks · Continue · Discard · Saving… · Saved in *name*. · *name* · changes not saved · Save as a project · Save as… · Export… · Save this sound… · Save *name* with its edits · Save a copy · Replace it in this project ·
-Another track uses this sound. · Save the project first. · In this project · In *name* · Recordings · Remove unused sounds · Don't save · Another project has this name. · Windows reserves this name. Choose another. · Saving… *n* % · This sound is too loud to be saved with its edits. Use Export. · Delete its folder in Windows. · the texts, questions and messages quoted above. Spoken only: "Open project *name*, *n* tracks", "More actions for the tracks".
+Another track uses this sound. · Save the project first. · In this project · In *name* · Recordings · Remove unused sounds · Don't save · Another project has this name. · Windows reserves this name. Choose another. · Saving… *n* % · This sound is too loud to be saved with its edits. Use Export. · Delete its folder in Windows. · The project could not be changed. Another program may be using its files. · the texts, questions and messages quoted above. Spoken only: "Open project *name*, *n* tracks", "More actions for the tracks".
 
 Changed: the note of Export is now "Makes one audio file, in your recordings." The two questions lose "What was not exported is lost."
 

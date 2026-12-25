@@ -231,15 +231,16 @@ object ProjectText {
         }
 
         /**
-         * A WAV file of one folder. [made] by a project: also none of the reserved names. A recording, and a sound read
-         * where it is, has the name that it has.
+         * A WAV file of one folder. [made] by a project: a name that the app gives. A recording, and a sound read where
+         * it is, has the name that it has: any that a folder lists and that leads nowhere else.
          */
         fun file(made: Boolean): String {
             val value = one("file")
             val holds = if (made) {
                 FileNames.isPlain(value)
             } else {
-                value.endsWith(".wav", ignoreCase = true) && FileNames.isSegment(value)
+                value.length <= MAX_TEXT && value.endsWith(".wav", ignoreCase = true) &&
+                    value.none { it == '/' || it == '\\' || it == ':' || it < ' ' }
             }
             check(holds) { "file is not a plain name" }
             return value

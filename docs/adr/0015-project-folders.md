@@ -135,7 +135,7 @@ end
 | `rate`; `frames`; `start`; `level`; `scale` | 8000 to 192000; 1 to 31 minutes; 0 to `TimeLine.LONGEST`; -30 to 12; 1 to 20000 |
 | An edit | `0 <= first < end <= length left`, and a cut leaves something |
 | Shown name | 1 to 255 characters, no control character |
-| File name | 5 to 255 characters, ends in `.wav`; no `/ \ :`, control character, reserved name, or dot at the start; no two equal, ignoring case |
+| File name | 5 to 255 characters, ends in `.wav`; no `/ \ :`, control character, or dot at the start; no reserved name for a file that the project makes (its sounds and leftovers; a sound of the safety copy keeps the name it has in the recordings or in its project); no two of one folder equal, ignoring case |
 
 - **A name can thus not leave the folder.** The file must also be an ordinary one, not a link (`NOFOLLOW_LINKS`): otherwise its track is flat, as for a missing file. A name that differs only by case is found on the phone too.
 - **1000 edits on one track** are read on a stack of 512 KB (x86-64). 1000 fades over 2 minutes take 14 s here: a hostile file can be slow to open, not crash. The reading stops between two tracks when the window is left. The app stops at 1000 too: the edit buttons are then disabled; *Save this sound* starts again from 0.

@@ -216,9 +216,18 @@ object ProjectText {
             return value
         }
 
-        fun file(): String {
+        /**
+         * A WAV file of one folder. [made] by a project: also none of the reserved names. A recording, and a sound read
+         * where it is, has the name that it has.
+         */
+        fun file(made: Boolean): String {
             val value = one("file")
-            check(FileNames.isPlain(value)) { "file is not a plain name" }
+            val holds = if (made) {
+                FileNames.isPlain(value)
+            } else {
+                value.endsWith(".wav", ignoreCase = true) && FileNames.isSegment(value)
+            }
+            check(holds) { "file is not a plain name" }
             return value
         }
     }
@@ -322,7 +331,7 @@ object ProjectText {
         } else {
             Place.Own
         }
-        return SoundRef(section.text("name"), section.file(), place)
+        return SoundRef(section.text("name"), section.file(made = place == Place.Own), place)
     }
 
     private fun track(section: Section, sounds: Int): SavedTrack {
@@ -374,7 +383,7 @@ object ProjectText {
         val found = sections.filter { it.name == LEFTOVER }
         check(found.size <= MAX_LEFTOVERS) { "${found.size} leftovers" }
         return found.map {
-            OwnedFile(it.file(), it.number("bytes", 0L..MAX_NUMBER), it.number("modified", 0L..MAX_NUMBER))
+            OwnedFile(it.file(made = true), it.number("bytes", 0L..MAX_NUMBER), it.number("modified", 0L..MAX_NUMBER))
         }
     }
 

@@ -384,6 +384,32 @@ class ProjectTextTest {
     }
 
     @Test
+    fun aSoundElsewhereKeepsTheNameItHasThere() {
+        val places = listOf(Place.Recordings, Place.Project("Jam"))
+        // Recordings have their own rules: on the phone one can be called "aux".
+        for (name in listOf("aux", "CON", "NUL", "COM1", "con.take 1")) {
+            for (place in places) {
+                val elsewhere = unsaved.copy(sounds = listOf(SoundRef(name, "$name.wav", place), unsaved.sounds[1]))
+                val text = ProjectText.write(elsewhere, TextKind.Unsaved).decodeToString()
+                assertEquals(elsewhere, document(text, TextKind.Unsaved))
+            }
+            // A file that a project makes never has such a name.
+            assertDamaged(with("file=guitar_E2.wav", "file=$name.wav"))
+            assertDamaged(with("file=sax solo.wav", "file=$name.wav"))
+        }
+        val bad = listOf(
+            "../x.wav", "..\\x.wav", "a/b.wav", "a\\b.wav", "/x.wav", "C:x.wav", ".x.wav", ".wav", "..", "x.mp3",
+            "x.wav.", "x.wav ", "a\tb.wav", "a".repeat(252) + ".wav",
+        )
+        for (place in places) {
+            for (file in bad) {
+                val elsewhere = unsaved.copy(sounds = listOf(SoundRef("a", file, place), unsaved.sounds[1]))
+                assertDamaged(ProjectText.write(elsewhere, TextKind.Unsaved).decodeToString(), TextKind.Unsaved)
+            }
+        }
+    }
+
+    @Test
     fun aProjectNamedByTheSafetyCopyCannotLeaveTheProjectsFolder() {
         val text = ProjectText.write(unsaved, TextKind.Unsaved).decodeToString()
         for (bad in listOf("..", ".", "../x", "a/b", "a\\b", "C:x", "", "a\tb", "a".repeat(256), "Jam.", "Jam ", "CON")) {

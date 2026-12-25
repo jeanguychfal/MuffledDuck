@@ -31,6 +31,7 @@ Short names: `S/` = `shared/src/main/kotlin/com/muffledduck/app/`, `F/` = `share
 
 1. As drawn. `TrackPanel.kt` does not change: the PO chose to leave the edit tools as they are.
 2. Look at your own pictures of each state before the review.
+- "For the next tasks", 09, of [006-05](../../devlog/006-05.md); the message of a missing sound after **Save** then close is shown on the first screen.
 
 ## Done when
 

@@ -15,7 +15,7 @@ The rest of the controller, and the list of projects wired to it.
 
 Only these may change, plus the dev log `docs/devlog/006-06.md`.
 
-- Change `S/tracks/{TracksController,TracksState}.kt`, `S/record/RecordController.kt`, `S/RecordWiring.kt`, `F/ui/TestApp.kt`, and their tests; `PT/projects/NativeProjectsTest.kt`
+- Change `S/tracks/{TracksController,TracksState,ProjectSession,ProjectFiles,ProjectWork}.kt`, `S/ui/tracks/*.kt` (only what the new cases need to compile), `S/record/RecordController.kt`, `S/RecordWiring.kt`, `F/ui/TestApp.kt`, and their tests; `PT/projects/NativeProjectsTest.kt`
 
 Short names: `S/` = `shared/src/main/kotlin/com/muffledduck/app/`, `F/` = `shared/src/testFixtures/kotlin/com/muffledduck/app/`,
 `A/`, `AT/`, `AD/` = `android/app/src/{main,test,androidTest}/java/com/muffledduck/app/`, `P/`, `PT/` = `apps/pc/src/{main,test}/kotlin/com/muffledduck/app/`.
@@ -29,7 +29,10 @@ Short names: `S/` = `shared/src/main/kotlin/com/muffledduck/app/`, `F/` = `share
 
 ## To do
 
-1. As in the ADR.
+1. As in the ADR, and "For the next tasks", 06, of [006-05](../../devlog/006-05.md).
+2. Until this task, a window opened while older work waits has no safety copy. Nothing may open then without an answer, and after the answer the safety copy follows again.
+3. The recordings and projects that waiting work names stay locked until it is answered, and after **Continue** as the window needs them.
+4. Work from **Continue** is never "nothing to lose" before it is saved or given up, even with one unchanged track.
 
 ## Done when
 

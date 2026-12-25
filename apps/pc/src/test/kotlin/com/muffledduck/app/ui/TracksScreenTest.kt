@@ -5,6 +5,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.toAwtImage
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
@@ -27,6 +28,7 @@ import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performScrollTo
@@ -59,6 +61,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.ByteArrayOutputStream
@@ -66,13 +70,14 @@ import java.io.File
 import java.util.Base64
 import javax.imageio.ImageIO
 import kotlin.coroutines.CoroutineContext
+import kotlin.math.sign
 
 private const val RATE = 48_000L
 private const val SECOND = TICKS_PER_SECOND.toLong()
 private const val HINT_ONE = "Drag on the waveform to trim, cut or fade."
 private const val HINT_SEVERAL = "Waveform: drag to select. Track: drag to move."
-private const val AUTOTUNE_HINT = "Whole track. \u25b6 to hear, switch off to compare."
 private const val NOTES_HINT = "Tap a note. \u25b6 to hear, switch off to compare."
+private const val OFF_HINT = "Switched off: the original is heard."
 private const val NO_CLEAR_NOTE = "No clear note found: one note at a time only."
 private const val FEW_CLEAR_NOTES = "Few clear notes: chords cannot be tuned."
 
@@ -818,7 +823,7 @@ class TracksScreenTest {
             click("lane_${state.tracks.first().id}")
             largeViewIsTheWaveform(this)
             enabled("autotune_switch")
-            text("tracks_info", AUTOTUNE_HINT)
+            text("tracks_info", OFF_HINT)
             select(this, part)
             largeViewIsTheWaveform(this)
             enabled("autotune_switch")
@@ -873,12 +878,18 @@ class TracksScreenTest {
             click("tracks_autotune")
             click("autotune_switch")
             largeViewIsTheNotes(this)
-            text("tracks_info", NOTES_HINT)
+            text("tracks_info", OFF_HINT)
             select(this, part)
             largeViewIsTheNotes(this)
             onNodeWithTag("autotune_switch").assertIsOff()
             gone("notes_lower", "notes_original")
             text("tracks_info", selected)
+            tracks.removeSelection()
+            waitForIdle()
+            text("tracks_info", OFF_HINT)
+            // Only while the controls are open.
+            click("autotune_done")
+            text("tracks_info", HINT_ONE)
         }
     }
 
@@ -989,6 +1000,182 @@ class TracksScreenTest {
 
     @Test
     fun aNoteIsDraggedToItsReleaseInPortrait() = aNoteIsDraggedToItsRelease(360, 640)
+
+    // The second line after a drag that moved nothing, and after Undo
+
+    /** A finger on the screen: it stays where it is when the view under it moves. */
+    private fun DesktopComposeUiTest.finger(block: TouchInjectionScope.() -> Unit) {
+        onRoot().performTouchInput(block)
+        waitForIdle()
+    }
+
+    private fun DesktopComposeUiTest.drawing(tag: String): Rect = onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
+
+    /** On the screen: the bar of D4, of [threeNotes], and as far as a drag of [semitones] goes from it. */
+    private fun DesktopComposeUiTest.onD4(semitones: Int = 0): Offset {
+        val node = onNodeWithTag("notes_drawing").fetchSemanticsNode()
+        // Rows of A#3 to F#4: D4 is the fifth from the top.
+        val row = node.size.height / 9f
+        val slop = node.layoutInfo.viewConfiguration.touchSlop
+        val semitone = maxOf(row, with(node.layoutInfo.density) { 16.dp.toPx() })
+        val bar = Offset(node.boundsInRoot.left + across(240_000), node.boundsInRoot.top + 4.5f * row)
+        return bar - Offset(0f, semitones * semitone + semitones.sign * slop)
+    }
+
+    @Test
+    fun theSecondLineAfterADragGivenUpIsThatOfBefore() = onTheWindow { ui ->
+        with(ui) {
+            threeNotes()
+            click("tracks_autotune")
+            select(this, FrameRange(200_000, 280_001))
+            val from = onD4()
+            val up = onD4(2)
+            // By a second finger: the chosen note is named where it is.
+            finger { down(0, from) }
+            finger { moveTo(0, up) }
+            text("tracks_info", "E4, played D4 +0 cents")
+            finger { down(1, from + Offset(80f, 0f)) }
+            text("tracks_info", "D4, played D4 +0 cents")
+            finger {
+                up(1)
+                up(0)
+            }
+            assertEquals(emptyList<NoteFix>(), current.autotune!!.fixes)
+            // By a selection that is removed beside the drag: the hint.
+            finger { down(0, from) }
+            finger { moveTo(0, up) }
+            tracks.removeSelection()
+            waitForIdle()
+            text("tracks_info", NOTES_HINT)
+            finger { up(0) }
+            assertEquals(emptyList<NoteFix>(), current.autotune!!.fixes)
+        }
+    }
+
+    @Test
+    fun theSecondLineAfterAChangeOfTrackDuringADragNamesNoDraggedNote() =
+        onTheWindow(open = listOf("guitar_E2", "sax solo")) { ui ->
+            with(ui) {
+                threeNotes()
+                click("tracks_autotune")
+                val tuned = current.id
+                val up = onD4(2)
+                finger { down(onD4()) }
+                finger { moveTo(up) }
+                text("tracks_info", "E4, played D4 +0 cents")
+                tracks.choose(state.tracks.first { it.id != tuned }.id)
+                waitForIdle()
+                text("tracks_info", OFF_HINT)
+                finger { up() }
+                tracks.choose(tuned)
+                waitForIdle()
+                select(this, FrameRange(200_000, 280_001))
+                text("tracks_info", "D4, played D4 +0 cents")
+            }
+        }
+
+    @Test
+    fun undoCanRemoveTheAutotuneWhileItsControlsAreOpen() = onTheWindow { ui ->
+        with(ui) {
+            threeNotes()
+            click("tracks_autotune")
+            select(this, FrameRange(200_000, 280_001))
+            text("notes_name", "D4")
+            click("tracks_undo")
+            assertNull(current.autotune)
+            largeViewIsTheWaveform(this)
+            onNodeWithTag("autotune_switch").assertIsOff()
+            gone("notes_name")
+            text("tracks_info", OFF_HINT)
+        }
+    }
+
+    // A drag while the second line changes its height: the large view moves under the finger
+
+    /** A note that is not chosen, dragged by [by] semitones; choosing it makes the second line shorter. */
+    private fun aNoteNotChosenIsDragged(width: Int, height: Int, by: Int, exported: Boolean = false) =
+        onTheWindow(width, height, fontScale = if (exported) 1f else 1.5f) { ui ->
+            with(ui) {
+                threeNotes()
+                onNodeWithTag("tracks_autotune").performScrollTo().performClick()
+                waitForIdle()
+                if (exported) {
+                    click("tracks_export")
+                    click("export_confirm")
+                    assertEquals("guitar_E2 edited", state.exportedAs)
+                }
+                val before = drawing("notes_drawing")
+                val to = onD4(by)
+                finger { down(onD4()) }
+                finger { moveTo(to) }
+                assertNotEquals("the view has moved under the finger", before.top, drawing("notes_drawing").top)
+                finger { up() }
+                assertEquals(listOf(NoteFix(240_000, 62 + by)), current.autotune!!.fixes)
+            }
+        }
+
+    @Test
+    fun aNoteNotChosenIsDraggedUpWithLargeTextInPortrait() = aNoteNotChosenIsDragged(360, 640, 1)
+
+    @Test
+    fun aNoteNotChosenIsDraggedDownWithLargeTextInPortrait() = aNoteNotChosenIsDragged(360, 640, -1)
+
+    @Test
+    fun aNoteNotChosenIsDraggedUpWithLargeTextInLandscape() = aNoteNotChosenIsDragged(640, 360, 1)
+
+    @Test
+    fun aNoteNotChosenIsDraggedDownWithLargeTextInLandscape() = aNoteNotChosenIsDragged(640, 360, -1)
+
+    @Test
+    fun aNoteNotChosenIsDraggedUpAfterAnExportInPortrait() = aNoteNotChosenIsDragged(360, 640, 1, exported = true)
+
+    @Test
+    fun aNoteNotChosenIsDraggedDownAfterAnExportInPortrait() = aNoteNotChosenIsDragged(360, 640, -1, exported = true)
+
+    @Test
+    fun aNoteNotChosenIsDraggedUpAfterAnExportInLandscape() = aNoteNotChosenIsDragged(640, 360, 1, exported = true)
+
+    @Test
+    fun aNoteNotChosenIsDraggedDownAfterAnExportInLandscape() = aNoteNotChosenIsDragged(640, 360, -1, exported = true)
+
+    /** A selection dragged sideways on the large view, which [tag] is, while its second line gets shorter. */
+    private fun aSelectionIsDraggedWhileTheViewMoves(width: Int, height: Int, tag: String) =
+        onTheWindow(width, height, fontScale = 1.5f) { ui ->
+            with(ui) {
+                if (tag == "notes_drawing") {
+                    threeNotes()
+                    onNodeWithTag("tracks_autotune").performScrollTo().performClick()
+                    waitForIdle()
+                }
+                val before = drawing(tag)
+                fun at(frame: Long) =
+                    Offset(before.left + 24f + frame / 480_000f * (before.width - 48f), before.top + 4f)
+                finger { down(at(20_000)) }
+                finger { moveTo(at(200_000)) }
+                assertNotEquals("the view has moved under the finger", before.top, drawing(tag).top)
+                finger { moveTo(at(450_000)) }
+                finger { up() }
+                val selection = checkNotNull(state.selection)
+                assertEquals(20_000f, selection.first.toFloat(), 3_000f)
+                assertEquals(450_000f, selection.end.toFloat(), 3_000f)
+            }
+        }
+
+    @Test
+    fun aSelectionOnTheNotesIsDraggedWhileTheViewMovesInPortrait() =
+        aSelectionIsDraggedWhileTheViewMoves(360, 640, "notes_drawing")
+
+    @Test
+    fun aSelectionOnTheNotesIsDraggedWhileTheViewMovesInLandscape() =
+        aSelectionIsDraggedWhileTheViewMoves(640, 360, "notes_drawing")
+
+    @Test
+    fun aSelectionOnTheWaveformIsDraggedWhileTheViewMovesInPortrait() =
+        aSelectionIsDraggedWhileTheViewMoves(360, 640, "waveform")
+
+    @Test
+    fun aSelectionOnTheWaveformIsDraggedWhileTheViewMovesInLandscape() =
+        aSelectionIsDraggedWhileTheViewMoves(640, 360, "waveform")
 
     // Export
 

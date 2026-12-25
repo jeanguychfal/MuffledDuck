@@ -33,7 +33,6 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
 private const val RATE = 48_000L
-private const val HINT = "Whole track. \u25b6 to hear, switch off to compare."
 
 /** With the notes shown. */
 private const val NOTES_HINT = "Tap a note. \u25b6 to hear, switch off to compare."
@@ -273,7 +272,7 @@ class AutotunePanelTest {
             disabled("autotune_key", "autotune_strength")
             assertNull(current.autotune)
             strengthShows(this, 50, "Natural")
-            text("tracks_info", HINT)
+            text("tracks_info", "Switched off: the original is heard.")
         }
     }
 

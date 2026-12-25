@@ -18,6 +18,7 @@ Unmix has the most unknowns: its design may start earlier, alongside another fea
 | [005-mix](#005-mix) | Merged into `main` on 2026-12-24 | One window in the Edit tab, phone and PC, to edit and mix up to 8 tracks; **Export** builds the audio file |
 | [006-projects](#006-projects) | Backlog | The mix and the editor |
 | [007-autotune](#007-autotune) | In review: the PO checks it by hand, then merges | Pitch detection |
+| [008-sound-tools](#008-sound-tools) | Requested on 2026-12-25, design not started | The tracks window |
 | Unmix a file into tracks | Not started | [Brainstorm](brainstorm/plan-v2-separation.md) |
 
 ### 001-record-audio
@@ -153,6 +154,31 @@ Correct the pitch of a track, as an editing tool of the tracks window. On the ph
 - The integration covers: autotune in the project file, in the safety copy and in "changes not saved"; `pitchMaps` that follow the files after a save; the search for notes when a project is opened, but for a sound that is missing;
   *Save this sound* with the correction, and then without autotune; its Undo; limits on corrections read from a file.
 - 006 is told of any change to `Autotune` or `NoteFix`: its file format holds them.
+
+### 008-sound-tools
+
+More tools to play with a sound in the tracks window. On the phone and the PC, from the same shared screens. From the PO's request of 2026-12-25:
+editing is not good enough today.
+
+| Order | Part | The request, as read by the PM |
+|---|---|---|
+| 1 | Copy a sound | Take one sound, or a selected part of it, and repeat it several times without adding and placing it by hand each time |
+| 2 | Even out the volumes | A track holds loud and quiet sounds. From the waveform, bring them to the same volume: one by one, or all at once |
+| 3 | Adjust the wave | "Eventually": change the shape of the sound directly on the waveform. Later than 1 and 2 |
+
+As for the other edits: heard at once in the mix, covered by **Undo**, and recordings are never changed.
+
+To settle with the PO before or during the design:
+
+- **Copies:** one after the other on the same track, or each on a track of its own? Today a track holds one sound, and there are 8 tracks at most.
+- **Adjust the wave:** a volume line dragged on the waveform, or redrawing the wave itself? The first is close to part 2.
+
+For the designer and the architect:
+
+- Today the level is one value for the whole track, and the waveform does not show it. Design 005 left out levels that change over time, copy and
+  paste, and splitting a track; design 003 left out volume changes and normalizing. This feature reopens those points.
+- The new edits must be kept by projects (006) and work with autotune (007). 006 is not in `main` yet and changes the same window: the design can start
+  before, the development starts from a `main` that has 006.
 
 ## Backlog
 

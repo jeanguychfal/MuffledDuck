@@ -1,6 +1,6 @@
 # 008-sound-tools: Repeat a sound, even out volumes, change the tempo, by hand or automatically
 
-- **Status:** Final, for the PO's approval. Agrees with the ADRs, but for [two points](#for-the-technical-architect) of part 4 to correct there
+- **Status:** Final, for the PO's approval. Agrees with the ADRs
 - **ADRs:** [0016: the tools](../adr/0016-sound-tools.md), [0017: the volume of sounds](../adr/0017-volume-of-sounds.md), [0018: the tempo](../adr/0018-tempo-by-splices.md), [0019: automatic tempo](../adr/0019-automatic-tempo.md), all proposed
 - **Builds on:** the tracks window of [005](005-mix.md), with projects ([006](006-projects.md), not in `main` yet) and [autotune](007-autotune.md). What is not mentioned here does not change
 
@@ -297,7 +297,7 @@ A wrong match costs more than none. Each track is judged alone.
 |---|---|---|---|
 | Drums, strummed guitar | 99% | 1% | 0 |
 | A band with drums, guitar or a band | 99% | under 1% | 0 |
-| **A bass** with any of these | 78% | **18%** | 4% |
+| **A bass** with any of these | 76% | **19%** | 5% |
 | **A solo** with any of these | 6% | under 1% | **94%** |
 
 - **Not tried: any take of the PO, any phone, any room noise.** The nearest to real playing: of 40 classical piano pieces played by people, the app was sure of 7, and wrong for 2 of these. Real takes may do worse than the table.
@@ -427,7 +427,7 @@ No permission is needed. The second line shows the first that applies: a take; o
 
 - **AC38** (Test)**: One tap.** With two test tracks or more, **Tempo** just opened and nothing else touched, a single tap on **Match** ends with the tracks matched. No menu, dialog, question or second tap comes in between, and no other screen or graph.
 - **AC39** (Test)**:** Of the pairs of drums and strummed guitar, at least 9 in 10 have their beats within 0.04 second from the first to the last, and at most 1 in 20 is matched wrongly. With a bass, at least 3 in 4, and at most 1 in 5 wrongly. The rest say "No clear beat". No tempo is wrong by more than 0.1% in a pair said to be matched, but for 1 in 100.
-- **AC40** (Test)**:** The reference keeps its tempo, place and samples. The first beat of a matched track that is heard with the reference, or its first beat if none is, moves by half a beat at most, or by less than one where the track would start before 0:00. This also holds for a track with 10 seconds of silence before its first beat.
+- **AC40** (Test)**:** The reference keeps its tempo, place and samples. The first beat of a matched track that is heard with the reference, or its first beat if none is, moves by half a beat at most, within 0.05 second, or by less than one where the track would start before 0:00. This also holds for a track with 10 seconds of silence before its first beat.
 - **AC41** (Test)**:** The reference chosen in advance is the first track other than the current one, or the next with a clear beat. One chosen by the user is used, and never replaced. Choosing it changes no tempo.
 - **AC42** (Test)**:** **Match** changes every track with clear beats, but the reference and the other tracks set by hand, in one step of **Undo** for all tempos and starts. The second line names the tracks matched, up to three, or gives their number, and names those left out. A second **Match** right after adds no step. Two tracks counted at 60 and 120 BPM are matched at 100%, within 0.1%.
 - **AC43** (Test)**:** Noise, a held note, silence, a track of fewer than 8 beats with its copies, and clicks at random times give "No clear beat…", and that track does not change. If no track changes, there is no step.
@@ -544,7 +544,7 @@ The points of the first two rounds are settled in [0016](../adr/0016-sound-tools
 | 5 | Accepted as a sentence. 16 beats is refused: the bar repeated 4 times that was measured has 16, so it would stay wrong |
 | 6 | Accepted: all tracks, and the second line names them. The PO asked to "adjust them" in one tap |
 
-**To correct in 0019**, before task 23 and task 25. Both change what is heard or seen:
+**Corrected in 0019** on 2026-12-25, as asked. Both change what is heard or seen:
 
 1. **The first beat must stay, not the start.** As we read it, in `match`, "the start moves by half a step at most". But a new tempo at a fixed start moves everything after it: with 5 seconds of silence before the first beat, 4% moves that beat by 0.2 second. This is more than the tenth of a second asked of the user, so the place found can be half a beat off though the user placed it well. The nearest place must be judged at the first beat heard with the reference. AC40 says so.
 2. **The lines and BPM shown must be those of the beats that the match used.** `Matched` has `referenceGrid` and `trackGrid`, but `BeatMatch` drops them, and `FoundBeats` has the lines and BPM of the strongest grid only. When another one was used, or 60 is matched to 120, the two halves would not line up after a right match, and "as *guitar*" would never show. AC48 and AC49 say so.

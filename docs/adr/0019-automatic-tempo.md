@@ -49,7 +49,7 @@ Ours was tuned on these sounds and the others were not, so the gap says less tha
 
 ## Measured
 
-400 pairs for each row, tempos up to 15% apart, the track placed within a fifth of a beat of its right place. *Right*: from the first to the last beat.
+400 pairs for each row, tempos up to 15% apart, **the first beats within a fifth of a beat of each other before Match**, 5 s of silence before the first beat of the track. *Right*: from the first to the last beat.
 
 | Second set | Right within 0.02 s | 0.02 to 0.04 s | **Wrong while sure** | "No clear beat" |
 |---|---|---|---|---|
@@ -57,14 +57,25 @@ Ours was tuned on these sounds and the others were not, so the gap says less tha
 | Guitar with guitar | 94% | 5% | **1%** | 0 |
 | Drums and guitar, mixed | 85% | 14% | **1%** | 0 |
 | A band, with drums, guitar or a band | 95% | 4% | **under 1%** | 0 |
-| A bass, with drums, guitar or a band | 48% | 30% | **18%** | 4% |
+| A bass, with drums, guitar or a band | 47% | 29% | **19%** | 5% |
 | Drums, guitar and bass, mixed: AC39 | 67% | 21% | **10%** | 2% |
-| A solo, with any of them | 4% | 2% | **under 1%** | 94% |
+| A solo, with any of them | 4% | 1% | **under 1%** | 94% |
 
-- First set: right within 0.04 s in 99.8% of drums and guitar, 92% of the AC39 mix (6% wrong), 88% of the basses (8% wrong). The two sets show how much it depends on the patterns.
+- First set: right within 0.04 s in 99.6% of drums and guitar, 92% of the AC39 mix (6% wrong), 87% of the basses (9% wrong). The two sets show how much it depends on the patterns.
 - **What "wrong" is:** the tempo is right (within 0.1%) but **the place is half a beat or a beat off**. No tempo was wrong in the 2000 pairs of this set, one in those of the first.
 - **0.02 to 0.04 s is mostly the instrument**: a strum lasts up to 60 ms, and several of these basses take 15 to 25 ms to sound after the note starts.
 - **Tempo:** 0.006% off in the middle case, 0.03% for 95% of the pairs (0.05% between guitars). Over 2 minutes: 4 and 18 ms at the ends, as the match is made in the middle. **A line through all the beats is enough.**
+
+**What stays in place, measured again.** The first version of this ADR kept the *start* of the track, and its pairs were placed so that this was right: the case of a silence was missing. The designer saw it. Share of matches placed wrongly, drums and guitar, then with bass:
+
+| The user put the first beats together, and the track | Start kept (first version) | **First beat heard with the reference kept** |
+|---|---|---|
+| begins with 0.05 to 1.5 s of silence | 5%, 14% | **1%, 10%** |
+| begins with 5 s of silence | **76%, 79%** | **1%, 10%** |
+| enters 16 beats after the reference | 5%, 16% | 1%, 11% |
+| began 16 beats before it | 84%, 86% | 1%, 10% |
+| has 5 s of silence, and is at 104% already | 74%, 75% | 1%, 10% |
+| has 10 s of real silence in its file (125 tracks less bands and solos) | Not measured | 1%, 10% |
 
 | Other sounds | Result |
 |---|---|
@@ -113,10 +124,11 @@ The mean needs the whole sound, so the energies stay in memory during the search
 ### Match (`match`)
 
 1. For each candidate of both tracks: `tempo` = period of the track / period of the reference, times the power of 2 that brings it nearest to 1. Its score: both strengths, each divided by the best of its track, times `exp(-0.5 (log2(tempo) / 0.2)²)`. The best wins. **If another tempo, more than 1% away, has over 0.85 of its score: not sure.** Comparing pairs rather than each track alone rejects three beats taken for two.
-2. **The step of the place** is the shorter of the two periods as heard, halved while it is over 0.6 s, and once more if a track is nearly as strong between its beats as on them (0.8). The start moves by half a step at most, so 0.3 s, and never by more than half a beat. Before 0:00: whole steps are added.
-3. Beats are paired by their count from the middle of the common part; the reference goes on along its line outside its beats. Tempo and place by least squares, less weight to those far off. Tempo rounded to 0.01%, then the start kept right in the middle.
-4. **Not sure** if fewer than half of the pairs are within 0.1 s, or if, averaged over 9 beats, they part by more than 0.3 s. That largest distance is `apart`: over 0.05 s, "on average".
-5. A result within 0.02% and 5 ms of what the track has changes nothing: a second **Match** adds no step.
+2. **What the user placed is kept.** The *anchor* is the first clear beat of the track that is heard now between the first and last beat of the reference, one step of margin included; the first beat of the track if there is none. With the new tempo, the start is first moved so that the anchor stays at the time where it is heard now. Everything below is judged from there, never from the start of the track.
+3. **The step of the place** is the shorter of the two periods as heard, halved while it is over 0.6 s, and once more if a track is nearly as strong between its beats as on them (0.8). The mean of the 17 beats from the anchor on goes to the nearest step: half a step at most, so 0.3 s. Before 0:00, whole steps are added. **AC40:** the anchor so moves by half a beat at most, to within 0.05 s, as one beat can be off the mean of the 17. The start itself can move by more.
+4. Beats are paired by their count from the anchor; the reference goes on along its line outside its beats. Tempo and place by least squares, less weight to those far off. Tempo rounded to 0.01%, then the place kept right in the middle.
+5. **Not sure** if fewer than half of the pairs are within 0.1 s, or if, averaged over 9 beats, they part by more than 0.3 s. That largest distance is `apart`: over 0.05 s, "on average".
+6. A result within 0.02% of the tempo, and 5 ms at the anchor, of what the track has changes nothing: a second **Match** adds no step.
 
 ### In the app
 
@@ -127,7 +139,11 @@ The mean needs the whole sound, so the energies stay in memory during the search
 - **`BeatSearch`** makes the rises on `workDispatcher`, as `NoteSearch`: one recording at a time, by steps of 5 s of sound, on a number that is checked between steps; kept for each file while the window is open (100 kB for 2 minutes, 1.5 MB for 31).
   - **It begins when Tempo opens**, the current track and the reference first, then the others: the tap then answers at once, or waits only for the rest. It shows nothing and changes nothing. A take, a playback, a preparation, a save or an export stops it, and it goes on afterwards. `SpliceSearch` waits for it. Cost: the seconds of the table, once for each recording, lost only if **Match** is never used.
   - On the tap: playback pauses, "Finding the beats… 40%", the rest disabled. **Done**, back and a take give it up: nothing has changed. The step is added once all tracks are known.
-- **The lines** are the beats found, kept as frames of the recording and drawn through `pieces` and `ticksAt`: they follow cuts, copies and tempo without a wait. In a copy, only the lines of the part it repeats. **Match** works them out again if the edits changed.
+- **The lines and the BPM are those that the match used**, not those of the strongest candidate of each track: they differ, or count 60 for 120, in 4 matches of 10. So each matched track has its own pair of line sets, its own and that of the reference, and choosing a track shows its pair. A track that is not matched, and the reference when it is the current track, show their strongest candidate.
+  - **The lines of a candidate:** if its beats are steady, its line, `first + period * count`, for every count from the first beat to the last, lost beats included. Otherwise the beats, and between them where one is lost. A period over 1.2 s gets a line halfway too, and twice the BPM.
+  - **BPM, in one count:** the reference as above; the track, its own times `2^k`, the power of 2 of step 1. At another tempo, times the tempo. "As *guitar*" when they are within 0.1.
+  - Measured on 793 matches, bass included: the lines of the slower set are within 0.05 s of a line of the other, or of halfway between two, **in all**; half of the matches within 0.003 s at their worst line. BPM within 0.1 in all, 0.05 in 99%.
+  - They are kept as frames of the recording and drawn through `pieces` and `ticksAt`: they follow cuts, copies and tempo without a wait. In a copy, only the lines of the part it repeats. **Match** works them out again if the edits changed.
   - Only those in view are drawn, found by bisection, one in 2, 4, 8… so that they are 8 dp apart or more: about 45 at most at 360 dp, for thousands of beats.
   - **Holding a line:** `TempoDrag` has a list of places that can be held, and one of places to stick to. In part 3 both are empty. With lines 32 dp apart or more: held within 16 dp, sticks within 8 dp.
   - **In the list:** `Placing.snapped` gets more points: the starts at which a line of the track is on one of the reference, only while **Tempo** is open and lines are 16 dp apart or more.
@@ -151,13 +167,19 @@ public:
 
 // beat/Beats.hpp. Pure. Seconds of the sound of the rises
 struct Beat { double time = 0; double count = 0; };
-struct Grid { double first = 0; double period = 0; float strength = 0; float between = 0; std::vector<Beat> beats; };  ///< between: strength halfway, 1 is as on the beats.
+struct Grid { double first = 0; double period = 0; float strength = 0; float between = 0; bool steady = false; std::vector<Beat> beats; };  ///< between: strength halfway, 1 is as on the beats.
 struct Beats { std::vector<Grid> grids; };                            ///< The strongest first. Empty: no clear beat.
 [[nodiscard]] Beats findBeats(std::span<const float> rises);
+[[nodiscard]] std::vector<double> linesOf(const Grid& grid);          ///< Every line to draw, lost beats and halves included.
+[[nodiscard]] double linesPerMinute(const Grid& grid) noexcept;
 
 // beat/Match.hpp. Pure
 struct Placed { const Beats& beats; std::uint32_t tempo = 10000; double start = 0; };      ///< tempo: hundredths of a percent, as heard now. start: seconds.
-struct Matched { std::uint32_t tempo = 10000; double start = 0; double apart = 0; std::size_t referenceGrid = 0; std::size_t trackGrid = 0; };
+struct Matched {
+    std::uint32_t tempo = 10000; double start = 0; double apart = 0;
+    std::size_t referenceGrid = 0; std::size_t trackGrid = 0;         ///< Those used, in Beats::grids.
+    double count = 1;                                                 ///< Beats of the reference for one of the track: a power of 2.
+};
 [[nodiscard]] std::optional<Matched> match(const Placed& reference, const Placed& track);   ///< Empty: not sure, or outside 70 to 150%.
 }
 
@@ -172,12 +194,13 @@ interface BeatEngine {
     fun match(reference: PlacedBeats, track: PlacedBeats): BeatMatch?                       // null: not sure
 }
 interface RisesSearch { fun step(): Int?; fun result(): FloatArray; fun close() }           // step: per mille
-class FoundBeats(val grids: DoubleArray, val lines: LongArray, val bpm: Float)              // lines: frames of the recording, of the strongest grid
+class BeatLines(val frames: LongArray, val bpm: Float)                                       // frames of the recording; bpm at 100%, in the count of the reference
+class FoundBeats(val grids: DoubleArray, val strongest: BeatLines)                          // grids: for `match` only
 class PlacedBeats(val beats: FoundBeats, val tempo: Int, val startSeconds: Double)
-data class BeatMatch(val tempo: Int, val startSeconds: Double, val apart: Float)
+data class BeatMatch(val tempo: Int, val startSeconds: Double, val apart: Float, val reference: BeatLines, val track: BeatLines)   // the lines used
 
 // MatchTool.kt. Main thread. The rules, without sound: which track is the reference, which ones change, what is said
-data class MatchState(val reference: Int?, val chosen: Boolean, val percent: Int?, val lines: Map<Int, FoundBeats>, val said: MatchSaid?)
+data class MatchState(val reference: Int?, val chosen: Boolean, val percent: Int?, val found: Map<Int, FoundBeats>, val matched: Map<Int, BeatMatch>, val said: MatchSaid?)
 internal class MatchTool(window: ToolWindow, search: BeatSearch) { fun opened(); fun setReference(id: Int); fun match(); fun giveUp(); fun close() }
 // TracksController: match(), setReference(id). TracksState: match: MatchState?, byHand: Set<Int>. Step: byHand: Set<Int>
 ```
@@ -187,7 +210,7 @@ internal class MatchTool(window: ToolWindow, search: BeatSearch) { fun opened();
 | Where | What |
 |---|---|
 | **`md_tests_beat`** | Rises: a click at its time within 5 ms, 8 to 192 kHz; blocks `==`; silence is 0. `findBeats`: 60 to 180 BPM, period within 0.03%; each noise, held note and random case of AC43: empty, 100 random seeds; 7 beats: empty, 8: found |
-| | `match`: beats made without sound: 0.01% and 2 ms when exact; 60 against 120 gives 100%; before 0:00; two answers too close; 150%; the drift of AC44; a match done twice changes nothing |
+| | `match`: beats made without sound: 0.01% and 2 ms when exact; 60 against 120 gives 100%, the same BPM, and lines that agree; **10 s of silence before the first beat, a track that enters late or began before, one at 104% already: the anchor stays** (AC40); a match that uses the second candidate gives its lines; before 0:00; two answers too close; 150%; the drift of AC44; a match done twice changes nothing |
 | | **AC39** on 100 pairs of synthetic drums, strums and bass, fixed seeds, 30 s, made in the test by `dsp::SignalGenerator` and noise, with sharp attacks |
 | **`md_tests_bridge`** | `RisesFinder` as `PitchFinder`; a changed, missing or damaged file |
 | **`PT/tracks/`** | AC38, AC40 to AC42, AC45 to AC48 with a false engine; `byHand` through every command, **Undo**, save and opening; AC46 as a list of every public command of the controller; given up at each moment |
@@ -227,10 +250,19 @@ internal class MatchTool(window: ToolWindow, search: BeatSearch) { fun opened();
 | 8 | Task 18 |
 | 9 | Task 23, one round with task 14 |
 
+**The two points of the last round:**
+
+| Point | Answer |
+|---|---|
+| The first beat must stay, not the start | **The designer is right, and it was serious**: 3 matches in 4 went wrong with 5 s of silence. Corrected in [Match](#match-match), steps 2 to 4, and measured again: the figures of the design hold |
+| Lines and BPM of the beats that the match used | **Right too**: 4 matches in 10. `BeatMatch` now has both line sets and one count of BPM |
+
 ## Objections to the design
 
+**Settled:** all accepted by the designer, but for the 16 beats of 5, refused with reason: the bar measured has 16. Kept here for the reasons.
+
 1. **The example is the worst case.** The main path matches a **sax** to a guitar in one tap. A solo gives "No clear beat" in more than 9 cases of 10. It is almost never wrong, but the one tap then does nothing. The design says so further down, but the PO will approve from the main path. *Proposed:* a second guitar, or drums, in steps 9 and 10 and in the drawing; and one sentence there: "With a solo, expect to do it by hand." No cost. *To do better for a solo:* judge it by the beats of the reference, 1 or 2 tasks, result unknown.
-2. **AC39.** *Proposed:* "For pairs of drums and strummed guitar, at least 9 in 10 have their beats within **0.04** second, and at most 1 in 20 is wrong. With a bass, at least 3 in 4, and at most **1 in 5** is wrong, by half a beat or a beat." Measured on the second set: 99% and 1%; with a bass 78% and 18%. 0.02 second is less than a strum lasts. Its test makes sharp attacks, where 0.02 can be kept for drums. *Cheaper than a better finder:* the lines show the error, and one drag in the list corrects it.
+2. **AC39.** *Proposed:* "For pairs of drums and strummed guitar, at least 9 in 10 have their beats within **0.04** second, and at most 1 in 20 is wrong. With a bass, at least 3 in 4, and at most **1 in 5** is wrong, by half a beat or a beat." Measured on the second set: 99% and 1%; with a bass 76% and 19%. 0.02 second is less than a strum lasts. Its test makes sharp attacks, where 0.02 can be kept for drums. *Cheaper than a better finder:* the lines show the error, and one drag in the list corrects it.
 3. **"About in place" must have a number.** The place is right if the track is within about **a fifth of a beat** (0.1 s at 120 BPM). Placed anywhere up to nearly half a beat away, 1 match in 7 of drums and guitar, and 1 in 3 with a bass, is half a beat or a beat off. *Proposed:* say it in *What is set*: "within a tenth of a second". No cost. The step is often half a beat, so AC40 holds.
 4. **AC44.** *Proposed:* "speeds up evenly by 4% **over 30 to 60 seconds**… right within **0.06** second". Over 2 minutes the beats part by half a second, and the app says "No clear beat", as it should.
 5. **One bar of bass, repeated**, is wrong in 1 case of 3, and sure. *Proposed:* one line under *What to expect*. *Or:* 16 beats instead of 8 for a track with copies: no cost, more "No clear beat". Not measured.

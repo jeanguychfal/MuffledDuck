@@ -319,9 +319,9 @@ Part 4  14 ─► 23 beats, CLI ★ ─► the PO accepts the beats ─► 24
 | 21 | [`SpliceSearch`](0018-tempo-by-splices.md#splices-are-prepared-before-) | `shared`: `tracks` | The waits of the design | 16, 17 |
 | 19 | Both apps | `android`, `apps/pc` | AC34, AC35; **AC36 and the two waits by the PO** | 16, 18, 21 |
 | 22 | **Only if eight tracks need more than 20 s in 19:** plans on 4 threads | `bridge` | The wait of eight tracks | 19 |
-| 23 | `beat`: rises, beats, match; `muffledduck match` ([0019](0019-automatic-tempo.md)) | New library `beat`; `apps/cli` | AC39, AC42 (60 and 120), AC43, AC44, AC40 (rule); **[files for the PO](0019-automatic-tempo.md#the-trial-together-with-that-of-task-14)** | 14. **Beside part 1** |
+| 23 | `beat`: rises, beats, match; `muffledduck match` ([0019](0019-automatic-tempo.md)) | New library `beat`; `apps/cli` | AC39, AC42 (60 and 120), AC43, AC44, AC40 (what stays in place), AC48 and AC49 (lines and BPM used); **[files for the PO](0019-automatic-tempo.md#the-trial-together-with-that-of-task-14)** | 14. **Beside part 1** |
 | 24 | `RisesFinder`, JNI, `BeatEngine` and its false one | `bridge`, `shared` | AC39, AC43 on files | 23 **accepted by the PO**, 19 |
-| 25 | `BeatSearch`, `MatchTool`, `byHand` | `shared`: `tracks` | AC38, AC40, AC41, AC42, AC45, AC46, AC47, AC48 (rule), AC50 | 24 |
+| 25 | `BeatSearch`, `MatchTool`, `byHand` | `shared`: `tracks` | AC38, AC40, AC41, AC42, AC45, AC46, AC47, AC48 (rule), AC49 (which lines), AC50 | 24 |
 | 26 | Window: **Match**, the menu of the reference, all texts of part 4 | **Tracks window**, panel, second line | AC38, AC41, AC45, AC48, AC51 (but the lines) | 25 |
 | 27 | Window: lines, holding and sticking, in the list too | **Tracks window**, large view, lanes | AC49, AC51 (lines) | 26 |
 | 28 | Both apps | `android`, `apps/pc` | AC50, AC51; **AC52 by the PO** | 27 |

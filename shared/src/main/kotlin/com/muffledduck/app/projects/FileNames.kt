@@ -12,7 +12,9 @@ object FileNames {
 
     /** Names that Windows keeps for itself, also with an ending. */
     private val reserved: Set<String> =
-        setOf("CON", "PRN", "AUX", "NUL") + (0..9).flatMap { listOf("COM$it", "LPT$it") }
+        setOf("CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$") +
+            // Windows takes the superscripts 1, 2 and 3 for digits.
+            "0123456789\u00b9\u00b2\u00b3".flatMap { listOf("COM$it", "LPT$it") }
 
     /** What is wrong with [projectName] once cleaned, or null. [others] are the names that are taken. */
     fun problem(projectName: String, others: Collection<String>): NameProblem? {
@@ -48,9 +50,13 @@ object FileNames {
         file.length > EXTENSION.length && file.endsWith(EXTENSION, ignoreCase = true) && isSegment(file) &&
             !isReserved(file)
 
-    /** True if [name] is one entry of a folder, not "." or "..", and not hidden. */
+    /**
+     * True if [name] is one entry of a folder, not "." or "..", not hidden, and one that Windows does not take for
+     * another: it drops a dot or a space at the end, and a reserved name is a device.
+     */
     internal fun isSegment(name: String): Boolean =
-        name.length in 1..LONGEST && !name.startsWith('.') &&
+        name.length in 1..LONGEST && !name.startsWith('.') && !name.endsWith('.') && !name.endsWith(' ') &&
+            name.uppercase(Locale.ROOT) !in reserved &&
             name.none { it == '/' || it == '\\' || it == ':' || it.isISOControl() }
 
     /** What Windows looks at: the part before the first dot, without the spaces at its end. */

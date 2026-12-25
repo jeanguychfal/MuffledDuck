@@ -7,17 +7,20 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeNoException
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
 import java.io.FileInputStream
 import java.io.IOException
+import java.io.RandomAccessFile
 import java.nio.ByteBuffer
 import java.nio.channels.FileChannel
 import java.nio.channels.WritableByteChannel
 import java.nio.file.AccessDeniedException
 import java.nio.file.FileAlreadyExistsException
+import java.nio.file.Files
 import java.nio.file.NoSuchFileException
 import kotlin.random.Random
 
@@ -188,6 +191,100 @@ class DiskTest {
         assertFalse(missing("none").exists())
         // Windows cannot sync a folder: nothing is done there, not even a look at it.
         SystemDisk(true, { _, _ -> }, {}).syncFolder(missing("none"))
+    }
+
+    private fun link(name: String, to: File): File {
+        val link = missing(name)
+        try {
+            Files.createSymbolicLink(link.toPath(), to.toPath())
+        } catch (e: IOException) {
+            // Windows without the right to make links.
+            assumeNoException(e)
+        }
+        return link
+    }
+
+    @Test
+    fun writeAndSyncDoNotFollowALink() {
+        val target = file("target")
+        val linked = link("linked", target)
+        val dangling = link("dangling", missing("outside"))
+        for (name in listOf(linked, dangling)) {
+            assertThrows(IOException::class.java) { disk.write(name, byteArrayOf(1)) }
+            assertThrows(IOException::class.java) { disk.sync(name) }
+            assertThrows(IOException::class.java) { disk.copy(file("a"), name) {} }
+        }
+        assertArrayEquals(content, target.readBytes())
+        assertFalse(missing("outside").exists())
+    }
+
+    @Test
+    fun replaceAndRenameRefuseToMoveALink() {
+        val target = file("target")
+        val linked = link("linked", target)
+        val other = file("other", byteArrayOf(2))
+        assertThrows(IOException::class.java) { disk.replace(linked, other) }
+        assertArrayEquals(byteArrayOf(2), other.readBytes())
+        assertThrows(IOException::class.java) { disk.rename(linked, missing("moved")) }
+        // In another case only, a move would put the link where the file is, on a disk that ignores case.
+        assertThrows(IOException::class.java) { disk.rename(linked, missing("LINKED")) }
+        assertEquals(listOf("linked", "other", "target"), names())
+        // A link that is replaced goes; what it leads to stays.
+        disk.replace(other, linked)
+        assertEquals(listOf("linked", "target"), names())
+        assertFalse(Files.isSymbolicLink(linked.toPath()))
+        assertArrayEquals(content, target.readBytes())
+    }
+
+    @Test
+    fun aNameThatIsNoPathIsAnIOException() {
+        val bad = missing("a\u0000b")
+        val good = file("good")
+        val operations = listOf<Pair<String, () -> Unit>>(
+            "makeFolder" to { disk.makeFolder(bad) },
+            "copy from" to { disk.copy(bad, missing("c")) {} },
+            "copy to" to { disk.copy(good, bad) {} },
+            "write" to { disk.write(bad, content) },
+            "sync" to { disk.sync(bad) },
+            "syncFolder" to { SystemDisk(false, SystemDisk::atomicMove) {}.syncFolder(bad) },
+            "replace from" to { disk.replace(bad, good) },
+            "replace to" to { disk.replace(good, bad) },
+            "rename from" to { disk.rename(bad, missing("c")) },
+            "rename to" to { disk.rename(good, bad) },
+            "delete" to { disk.delete(bad) },
+        )
+        val others = operations.mapNotNull { (name, operation) ->
+            val thrown = runCatching(operation).exceptionOrNull()
+            if (thrown is IOException) null else "$name: $thrown"
+        }
+        assertEquals(emptyList<String>(), others)
+        assertThrows(SourceUnreadable::class.java) { disk.copy(bad, missing("c")) {} }
+        assertEquals(listOf("good"), names())
+    }
+
+    @Test
+    fun aSourceThatChangesSizeDuringACopyIsUnreadable() {
+        for (change in listOf<(File) -> Unit>(
+            { it.appendBytes(byteArrayOf(1)) },
+            { RandomAccessFile(it, "rw").use { file -> file.setLength(40_000) } },
+        )) {
+            val from = file("from")
+            val to = missing("to")
+            to.delete()
+            var changed = false
+            FileInputStream(from).channel.use { source ->
+                to.outputStream().channel.use { target ->
+                    assertThrows(SourceUnreadable::class.java) {
+                        SystemDisk.transfer(source, target, 30_000) {
+                            if (!changed) {
+                                changed = true
+                                change(from)
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 
     /** One of each operation; the files it works on are made first. */

@@ -386,7 +386,7 @@ class ProjectTextTest {
     @Test
     fun aProjectNamedByTheSafetyCopyCannotLeaveTheProjectsFolder() {
         val text = ProjectText.write(unsaved, TextKind.Unsaved).decodeToString()
-        for (bad in listOf("..", ".", "../x", "a/b", "a\\b", "C:x", "", "a\tb", "a".repeat(256))) {
+        for (bad in listOf("..", ".", "../x", "a/b", "a\\b", "C:x", "", "a\tb", "a".repeat(256), "Jam.", "Jam ", "CON")) {
             assertDamaged(with("project=Jam", "project=$bad", text), TextKind.Unsaved)
             assertDamaged(with("in=project Jam", "in=project $bad", text), TextKind.Unsaved)
         }
@@ -398,6 +398,60 @@ class ProjectTextTest {
         val hostile = document.copy(sounds = listOf(SoundRef("a\nfile=b.wav", "c.wav"), document.sounds[1]))
         assertDamaged(written(hostile))
         assertEquals(written(document).lines().size, written(hostile).lines().size)
+    }
+
+    @Test
+    fun halfOfACharacterIsNotWrittenAsAnother() {
+        for (half in listOf("a\uD83C", "\uDFB7a", "a\uDFB7\uD83C")) {
+            val named = document.copy(sounds = listOf(SoundRef(half, "c.wav"), document.sounds[1]))
+            assertDamaged(written(named))
+            val filed = document.copy(sounds = listOf(SoundRef("c", "$half.wav"), document.sounds[1]))
+            assertDamaged(written(filed))
+        }
+        // A whole one is.
+        val whole = document.copy(sounds = listOf(SoundRef("\uD83C\uDFB7", "\uD83C\uDFB7.wav"), document.sounds[1]))
+        assertEquals(whole, document(written(whole)))
+    }
+
+    @Test
+    fun aTimeBefore1970IsWrittenAs0() {
+        val old = document.copy(leftovers = listOf(OwnedFile("a.wav", 1, -5)))
+        assertEquals(listOf(OwnedFile("a.wav", 1, 0)), document(written(old)).leftovers)
+        assertEquals(
+            listOf(OwnedFile("a.wav", 1, 0)),
+            ProjectText.readJournal(ProjectText.writeJournal(old.leftovers)),
+        )
+    }
+
+    /** As much as the limits allow: 16 071 lines in 2 009 sections, with the first and the last. */
+    private val fullest = unsaved.copy(
+        sounds = List(1000) { SoundRef("s$it", "s$it.wav", Place.Recordings) },
+        tracks = List(8) { document.tracks[0].copy(edits = List(1000) { Edit(EditKind.FadeIn, FrameRange(0, 5)) }) },
+        leftovers = List(1000) { OwnedFile("l$it.wav", 1, 2) },
+    )
+
+    @Test
+    fun theFullestDocumentIsRead() {
+        val text = ProjectText.write(fullest, TextKind.Unsaved).decodeToString()
+        assertEquals(16_071, text.count { it == '\n' })
+        assertEquals(fullest, document(text, TextKind.Unsaved))
+    }
+
+    @Test
+    fun moreLinesOrSectionsThanTheLimitsNeedAreDamaged() {
+        val text = ProjectText.write(fullest, TextKind.Unsaved).decodeToString()
+        assertDamaged(with("project=Jam", "project=Jam\nk=v", text), TextKind.Unsaved)
+        // 2 009 sections with the lines before the first one.
+        val sections = example.removeSuffix("end\n")
+        assertRead(sections + "[x]\n".repeat(2008 - 5) + "end\n")
+        assertDamaged(sections + "[x]\n".repeat(2008 - 5 + 1) + "end\n")
+        for (line in listOf("[]\n", "a=\n", "\n")) {
+            val room = ProjectText.MAX_BYTES - example.length
+            assertDamaged(sections + line.repeat(room / line.length) + "end\n")
+        }
+        assertDamaged(with("version=1", "version=1\n" + "a=\n".repeat(1_000_000)))
+        // A newer version may hold more.
+        assertEquals(ReadText.Newer, read("MuffledDuck project\nversion=2\n" + "a=\n".repeat(100_000) + "end\n"))
     }
 
     @Test

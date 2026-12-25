@@ -23,6 +23,30 @@ class FileNamesTest {
     }
 
     @Test
+    fun theConsoleAndSuperscriptNamesAreReservedToo() {
+        val more = listOf("CONIN$", "CONOUT$") +
+            listOf("\u00b9", "\u00b2", "\u00b3").flatMap { listOf("COM$it", "LPT$it") }
+        for (name in more) {
+            for (typed in listOf(name, name.lowercase(), "$name.txt")) {
+                assertEquals(typed, NameProblem.Reserved, FileNames.problem(typed, emptyList()))
+            }
+            assertFalse(name, FileNames.isPlain("$name.wav"))
+            assertEquals("${name}_.wav", FileNames.forSound(name, emptyList()))
+        }
+    }
+
+    @Test
+    fun aFolderThatWindowsTakesForAnotherIsNoSegment() {
+        for (name in listOf("Jam.", "Jam ", "CON", "con", "COM1", "LPT\u00b2", "conin$")) {
+            assertFalse("'$name'", FileNames.isSegment(name))
+        }
+        // Every name that the app lets a project have is one; so is a folder that Windows 11 allows.
+        for (name in listOf("Jam", "Jam (2)", "a. b", "CONcert", "con.x", "guitar_E2", "x".repeat(60))) {
+            assertTrue("'$name'", FileNames.isSegment(name))
+        }
+    }
+
+    @Test
     fun recordingsKeepTheirRules() {
         assertEquals(null, RecordingNames.problem("CON", emptyList()))
     }

@@ -48,6 +48,13 @@ object ProjectText {
     private const val MAX_LEFTOVERS = 1000
     private const val MAX_EDITS = 1000
     private const val MAX_TEXT = 255
+
+    // What the limits above can ever need. More would only use memory.
+    /** The lines before the first section, and each sound, track and leftover. */
+    private const val MAX_SECTIONS = 1 + MAX_SOUNDS + MAX_TRACKS + MAX_LEFTOVERS
+
+    /** The first line, 4 keys and "project", the sounds, the tracks with their edits, the leftovers and "end". */
+    private const val MAX_LINES = 1 + 5 + MAX_SOUNDS * 4 + MAX_TRACKS * (8 + MAX_EDITS) + MAX_LEFTOVERS * 4 + 1
     private const val MAX_SCALE = 20_000L
     private const val LONGEST_SECONDS = 31 * 60L
     private val rates = 8_000L..192_000L
@@ -138,9 +145,25 @@ object ProjectText {
         append(line).append('\n')
     }
 
-    /** A line break in a value would add lines: it becomes a character that the reading refuses. */
+    /**
+     * A line break in a value would add lines, and half of a character would be written as "?": both become a character
+     * that the reading refuses.
+     */
     private fun StringBuilder.value(key: String, value: Any) {
-        line("$key=" + value.toString().replace('\n', '\u0000').replace('\r', '\u0000'))
+        val text = value.toString()
+        val kept = String(
+            CharArray(text.length) {
+                if (text[it] == '\n' || text[it] == '\r' || isHalf(text, it)) '\u0000' else text[it]
+            },
+        )
+        line("$key=$kept")
+    }
+
+    /** A surrogate without its other half. */
+    private fun isHalf(text: String, at: Int): Boolean {
+        val character = text[at]
+        return (character.isHighSurrogate() && text.getOrNull(at + 1)?.isLowSurrogate() != true) ||
+            (character.isLowSurrogate() && text.getOrNull(at - 1)?.isHighSurrogate() != true)
     }
 
     private fun StringBuilder.files(files: List<OwnedFile>) {
@@ -148,7 +171,8 @@ object ProjectText {
             line(LEFTOVER)
             value("file", file.file)
             value("bytes", file.bytes)
-            value("modified", file.modifiedMs)
+            // The format has no sign here.
+            value("modified", file.modifiedMs.coerceAtLeast(0))
         }
     }
 
@@ -216,21 +240,26 @@ object ProjectText {
         } catch (e: CharacterCodingException) {
             damaged("not UTF-8")
         }
-        val lines = text.removePrefix(BYTE_ORDER_MARK).split('\n').map { it.removeSuffix("\r") }
-        check(lines.first() == header) { "wrong first line" }
-        val preamble = lines.drop(1).takeWhile { !it.startsWith('[') }
-        val versions = preamble.filter { it.startsWith("version=") }
+        val content = text.removePrefix(BYTE_ORDER_MARK)
+        // One line at a time until their number is known to be small.
+        val start = content.splitToSequence('\n').map { it.removeSuffix("\r") }
+        check(start.first() == header) { "wrong first line" }
+        val preamble = start.drop(1).takeWhile { !it.startsWith('[') }
+        val versions = preamble.filter { it.startsWith("version=") }.take(2).toList()
         check(versions.size == 1) { "not one version" }
         val version = number("version", versions[0].substringAfter('='), 1L..MAX_NUMBER)
         if (version > VERSION) {
             return null
         }
+        check(content.count { it == '\n' } <= MAX_LINES) { "more than $MAX_LINES lines" }
+        val lines = content.split('\n').map { it.removeSuffix("\r") }
         // After the split, a file that ends its last line has one empty string more.
         check(lines.size >= 3 && lines.last().isEmpty() && lines[lines.size - 2] == END) { "no end" }
         val sections = mutableListOf(Section(null))
         for (line in lines.subList(1, lines.size - 2)) {
             val equals = line.indexOf('=')
             if (line.startsWith('[') && line.endsWith(']')) {
+                check(sections.size < MAX_SECTIONS) { "more than $MAX_SECTIONS sections" }
                 sections.add(Section(line))
             } else {
                 check(equals > 0) { "a line without a key" }

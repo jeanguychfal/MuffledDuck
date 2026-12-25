@@ -7,8 +7,10 @@ import java.nio.channels.FileChannel
 import java.nio.channels.WritableByteChannel
 import java.nio.file.FileSystemException
 import java.nio.file.Files
+import java.nio.file.InvalidPathException
 import java.nio.file.LinkOption
 import java.nio.file.NoSuchFileException
+import java.nio.file.Path
 import java.nio.file.StandardCopyOption
 import java.nio.file.StandardOpenOption
 
@@ -16,8 +18,8 @@ import java.nio.file.StandardOpenOption
 class SourceUnreadable(message: String, cause: Throwable? = null) : IOException(message, cause)
 
 /**
- * What a save does to the disk (ADR 0015). Blocking. Each function throws IOException, and is one step for the tests
- * that stop the app.
+ * What a save does to the disk (ADR 0015). Blocking. Each function throws IOException and nothing else, and is one step
+ * for the tests that stop the app. A project folder can come from elsewhere: no function writes through a link.
  */
 interface Disk {
     /** Nothing happens if it is there. */
@@ -29,18 +31,22 @@ interface Disk {
      */
     fun copy(from: File, to: File, onBytes: (Long) -> Unit)
 
-    /** Not synced. */
+    /** Not synced. Refuses a link. */
     fun write(file: File, bytes: ByteArray)
 
+    /** Refuses a link. */
     fun sync(file: File)
 
     /** Nothing on Windows, which cannot. */
     fun syncFolder(folder: File)
 
-    /** [to] is a file, which may exist: it is replaced in one operation. Tries again on Windows. */
+    /**
+     * [to] is a file, which may exist: it is replaced in one operation. Tries again on Windows. A link at [to] is
+     * replaced, not what it leads to; [from] must not be one.
+     */
     fun replace(from: File, to: File)
 
-    /** A file or a folder. Refuses an existing [to], unless it is [from] in another case. */
+    /** A file or a folder, not a link. Refuses an existing [to], unless it is [from] in another case. */
     fun rename(from: File, to: File)
 
     /** A file, or an empty folder. */
@@ -56,7 +62,7 @@ class SystemDisk internal constructor(
     constructor() : this(System.getProperty("os.name").startsWith("Windows"), ::atomicMove, Thread::sleep)
 
     override fun makeFolder(folder: File) {
-        Files.createDirectories(folder.toPath())
+        Files.createDirectories(folder.path())
     }
 
     override fun copy(from: File, to: File, onBytes: (Long) -> Unit) {
@@ -64,35 +70,47 @@ class SystemDisk internal constructor(
             if (!from.isFile) {
                 throw SourceUnreadable("not a file")
             }
-            FileChannel.open(from.toPath(), StandardOpenOption.READ)
+            FileChannel.open(from.path(), StandardOpenOption.READ)
         } catch (e: SourceUnreadable) {
             throw e
         } catch (e: IOException) {
             throw SourceUnreadable("not opened", e)
         }
         source.use {
-            FileChannel.open(to.toPath(), StandardOpenOption.WRITE, StandardOpenOption.CREATE_NEW).use { target ->
+            FileChannel.open(to.path(), StandardOpenOption.WRITE, StandardOpenOption.CREATE_NEW).use { target ->
                 transfer(source, target, PIECE, onBytes)
             }
         }
     }
 
     override fun write(file: File, bytes: ByteArray) {
-        Files.write(file.toPath(), bytes)
+        val options = setOf(
+            StandardOpenOption.WRITE,
+            StandardOpenOption.CREATE,
+            StandardOpenOption.TRUNCATE_EXISTING,
+            LinkOption.NOFOLLOW_LINKS,
+        )
+        FileChannel.open(file.path(), options).use { target ->
+            val left = ByteBuffer.wrap(bytes)
+            while (left.hasRemaining()) {
+                target.write(left)
+            }
+        }
     }
 
     override fun sync(file: File) {
         // Windows flushes only what is open for writing.
-        FileChannel.open(file.toPath(), StandardOpenOption.WRITE).use { it.force(true) }
+        FileChannel.open(file.path(), StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS).use { it.force(true) }
     }
 
     override fun syncFolder(folder: File) {
         if (!windows) {
-            FileChannel.open(folder.toPath(), StandardOpenOption.READ).use { it.force(true) }
+            FileChannel.open(folder.path(), StandardOpenOption.READ).use { it.force(true) }
         }
     }
 
     override fun replace(from: File, to: File) {
+        checkNotALink(from.path())
         var tries = 1
         while (true) {
             try {
@@ -112,8 +130,9 @@ class SystemDisk internal constructor(
     }
 
     override fun rename(from: File, to: File) {
-        val source = from.toPath()
-        val target = to.toPath()
+        val source = from.path()
+        val target = to.path()
+        checkNotALink(source)
         val otherCase = from.parentFile == to.parentFile && from.name.equals(to.name, ignoreCase = true) &&
             Files.exists(target, LinkOption.NOFOLLOW_LINKS) && Files.isSameFile(source, target)
         if (otherCase) {
@@ -125,7 +144,14 @@ class SystemDisk internal constructor(
     }
 
     override fun delete(file: File) {
-        Files.delete(file.toPath())
+        Files.delete(file.path())
+    }
+
+    /** A move takes a link itself, and would put it where a file of the app is. */
+    private fun checkNotALink(path: Path) {
+        if (Files.isSymbolicLink(path)) {
+            throw IOException("a link")
+        }
     }
 
     internal companion object {
@@ -133,8 +159,16 @@ class SystemDisk internal constructor(
         private const val TRIES = 5
         private const val PAUSE_MS = 100L
 
+        /** File.toPath() throws what is no IOException, with the name in its message. */
+        private fun File.path(): Path =
+            try {
+                toPath()
+            } catch (e: InvalidPathException) {
+                throw IOException("not a path: ${e.reason}")
+            }
+
         fun atomicMove(from: File, to: File) {
-            Files.move(from.toPath(), to.toPath(), StandardCopyOption.ATOMIC_MOVE)
+            Files.move(from.path(), to.path(), StandardCopyOption.ATOMIC_MOVE)
         }
 
         /** Copies the whole of [source], in pieces of [piece] bytes at most, and tells which side failed. */

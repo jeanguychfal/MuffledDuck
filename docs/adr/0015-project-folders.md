@@ -68,7 +68,7 @@ Phone   filesDir/projects/Jam/                 the same content
 ```
 
 - **The name of a project is the name of its folder.** The project file has the same name in each, so renaming is one rename.
-- **Allowed name:** the rules of `RecordingNames`, and none of Windows' reserved ones, on the phone too: `CON`, `PRN`, `AUX`, `NUL`, `COM0` to `COM9`, `LPT0` to `LPT9`, any case, also before a dot (`con.txt`). Taken: any entry of the folder, ignoring case, but an empty folder, which is used.
+- **Allowed name:** the rules of `RecordingNames`, and none of Windows' reserved ones, on the phone too: `CON`, `PRN`, `AUX`, `NUL`, `COM0` to `COM9`, `LPT0` to `LPT9`, `COM¹` to `COM³`, `LPT¹` to `LPT³`, `CONIN$`, `CONOUT$`, any case, also before a dot (`con.txt`). Taken: any entry of the folder, ignoring case, but an empty folder, which is used.
 - **The file of a sound** is made from its shown name: forbidden characters become `-`, a reserved name gets `_` at its end, 60 characters at most, then the first free of "name (2)"... among **all** files of the folder, ignoring case. The shown name is free among the project's sounds in the same way, and has `-` for a control character.
 - **A folder is a project if it has `project.muffledduck`.** The list reads that small file and the sizes, no sound. Order: `saved`, from the file, as a copy to another disk may lose the file's date.
 

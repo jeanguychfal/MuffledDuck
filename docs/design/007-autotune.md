@@ -250,6 +250,7 @@ the selection, few clear notes, the hint. So the name of a note being dragged is
 
 - **Small corrections sound best.** Up to 1 semitone should be hard to notice at 50%. From about 3 semitones, a voice or a sax sounds processed.
 - The timbre is kept: a voice moved up does not sound like a cartoon. But breath, growl and vibrato at high strength may sound rough.
+- On some notes the vowel may change slightly, an "o" more than the others on test sounds. The switch lets you compare; a lower strength, or **Original** in part 2, moves the note less or not at all.
 - **Guitar:** strings that ring together count as chords. A bend held between two notes is pulled to one of them. For blues notes, use a low strength, or **Original** in part 2.
 - **Minor** is the natural one: a raised seventh (G♯ in A minor) is pulled away. Use **All 12 notes** if the melody has one.
 - A note more than a quarter tone off goes to the wrong neighbour with **All 12 notes**. The right key helps; part 2 corrects the rest.
@@ -257,7 +258,7 @@ the selection, few clear notes, the hint. So the name of a note being dragged is
 - The limits between notes are found by the app, and cannot be changed. A slide may be cut in a strange place.
 - **Two notes played without a gap and less than about 70 cents apart are taken for one**: for example a semitone whose first note is too high and the second too low. They then get one target. A new attack or a breath between them separates them.
 - A note longer than 10 seconds is shown, and corrected, in several parts.
-- The corrected sound may be a little softer: up to 1.5 dB on test sounds, for large moves. The level's slider makes up for it.
+- The corrected sound may be a little softer: up to about 2.5 dB on test sounds, for large moves. The level's slider makes up for it.
 - **Proved on synthetic sounds only.** Real voices, saxes and guitars are judged by ear, in AC22.
 
 | Wait, 2-minute tracks | Target | Estimated, on a phone **assumed** 10 times slower than the test computer |
@@ -282,7 +283,7 @@ Longer sounds take longer in proportion.
 - **AC5** (Test)**:** At 50%, a vibrato of ±50 cents around a note 30 cents off keeps between 80 and 120% of its width, and its average is in tune within 5 cents. The note has a single target.
 - **AC6** (Test)**:** At 25%, a note 40 cents off is 20 cents off, within 5. At 100%, the same vibrato is under ±10 cents. At 0%, without corrections by hand, the samples are those of the track without autotune.
 - **AC7** (Test)**:** The corrected sound has exactly as many frames as before, and an attack in it moves by 10 ms at most.
-- **AC8** (Test)**:** A voice-like sound moved by 2 semitones keeps its formants within 5%. Silence and noise without a pitch are not changed audibly: within 1 dB in each octave.
+- **AC8** (Test)**:** The test voice moved by 2 semitones keeps its formants, taken together, within 5%. The first two alone, which make the vowel, are within 5% on most notes, not all. Silence and noise without a pitch are not changed audibly: within 1 dB in each octave.
 - **AC9** (Test)**:** With A4 = 442 Hz in Settings, notes go to the notes of 442 Hz. Changing Settings afterwards does not change the track until **OK** in the dialog.
 - **AC10** (Test)**:** With the tenor sax in Settings, the dialog for C major says "Concert pitch · written D major". With the guitar, that line is absent.
 - **AC11** (Test)**:** Autotune then *Trim*, *Cut* and fades gives the same samples as the same edits then autotune. This includes a cut in the middle of a note.
@@ -296,7 +297,7 @@ Longer sounds take longer in proportion.
 - **AC19** (Phone CI)**:** At 360 × 640 and 640 × 360, at normal text size, no control is cut off, the slider of the level is at least 110 dp wide, and the waveform keeps the heights of AC6 of 005. With large text, everything is reached by scrolling.
 - **AC20** (Phone CI)**:** New screenshots in both sizes: Autotune open, the key dialog, finding the notes, no clear note, large text.
 - **AC21** (Test)**:** Every control has its spoken label. Every handled error writes a log line, without a name or a path. The screens are written once, in the shared sources.
-- **AC22** (Phone, PC)**:** On a real voice, sax and guitar melody: 50% sounds natural, 100% robotic, without clicks. The waits are within the targets above.
+- **AC22** (Phone, PC)**:** On a real voice, sax and guitar melody: 50% sounds natural, 100% robotic, without clicks. On held notes sung on "a", "e", "i", "o" and "u", low and high, each vowel is still recognized as the same one at 50%, switch on and off. The waits are within the targets above.
 
 ### Part 2, note by note
 

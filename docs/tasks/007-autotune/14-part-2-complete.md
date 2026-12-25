@@ -36,6 +36,13 @@ Write the tests first. The ADR has the formulas, the signatures and the threshol
 **From the review of 007-11:** a command on notes while the sound plays: check the position of the playback too (whole app, real
 library). AC24 and AC29 with the real library: add the tenor sax and the guitar.
 
+**From the reviews of 007-13.** `S/ui/Phrases.kt`, `S/ui/tracks/TracksScreen.kt`, `PT/ui/TracksScreenTest.kt` and the "New texts" of the
+design may also change, for these points only:
+
+- Remove `autotuneHint` ("Whole track. ▶ to hear, switch off to compare."), its branch and its text in the design: it can no longer
+  appear
+- The tests of a drag given up by a change of track, or by a selection removed: they must fail if the preview stays
+
 ## Done when
 
 - [ ] Criteria: Prepares AC33.

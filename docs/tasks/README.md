@@ -62,7 +62,7 @@ Kept by the Production Manager. Status: `Waiting` · `Todo` · `Ready` · `In pr
 | [006-03](006-projects/03-safety-copy.md) | 006-projects | The safety copy | 006-01 | Merged | [PR 75](https://github.com/jeanguychfal/MuffledDuck/pull/75) |
 | [006-04](006-projects/04-moving-tracks.md) | 006-projects | Tracks that can move to the project's copies | 006-01 | Merged | [PR 76](https://github.com/jeanguychfal/MuffledDuck/pull/76) |
 | [006-05](006-projects/05-window-save-open.md) | 006-projects | The window: save, Save as, open, leave | 006-02, 006-03, 006-04 | Merged | [PR 79](https://github.com/jeanguychfal/MuffledDuck/pull/79) |
-| [006-06](006-projects/06-window-the-rest.md) | 006-projects | The window: Save this sound, damaged project, waiting work | 006-05, 006-07 | In progress | `task/006-projects-06` |
+| [006-06](006-projects/06-window-the-rest.md) | 006-projects | The window: Save this sound, damaged project, waiting work | 006-05, 006-07 | Paused | [PR 81](https://github.com/jeanguychfal/MuffledDuck/pull/81), written, to review |
 | [006-07](006-projects/07-projects-list.md) | 006-projects | The controller of the list of projects | 006-02, 006-03 | Merged | [PR 77](https://github.com/jeanguychfal/MuffledDuck/pull/77) |
 | [006-08](006-projects/08-first-screen.md) | 006-projects | First screen of the Edit tab | 006-06 | Todo | `task/006-projects-08` |
 | [006-09](006-projects/09-window-screen.md) | 006-projects | The window's bar, second line, dialogs and picker | 006-06 | Todo | `task/006-projects-09` |

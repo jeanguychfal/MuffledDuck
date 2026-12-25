@@ -5,12 +5,14 @@ add_executable(muffledduck-cli
   CommonOptions.cpp
   PitchCommand.cpp
   ProcessCommand.cpp
+  StretchCommand.cpp
   TunerCommand.cpp)
 target_link_libraries(muffledduck-cli PRIVATE
   muffledduck::core
   muffledduck::plugin_gain
   muffledduck::io
   muffledduck::dsp
+  muffledduck::tempo
   muffledduck::profiles
   muffledduck::engine
   muffledduck::audio_wav

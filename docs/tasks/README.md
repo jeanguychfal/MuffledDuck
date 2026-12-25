@@ -86,7 +86,7 @@ Kept by the Production Manager. Status: `Waiting` · `Todo` · `Ready` · `In pr
 | [008-02](008-sound-tools/02-data.md) | 008-sound-tools | Repeat as data, and time through copies | none | Merged | `task/008-sound-tools-02` |
 | [008-03](008-sound-tools/03-project-file.md) | 008-sound-tools | Project file, version 3 | 008-02 | Merged | `task/008-sound-tools-03` |
 | [008-04](008-sound-tools/04-bridge.md) | 008-sound-tools | Repeat with the real library | 008-01, 008-02 | Waiting | `task/008-sound-tools-04` |
-| [008-05](008-sound-tools/05-repeat-tool.md) | 008-sound-tools | The Repeat tool | 008-02 | Ready | `task/008-sound-tools-05` |
+| [008-05](008-sound-tools/05-repeat-tool.md) | 008-sound-tools | The Repeat tool | 008-02 | In progress | `task/008-sound-tools-05` |
 | [008-06](008-sound-tools/06-window.md) | 008-sound-tools | The window: Tools and Repeat | 008-05 | Waiting | `task/008-sound-tools-06` |
 | [008-07](008-sound-tools/07-both-apps.md) | 008-sound-tools | Repeat complete in both apps | 008-03, 008-04, 008-06 | Waiting | `task/008-sound-tools-07` |
 | [008-14](008-sound-tools/14-tempo-library.md) | 008-sound-tools | Tempo library, and the `stretch` command | none | Merged | `task/008-sound-tools-14` |

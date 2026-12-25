@@ -1765,7 +1765,7 @@ class TracksProjectScreenTest {
     fun escapeAnswersCancelToTheQuestionOfWaitingWork() {
         val window = TracksApp(withProjects = true)
         val sound = SoundRef("sax solo", "sax solo.wav", Place.Recordings)
-        val track = SavedTrack(0, 48_000, 480_000, 0, emptyList(), 0, 0, false)
+        val track = SavedTrack(0, 48_000, 480_000, 1000, emptyList(), 0, 0, false)
         val work = ProjectDocument("w", 1, 0, listOf(sound), listOf(track))
         window.app.safety.writeBytes(ProjectText.write(work, TextKind.Unsaved))
         window.run(1000, 640, open = emptyList()) {

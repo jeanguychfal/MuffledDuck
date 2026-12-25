@@ -537,9 +537,11 @@ class ProjectWorkTest {
         val worked = window.store.save(request) {} as SaveOutcome.Saved
         val sounds = window.work.sounds
         refused { window.work.afterSave(request, worked, window.history) }
-        refused { window.work.afterSave(request, worked, window.history, Step(window.tracks, of, null, sounds = emptyList())) }
-        refused { window.work.afterSave(request, worked, window.history, Step(emptyList(), of, null, sounds = sounds)) }
-        window.work.afterSave(request, worked, window.history, Step(window.tracks, of, null, sounds = sounds))
+        fun after(tracks: List<Track>, had: List<Recording>) =
+            window.work.afterSave(request, worked, window.history, Step(tracks, of, null, sounds = had))
+        refused { after(window.tracks, emptyList()) }
+        refused { after(emptyList(), sounds) }
+        after(window.tracks, sounds)
     }
 
     @Test

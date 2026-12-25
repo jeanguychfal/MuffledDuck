@@ -32,7 +32,10 @@ class TrackHistoryTest {
             Step(listOf(a, b, c), 1, FrameRange(0, 100), sounds = emptyList()),
             Step(listOf(a.copy(numFrames = 100), b, c), 2, null, sounds = emptyList()),
             Step(listOf(a.copy(numFrames = 100), b.copy(start = 5), c), 3, null, sounds = emptyList()),
-            Step(listOf(a.copy(numFrames = 100), b.copy(start = 5), c.copy(muted = true)), 3, null, sounds = emptyList()),
+            Step(
+                listOf(a.copy(numFrames = 100), b.copy(start = 5), c.copy(muted = true)), 3, null,
+                sounds = emptyList(),
+            ),
         )
         steps.forEach { history.push(it) }
         for (step in steps.reversed()) {

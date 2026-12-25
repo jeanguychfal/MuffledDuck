@@ -148,7 +148,9 @@ class ProjectWorkTest {
             assertFalse("saved", work.isUnsaved(tracks))
             val name = checkNotNull(work.name)
             val opened = store.open(name) as OpenedProject.Read
-            val saved = opened.document.tracks.map { listOf(opened.sounds[it.sound].file, it.edits, it.start, it.muted) }
+            val saved = opened.document.tracks.map {
+                listOf(opened.sounds[it.sound].file, it.edits, it.start, it.muted)
+            }
             assertEquals(tracks.map { listOf(it.recording.file, it.edits, it.start, it.muted) }, saved)
             assertEquals(work.sounds.map { it.file }, opened.sounds.map { it.file })
             assertEquals(tracks.map { it.recordedFrames }, opened.document.tracks.map { it.recordedFrames })

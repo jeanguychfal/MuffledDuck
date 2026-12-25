@@ -153,7 +153,9 @@ internal class ProjectWork(private val projects: File?) {
             entries.add(written)
         }
 
-        val indexes = entries.withIndex().filter { it.value !== written }.associate { it.value.recording.file to it.index }
+        val indexes = entries.withIndex()
+            .filter { it.value !== written }
+            .associate { it.value.recording.file to it.index }
         val saved = tracks.map { track ->
             if (written != null && track.id == of) {
                 val frames = requireNotNull(lengthAfter(track.recordedFrames, track.edits)) { "an edit is out" }

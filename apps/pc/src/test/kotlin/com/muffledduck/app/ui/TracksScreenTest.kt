@@ -1779,6 +1779,61 @@ class TracksProjectScreenTest {
         }
     }
 
+    /** 007 in a project: its hints take the place of the project's name, never of "changes not saved". */
+    @Test
+    fun theHintOfTheAutotuneNeverHidesThatAProjectHasChanges() = onTheWindow { ui ->
+        with(ui) {
+            saved(ui)
+            tracks.openAutotune(440f)
+            tracks.select(FrameRange(RATE, 5 * RATE))
+            waitForIdle()
+            text("tracks_info", "Selected 0:01.00 to 0:05.00")
+            tracks.removeSelection()
+            waitForIdle()
+            text("tracks_info", "Jam · changes not saved")
+            click("tracks_save")
+            tracks.select(FrameRange(RATE, 5 * RATE))
+            tracks.removeSelection()
+            waitForIdle()
+            text("tracks_info", "Tap a note. ▶ to hear, switch off to compare.")
+            tracks.setAutotune(false, 440f)
+            waitForIdle()
+            text("tracks_info", "Jam · changes not saved")
+            click("tracks_save")
+            tracks.select(FrameRange(RATE, 5 * RATE))
+            tracks.removeSelection()
+            waitForIdle()
+            text("tracks_info", "Switched off: the original is heard.")
+            tracks.closeAutotune()
+            waitForIdle()
+            text("tracks_info", "Jam")
+        }
+    }
+
+    @Test
+    fun aProjectCanBeLeftWhileItsNotesAreSearchedAndASoundWithAutotuneAloneCanBeSaved() = onTheWindow { ui ->
+        with(ui) {
+            tracks.openAutotune(440f)
+            tracks.closeAutotune()
+            saved(ui)
+            click("tracks_more")
+            enabled("more_save_sound")
+            click("more_save_sound")
+            click("sound_cancel")
+            tracks.leave()
+            waitForIdle()
+            importThread.held = true
+            tracks.openProject("Jam")
+            waitForIdle()
+            text("tracks_info", "Finding the notes… 0%")
+            enabled("tracks_back")
+            disabled("tracks_save", "tracks_add", "tracks_undo", "tracks_more")
+            click("tracks_back")
+            assertTrue(state.tracks.isEmpty())
+            importThread.release()
+        }
+    }
+
     @Test
     fun aMissingSoundIsSaidAfterWhereItWasSaved() = onTheWindow(open = listOf("guitar_E2", "sax solo")) { ui ->
         with(ui) {

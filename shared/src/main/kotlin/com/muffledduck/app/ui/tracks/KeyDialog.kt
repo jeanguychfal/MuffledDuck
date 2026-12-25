@@ -87,7 +87,7 @@ internal fun KeyDialog(
                     }
                 }
                 if (instrument.transposes) {
-                    val written = (tonic + instrument.transpositionSemitones) % NOTES_IN_AN_OCTAVE
+                    val written = (tonic + instrument.transpositionSemitones).mod(NOTES_IN_AN_OCTAVE)
                     Text(
                         phrase(Phrases.concertHint, keyName(MusicalKey(written, minor))),
                         modifier = Modifier.padding(top = 8.dp)

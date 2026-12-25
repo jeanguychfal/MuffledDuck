@@ -68,7 +68,7 @@ private val ROW = 48.dp
 private val LEVEL_WIDTH = 52.dp
 
 /** Above this text size, the level has a line of its own: beside the other controls, its slider would be too short. */
-private const val LARGE_TEXT = 1.3f
+internal const val LARGE_TEXT = 1.3f
 
 /** A button that is held repeats after this, then 10 times a second. */
 private const val REPEAT_DELAY_MS = 400L
@@ -81,9 +81,10 @@ private const val NUDGE = TICKS_PER_SECOND / 100L
 private val LEVELS = -30f..12f
 
 /**
- * The start, the level, Mute and ✕ of the current track, or the four edits while a part of it is selected. In portrait
- * it has the same height in both cases, so that nothing jumps. In [landscape] it is a column that also holds the name
- * and This track only. [dragged] is where a dragged track is shown.
+ * The start, the level, Mute, Autotune and ✕ of the current track, the four edits while a part of it is selected, or the
+ * controls of its autotune while they are open. In portrait it has the same height in all cases, so that nothing jumps.
+ * In [landscape] it is a column that also holds the name and This track only. [dragged] is where a dragged track is
+ * shown. [a4Hz] is the tuning of the settings, and [onKey] asks for the key of the autotune.
  */
 @Composable
 internal fun TrackPanel(
@@ -92,6 +93,8 @@ internal fun TrackPanel(
     dragged: Long?,
     landscape: Boolean,
     onTypeTime: (Int) -> Unit,
+    a4Hz: Float,
+    onKey: () -> Unit,
 ) {
     val track = state.current ?: return
     val start = dragged ?: track.start
@@ -107,9 +110,14 @@ internal fun TrackPanel(
             if (state.tracks.size > 1) {
                 OnlySwitch(tracks, state)
             }
-            if (selecting) {
+            if (state.autotuneOpen) {
+                key(track.id) {
+                    AutotuneColumn(tracks, state, track, a4Hz, onKey)
+                }
+            } else if (selecting) {
                 Edits(tracks, state)
                 Unselect(tracks, state)
+                AutotuneButton(tracks, state, track, a4Hz)
             } else {
                 key(track.id) {
                     Text(phrase(Phrases.mixStart), style = MaterialTheme.typography.bodyMedium)
@@ -122,6 +130,7 @@ internal fun TrackPanel(
                             RemoveButton(tracks, state, track)
                         }
                     }
+                    AutotuneButton(tracks, state, track, a4Hz)
                 }
             }
         }
@@ -129,42 +138,55 @@ internal fun TrackPanel(
     }
     val placing = @Composable {
         key(track.id) {
-            PlacingRows(tracks, state, track, start, onTypeTime)
+            PlacingRows(tracks, state, track, start, onTypeTime, a4Hz)
         }
     }
     val editing = @Composable {
         Column(Modifier.fillMaxWidth()) {
             Box(Modifier.heightIn(min = ROW), contentAlignment = Alignment.CenterStart) { Edits(tracks, state) }
-            Box(Modifier.heightIn(min = ROW), contentAlignment = Alignment.CenterStart) { Unselect(tracks, state) }
+            Box(Modifier.heightIn(min = ROW), contentAlignment = Alignment.CenterStart) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Unselect(tracks, state)
+                    AutotuneButton(tracks, state, track, a4Hz)
+                }
+            }
         }
     }
-    AsTallAsBoth(
-        shown = if (selecting) editing else placing,
-        other = if (selecting) placing else editing,
+    val tuning = @Composable {
+        key(track.id) {
+            AutotuneRows(tracks, state, track, a4Hz, onKey)
+        }
+    }
+    val shown = if (state.autotuneOpen) tuning else if (selecting) editing else placing
+    AsTallAsAll(
+        shown = shown,
+        others = listOf(placing, editing, tuning).filter { it !== shown },
         modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp).testTag("tracks_panel"),
     )
 }
 
-/** [shown], with the height that the taller of it and [other] needs; [other] is only measured. */
+/** [shown], with the height that the tallest of it and [others] needs; those are only measured. */
 @Composable
-private fun AsTallAsBoth(shown: @Composable () -> Unit, other: @Composable () -> Unit, modifier: Modifier) {
+private fun AsTallAsAll(shown: @Composable () -> Unit, others: List<@Composable () -> Unit>, modifier: Modifier) {
     Layout(
         content = {
             Box { shown() }
-            Box(Modifier.clearAndSetSemantics {}) { other() }
+            for (other in others) {
+                Box(Modifier.clearAndSetSemantics {}) { other() }
+            }
         },
         modifier = modifier,
     ) { measurables, constraints ->
         val loose = constraints.copy(minHeight = 0)
-        val first = measurables[0].measure(loose)
-        val second = measurables[1].measure(loose)
-        layout(first.width, maxOf(first.height, second.height)) {
+        val sizes = measurables.map { it.measure(loose) }
+        val first = sizes.first()
+        layout(first.width, sizes.maxOf { it.height }) {
             first.place(0, 0)
         }
     }
 }
 
-/** Without a selection, in portrait: the start on one row, the level, Mute and ✕ on the other. */
+/** Without a selection, in portrait: the start and ✕ on one row, the level, Mute and Autotune on the other. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun PlacingRows(
@@ -173,25 +195,20 @@ private fun PlacingRows(
     track: Track,
     start: Long,
     onTypeTime: (Int) -> Unit,
+    a4Hz: Float,
 ) {
     Column(Modifier.fillMaxWidth()) {
         FlowRow(Modifier.fillMaxWidth().heightIn(min = ROW)) {
             val middle = Modifier.align(Alignment.CenterVertically)
-            Text(
-                phrase(Phrases.mixStart),
-                modifier = middle.padding(end = 8.dp),
-                style = MaterialTheme.typography.bodyMedium,
-            )
             Box(middle) { Stepper(tracks, state, track, start, onTypeTime) }
             Box(middle.padding(start = 8.dp)) { StartHere(tracks, state, track) }
+            Box(middle.weight(1f), contentAlignment = Alignment.CenterEnd) { RemoveButton(tracks, state, track) }
         }
         if (LocalDensity.current.fontScale > LARGE_TEXT) {
             LevelColumn(tracks, state, track)
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 MuteButton(tracks, state, track)
-                Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End) {
-                    RemoveButton(tracks, state, track)
-                }
+                AutotuneButton(tracks, state, track, a4Hz)
             }
         } else {
             val level = rememberLevel(state, track)
@@ -199,7 +216,7 @@ private fun PlacingRows(
                 LevelValue(level.shown, Modifier.widthIn(min = LEVEL_WIDTH))
                 LevelSlider(tracks, state, track, level, Modifier.weight(1f).padding(horizontal = 8.dp))
                 MuteButton(tracks, state, track)
-                RemoveButton(tracks, state, track)
+                Box(Modifier.padding(start = 4.dp)) { AutotuneButton(tracks, state, track, a4Hz) }
             }
         }
     }

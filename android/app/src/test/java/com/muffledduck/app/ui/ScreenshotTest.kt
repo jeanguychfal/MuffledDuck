@@ -36,8 +36,10 @@ import com.muffledduck.app.edit.PartlyRead
 import com.muffledduck.app.fakes.FakePickedSound
 import com.muffledduck.app.fakes.FakeRecorderEngine
 import com.muffledduck.app.fakes.FakeRecordingSharer
+import com.muffledduck.app.fakes.pitchMap
 import com.muffledduck.app.record.RecordController
 import com.muffledduck.app.model.Instrument
+import com.muffledduck.app.tracks.MusicalKey
 import com.muffledduck.app.tracks.TrackEngine
 import com.muffledduck.app.tracks.TICKS_PER_SECOND
 import com.muffledduck.app.tracks.SoundShape
@@ -653,7 +655,7 @@ class ScreenshotTest {
             CoroutineScope(Dispatchers.Unconfined), Dispatchers.Unconfined, postToMain = { it() },
             previewFile = app.preview,
             importEngine = app.importing, importCopies = app.importCopies, importDispatcher = Dispatchers.IO,
-            trackEngine = engine,
+            trackEngine = engine, pitchEngine = app.pitch,
         )
         record.start()
         return app to record
@@ -706,6 +708,8 @@ class ScreenshotTest {
         }
         compose.waitForIdle()
         compose.runOnUiThread { prepare(app, record) }
+        // The notes are found on a thread of their own.
+        compose.waitUntil(5000) { record.tracks.state.value.finding == null }
         compose.waitForIdle()
         for (tag in whole) {
             assertWhole(tag)
@@ -836,6 +840,106 @@ class ScreenshotTest {
             record.openTracks("sax solo", "drums")
             record.tracks.open(record.named("voice"))
         }
+
+    // Autotune (007, AC20).
+
+    private val panelOfAutotune = listOf("autotune_switch", "autotune_key", "autotune_done", "autotune_strength")
+
+    private fun tracksAutotune(size: String) = captureTracks(
+        "tracks_autotune_$size",
+        whole = listOf("tracks_back", "tracks_info", "navigator") + panelOfAutotune,
+    ) { _, record ->
+        record.openTracks("sax solo")
+        record.tracks.openAutotune(440f)
+    }
+
+    private fun tracksNoNote(size: String) = captureTracks(
+        "tracks_no_note_$size", whole = listOf("tracks_back", "tracks_info", "navigator") + panelOfAutotune,
+    ) { app, record ->
+        // 42 s at 48 kHz, as the guitar.
+        app.tracking.formats.keys.forEach {
+            app.pitch.maps[it] = pitchMap(recordedFrames = app.tracking.formats.getValue(it).numFrames, midis = emptyList())
+        }
+        record.openTracks()
+        record.tracks.openAutotune(440f)
+    }
+
+    private fun tracksFinding(size: String) {
+        val (app, record) = tracksApp()
+        compose.setContent {
+            MuffledDuckApp(
+                ToolContext(app.audio, app.store, record), onRequestMicPermission = {}, initialToolId = "edit",
+                tools = TRACKS_TOOLS,
+            )
+        }
+        compose.waitForIdle()
+        app.pitch.steps = 10
+        app.pitch.onStep = { step ->
+            if (step == 4) {
+                letGo.await(30, TimeUnit.SECONDS)
+            }
+        }
+        compose.runOnUiThread {
+            record.openTracks()
+            record.tracks.openAutotune(440f)
+        }
+        compose.waitUntil(5000) { record.tracks.state.value.finding == 40 }
+        compose.waitForIdle()
+        for (tag in listOf("tracks_info", "autotune_done", "navigator")) {
+            assertWhole(tag)
+        }
+        captureRoot("tracks_finding_$size")
+    }
+
+    @OptIn(ExperimentalRoborazziApi::class)
+    private fun tracksKey(size: String) {
+        val (app, record) = tracksApp()
+        app.store.update { it.copy(instrument = Instrument.TenorSax) }
+        compose.setContent {
+            MuffledDuckApp(
+                ToolContext(app.audio, app.store, record), onRequestMicPermission = {}, initialToolId = "edit",
+                tools = TRACKS_TOOLS,
+            )
+        }
+        compose.waitForIdle()
+        compose.runOnUiThread { record.openTracks() }
+        compose.runOnUiThread { record.tracks.openAutotune(440f) }
+        compose.waitUntil(5000) { record.tracks.state.value.finding == null }
+        compose.runOnUiThread { record.tracks.setKey(MusicalKey(0, minor = false), 440f) }
+        compose.onNodeWithTag("autotune_key").performClick()
+        compose.waitForIdle()
+        for (tag in listOf("key_ok", "key_cancel")) {
+            compose.onNodeWithTag(tag).assertIsDisplayed()
+        }
+        captureScreenRoboImage("build/outputs/roborazzi/tracks_key_$size.png")
+    }
+
+    private fun tracksAutotuneLargeText(size: String) =
+        captureTracks("tracks_autotune_large_text_$size", waveform = null, largeText = true) { _, record ->
+            record.openTracks("sax solo")
+            record.tracks.openAutotune(440f)
+        }
+
+    @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
+    fun tracksAutotuneSmallPortrait() = tracksAutotune("small_portrait")
+    @Test @Config(qualifiers = RecordToolTest.SMALL_LANDSCAPE)
+    fun tracksAutotuneSmallLandscape() = tracksAutotune("small_landscape")
+    @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
+    fun tracksNoNoteSmallPortrait() = tracksNoNote("small_portrait")
+    @Test @Config(qualifiers = RecordToolTest.SMALL_LANDSCAPE)
+    fun tracksNoNoteSmallLandscape() = tracksNoNote("small_landscape")
+    @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
+    fun tracksFindingSmallPortrait() = tracksFinding("small_portrait")
+    @Test @Config(qualifiers = RecordToolTest.SMALL_LANDSCAPE)
+    fun tracksFindingSmallLandscape() = tracksFinding("small_landscape")
+    @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
+    fun tracksKeySmallPortrait() = tracksKey("small_portrait")
+    @Test @Config(qualifiers = RecordToolTest.SMALL_LANDSCAPE)
+    fun tracksKeySmallLandscape() = tracksKey("small_landscape")
+    @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
+    fun tracksAutotuneLargeTextSmallPortrait() = tracksAutotuneLargeText("small_portrait")
+    @Test @Config(qualifiers = RecordToolTest.SMALL_LANDSCAPE)
+    fun tracksAutotuneLargeTextSmallLandscape() = tracksAutotuneLargeText("small_landscape")
 
     @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
     fun tracksOneSmallPortrait() = tracksOne("small_portrait")

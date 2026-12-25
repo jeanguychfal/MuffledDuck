@@ -303,7 +303,7 @@ private fun RowMenu(
             val importing by record.importer.state.collectAsState()
             val window by record.tracks.state.collectAsState()
             val used by record.tracks.used.collectAsState()
-            val canEdit = remember(take.phase, importing.phase, window.exporting, window.opening, window.busy) {
+            val canEdit = remember(take.phase, importing.phase, window.exporting, window.opening, window.busy, window.finding) {
                 record.canEdit()
             }
             val free = recording.file !in used

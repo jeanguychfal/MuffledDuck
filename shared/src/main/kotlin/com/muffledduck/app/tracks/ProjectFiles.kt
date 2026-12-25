@@ -112,7 +112,8 @@ class ProjectFiles internal constructor(
 
     /** The facts of a save that would copy [recordings]. */
     internal fun nameFacts(recordings: List<Recording>): NameFacts {
-        val files = recordings.map { it.file }.distinct()
+        // What is not there will not be copied.
+        val files = recordings.map { it.file }.distinct().filter { it.isFile }
         // Every entry but an empty folder, which a save uses.
         val taken = folder.list().orEmpty().filter { name ->
             val entry = File(folder, name)

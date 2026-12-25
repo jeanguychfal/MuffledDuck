@@ -11,6 +11,7 @@ import com.muffledduck.app.record.Recording
 import com.muffledduck.app.record.RecordingNames
 import com.muffledduck.app.record.RecordingStore
 import java.io.File
+import java.util.Locale
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -646,7 +647,7 @@ class TracksController(
         _state.value = if (s.blocked || s.question != null) {
             s
         } else {
-            val taken = facts.taken + files().neededNames()
+            val taken = (facts.taken + files().neededNames()).distinctBy { it.lowercase(Locale.ROOT) }
             val proposed = work.proposedName(s.tracks, taken)
             s.copy(naming = Naming(proposed, facts.soundCount, facts.bytes, then, taken))
         }

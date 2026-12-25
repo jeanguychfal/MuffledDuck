@@ -331,6 +331,7 @@ class ProjectWindowTest {
         assertArrayEquals(guitar.file.readBytes(), state.tracks[0].recording.file.readBytes())
         assertEquals(listOf("Jam"), names())
         assertFalse("nothing left to lose", safety.exists())
+        assertTrue("no percentage for a short save", percentages.all { it == null })
     }
 
     @Test
@@ -555,7 +556,10 @@ class ProjectWindowTest {
         open()
         add(sax)
         sax.file.delete()
-        saveFirst()
+        save()
+        assertEquals("what is not there is not copied", 1, state.naming!!.soundCount)
+        tracks.saveNamed("Jam")
+        run()
         assertEquals("Jam", state.savedAs)
         assertEquals(TracksProblem.SoundGone(SAX), state.problem)
         assertEquals(2, document().tracks.size)
@@ -892,7 +896,8 @@ class ProjectWindowTest {
         val waiting = safety.readBytes()
         // A leftover of the project that the copy names, as a Replace would leave it.
         val leftover = File(File(projects, "Jam"), "old.wav").apply { writeText("made by the app") }
-        val written = document().copy(leftovers = listOf(OwnedFile("old.wav", leftover.length(), leftover.lastModified())))
+        val made = OwnedFile("old.wav", leftover.length(), leftover.lastModified())
+        val written = document().copy(leftovers = listOf(made))
         projectFile().writeBytes(ProjectText.write(written, TextKind.Project))
 
         start()
@@ -911,6 +916,62 @@ class ProjectWindowTest {
         open(drums)
         leave()
         assertArrayEquals(waiting, safety.readBytes())
+    }
+
+    @Test
+    fun aNameThatTheWaitingWorkNeedsIsRefusedThoughItsFolderIsGone() {
+        savedJam()
+        openProject()
+        change()
+        pass(1_000)
+        File(projects, "Jam").deleteRecursively()
+        start()
+        open(drums)
+        change()
+        save()
+        assertTrue("Jam" in state.naming!!.taken)
+        tracks.saveNamed("jam")
+        run()
+        assertNotNull(state.naming)
+        assertFalse(File(projects, "jam").exists())
+    }
+
+    @Test
+    fun duringATakeNothingIsSavedOrOpened() {
+        savedJam()
+        openProject()
+        change()
+        record.record()
+        run()
+        tracks.save()
+        tracks.saveAs()
+        tracks.openProject("Jam")
+        record.projects.delete(record.projects.state.value.projects!!.single())
+        run()
+        assertNull(state.naming)
+        assertFalse(state.saving)
+        assertFalse(state.opening)
+        assertEquals(0, document().tracks[0].levelDb)
+        record.stop()
+        run()
+    }
+
+    /** The question is asked while an edit is worked out, which then changes nothing. */
+    @Test
+    fun saveWithNothingToSaveAfterAllGoesOn() {
+        savedJam()
+        openProject()
+        tracks.select(FrameRange(0, RATE))
+        engine.editSucceeds = false
+        tracks.apply(EditKind.FadeIn)
+        tracks.leave()
+        assertEquals(Question.Leave("Jam", Target.Close), state.question)
+        tracks.answer(Answer.Save)
+        assertNotNull("not while the edit is worked out", state.question)
+        run()
+        answer(Answer.Save)
+        assertClosed()
+        assertEquals("only the save of savedJam", 1, disk.operations.count { it == "write save.muffledduck" })
     }
 
     @Test
@@ -942,7 +1003,8 @@ class ProjectWindowTest {
     fun closingTheWindowDeletesTheLeftoversOfTheProjectOnceTheCopyIsGone() {
         savedJam()
         val leftover = File(File(projects, "Jam"), "old.wav").apply { writeText("made by the app") }
-        val written = document().copy(leftovers = listOf(OwnedFile("old.wav", leftover.length(), leftover.lastModified())))
+        val made = OwnedFile("old.wav", leftover.length(), leftover.lastModified())
+        val written = document().copy(leftovers = listOf(made))
         projectFile().writeBytes(ProjectText.write(written, TextKind.Project))
         openProject()
         change()

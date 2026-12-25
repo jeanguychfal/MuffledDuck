@@ -287,7 +287,7 @@ internal class ProjectSession(
     fun refused(program: Program): Boolean {
         val part = program.parts.find { it.file in unopened } ?: return false
         log("tracks: a sound cannot be read")
-        window.state = window.state.copy(problem = TracksProblem.SoundGone(part.name))
+        window.state = window.state.copy(problem = TracksProblem.SoundGone(part.name), savedAs = null)
         return true
     }
 

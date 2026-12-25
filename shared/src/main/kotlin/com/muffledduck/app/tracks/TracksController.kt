@@ -96,7 +96,11 @@ class TracksController(
             }
 
             override fun onStopped(problem: TracksProblem?) {
-                _state.value = _state.value.copy(playing = false, problem = problem ?: _state.value.problem)
+                val s = _state.value
+            // "Saved in" is not said beside what failed afterwards.
+            _state.value = s.copy(
+                playing = false, problem = problem ?: s.problem, savedAs = s.savedAs.takeIf { problem == null },
+            )
             }
 
             override fun onTurnedDown(db: Int) {
@@ -851,7 +855,8 @@ class TracksController(
     private fun failedEdit(track: Track, gone: Boolean) {
         log(if (gone) "tracks: a sound cannot be read" else "tracks: an edit failed")
         val s = _state.value.copy(busy = false)
-        _state.value = if (gone) s.copy(problem = TracksProblem.SoundGone(track.recording.name)) else s
+        _state.value =
+            if (gone) s.copy(problem = TracksProblem.SoundGone(track.recording.name), savedAs = null) else s
     }
 
     private fun edited(track: Track, edit: Edit, shape: SoundShape) {

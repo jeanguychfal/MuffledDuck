@@ -230,7 +230,7 @@ Nothing to convert, move or lose. The recordings stay where they are, and the li
 ## New texts
 
 Projects · Show all *n* · *n* tracks · Not saved: *name*, *n* tracks · Continue · Discard · Saving… · Saved in *name*. · *name* · changes not saved · Save as a project · Save as… · Export… · Save this sound… · Save *name* with its edits · Save a copy · Replace it in this project ·
-Another track uses this sound. · Save the project first. · In this project · In *name* · Recordings · Remove unused sounds · Don't save · Another project has this name. · Windows reserves this name. Choose another. · Saving… *n* % · This sound is too loud to be saved with its edits. Use Export. · Delete its folder in Windows. · The project could not be changed. Another program may be using its files. · the texts, questions and messages quoted above. Spoken only: "Open project *name*, *n* tracks", "More actions for the tracks".
+Another track uses this sound. · Save the project first. · In this project · In *name* · Recordings · Remove unused sounds · Don't save · Another project has this name. · Windows reserves this name. Choose another. · Saving… *n* % · This sound is too loud to be saved with its edits. Use Export. · Delete its folder in Windows. · The project could not be changed. Another program may be using its files. · the texts, questions and messages quoted above · Another sound has this name. Spoken only: "Open project *name*, *n* tracks", "More actions for the tracks".
 
 Changed: the note of Export is now "Makes one audio file, in your recordings." The two questions lose "What was not exported is lost."
 

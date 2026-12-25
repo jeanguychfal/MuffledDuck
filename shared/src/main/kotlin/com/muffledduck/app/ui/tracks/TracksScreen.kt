@@ -2,10 +2,13 @@ package com.muffledduck.app.ui.tracks
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -31,10 +34,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.testTag
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -72,6 +82,9 @@ private val LEAST_LARGE = 140.dp
 
 private val PANEL_WIDTH = 208.dp
 
+/** Of a project's name, what "changes not saved" leaves beside it, at least: so many times the height of its letters. */
+private const val NAME_LEAST = 5
+
 /**
  * The window of the tracks (design 005): the bar, the second line, the tracks, the navigator, the large view, ▶ and the
  * panel, which is below in portrait and beside in [landscape]. The picker lies over it, and its questions above all. It
@@ -85,12 +98,18 @@ internal fun TracksScreen(context: ToolContext, landscape: Boolean) {
     var dragged by remember { mutableStateOf<Long?>(null) }
     var exportAsked by rememberSaveable(key = "tracks_export") { mutableStateOf(false) }
     var timeAsked by rememberSaveable(key = "tracks_time") { mutableStateOf<Int?>(null) }
+    var soundAsked by rememberSaveable(key = "tracks_sound") { mutableStateOf<Int?>(null) }
     // As in ForgetDialogs, while the first recording is being opened.
     if (state.tracks.isEmpty()) {
         LaunchedEffect(Unit) {
             exportAsked = false
             timeAsked = null
+            soundAsked = null
         }
+    }
+    // Where there are projects, a take closes the dialogs (006).
+    if (state.blocked && state.hasProjects) {
+        LaunchedEffect(Unit) { exportAsked = false }
     }
     val picking = state.picked != null
     if (state.tracks.isNotEmpty() || state.opening) {
@@ -101,7 +120,11 @@ internal fun TracksScreen(context: ToolContext, landscape: Boolean) {
         val window = if (picking) Modifier.fillMaxSize().clearAndSetSemantics {} else Modifier.fillMaxSize()
         Box(window) {
             val bar = @Composable { time: @Composable () -> Unit ->
-                TopBar(context, state, time, onExport = { exportAsked = true })
+                TopBar(
+                    context, state, landscape, time,
+                    onExport = { exportAsked = true },
+                    onSaveSound = { soundAsked = state.currentId },
+                )
             }
             val panel = @Composable {
                 TrackPanel(tracks, state, dragged, landscape, onTypeTime = { timeAsked = it })
@@ -163,6 +186,14 @@ internal fun TracksScreen(context: ToolContext, landscape: Boolean) {
     if (exportAsked && state.tracks.isNotEmpty()) {
         ExportDialog(context, state, onDismiss = { exportAsked = false })
     }
+    val sound = soundAsked
+    if (sound != null && state.tracks.isNotEmpty()) {
+        SoundDialog(tracks, state, sound, onDismiss = { soundAsked = null })
+    }
+    val naming = state.naming
+    if (naming != null) {
+        NameDialog(tracks, state, naming)
+    }
     Questions(tracks, state)
 }
 
@@ -174,9 +205,11 @@ internal fun TracksScreen(context: ToolContext, landscape: Boolean) {
 internal fun ForgetDialogs() {
     var exportAsked by rememberSaveable(key = "tracks_export") { mutableStateOf(false) }
     var timeAsked by rememberSaveable(key = "tracks_time") { mutableStateOf<Int?>(null) }
+    var soundAsked by rememberSaveable(key = "tracks_sound") { mutableStateOf<Int?>(null) }
     LaunchedEffect(Unit) {
         exportAsked = false
         timeAsked = null
+        soundAsked = null
     }
 }
 
@@ -233,16 +266,25 @@ private fun Shares(
     }
 }
 
-/** ←, then what [time] puts beside it, and at the end Add a track, Undo and Export: on two lines where one is short. */
+/**
+ * ←, then what [time] puts beside it, and at the end Add a track, Undo and Export: on two lines where one is short.
+ * Where there are projects, Save is in the place of Export, which is in the ⋮ after it.
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun TopBar(context: ToolContext, state: TracksState, time: @Composable () -> Unit, onExport: () -> Unit) {
+private fun TopBar(
+    context: ToolContext,
+    state: TracksState,
+    landscape: Boolean,
+    time: @Composable () -> Unit,
+    onExport: () -> Unit,
+    onSaveSound: () -> Unit,
+) {
     val tracks = context.record.tracks
-    Row(
-        Modifier.fillMaxWidth().padding(start = 4.dp, end = 12.dp, top = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        val leaves = !state.blocked && !state.exporting
+    val projects = state.hasProjects
+    val bar = Modifier.fillMaxWidth().padding(start = 4.dp, end = if (projects) 4.dp else 12.dp, top = 4.dp)
+    val back = @Composable {
+        val leaves = !state.blocked && !state.exporting && !state.saving
         IconAction(phrase(Phrases.tracksClose), "tracks_back", leaves, tracks::leave) { color ->
             val line = 2.dp.toPx()
             val tip = Offset(0f, size.height / 2)
@@ -250,32 +292,45 @@ private fun TopBar(context: ToolContext, state: TracksState, time: @Composable (
             drawLine(color, tip, Offset(size.width / 2, 0f), line)
             drawLine(color, tip, Offset(size.width / 2, size.height), line)
         }
-        time()
-        if (state.tracks.isNotEmpty()) {
-            FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
-                OutlinedButton(
-                    onClick = {
-                        context.record.importer.clearMessage()
-                        tracks.openPicker()
-                    },
-                    enabled = state.canAdd,
-                    contentPadding = NARROW_PADDING,
-                    modifier = Modifier.testTag("tracks_add"),
+    }
+    // With ⋮ after them, closer and narrower: at 360 dp they stay on one line, also while Save reads "Saving…".
+    val between = if (projects) 4.dp else 8.dp
+    val padding = if (projects) PaddingValues(horizontal = 8.dp) else NARROW_PADDING
+    val buttons = @Composable { modifier: Modifier ->
+        FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(between, Alignment.End)) {
+            OutlinedButton(
+                onClick = {
+                    context.record.importer.clearMessage()
+                    tracks.openPicker()
+                },
+                enabled = state.canAdd,
+                contentPadding = padding,
+                modifier = Modifier.testTag("tracks_add"),
+            ) {
+                Text(phrase(Phrases.tracksAdd))
+            }
+            OutlinedButton(
+                onClick = tracks::undo,
+                enabled = state.canUndo,
+                contentPadding = padding,
+                modifier = Modifier.testTag("tracks_undo"),
+            ) {
+                Text(phrase(Phrases.editUndo))
+            }
+            if (projects) {
+                Button(
+                    onClick = tracks::save,
+                    enabled = state.canSave,
+                    contentPadding = padding,
+                    modifier = Modifier.testTag("tracks_save"),
                 ) {
-                    Text(phrase(Phrases.tracksAdd))
+                    Text(phrase(if (state.saving) Phrases.saveWorking else Phrases.renameSave))
                 }
-                OutlinedButton(
-                    onClick = tracks::undo,
-                    enabled = state.canUndo,
-                    contentPadding = NARROW_PADDING,
-                    modifier = Modifier.testTag("tracks_undo"),
-                ) {
-                    Text(phrase(Phrases.editUndo))
-                }
+            } else {
                 Button(
                     onClick = onExport,
                     enabled = state.canExport,
-                    contentPadding = NARROW_PADDING,
+                    contentPadding = padding,
                     modifier = Modifier.testTag("tracks_export"),
                 ) {
                     Text(phrase(if (state.exporting) Phrases.tracksExporting else Phrases.tracksExport))
@@ -283,13 +338,51 @@ private fun TopBar(context: ToolContext, state: TracksState, time: @Composable (
             }
         }
     }
+    val more = @Composable {
+        if (projects && state.tracks.isNotEmpty()) {
+            MoreMenu(state, onExport, onSaveSound, onSaveAs = tracks::saveAs)
+        }
+    }
+    val fontScale = LocalDensity.current.fontScale
+    BoxWithConstraints {
+        // With large text in a narrow window, there is too little room for the buttons beside the time: they go under
+        // it, on the whole width. Without projects the bar is as it was.
+        if (projects && landscape && maxWidth < 200.dp + 225.dp * fontScale) {
+            Column(bar) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    back()
+                    time()
+                    Spacer(Modifier.weight(1f))
+                    more()
+                }
+                if (state.tracks.isNotEmpty()) {
+                    buttons(Modifier.fillMaxWidth())
+                }
+            }
+        } else {
+            Row(bar, verticalAlignment = Alignment.CenterVertically) {
+                back()
+                time()
+                if (state.tracks.isNotEmpty()) {
+                    buttons(Modifier.weight(1f))
+                    more()
+                }
+            }
+        }
+    }
 }
 
-/** The first that applies: a take, opening, an error, exported, too loud, the selection, the hint. */
+/**
+ * The first that applies: a take, opening, how far a long save or an export is, an error, saved or exported, too loud,
+ * the selection, then the project and whether it has changes, or without one the hint.
+ */
 @Composable
 private fun SecondLine(state: TracksState) {
     val problem = state.problem
     val exported = state.exportedAs
+    val saved = state.savedAs?.let { phrase(Phrases.saveDone, it) }
+    val percent = state.savingPercent.takeIf { state.saving }
+    val project = state.project
     val turnedDown = if (state.turnedDownDb > 0) phrase(Phrases.tracksTurnedDown, state.turnedDownDb) else null
     val selection = state.selection
     val track = state.current
@@ -298,37 +391,105 @@ private fun SecondLine(state: TracksState) {
         phrase(Phrases.stopToEdit)
     } else if (state.opening) {
         phrase(Phrases.editorOpening)
+    } else if (percent != null) {
+        phrase(Phrases.saveWorkingPercent, percent)
+    } else if (state.exporting && state.hasProjects) {
+        // Export is in ⋮ there: no button of the bar can say it.
+        phrase(Phrases.tracksExporting)
     } else if (problem != null) {
         color = if (problem == TracksProblem.NotSaved) TunerColors.Off else MaterialTheme.colorScheme.error
-        when (problem) {
+        val message = when (problem) {
             TracksProblem.CannotPlay -> phrase(Phrases.playbackFailed)
             TracksProblem.NotSaved -> phrase(Phrases.editorNotSaved)
             is TracksProblem.SoundGone -> phrase(Phrases.tracksSoundGone, problem.name)
             TracksProblem.TooLoud -> phrase(Phrases.soundTooLoud)
             is TracksProblem.ProjectNewer -> phrase(Phrases.projectNewer, problem.name)
         }
+        // A save with a sound whose file is missing says both.
+        listOfNotNull(saved.takeIf { problem is TracksProblem.SoundGone }, message).joinToString(" ")
     } else if (state.cannotOpen.isNotEmpty()) {
         color = MaterialTheme.colorScheme.error
         phrase(Phrases.tracksCannotOpen, state.cannotOpen.joinToString(", "))
     } else if (exported != null) {
         listOfNotNull(phrase(Phrases.tracksExportedAs, exported), turnedDown).joinToString(" ")
+    } else if (saved != null) {
+        listOfNotNull(saved, turnedDown).joinToString(" ")
     } else if (turnedDown != null) {
         turnedDown
     } else if (selection != null && track != null) {
         val first = track.start + TimeLine.ticks(selection.first, track.sampleRate)
         val end = track.start + TimeLine.ticks(selection.end, track.sampleRate)
         phrase(Phrases.editorSelected, TimeLine.text(first), TimeLine.text(end))
+    } else if (project != null) {
+        ProjectLine(project, state.unsaved)
+        return
     } else {
         color = dimColor()
         phrase(if (state.tracks.size > 1) Phrases.tracksHintSeveral else Phrases.tracksHintOne)
     }
     Text(
         text,
-        modifier = Modifier.fillMaxWidth().padding(start = EDGE, end = 8.dp, bottom = 4.dp).testTag("tracks_info"),
-        // Without the spacing of the letters, the longest hint stays on one line of a 360 dp screen on the PC too.
-        style = MaterialTheme.typography.bodyMedium.copy(letterSpacing = 0.sp),
+        modifier = Modifier.secondLine().testTag("tracks_info"),
+        style = secondLineStyle(),
         color = color,
     )
+}
+
+private fun Modifier.secondLine(): Modifier =
+    fillMaxWidth().padding(start = EDGE, end = 8.dp, bottom = 4.dp)
+
+/** Without the spacing of the letters, the longest hint stays on one line of a 360 dp screen on the PC too. */
+@Composable
+private fun secondLineStyle(): TextStyle = MaterialTheme.typography.bodyMedium.copy(letterSpacing = 0.sp)
+
+/**
+ * The project, and whether it has changes. It is permanent, so it takes one line: a long name ends with an ellipsis,
+ * and that there are changes stays whole. Only where that would leave less of the name than [NAME_LEAST] letters are
+ * high, as with large text on a narrow screen, it goes under the name. The whole line is what is spoken.
+ */
+@Composable
+private fun ProjectLine(name: String, unsaved: Boolean) {
+    val style = secondLineStyle()
+    val color = if (unsaved) MaterialTheme.colorScheme.onSurface else dimColor()
+    val spoken = if (unsaved) phrase(Phrases.saveNotSaved, name) else name
+    val changes = if (unsaved) phrase(Phrases.saveNotSaved, "") else null
+    BoxWithConstraints(Modifier.secondLine()) {
+        val measurer = rememberTextMeasurer()
+        val beside = changes == null || with(LocalDensity.current) {
+            val named = measurer.measure(name, style).size.width
+            val least = (style.fontSize.toPx() * NAME_LEAST).toInt()
+            measurer.measure(changes, style).size.width + minOf(named, least) <= constraints.maxWidth
+        }
+        val title = @Composable { modifier: Modifier ->
+            Text(
+                name,
+                modifier = modifier.clearAndSetSemantics {
+                    text = AnnotatedString(spoken)
+                    testTag = "tracks_info"
+                },
+                style = style,
+                color = color,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        // It is read with the name.
+        val silent = Modifier.clearAndSetSemantics { testTag = "tracks_info_changes" }
+        if (beside) {
+            Row {
+                // Laid out after what follows it: it gets what that leaves.
+                title(Modifier.weight(1f, fill = false))
+                if (changes != null) {
+                    Text(changes, modifier = silent, style = style, color = color, softWrap = false, maxLines = 1)
+                }
+            }
+        } else {
+            Column {
+                title(Modifier)
+                Text(changes.orEmpty().trim(), modifier = silent, style = style, color = color)
+            }
+        }
+    }
 }
 
 @Composable

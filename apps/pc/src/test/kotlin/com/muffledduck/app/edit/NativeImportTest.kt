@@ -127,11 +127,12 @@ class NativeImportTest {
             for (local in listOf(true, false)) {
                 lines.clear()
                 val before = source.readBytes()
+                val known = files()
 
                 val state = import(Chosen(source, local))
 
                 assertEquals(ImportState(), state)
-                val copy = record.recordings.value!!.first()
+                val copy = added(known)
                 assertTrue(copy.name, copy.name.startsWith(source.nameWithoutExtension))
                 val result = read(copy.file)
                 assertEquals(listOf(44_100, 1, 24), listOf(result.sampleRate, result.channels, result.bits))
@@ -181,7 +182,7 @@ class NativeImportTest {
             val bytes = source.readBytes()
             val most = temporary.newFile("93 ${source.name}").apply { writeBytes(bytes.copyOf(bytes.size * 93 / 100)) }
             val less = temporary.newFile("70 ${source.name}").apply { writeBytes(bytes.copyOf(bytes.size * 70 / 100)) }
-            val count = record.recordings.value!!.size
+            val known = files()
 
             val kept = import(Chosen(most, local = true))
 
@@ -192,7 +193,7 @@ class NativeImportTest {
             assertTrue("$partly", partly.framesStated in 64_000L..67_000L)
             assertTrue("$partly", partly.framesStated - partly.framesRead > 4_000)
             assertTrue("$partly", partly.framesRead * 10 >= partly.framesStated * 9)
-            val copy = record.recordings.value!!.first()
+            val copy = added(known)
             assertTrue(copy.name, copy.name.startsWith("93 "))
             assertEquals(partly.framesRead, read(copy.file).samples.size.toLong())
             assertNull(record.tracks.state.value.current)
@@ -200,7 +201,7 @@ class NativeImportTest {
             val refused = import(Chosen(less, local = true))
 
             assertEquals(source.name, ImportState(problem = ImportProblem.NotASound), refused)
-            assertEquals(count + 1, record.recordings.value!!.size)
+            assertEquals(known.size + 1, record.recordings.value!!.size)
             assertNoPartialFile()
         }
     }
@@ -349,6 +350,11 @@ class NativeImportTest {
         settle()
         return record.importer.state.value
     }
+
+    private fun files(): Set<File> = record.recordings.value!!.map { it.file }.toSet()
+
+    /** The only recording that is not in [known]. Not the first of the list: two quick imports can have the same date. */
+    private fun added(known: Set<File>): Recording = record.recordings.value!!.single { it.file !in known }
 
     private fun open(source: File, target: File): ImportSession =
         NativeImportEngine().open(source, target)!!.also { sessions.add(it) }

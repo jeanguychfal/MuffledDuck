@@ -1,7 +1,7 @@
 # Testing on a PC
 
 Two parts: [the MuffledDuck app on Windows](#the-muffledduck-app-on-windows), with the checks by hand on the
-PC and on the phone (those of the tracks and of the import apart, for each, and those of the autotune for both), then [the developer programs](#developer-programs) (tuner and spectrum).
+PC and on the phone (those of the tracks and of the import apart, for each, and those of the autotune and of Repeat for both), then [the developer programs](#developer-programs) (tuner and spectrum).
 
 ## The MuffledDuck app on Windows
 
@@ -176,6 +176,22 @@ notes. The two times above the notes say which part of the sound is in view.
       its bar is still there.
 - [ ] Turn the switch off: the bars are dimmed, a drag up or down on one does nothing, and the original is heard. On
       again: the corrections are back.
+
+### Repeat: checks by hand, on the PC and on the phone
+
+CI proves the joints on synthetic sounds only: how a loop of real playing turns is judged here, by ear. Do them on each,
+with headphones. Have a take of a few bars played or sung with a metronome in the headphones, so that the metronome is
+not in the take, and a take of one hand clap.
+
+- [ ] In the **Edit** tab, open the take and drag across one bar, from just before a beat to just before a beat. Zoom in
+      on both ends and move the grips there. Tap **Repeat**, then **+** until **Copies** reads 3: the bar is heard four
+      times with **▶**. **No click at any of the three joints**, also with the volume turned up.
+- [ ] Tap the beat along: the four bars stay in rhythm. If the loop limps, tap **Undo**, move an end by a little, and
+      **Repeat** again: note how many tries it takes until it turns in rhythm.
+- [ ] Tap **Done**, then **▶** from before the bar: the whole take, with no click where the copies begin and end.
+      Trim, cut or fade one copy: the others do not change.
+- [ ] The hand clap, without a selection: **Tools**, **Repeat**, **One every** 2 seconds, 4 copies. Each clap is as
+      sharp as the first, every 2 seconds, with silence between.
 
 ### Import: checks by hand on the PC
 

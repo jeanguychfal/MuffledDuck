@@ -620,6 +620,102 @@ class TracksTest {
         }
     }
 
+    /** Repeat (008): from the menu and from a selection, heard, exported, and the same from a saved project. */
+    @Test
+    fun aPartIsRepeatedHeardExportedAndSavedInAProject() {
+        recording("loop", 4 * RATE, 1_000_000)
+        val source = File(folder, "loop.wav")
+        val original = source.readBytes()
+        filesBefore = files() - "loop.wav"
+        val project = File(app.filesDir, "projects/Repeated")
+
+        try {
+            openEditTab().use { scenario ->
+                tap("edit_row_loop", "the window") { state().tracks.size == 1 && exists("waveform") }
+
+                // Without a selection, from the menu: the whole sound. Undo takes it back.
+                tap("tracks_tools", "the menu of the tools") { exists("tools_repeat") }
+                tap("tools_repeat", "a copy of the whole sound") { exists("repeat_done") && edits() == 1 }
+                assertEquals(8L * RATE, current().numFrames)
+                tap("tracks_undo", "the undo") { edits() == 0 && !exists("repeat_done") }
+
+                // The second second, twice more.
+                onMain { tracks.select(FrameRange(RATE.toLong(), 2L * RATE)) }
+                tap("tracks_repeat", "a copy of the part") { exists("repeat_done") && edits() == 1 }
+                tap("repeat_copies_plus", "a second copy") { state().repeat?.copies == 2 }
+                assertEquals(6L * RATE, current().numFrames)
+                assertEquals(FrameRange(RATE.toLong(), 4L * RATE), state().selection)
+
+                // The open tool survives a rotation.
+                val made = state()
+                rotate(scenario, ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE, "layout_landscape")
+                waitUntil("the tool in landscape") { exists("repeat_done") }
+                assertEquals(made, state())
+                rotate(scenario, ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, "layout_portrait")
+
+                // The part and its copies are what is heard.
+                val heardMs = AtomicLong()
+                val watching = CoroutineScope(Dispatchers.Unconfined)
+                watching.launch { record.playback.state.collect { if (it.playing) heardMs.set(it.durationMs) } }
+                compose.tapOn("play_loop")
+                poll("the copies heard to their end") { heardMs.get() > 0 && !state().playing }
+                watching.cancel()
+                assertNull(state().problem)
+                assertEquals(3_000.0, heardMs.get().toDouble(), 50.0)
+
+                tap("repeat_done", "the usual panel") { state().tool == null && !exists("repeat_done") }
+                assertNull(state().selection)
+                export()
+                waitUntil("the new recording") { state().exportedAs != null }
+                val saved = record.recordings.value!!.single { it.name == state().exportedAs }
+                assertEquals(6L * RATE, framesOf(saved.file))
+                val exported = saved.file.readBytes()
+                assertCopiesOfTheSecondSecond(original, exported)
+                assertArrayEquals("the original has changed", original, source.readBytes())
+
+                val edits = current().edits
+                onMain { tracks.save() }
+                waitUntil("the dialog of the name") { state().naming != null }
+                onMain { tracks.saveNamed("Repeated") }
+                waitUntil("the project saved") { !state().saving && state().savedAs == "Repeated" }
+                closeTheWindow()
+                onMain { tracks.openProject("Repeated") }
+                waitUntil("the project opened") { state().project == "Repeated" && exists("waveform") }
+                assertEquals(edits, current().edits)
+
+                export()
+                waitUntil("the second recording") { state().exportedAs != null }
+                val again = record.recordings.value!!.single { it.name == state().exportedAs }
+                assertArrayEquals("not the same file from the project", exported, again.file.readBytes())
+            }
+        } finally {
+            closeTheWindow()
+            project.deleteRecursively()
+        }
+    }
+
+    /**
+     * The sound of [exported] is that of [original] with its second second twice more after it, but for 5 ms at each
+     * joint. Both are files of the library: 44 bytes of header, then 3 bytes a frame.
+     */
+    private fun assertCopiesOfTheSecondSecond(original: ByteArray, exported: ByteArray) {
+        val joint = RATE / 200
+        fun ByteArray.frames(first: Int, end: Int) = copyOfRange(44 + 3 * first, 44 + 3 * end)
+        assertArrayEquals("before the copies", original.frames(0, 2 * RATE - joint), exported.frames(0, 2 * RATE - joint))
+        for (copy in 1..2) {
+            assertArrayEquals(
+                "copy $copy",
+                original.frames(RATE + joint, 2 * RATE - joint),
+                exported.frames((1 + copy) * RATE + joint, (2 + copy) * RATE - joint),
+            )
+        }
+        assertArrayEquals(
+            "after the copies",
+            original.frames(2 * RATE + joint, 4 * RATE),
+            exported.frames(4 * RATE + joint, 6 * RATE),
+        )
+    }
+
     /** Part 2: the drawing and the buttons of the notes, with the real library. */
     @Test
     fun aNoteIsCorrectedByHandHeardAndExported() {

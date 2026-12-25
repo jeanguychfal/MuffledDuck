@@ -28,3 +28,20 @@ data class Track(
     /** In ticks. */
     val end: Long get() = start + TimeLine.ticks(numFrames, sampleRate)
 }
+
+/** The frames of a sound of [recordedFrames] after its [edits]. Null: an edit is out of the sound. */
+internal fun lengthAfter(recordedFrames: Long, edits: List<Edit>): Long? {
+    var length = recordedFrames
+    for (edit in edits) {
+        val (first, end) = edit.range
+        if (first < 0 || end > length || first >= end) {
+            return null
+        }
+        length = when (edit.kind) {
+            EditKind.Trim -> end - first
+            EditKind.Cut -> length - (end - first)
+            EditKind.FadeIn, EditKind.FadeOut -> length
+        }
+    }
+    return length
+}

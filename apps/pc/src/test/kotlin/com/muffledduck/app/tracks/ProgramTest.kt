@@ -107,4 +107,23 @@ class ProgramTest {
         val moved = listOf(guitar, sax, drums.copy(start = 30 * SECOND, levelDb = 5))
         assertEquals(programOf(all, guitar, false, null), programOf(moved, guitar, false, null))
     }
+
+    @Test
+    fun aPartHasTheShownNameOfItsSound() {
+        val renamed = sax.copy(recording = sax.recording.copy(name = "sax solo"))
+        val program = checkNotNull(programOf(listOf(renamed), renamed, only = false, selection = null))
+        assertEquals("sax solo", program.parts.single().name)
+        assertEquals("sax", MixPart(File("sax.wav"), 48_000, 48_000, emptyList(), 0, 0).name)
+    }
+
+    @Test
+    fun theLengthAfterTheEditsOfASound() {
+        fun edit(kind: EditKind, first: Long, end: Long) = Edit(kind, FrameRange(first, end))
+        val all = listOf(edit(EditKind.Trim, 100, 900), edit(EditKind.Cut, 0, 200), edit(EditKind.FadeOut, 0, 600))
+        assertEquals(1_000L, lengthAfter(1_000, emptyList()))
+        assertEquals(600L, lengthAfter(1_000, all))
+        assertNull("past the end that the trim left", lengthAfter(1_000, all + edit(EditKind.FadeIn, 0, 601)))
+        assertNull(lengthAfter(1_000, listOf(edit(EditKind.Cut, -1, 5))))
+        assertNull(lengthAfter(1_000, listOf(edit(EditKind.Trim, 5, 5))))
+    }
 }

@@ -77,4 +77,62 @@ class TrackHistoryTest {
         assertTrue(history.isEmpty)
         assertEquals(emptySet<File>(), history.files)
     }
+
+    private fun recording(path: String) = Recording(path, File(path), 1, 1000)
+
+    @Test
+    fun movedChangesTheFilesOfTheTracksAndTheSoundsOfEveryStep() {
+        val old = track(1)
+        val other = track(2)
+        history.push(Step(listOf(old), 1, null))
+        history.push(Step(listOf(old, other), 2, FrameRange(0, 9), held = true, sounds = listOf(old.recording)))
+        val copy = recording("p/s1.wav")
+        history.moved(mapOf(old.recording.file to copy), listOf(copy))
+        val last = checkNotNull(history.pop())
+        assertEquals(listOf(old.copy(recording = copy), other), last.tracks)
+        assertEquals("added once", listOf(copy), last.sounds)
+        assertEquals(2, last.trackId)
+        assertEquals(FrameRange(0, 9), last.selection)
+        assertTrue(last.held)
+        val first = checkNotNull(history.pop())
+        assertEquals(listOf(old.copy(recording = copy)), first.tracks)
+        assertEquals("also before the sound was there", listOf(copy), first.sounds)
+    }
+
+    @Test
+    fun movedToTheFirstStepAcrossTwoSavesAndAReplace() {
+        val a = track(1)
+        val b = track(2)
+        history.push(Step(emptyList(), 1, null))
+        history.push(Step(listOf(a), 2, null))
+        // The first save: both recordings are copied.
+        val a1 = recording("p/a.wav")
+        val b1 = recording("p/b.wav")
+        history.moved(mapOf(a.recording.file to a1, b.recording.file to b1), listOf(a1, b1))
+        history.push(Step(listOf(a.copy(recording = a1), b.copy(recording = b1)), 1, null, sounds = listOf(a1, b1)))
+        // A Replace of a moves no file.
+        history.moved(emptyMap(), emptyList())
+        val replaced = recording("p/a (2).wav")
+        val d = track(3)
+        history.push(Step(listOf(a.copy(recording = replaced)), 3, null, sounds = listOf(replaced, b1)))
+        // The second save copies d.
+        val d1 = recording("p/d.wav")
+        history.moved(mapOf(d.recording.file to d1), listOf(d1))
+        val steps = generateSequence { history.pop() }.toList()
+        assertEquals(
+            listOf(listOf(replaced), listOf(a1, b1), listOf(a1), emptyList()),
+            steps.map { step -> step.tracks.map { it.recording } },
+        )
+        assertEquals(
+            listOf(listOf(replaced, b1, d1), listOf(a1, b1, d1), listOf(a1, b1, d1), listOf(a1, b1, d1)),
+            steps.map { it.sounds },
+        )
+    }
+
+    @Test
+    fun afterAMoveTheFormerFilesAreNoLongerUsed() {
+        history.push(Step(listOf(track(1)), 1, null))
+        history.moved(mapOf(File("s1.wav") to recording("p/s1.wav")), emptyList())
+        assertEquals(setOf(File("p/s1.wav")), history.files)
+    }
 }

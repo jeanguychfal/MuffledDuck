@@ -32,7 +32,7 @@ internal fun programOf(tracks: List<Track>, current: Track, only: Boolean, selec
         }
     }
     val parts = heard.map {
-        MixPart(it.recording.file, it.sampleRate, it.recordedFrames, it.edits, frame(it.start), it.levelDb)
+        MixPart(it.recording.file, it.sampleRate, it.recordedFrames, it.edits, frame(it.start), it.levelDb, name = it.recording.name)
     }
     return Program(parts, sampleRate, first, end)
 }

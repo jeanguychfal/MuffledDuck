@@ -425,4 +425,76 @@ class TrackPlayerTest {
         play(program())
         assertEquals(2, engine.writes.size)
     }
+
+    /** A copy of [file] in another folder, under another name. */
+    private fun copyOf(file: File, name: String): Recording {
+        val copy = file.copyTo(File(temporary.newFolder(), "$name.wav"))
+        return Recording(name, copy, copy.length(), 10_000)
+    }
+
+    @Test
+    fun afterASavePlayNeitherReadsNorWritesWithThePreviewReady() {
+        play(Program(listOf(part(guitar, levelDb = -3), part(sax)), RATE, 0, Long.MAX_VALUE))
+        tracks.pause()
+        val newGuitar = copyOf(guitar, "guitar (2)")
+        val newSax = copyOf(sax, "sax")
+        tracks.moved(mapOf(guitar to newGuitar, sax to newSax))
+        run()
+        guitar.delete()
+        sax.delete()
+        val moved = listOf(
+            part(newGuitar.file, levelDb = -3).copy(name = "guitar (2)"),
+            part(newSax.file).copy(name = "sax"),
+        )
+        play(Program(moved, RATE, 0, Long.MAX_VALUE))
+        assertPlayingThePreview()
+        assertEquals(1, engine.writes.size)
+        assertTrue(engine.reads.isEmpty())
+    }
+
+    @Test
+    fun movedRightAfterAPauseThePreparationThatEndedStillCounts() {
+        val moved = copyOf(guitar, "guitar")
+        play(program())
+        tracks.pause()
+        // Posted, not run yet: the next play comes after it on the same thread.
+        tracks.moved(mapOf(guitar to moved))
+        play(Program(listOf(part(moved.file, levelDb = -3).copy(name = "guitar")), RATE, 0, Long.MAX_VALUE))
+        assertEquals(1, engine.writes.size)
+    }
+
+    @Test
+    fun movedGivesUpTheRecordingThatThePlayerHeld() {
+        play(program(level = 0))
+        tracks.pause()
+        val moved = copyOf(guitar, "guitar")
+        tracks.moved(mapOf(guitar to moved))
+        run()
+        assertNull("the recording is free", player.file)
+        play(Program(listOf(part(moved.file)), RATE, 0, Long.MAX_VALUE))
+        assertEquals(moved.file, player.file)
+    }
+
+    @Test
+    fun movedLeavesWhatTheListPlays() {
+        play(program(level = 0))
+        tracks.pause()
+        playback.play(Recording("guitar", guitar, 1, 10_000))
+        run()
+        tracks.moved(mapOf(guitar to copyOf(guitar, "guitar")))
+        run()
+        assertEquals(guitar, player.file)
+        assertTrue(player.playing)
+    }
+
+    @Test
+    fun nothingPlaysAfterMoved() {
+        play(program())
+        tracks.moved(mapOf(guitar to copyOf(guitar, "guitar")))
+        run()
+        assertFalse(player.playing)
+        tracks.changeTo(program(level = -6))
+        pass(1_000)
+        assertEquals(1, engine.writes.size)
+    }
 }

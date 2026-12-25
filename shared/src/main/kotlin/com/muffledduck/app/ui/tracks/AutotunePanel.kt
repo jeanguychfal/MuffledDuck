@@ -279,18 +279,17 @@ internal class ChosenNotes(val count: Int, val midi: Int, val played: Double) {
     }
 }
 
-/** Null: the notes are not shown, or the switch is off, or none is chosen. */
+/** Of the [bars] shown. Null: the notes are not shown, or the switch is off, or none is chosen. */
 @Composable
-internal fun rememberChosenNotes(state: TracksState): ChosenNotes? {
+internal fun rememberChosenNotes(state: TracksState, bars: List<ShownBar>): ChosenNotes? {
     val track = state.current
     val selection = state.selection
     if (!state.notesShown || track?.autotune?.on != true || selection == null) {
         return null
     }
     val map = state.pitchMaps.of(track) ?: return null
-    val bars = remember(map, track.edits, track.autotune) { NoteBars.of(track, map) }
     return remember(bars, selection) {
-        val from = NoteBars.reach(NoteBars.chosen(bars, selection), track, map).from
+        val from = NoteBars.reach(NoteBars.chosen(bars.map { it.bar }, selection), track, map).from
         from.entries.firstOrNull()?.let { (note, midi) ->
             ChosenNotes(from.size, midi, NoteRules.played(map.notes[note], track.autotune.a4Hz))
         }

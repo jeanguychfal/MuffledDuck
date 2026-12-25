@@ -34,6 +34,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.PointerInputChange
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.text.TextMeasurer
@@ -64,11 +67,11 @@ import com.muffledduck.app.tracks.of
 import com.muffledduck.app.ui.Phrases
 import com.muffledduck.app.ui.phrase
 import com.muffledduck.app.ui.tuner.dimColor
+import kotlinx.coroutines.flow.StateFlow
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
-import kotlinx.coroutines.flow.StateFlow
 
 /** A bar is this much of its row, and never lower than this, so that the three kinds stay apart. */
 private const val BAR_OF_ROW = 0.7f
@@ -180,10 +183,36 @@ private fun noteColors(): NoteColors {
 }
 
 /**
+ * The bars of the current track, worked out again only when its edits, its autotune or its map change. [onBars] is
+ * called each time.
+ */
+@Composable
+internal fun rememberShownBars(state: TracksState, onBars: () -> Unit = {}): List<ShownBar> {
+    val track = state.current
+    val map = track?.let { state.pitchMaps.of(it) }
+    return remember(map, track?.edits, track?.autotune) {
+        if (track == null || map == null) {
+            emptyList()
+        } else {
+            onBars()
+            shownBars(track, map)
+        }
+    }
+}
+
+/** Where the drawing is in the window: it moves when a line above it gets longer or shorter. */
+private class Placement {
+    var coordinates: LayoutCoordinates? = null
+
+    val top: Float get() = coordinates?.takeIf { it.isAttached }?.positionInWindow()?.y ?: 0f
+}
+
+/**
  * The notes of the current track as bars, on the time line of the large view (design 007): each at the height of the
  * pitch heard, with a thin line at the pitch played. Full: automatic; with a dot: placed by hand; hollow: left as
  * played. [onMove] moves the chosen notes by semitones; [onDragged] tells how far they are being dragged, then null.
- * [onBars] is called each time the bars are worked out, [onDraw] each time the notes are drawn.
+ * [onBars] is called each time the bars are worked out, [onDraw] each time the notes are drawn. [bars]: given by a
+ * window that also needs them.
  */
 @Composable
 internal fun TrackNotes(
@@ -198,17 +227,10 @@ internal fun TrackNotes(
     modifier: Modifier = Modifier,
     onBars: () -> Unit = {},
     onDraw: () -> Unit = {},
+    bars: List<ShownBar> = rememberShownBars(state, onBars),
 ) {
     val track = state.current
     val map = track?.let { state.pitchMaps.of(it) }
-    val bars = remember(map, track?.edits, track?.autotune) {
-        if (track == null || map == null) {
-            emptyList()
-        } else {
-            onBars()
-            shownBars(track, map)
-        }
-    }
     val on = track?.autotune?.on == true
     val chosen = remember(bars, state.selection, on) {
         if (on) NoteBars.chosen(bars.map { it.bar }, state.selection) else emptySet()
@@ -239,6 +261,7 @@ internal fun TrackNotes(
         NoteActions(onMove, onDragged, hold = { held = it }, preview = { moving = it }),
     )
     val ongoing = remember { Ongoing() }
+    val placement = remember { Placement() }
     // Told at once, not at the next move of the finger.
     SideEffect { ongoing.drag?.seen(state) }
     val colors = noteColors()
@@ -263,6 +286,7 @@ internal fun TrackNotes(
         }
         Box(
             Modifier.fillMaxWidth().weight(1f).testTag("notes_drawing")
+                .onGloballyPositioned { placement.coordinates = it }
                 .gestures(current, cursor, actions) { down, start, track, at ->
                     val geometry = NoteGeometry(
                         start.view, track, drawnRows.value, size.width.toFloat(), size.height.toFloat(), this,
@@ -274,7 +298,7 @@ internal fun TrackNotes(
                         null
                     }
                     noteActions.value.hold(geometry.rows)
-                    NoteDrag(start, track, at, down, bars, hit, geometry.row, noteActions, ongoing)
+                    NoteDrag(start, track, at, down, bars, hit, geometry.row, { placement.top }, noteActions, ongoing)
                         .also { ongoing.drag = it }
                 }
                 .wheel(current, actions),
@@ -493,10 +517,14 @@ private class NoteDrag(
     private val hit: NoteBar?,
     /** Of the drawing, when the finger went down. */
     private val row: Float,
+    /** Of the drawing in the window, as it is now. */
+    private val top: () -> Float,
     private val notes: State<NoteActions>,
     private val ongoing: Ongoing,
 ) : FingerDrag {
     private val drag = Drag(start, track, cursor, down, grip = null)
+
+    private val topAtDown = top()
 
     /** Past the slop: not a tap any more. */
     private var moved = false
@@ -545,10 +573,12 @@ private class NoteDrag(
         if (over) {
             return
         }
+        // Where the finger is on the drawing as it was when it went down: choosing a note may move the drawing.
+        val kept = position + Offset(0f, top() - topAtDown)
         val slop = scope.slop(down.type)
-        val across = position.x - down.position.x
-        val up = position.y - down.position.y
-        if ((position - down.position).getDistance() > slop) {
+        val across = kept.x - down.position.x
+        val up = kept.y - down.position.y
+        if ((kept - down.position).getDistance() > slop) {
             moved = true
         }
         if (reach == null && !drag.selecting && hit != null && abs(up) > slop && abs(up) > abs(across)) {
@@ -557,11 +587,11 @@ private class NoteDrag(
         }
         val reach = reach
         if (reach == null) {
-            drag.move(scope, position, state, own(actions))
+            drag.move(scope, kept, state, own(actions))
             return
         }
         val semitone = maxOf(row, with(scope) { LEAST_SEMITONE.toPx() })
-        by = ((from - position.y) / semitone).roundToInt().coerceIn(reach.by)
+        by = ((from - kept.y) / semitone).roundToInt().coerceIn(reach.by)
         if (by != reported) {
             reported = by
             notes.value.preview(if (by == 0) emptyMap() else reach.from.mapValues { it.value + by })

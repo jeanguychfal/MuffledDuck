@@ -86,7 +86,9 @@ internal fun TracksScreen(context: ToolContext, landscape: Boolean) {
     var dragged by remember { mutableStateOf<Long?>(null) }
     // By how many semitones the notes under the finger are being dragged.
     var draggedBy by remember { mutableStateOf<Int?>(null) }
-    val chosen = rememberChosenNotes(state)
+    // Worked out once, for the large view and for the panel.
+    val bars = if (state.notesShown) rememberShownBars(state) else emptyList()
+    val chosen = rememberChosenNotes(state, bars)
     var exportAsked by rememberSaveable(key = "tracks_export") { mutableStateOf(false) }
     var timeAsked by rememberSaveable(key = "tracks_time") { mutableStateOf<Int?>(null) }
     var keyAsked by rememberSaveable(key = "tracks_key") { mutableStateOf<Long?>(null) }
@@ -137,7 +139,7 @@ internal fun TracksScreen(context: ToolContext, landscape: Boolean) {
                             top = { SecondLine(state, chosen = chosen, draggedBy = { draggedBy }) },
                             lanes = { Lanes(tracks, state) { dragged = it } },
                             navigator = { NavigatorRow(tracks, state) },
-                            large = { LargeView(tracks, state, onDragged = { draggedBy = it }) },
+                            large = { LargeView(tracks, state, bars, onDragged = { draggedBy = it }) },
                             navigatorLast = true,
                         )
                         VerticalDivider()
@@ -160,7 +162,7 @@ internal fun TracksScreen(context: ToolContext, landscape: Boolean) {
                     },
                     lanes = { Lanes(tracks, state) { dragged = it } },
                     navigator = { NavigatorRow(tracks, state) },
-                    large = { LargeView(tracks, state, onDragged = { draggedBy = it }) },
+                    large = { LargeView(tracks, state, bars, onDragged = { draggedBy = it }) },
                     play = { PlayRow(tracks, state) },
                     panel = {
                         Column(Modifier.verticalScroll(rememberScrollState()).testTag("tracks_scroll")) { panel() }
@@ -359,7 +361,9 @@ private fun SecondLine(state: TracksState, chosen: ChosenNotes? = null, draggedB
         phrase(Phrases.autotuneFewClearNotes)
     } else {
         color = dimColor()
-        if (state.notesShown) {
+        if (state.autotuneOpen && track?.autotune?.on != true) {
+            phrase(Phrases.autotuneOffHint)
+        } else if (state.notesShown) {
             phrase(Phrases.autotuneNotesHint)
         } else if (state.autotuneOpen) {
             phrase(Phrases.autotuneHint)
@@ -382,12 +386,12 @@ private fun Lanes(tracks: TracksController, state: TracksState, onDragged: (Long
 }
 
 @Composable
-private fun LargeView(tracks: TracksController, state: TracksState, onDragged: (Int?) -> Unit) {
+private fun LargeView(tracks: TracksController, state: TracksState, bars: List<ShownBar>, onDragged: (Int?) -> Unit) {
     // The state of the controller as it is: a drag gives up when a selection is not one of its own.
     if (state.notesShown) {
         TrackNotes(
             state, tracks.cursor, tracks::tap, tracks::select, tracks::removeSelection, tracks::show, tracks::moveNotes,
-            onDragged, Modifier.fillMaxSize(),
+            onDragged, Modifier.fillMaxSize(), bars = bars,
         )
     } else {
         TrackWaveform(

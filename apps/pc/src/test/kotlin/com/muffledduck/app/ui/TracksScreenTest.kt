@@ -1011,14 +1011,18 @@ class TracksScreenTest {
 
     private fun DesktopComposeUiTest.drawing(tag: String): Rect = onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
 
-    /** On the screen: the bar of D4, of [threeNotes], and as far as a drag of [semitones] goes from it. */
-    private fun DesktopComposeUiTest.onD4(semitones: Int = 0): Offset {
+    /**
+     * On the screen: the bar of D4, of [threeNotes], and as far as a drag of [semitones] goes from it. [shown] is how
+     * many frames the view shows: with several tracks, a quarter more than the longest.
+     */
+    private fun DesktopComposeUiTest.onD4(semitones: Int = 0, shown: Long = 480_000): Offset {
         val node = onNodeWithTag("notes_drawing").fetchSemanticsNode()
         // Rows of A#3 to F#4: D4 is the fifth from the top.
         val row = node.size.height / 9f
         val slop = node.layoutInfo.viewConfiguration.touchSlop
         val semitone = maxOf(row, with(node.layoutInfo.density) { 16.dp.toPx() })
-        val bar = Offset(node.boundsInRoot.left + across(240_000), node.boundsInRoot.top + 4.5f * row)
+        val x = across(240_000 * 480_000 / shown)
+        val bar = Offset(node.boundsInRoot.left + x, node.boundsInRoot.top + 4.5f * row)
         return bar - Offset(0f, semitones * semitone + semitones.sign * slop)
     }
 
@@ -1059,8 +1063,9 @@ class TracksScreenTest {
                 threeNotes()
                 click("tracks_autotune")
                 val tuned = current.id
-                val up = onD4(2)
-                finger { down(onD4()) }
+                val from = onD4(shown = 600_000)
+                val up = onD4(2, shown = 600_000)
+                finger { down(from) }
                 finger { moveTo(up) }
                 text("tracks_info", "E4, played D4 +0 cents")
                 tracks.choose(state.tracks.first { it.id != tuned }.id)

@@ -165,7 +165,7 @@ editing is not good enough today.
 | 1 | Copy a sound | Take one sound, or a selected part of it, and repeat it several times without adding and placing it by hand each time |
 | 2 | Even out the volumes | A track holds loud and quiet sounds. From the waveform, bring them to the same volume: one by one, or all at once |
 | 3 | Change the tempo of a track | Two tracks do not always have the same tempo: slow one down a bit, or make it faster, so that they match |
-| 4 | Automatic tempo | The app finds the tempo of the tracks and adjusts them when asked. Added by the PO on 2026-12-25, after the first design. When the app sets it wrong, the user can adjust it by hand |
+| 4 | Automatic tempo | The app finds the tempo of the tracks and adjusts them when the user asks, in one tap. Added by the PO on 2026-12-25, after the first design. When the app sets it wrong, the user can adjust it by hand |
 
 **Where the tools are used** (PO, 2026-12-25): on the same graph that shows the envelope of the sound, the large waveform view. Not on a separate screen or
 graph. "Adjust the wave" in the first request meant this; it is not a tool of its own.
@@ -205,7 +205,7 @@ Newest first. The PM adds a line for each decision.
 
 | Date | Decision | Details |
 |---|---|---|
-| 2026-12-25 | 008: automatic tempo is part of the feature. The user can always adjust by hand a tempo that the app set wrong | [008](#008-sound-tools) |
+| 2026-12-25 | 008: automatic tempo is part of the feature: when the user asks, in one tap. The user can always adjust by hand a tempo that the app set wrong | [008](#008-sound-tools) |
 | 2026-12-24 | 007: autotune is built now, before projects (006) and unmix. It is a tool of the Edit tab, automatic first, then note by note, for singing voice, tenor sax and guitar melodies | [007](#007-autotune) |
 | 2026-12-24 | 007: built without the PO's approval of the design. The PM settles open points with the simplest choice and lists them on the pull request into `main`, which the PO reviews and merges | [007](#007-autotune) |
 | 2026-12-24 | 007: the weekly usage limit is ignored for this work, at 85% when it started; the 5-hour limit still applies | [007](#007-autotune) |

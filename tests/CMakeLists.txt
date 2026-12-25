@@ -64,7 +64,7 @@ md_add_module_tests(mix
   LINK muffledduck::mix)
 
 md_add_module_tests(tune
-  SOURCES PeriodMarksTest.cpp PitchPathTest.cpp
+  SOURCES NoteSplitterTest.cpp PeriodMarksTest.cpp PitchPathTest.cpp
   LINK muffledduck::tune)
 target_include_directories(md_tests_tune PRIVATE ${PROJECT_SOURCE_DIR}/tune/src)
 

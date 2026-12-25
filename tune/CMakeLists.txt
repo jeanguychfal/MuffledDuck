@@ -1,6 +1,8 @@
 # Autotune: the notes of a recording, and the sound with them moved (ADR 0013). No file, no thread, no UI.
 add_library(md_tune
   include/muffledduck/tune/PitchMap.hpp
+  src/NoteSplitter.cpp
+  src/NoteSplitter.hpp
   src/PeriodMarks.cpp
   src/PeriodMarks.hpp
   src/PitchPath.cpp

@@ -2,6 +2,7 @@ package com.muffledduck.app.tracks
 
 import com.muffledduck.app.edit.FrameRange
 import com.muffledduck.app.record.Recording
+import java.io.File
 
 const val MAX_TRACKS = 8
 
@@ -51,14 +52,23 @@ data class TracksState(
     val exportedAs: String? = null,
     /** Rounded up; 0: not turned down. */
     val turnedDownDb: Int = 0,
+    /** The notes found, of each recording searched. */
+    val pitchMaps: Map<File, PitchMap> = emptyMap(),
+    val autotuneOpen: Boolean = false,
+    /** The notes are being searched: how far, in percent; null: they are not. */
+    val finding: Int? = null,
 ) {
     val current: Track? get() = tracks.firstOrNull { it.id == currentId }
 
     /** The whole time line, in ticks. */
     val whole: Long get() = Placing.whole(tracks)
 
+    /** Of the recording of the current track; null: not searched. */
+    val clarity: Clarity? get() = current?.let { pitchMaps.of(it)?.clarity }
+
     val ready: Boolean
-        get() = tracks.isNotEmpty() && !blocked && !opening && !exporting && !busy && question == null
+        get() = tracks.isNotEmpty() && !blocked && !opening && !exporting && !busy && finding == null &&
+            question == null
 
     val canTrim: Boolean
         get() = canFade && selection != FrameRange(0, current?.numFrames ?: 0)
@@ -83,4 +93,14 @@ data class TracksState(
     val canExport: Boolean get() = ready && tracks.any { !it.muted }
 
     val canAdd: Boolean get() = ready && tracks.size < MAX_TRACKS
+
+    /** The large view shows the notes of the current track. */
+    val notesShown: Boolean
+        get() {
+            val track = current ?: return false
+            return autotuneOpen && track.autotune != null && pitchMaps.of(track)?.notes?.isNotEmpty() == true
+        }
+
+    /** The notes shown can be moved: the switch is on. */
+    val notesCanChange: Boolean get() = notesShown && current?.autotune?.on == true && ready
 }

@@ -1,7 +1,7 @@
 # Testing on a PC
 
 Two parts: [the MuffledDuck app on Windows](#the-muffledduck-app-on-windows), with the checks by hand on the
-PC and on the phone (those of the tracks and of the import apart, for each), then [the developer programs](#developer-programs) (tuner and spectrum).
+PC and on the phone (those of the tracks and of the import apart, for each, and those of the autotune for both), then [the developer programs](#developer-programs) (tuner and spectrum).
 
 ## The MuffledDuck app on Windows
 
@@ -89,6 +89,58 @@ Several tracks:
 - [ ] Make the window narrow and low: every control is still reached, by scrolling where needed.
 - [ ] With tracks of 30 minutes if you have them, **Export**, and close the window at once: at the next start, the
       export is either complete or absent, and no message shows.
+
+### Autotune: checks by hand, on the PC and on the phone
+
+CI proves the autotune on synthetic sounds only: what real sounds become is judged here, by ear. Do them on each, with
+headphones. Have a melody sung, one played on the tenor sax and one on the guitar, one note at a time and a little out
+of tune, and one melody of 2 minutes. Have also held notes, about 2 seconds each, sung on "a", "e", "i", "o" and "u",
+each vowel on a low and on a high note.
+
+In the **Edit** tab, open a sound, tap **Autotune**, then **▶**. The strength is 50%. The switch compares with the
+original at the same place.
+
+- [ ] Voice, sax and guitar melody at **50%**: it sounds natural, each note is in tune, vibrato and slides are still
+      there.
+- [ ] The same three at **100%**: it sounds robotic, with flat notes and sudden steps.
+- [ ] At 50% and at 100%, with each of the three: no click, at the start of a note, between two notes and at the end.
+- [ ] Each held vowel, low and high, at 50%, switch on and off: it is still recognized as the same vowel. Write down
+      each one that is not, with its note.
+- [ ] **Waits**, with the 2-minute melody: the notes are found in 10 seconds at most, once. After that, **▶** or a
+      change (switch, key, strength) is heard within 3 seconds.
+- [ ] On the phone only, as a search on a PC ends too soon to see it: in Android's settings, set the screen timeout to
+      15 seconds. Open a take of 30 minutes, tap **Autotune** and do not touch the phone: the screen stays on, and the
+      percentage reaches the end. If it gets there in less than 15 seconds, this says nothing. Then put the timeout back.
+
+#### Note by note, on the PC and on the phone
+
+With the sounds above. With **Autotune** open and the switch on, the large view shows the notes. To zoom, pinch on the
+phone, turn the mouse wheel over the notes on the PC, or use **−** and **+** beside the navigator, under or above the
+notes. The two times above the notes say which part of the sound is in view.
+
+- [ ] Voice, sax and guitar melody: each note that was sung or played is a bar, at its place in time and at the note that
+      is heard. Write down each note that is missing, cut in two or added.
+- [ ] The 2-minute melody, zoomed until the two times above the notes are about 5 seconds apart: listen with **▶** for a
+      wrong note (if there is none, take any note). On the phone, drag its bar up or down with one finger to the right
+      note: the bar under the finger is the one that moves, the line under the top bar names the note on the way, and it
+      is on the wanted row at the first or second try. On the PC, the same with the mouse.
+- [ ] Tap a note, or just above or below it: the line under the top bar gives its name, the note played and the cents,
+      as "D4, played C♯4 +38 cents", and **▶** plays that note alone. The **−** and **+** on each side of its name in the
+      panel move it by one semitone, and it stops 5 semitones from what was played.
+- [ ] Move a voice, a sax and a guitar note by 1 and then by 3 semitones: it is in tune at its new place and there is no
+      click before or after it. Write down how natural it sounds.
+- [ ] Press **−** beside the note's name while **▶** plays: the sound starts again from the same place, with the note
+      moved.
+- [ ] Drag sideways across several notes: the panel says how many ("3 notes"). **−** and **+** move them all.
+- [ ] **Original** on a note that was moved: it sounds as sung. **Automatic**: it sounds as before it was moved. **Undo**
+      takes back one change at a time and chooses the note again.
+- [ ] **Unselect**, or a tap where there is no note, outside the chosen part, and the usual controls of the autotune are back. Change the key and
+      the strength: a note that was moved by hand stays where it was put.
+- [ ] Tap **Done**, drag on the waveform across a part before a note that was moved and tap **Cut**, then drag across a
+      part that holds the note and tap **Trim**: the note is still moved in what **▶** plays, and after **Autotune**
+      its bar is still there.
+- [ ] Turn the switch off: the bars are dimmed, a drag up or down on one does nothing, and the original is heard. On
+      again: the corrections are back.
 
 ### Import: checks by hand on the PC
 

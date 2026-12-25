@@ -66,6 +66,70 @@ class TrackHistoryTest {
         assertEquals(5, steps)
     }
 
+    private val off = listOf(track(1).copy(autotune = Autotune(on = false)), track(2))
+    private val on = listOf(track(1).copy(autotune = Autotune()), track(2))
+
+    private fun switchOf(before: List<Track>, id: Int = 1) = Step(before, id, null, switched = true)
+
+    private fun steps(): List<Step> = generateSequence { history.pop() }.toList()
+
+    @Test
+    fun severalSwitchesInARowAreOneStep() {
+        for (switches in listOf(1, 3, 5)) {
+            repeat(switches) {
+                val (before, after) = if (it % 2 == 0) on to off else off to on
+                history.pushSwitch(switchOf(before), after)
+            }
+            assertEquals("$switches switches", listOf(on), steps().map { it.tracks })
+        }
+    }
+
+    @Test
+    fun aSwitchThatDoesNotEndAsTheFirstBeganKeepsTheFirstStep() {
+        val first = switchOf(on)
+        history.pushSwitch(first, off)
+        history.pushSwitch(switchOf(off), listOf(on[0], track(2).copy(muted = true)))
+        assertEquals(listOf(first), steps())
+    }
+
+    @Test
+    fun switchesThatEndAsTheyBeganAreNoStep() {
+        val before = Step(emptyList(), 1, null)
+        history.push(before)
+        history.pushSwitch(switchOf(on), off)
+        history.pushSwitch(switchOf(off), on)
+        assertEquals(listOf(before), steps())
+        // And the next switch is a step again.
+        history.pushSwitch(switchOf(on), off)
+        history.pushSwitch(switchOf(off), on)
+        val next = switchOf(on)
+        history.pushSwitch(next, off)
+        assertEquals(listOf(next), steps())
+    }
+
+    @Test
+    fun aSwitchAfterAnotherStepOrOfAnotherTrackIsAStepOfItsOwn() {
+        // The first turning on is an ordinary step.
+        val turnedOn = Step(listOf(track(1), track(2)), 1, null)
+        val switchedOff = switchOf(on)
+        history.push(turnedOn)
+        history.pushSwitch(switchedOff, off)
+        val other = switchOf(off, id = 2)
+        history.pushSwitch(other, on)
+        val strength = Step(on, 2, null)
+        history.push(strength)
+        val last = switchOf(off, id = 2)
+        history.pushSwitch(last, on)
+        assertEquals(listOf(last, strength, other, switchedOff, turnedOn), steps())
+    }
+
+    @Test
+    fun aHeldButtonJoinsNoStepOfASwitch() {
+        history.pushSwitch(switchOf(on), off)
+        history.push(Step(off, 1, null, held = true), goesOn = true)
+        assertEquals(2, steps().size)
+    }
+
     @Test
     fun theFilesOfEveryStepAreUsedTheRemovedOnesToo() {
         history.push(Step(listOf(track(1), track(2)), 2, null))

@@ -24,6 +24,10 @@ class NativeTrackEngine : TrackEngine {
             IntArray(parts.size) { parts[it].sampleRate },
             LongArray(parts.size) { parts[it].recordedFrames },
             Array(parts.size) { numbersOf(parts[it].edits) },
+            Array(parts.size) { parts[it].tuning?.map?.marks },
+            Array(parts.size) { parts[it].tuning?.map?.pitches },
+            Array(parts.size) { index -> parts[index].tuning?.let { numbersOfNotes(it.map.notes) } },
+            Array(parts.size) { index -> parts[index].tuning?.let { numbersOfMoves(it.moves) } },
             LongArray(parts.size) { parts[it].startFrame },
             FloatArray(parts.size) { parts[it].levelDb.toFloat() },
             program.sampleRate,
@@ -85,6 +89,22 @@ class NativeTrackEngine : TrackEngine {
             return numbers
         }
 
+        /** Four for each note: firstMark, endMark, midi, joined (0 or 1). */
+        fun numbersOfNotes(notes: List<FoundNote>): DoubleArray {
+            val numbers = DoubleArray(notes.size * 4)
+            notes.forEachIndexed { i, note ->
+                numbers[4 * i] = note.firstMark.toDouble()
+                numbers[4 * i + 1] = note.endMark.toDouble()
+                numbers[4 * i + 2] = note.midi
+                numbers[4 * i + 3] = if (note.joined) 1.0 else 0.0
+            }
+            return numbers
+        }
+
+        /** Two for each move: semitones, flatten. */
+        fun numbersOfMoves(moves: List<NoteMove>): FloatArray =
+            FloatArray(moves.size * 2) { if (it % 2 == 0) moves[it / 2].semitones else moves[it / 2].flatten }
+
         @JvmStatic external fun nativeRead(path: ByteArray, edits: LongArray, facts: LongArray): FloatArray?
 
         @JvmStatic
@@ -93,6 +113,10 @@ class NativeTrackEngine : TrackEngine {
             sampleRates: IntArray,
             recordedFrames: LongArray,
             edits: Array<LongArray>,
+            marks: Array<DoubleArray?>,
+            pitches: Array<FloatArray?>,
+            notes: Array<DoubleArray?>,
+            moves: Array<FloatArray?>,
             starts: LongArray,
             levelsDb: FloatArray,
             sampleRate: Int,

@@ -36,23 +36,22 @@ import com.muffledduck.app.edit.PartlyRead
 import com.muffledduck.app.fakes.FakePickedSound
 import com.muffledduck.app.fakes.FakeRecorderEngine
 import com.muffledduck.app.fakes.FakeRecordingSharer
-import com.muffledduck.app.record.RecordController
-import com.muffledduck.app.model.Instrument
-import com.muffledduck.app.tracks.TrackEngine
-import com.muffledduck.app.tracks.TICKS_PER_SECOND
-import com.muffledduck.app.tracks.SoundShape
-import com.muffledduck.app.tracks.Edit
 import com.muffledduck.app.fakes.FakeTrackEngine
+import com.muffledduck.app.fakes.pitchMap
+import com.muffledduck.app.model.Instrument
+import com.muffledduck.app.record.RecordController
 import com.muffledduck.app.settings.Settings
 import com.muffledduck.app.settings.ThemeMode
-import java.io.File
-import kotlin.math.abs
-import kotlin.math.exp
-import kotlin.math.sin
+import com.muffledduck.app.tracks.Edit
+import com.muffledduck.app.tracks.FoundNote
+import com.muffledduck.app.tracks.MusicalKey
+import com.muffledduck.app.tracks.PitchMap
+import com.muffledduck.app.tracks.SoundShape
+import com.muffledduck.app.tracks.TICKS_PER_SECOND
+import com.muffledduck.app.tracks.TrackEngine
+import com.muffledduck.app.tracks.TracksController
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -63,6 +62,13 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.exp
+import kotlin.math.sin
 
 /**
  * Every tool in portrait and landscape, rendered on the JVM. Images go to
@@ -653,7 +659,7 @@ class ScreenshotTest {
             CoroutineScope(Dispatchers.Unconfined), Dispatchers.Unconfined, postToMain = { it() },
             previewFile = app.preview,
             importEngine = app.importing, importCopies = app.importCopies, importDispatcher = Dispatchers.IO,
-            trackEngine = engine,
+            trackEngine = engine, pitchEngine = app.pitch,
         )
         record.start()
         return app to record
@@ -679,7 +685,8 @@ class ScreenshotTest {
 
     /**
      * Shows the window, does [prepare], and captures it. Nothing of [whole] is cut off, and at the normal text size the
-     * waveform keeps [waveform] dp.
+     * waveform keeps [waveform] dp. [drawing] is what the large view draws with: the waveform, or the notes. [after]
+     * is what needs the notes that [prepare] asked to be found.
      */
     @OptIn(ExperimentalRoborazziApi::class)
     private fun captureTracks(
@@ -688,6 +695,8 @@ class ScreenshotTest {
         largeText: Boolean = false,
         dialog: Boolean = false,
         whole: List<String> = listOf("tracks_back", "tracks_add", "tracks_export", "tracks_info", "navigator"),
+        drawing: String = "waveform",
+        after: (RecordController) -> Unit = {},
         prepare: (TestApp, RecordController) -> Unit,
     ) {
         val (app, record) = tracksApp()
@@ -706,12 +715,15 @@ class ScreenshotTest {
         }
         compose.waitForIdle()
         compose.runOnUiThread { prepare(app, record) }
+        // The notes are found on a thread of their own.
+        compose.waitUntil(5000) { record.tracks.state.value.finding == null }
+        compose.runOnUiThread { after(record) }
         compose.waitForIdle()
         for (tag in whole) {
             assertWhole(tag)
         }
         if (waveform != null) {
-            val node = compose.onNodeWithTag("waveform").fetchSemanticsNode()
+            val node = compose.onNodeWithTag(drawing).fetchSemanticsNode()
             val height = node.boundsInRoot.height / node.layoutInfo.density.density
             assertTrue("waveform only $height dp high", height >= waveform)
         }
@@ -836,6 +848,238 @@ class ScreenshotTest {
             record.openTracks("sax solo", "drums")
             record.tracks.open(record.named("voice"))
         }
+
+    // Autotune (007, AC20).
+
+    private val panelOfAutotune = listOf("autotune_switch", "autotune_key", "autotune_done", "autotune_strength")
+
+    /** C major, sung with vibrato: where each note begins and ends, in parts of the recording, and its pitch. */
+    private val phrase = listOf(
+        Sung(0.02, 0.16, 60.3, 0.3), Sung(0.18, 0.34, 62.4, 0.4), Sung(0.37, 0.50, 59.2, 0.2),
+        Sung(0.52, 0.68, 64.3, 0.4), Sung(0.69, 0.82, 61.3, 0.3), Sung(0.85, 0.97, 62.1, 0.2),
+    )
+
+    private class Sung(val from: Double, val to: Double, val midi: Double, val vibrato: Double)
+
+    private fun phraseOf(frames: Long): PitchMap {
+        val marks = mutableListOf<Double>()
+        val pitches = mutableListOf<Float>()
+        val notes = phrase.map { note ->
+            val first = marks.size
+            // A mark every 10 ms, a vibrato of 5 a second.
+            var frame = (note.from * frames).toLong()
+            while (frame < (note.to * frames).toLong()) {
+                marks.add(frame.toDouble())
+                pitches.add((note.midi + note.vibrato * sin(2 * PI * marks.size / 20)).toFloat())
+                frame += 480
+            }
+            FoundNote(first, marks.size, note.midi, joined = false)
+        }
+        val seconds = frames / 48_000.0
+        return PitchMap(48_000, frames, marks.toDoubleArray(), pitches.toFloatArray(), notes, seconds, seconds)
+    }
+
+    private fun sing(app: TestApp) {
+        app.tracking.formats.forEach { (file, format) -> app.pitch.maps[file] = phraseOf(format.numFrames) }
+    }
+
+    private fun tracksAutotune(size: String) = captureTracks(
+        "tracks_autotune_$size",
+        whole = listOf("tracks_back", "tracks_info", "navigator") + panelOfAutotune,
+        drawing = "notes",
+    ) { app, record ->
+        sing(app)
+        record.openTracks("sax solo")
+        record.tracks.openAutotune(440f)
+    }
+
+    private fun tracksNoNote(size: String) = captureTracks(
+        "tracks_no_note_$size", whole = listOf("tracks_back", "tracks_info", "navigator") + panelOfAutotune,
+    ) { app, record ->
+        // 42 s at 48 kHz, as the guitar.
+        app.tracking.formats.keys.forEach {
+            app.pitch.maps[it] = pitchMap(recordedFrames = app.tracking.formats.getValue(it).numFrames, midis = emptyList())
+        }
+        record.openTracks()
+        record.tracks.openAutotune(440f)
+    }
+
+    private fun tracksFinding(size: String) {
+        val (app, record) = tracksApp()
+        compose.setContent {
+            MuffledDuckApp(
+                ToolContext(app.audio, app.store, record), onRequestMicPermission = {}, initialToolId = "edit",
+                tools = TRACKS_TOOLS,
+            )
+        }
+        compose.waitForIdle()
+        app.pitch.steps = 10
+        app.pitch.onStep = { step ->
+            if (step == 4) {
+                letGo.await(30, TimeUnit.SECONDS)
+            }
+        }
+        compose.runOnUiThread {
+            record.openTracks()
+            record.tracks.openAutotune(440f)
+        }
+        compose.waitUntil(5000) { record.tracks.state.value.finding == 40 }
+        compose.waitForIdle()
+        for (tag in listOf("tracks_info", "autotune_done", "navigator")) {
+            assertWhole(tag)
+        }
+        captureRoot("tracks_finding_$size")
+    }
+
+    @OptIn(ExperimentalRoborazziApi::class)
+    private fun tracksKey(size: String) {
+        val (app, record) = tracksApp()
+        sing(app)
+        app.store.update { it.copy(instrument = Instrument.TenorSax) }
+        compose.setContent {
+            MuffledDuckApp(
+                ToolContext(app.audio, app.store, record), onRequestMicPermission = {}, initialToolId = "edit",
+                tools = TRACKS_TOOLS,
+            )
+        }
+        compose.waitForIdle()
+        compose.runOnUiThread { record.openTracks() }
+        compose.runOnUiThread { record.tracks.openAutotune(440f) }
+        compose.waitUntil(5000) { record.tracks.state.value.finding == null }
+        compose.runOnUiThread { record.tracks.setKey(MusicalKey(0, minor = false), 440f) }
+        compose.onNodeWithTag("autotune_key").performClick()
+        compose.waitForIdle()
+        for (tag in listOf("key_ok", "key_cancel")) {
+            compose.onNodeWithTag(tag).assertIsDisplayed()
+        }
+        captureScreenRoboImage("build/outputs/roborazzi/tracks_key_$size.png")
+    }
+
+    private fun tracksAutotuneLargeText(size: String) =
+        captureTracks("tracks_autotune_large_text_$size", waveform = null, largeText = true) { app, record ->
+            sing(app)
+            record.openTracks("sax solo")
+            record.tracks.openAutotune(440f)
+        }
+
+    // The notes (007, part 2, AC32).
+
+    private val panelOfNotes = listOf(
+        "notes_lower", "notes_name", "notes_higher", "notes_automatic", "notes_original", "tracks_unselect",
+        "autotune_done",
+    )
+
+    /** Of note [index] of [phrase], in frames of the voice, of 12 s. */
+    private fun rangeOf(index: Int) =
+        FrameRange((phrase[index].from * 576_000).toLong(), (phrase[index].to * 576_000).toLong())
+
+    /**
+     * The voice with its notes in C major: the second placed by hand, a semitone up, the third left as played, the
+     * others automatic. Then [then].
+     */
+    private fun captureNotes(
+        file: String,
+        panel: List<String> = panelOfAutotune,
+        largeText: Boolean = false,
+        then: (TracksController) -> Unit = {},
+    ) = captureTracks(
+        file,
+        waveform = if (largeText) null else 120f,
+        largeText = largeText,
+        whole = if (largeText) emptyList() else listOf("tracks_back", "tracks_info", "navigator") + panel,
+        drawing = "notes",
+        after = { record ->
+            val tracks = record.tracks
+            tracks.setKey(MusicalKey(0, minor = false), 440f)
+            tracks.select(rangeOf(1))
+            tracks.moveNotes(1)
+            tracks.select(rangeOf(2))
+            tracks.originalNotes()
+            tracks.removeSelection()
+            tracks.tap(TICKS_PER_SECOND.toLong())
+            then(tracks)
+        },
+    ) { app, record ->
+        sing(app)
+        record.tracks.open(record.named("voice"))
+        record.tracks.openAutotune(440f)
+    }
+
+    private fun tracksNotes(size: String) = captureNotes("tracks_notes_$size")
+
+    private fun tracksNotesOne(size: String) =
+        captureNotes("tracks_notes_one_$size", panelOfNotes) { it.select(rangeOf(1)) }
+
+    private fun tracksNotesSeveral(size: String) = captureNotes("tracks_notes_several_$size", panelOfNotes) {
+        it.select(FrameRange(rangeOf(1).first, rangeOf(3).end))
+    }
+
+    private fun tracksNotesZoomed(size: String) = captureNotes("tracks_notes_zoomed_$size", panelOfNotes) {
+        it.select(rangeOf(1))
+        it.show(FrameRange(2L * TICKS_PER_SECOND, 6L * TICKS_PER_SECOND))
+    }
+
+    private fun tracksNotesOff(size: String) = captureNotes("tracks_notes_off_$size") { it.setAutotune(false, 440f) }
+
+    private fun tracksNotesLargeText(size: String) =
+        captureNotes("tracks_notes_large_text_$size", largeText = true) { it.select(rangeOf(1)) }
+
+    /** The button of a track whose autotune is on is filled, with the controls closed. */
+    private fun tracksAutotuneOn(size: String) =
+        captureTracks("tracks_autotune_on_$size", after = { it.tracks.closeAutotune() }) { app, record ->
+            sing(app)
+            record.tracks.open(record.named("voice"))
+            record.tracks.openAutotune(440f)
+        }
+
+    @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
+    fun tracksNotesSmallPortrait() = tracksNotes("small_portrait")
+    @Test @Config(qualifiers = RecordToolTest.SMALL_LANDSCAPE)
+    fun tracksNotesSmallLandscape() = tracksNotes("small_landscape")
+    @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
+    fun tracksNotesOneSmallPortrait() = tracksNotesOne("small_portrait")
+    @Test @Config(qualifiers = RecordToolTest.SMALL_LANDSCAPE)
+    fun tracksNotesOneSmallLandscape() = tracksNotesOne("small_landscape")
+    @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
+    fun tracksNotesSeveralSmallPortrait() = tracksNotesSeveral("small_portrait")
+    @Test @Config(qualifiers = RecordToolTest.SMALL_LANDSCAPE)
+    fun tracksNotesSeveralSmallLandscape() = tracksNotesSeveral("small_landscape")
+    @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
+    fun tracksNotesZoomedSmallPortrait() = tracksNotesZoomed("small_portrait")
+    @Test @Config(qualifiers = RecordToolTest.SMALL_LANDSCAPE)
+    fun tracksNotesZoomedSmallLandscape() = tracksNotesZoomed("small_landscape")
+    @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
+    fun tracksNotesOffSmallPortrait() = tracksNotesOff("small_portrait")
+    @Test @Config(qualifiers = RecordToolTest.SMALL_LANDSCAPE)
+    fun tracksNotesOffSmallLandscape() = tracksNotesOff("small_landscape")
+    @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
+    fun tracksNotesLargeTextSmallPortrait() = tracksNotesLargeText("small_portrait")
+    @Test @Config(qualifiers = RecordToolTest.SMALL_LANDSCAPE)
+    fun tracksNotesLargeTextSmallLandscape() = tracksNotesLargeText("small_landscape")
+    @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
+    fun tracksAutotuneOnSmallPortrait() = tracksAutotuneOn("small_portrait")
+    @Test @Config(qualifiers = RecordToolTest.SMALL_LANDSCAPE)
+    fun tracksAutotuneOnSmallLandscape() = tracksAutotuneOn("small_landscape")
+    @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
+    fun tracksAutotuneSmallPortrait() = tracksAutotune("small_portrait")
+    @Test @Config(qualifiers = RecordToolTest.SMALL_LANDSCAPE)
+    fun tracksAutotuneSmallLandscape() = tracksAutotune("small_landscape")
+    @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
+    fun tracksNoNoteSmallPortrait() = tracksNoNote("small_portrait")
+    @Test @Config(qualifiers = RecordToolTest.SMALL_LANDSCAPE)
+    fun tracksNoNoteSmallLandscape() = tracksNoNote("small_landscape")
+    @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
+    fun tracksFindingSmallPortrait() = tracksFinding("small_portrait")
+    @Test @Config(qualifiers = RecordToolTest.SMALL_LANDSCAPE)
+    fun tracksFindingSmallLandscape() = tracksFinding("small_landscape")
+    @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
+    fun tracksKeySmallPortrait() = tracksKey("small_portrait")
+    @Test @Config(qualifiers = RecordToolTest.SMALL_LANDSCAPE)
+    fun tracksKeySmallLandscape() = tracksKey("small_landscape")
+    @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
+    fun tracksAutotuneLargeTextSmallPortrait() = tracksAutotuneLargeText("small_portrait")
+    @Test @Config(qualifiers = RecordToolTest.SMALL_LANDSCAPE)
+    fun tracksAutotuneLargeTextSmallLandscape() = tracksAutotuneLargeText("small_landscape")
 
     @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
     fun tracksOneSmallPortrait() = tracksOne("small_portrait")

@@ -1,6 +1,7 @@
 package com.muffledduck.app.tracks
 
 import com.muffledduck.app.edit.FrameRange
+import java.io.File
 
 /**
  * What is heard or exported. [first] and [end] are frames at [sampleRate], without [end]; an [end] of
@@ -9,10 +10,24 @@ import com.muffledduck.app.edit.FrameRange
 data class Program(val parts: List<MixPart>, val sampleRate: Int, val first: Long, val end: Long)
 
 /**
- * Everything that is not muted, or with [only] and two tracks or more the [current] one, muted or not. A [selection]
- * of [current], in its frames, keeps that stretch of time. Null: nothing to hear.
+ * The map of the recording of [track]; null: not searched. A map of another rate or length is of what the file held
+ * before it was overwritten outside the app: it is not used.
  */
-internal fun programOf(tracks: List<Track>, current: Track, only: Boolean, selection: FrameRange?): Program? {
+internal fun Map<File, PitchMap>.of(track: Track): PitchMap? = get(track.recording.file)
+    ?.takeIf { it.sampleRate == track.sampleRate && it.recordedFrames == track.recordedFrames }
+
+/**
+ * Everything that is not muted, or with [only] and two tracks or more the [current] one, muted or not. A [selection]
+ * of [current], in its frames, keeps that stretch of time. A track is tuned if [pitchMaps] has the map of its recording.
+ * Null: nothing to hear.
+ */
+internal fun programOf(
+    tracks: List<Track>,
+    current: Track,
+    only: Boolean,
+    selection: FrameRange?,
+    pitchMaps: Map<File, PitchMap> = emptyMap(),
+): Program? {
     val alone = only && tracks.size > 1
     val heard = if (alone) listOf(current) else tracks.filterNot { it.muted }
     if (heard.isEmpty()) {
@@ -32,7 +47,8 @@ internal fun programOf(tracks: List<Track>, current: Track, only: Boolean, selec
         }
     }
     val parts = heard.map {
-        MixPart(it.recording.file, it.sampleRate, it.recordedFrames, it.edits, frame(it.start), it.levelDb)
+        val tuning = NoteRules.tuning(it.autotune, pitchMaps.of(it))
+        MixPart(it.recording.file, it.sampleRate, it.recordedFrames, it.edits, frame(it.start), it.levelDb, tuning)
     }
     return Program(parts, sampleRate, first, end)
 }

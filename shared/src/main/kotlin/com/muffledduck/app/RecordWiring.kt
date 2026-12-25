@@ -10,6 +10,8 @@ import com.muffledduck.app.record.RecordController
 import com.muffledduck.app.record.RecorderEngine
 import com.muffledduck.app.record.RecordingSharer
 import com.muffledduck.app.record.RecordingStore
+import com.muffledduck.app.tracks.NoPitchEngine
+import com.muffledduck.app.tracks.PitchEngine
 import com.muffledduck.app.tracks.TrackEngine
 import java.io.File
 import java.time.Clock
@@ -24,6 +26,7 @@ import kotlinx.coroutines.Dispatchers
  * one stream, one owner. [folder] holds the recordings. [log] gets the errors of the take, of the files and of the
  * tracks. Without [importEngine] nothing can be imported; [importCopies] receives the copies of the chosen files that
  * are not local ones. Without [trackEngine] no track can be opened; [previewFile] holds what the tracks play.
+ * Without [pitchEngine] no notes are found, and no track can be tuned.
  */
 internal fun createRecordController(
     audio: AudioController,
@@ -41,6 +44,7 @@ internal fun createRecordController(
     importCopies: File? = null,
     importDispatcher: CoroutineDispatcher = Dispatchers.IO,
     trackEngine: TrackEngine = NoTrackEngine,
+    pitchEngine: PitchEngine = NoPitchEngine,
 ): RecordController = RecordController(
     engine,
     RecordingStore(folder, engine::wavDurationMs, log),
@@ -58,6 +62,7 @@ internal fun createRecordController(
     importCopies = importCopies,
     importDispatcher = importDispatcher,
     trackEngine = trackEngine,
+    pitchEngine = pitchEngine,
 )
 
 /**

@@ -3,6 +3,8 @@
 #include "muffledduck/edit/EditedSound.hpp"
 #include "muffledduck/io/WavAppender.hpp"
 #include "muffledduck/mix/MixSource.hpp"
+#include "muffledduck/tune/PitchMap.hpp"
+#include "muffledduck/tune/TunedSource.hpp"
 
 #include <cstdint>
 #include <exception>
@@ -33,6 +35,9 @@ public:
         std::uint64_t start = 0;       ///< In frames of the mix.
         float levelDb = 0.0f;
         std::vector<edit::Edit> edits{};  ///< Of the file, the first one first. Refused: mix::SoundReadError.
+        std::shared_ptr<const tune::PitchMap> pitch{};  ///< Null: not tuned. Tuned under the edits.
+        std::vector<tune::NoteMove> moves{};  ///< One for each note of `pitch`. Refused by TunedSource:
+                                              ///< mix::SoundReadError.
     };
 
     using Range = MixRange;

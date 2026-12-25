@@ -160,6 +160,24 @@ class PcLoopTest {
     }
 
     @Test
+    fun theComputerIsKeptAwakeWhileTheNotesAreSearched() {
+        FakeRecorderEngine.writeWav(File(app.folder, "old.wav"), 10_000)
+        start()
+        val tracks = app.record.tracks
+        tracks.open(app.record.recordings.value!!.first { it.name == "old" })
+        scope.runCurrent()
+        var whileSearched = emptyList<Boolean>()
+        app.pitch.onStep = {
+            scope.runCurrent()
+            whileSearched = awake.toList()
+        }
+        tracks.openAutotune(440f)
+        scope.runCurrent()
+        assertEquals(listOf(false, true), whileSearched)
+        assertEquals("off once the notes are found", listOf(false, true, false), awake)
+    }
+
+    @Test
     fun eachTurnPollsTheRecording() {
         start()
         app.recorder.peak = 0.5f

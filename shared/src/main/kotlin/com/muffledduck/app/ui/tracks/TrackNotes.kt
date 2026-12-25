@@ -552,6 +552,7 @@ private class NoteDrag(
             return
         }
         over = true
+        clearPreview()
     }
 
     /** [actions], noting the selection that is asked for. */
@@ -618,6 +619,9 @@ private class NoteDrag(
         // What follows from the release is the drag's own.
         over = true
         if (reach != null) {
+            if (by != 0) {
+                notes.value.move(by)
+            }
         } else if (hit != null && !moved) {
             actions.select(noteRange(hit, track))
         } else {

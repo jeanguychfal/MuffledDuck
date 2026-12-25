@@ -281,7 +281,8 @@ internal fun TrackNotes(
         ) {
             if (track != null && map != null) {
                 Spacer(
-                    Modifier.fillMaxSize().drawBehind {
+                    // A layer for the notes too: on the PC, a change of the cursor's layer records its parent again.
+                    Modifier.fillMaxSize().graphicsLayer().drawBehind {
                         onDraw()
                         val geometry = NoteGeometry(state.view, track, shownRows, size.width, size.height, this)
                         drawRows(geometry, track.autotune?.key, colors, measurer)

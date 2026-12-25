@@ -1064,6 +1064,32 @@ class ProjectStoreTest {
         assertTrue(store.open("Real") is OpenedProject.Read)
     }
 
+    @Test
+    fun aProjectWithAFileOfAnOldDeleteCanBeDeleted() {
+        saveJam("guitar")
+        world.file("Jam", project).copyTo(world.file("Jam", ProjectWorld.DELETING))
+        assertTrue(store.delete("Jam"))
+        assertFalse(world.folder("Jam").exists())
+    }
+
+    @Test
+    fun aFileOfThatNameThatIsNoProjectFileStays() {
+        saveJam("guitar")
+        world.file("Jam", ProjectWorld.DELETING).writeText("my own")
+        val before = world.snapshot(world.folder("Jam"))
+        assertFalse(store.delete("Jam"))
+        assertEquals(before, world.snapshot(world.folder("Jam")))
+    }
+
+    @Test
+    fun aRenameThatFailsPutsTheEmptyFolderBack() {
+        saveJam("guitar")
+        world.folder("blues").mkdirs()
+        val disk = FakeDisk(SystemDisk()).apply { failAt = 1 }
+        assertFalse(world.store(disk).rename("Jam", "Blues"))
+        assertEquals(setOf("Jam", "blues"), world.projects.list()!!.toSet())
+    }
+
     // The start of the app
 
     @Test

@@ -295,15 +295,22 @@ class ProjectStore(
         if (FileNames.problem(target, others - empty.toSet()) != null || !FileNames.isSegment(target)) {
             return false
         }
+        val removed = mutableListOf<File>()
         return try {
             for (other in empty.filter { folded(it) == folded(target) }) {
                 disk.delete(File(folder, other))
+                removed.add(File(folder, other))
             }
             disk.rename(project, File(folder, target))
             syncProjects()
             true
         } catch (e: IOException) {
             log("not renamed: ${described(e)}")
+            try {
+                removed.forEach { disk.makeFolder(it) }
+            } catch (again: IOException) {
+                log("an empty folder not made again: ${described(again)}")
+            }
             false
         }
     }
@@ -328,6 +335,11 @@ class ProjectStore(
             }
             if (read is ReadText.Read) {
                 undoSave(project)
+            }
+            // One that is there already, beside the project file, was not left by this delete.
+            val old = read(File(project, DELETING))
+            if (old is ReadText.Read || old == ReadText.Newer) {
+                remove(File(project, DELETING))
             }
             disk.rename(file, File(project, DELETING))
             gone = true

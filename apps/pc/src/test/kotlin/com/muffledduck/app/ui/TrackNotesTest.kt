@@ -43,6 +43,7 @@ import com.muffledduck.app.tracks.FoundNote
 import com.muffledduck.app.tracks.MusicalKey
 import com.muffledduck.app.tracks.NoteFix
 import com.muffledduck.app.tracks.PitchMap
+import com.muffledduck.app.tracks.Tool
 import com.muffledduck.app.ui.tracks.TrackNotes
 import com.muffledduck.app.ui.tracks.noteName
 import org.junit.Assert.assertEquals
@@ -127,7 +128,7 @@ class TrackNotesTest {
         edits: List<Edit> = emptyList(),
     ) {
         window.change(1) { it.copy(autotune = autotune, edits = edits) }
-        window.state = window.state.copy(autotuneOpen = true, pitchMaps = mapOf(window.track.recording.file to map))
+        window.state = window.state.copy(tool = Tool.Autotune, pitchMaps = mapOf(window.track.recording.file to map))
     }
 
     private fun onTheNotes(
@@ -1194,7 +1195,7 @@ class TrackNotesTest {
         val window = FakeWindow(listOf(track(1, "voice")))
         window.change(1) { it.copy(autotune = autotune) }
         window.state = window.state.copy(
-            autotuneOpen = true, selection = selection, pitchMaps = mapOf(window.track.recording.file to map),
+            tool = Tool.Autotune, selection = selection, pitchMaps = mapOf(window.track.recording.file to map),
         )
         window.cursor.value = ticks(120_000)
         setContent {

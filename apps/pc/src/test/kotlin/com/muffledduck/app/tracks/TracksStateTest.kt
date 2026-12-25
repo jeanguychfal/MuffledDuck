@@ -104,7 +104,7 @@ class TracksStateTest {
         state.copy(
             tracks = listOf(track(1), track(2).copy(autotune = autotune)),
             pitchMaps = mapOf(File("s2.wav") to map),
-            autotuneOpen = true,
+            tool = Tool.Autotune,
         )
 
     /** Shown, can change. */
@@ -141,7 +141,7 @@ class TracksStateTest {
 
     @Test
     fun theNotesAreThoseOfTheCurrentTrackWhileThePanelIsOpen() {
-        assertEquals(absent, notes(withNotes().copy(autotuneOpen = false)))
+        assertEquals(absent, notes(withNotes().copy(tool = null)))
         assertEquals("a track without autotune", absent, notes(withNotes().copy(currentId = 1)))
         assertEquals(absent, notes(withNotes().copy(currentId = null)))
     }

@@ -57,6 +57,9 @@ data class Naming(
     val taken: List<String> = emptyList(),
 )
 
+/** What is open under the large view, one at a time (ADR 0016). */
+enum class Tool { Autotune, Repeat, Volume, Tempo }
+
 /** Everything the window shows, but the cursor. */
 data class TracksState(
     val tracks: List<Track> = emptyList(),
@@ -109,13 +112,20 @@ data class TracksState(
     val soundsFrom: String? = null,
     /** The notes found, of each recording searched. */
     val pitchMaps: Map<File, PitchMap> = emptyMap(),
-    val autotuneOpen: Boolean = false,
+    /** Null: none is open. */
+    val tool: Tool? = null,
+    /** Of the Repeat tool; null while it is not open. */
+    val repeat: RepeatState? = null,
+    /** The sounds of a project that could not be opened: they are never opened. */
+    val unopened: Set<File> = emptySet(),
     /** The notes are being searched: how far, in percent; null: they are not. */
     val finding: Int? = null,
     /** The search is that of a window just opened, which can be left: no step waits for it. */
     val searchingOpened: Boolean = false,
 ) {
     val current: Track? get() = tracks.firstOrNull { it.id == currentId }
+
+    val autotuneOpen: Boolean get() = tool == Tool.Autotune
 
     /** The whole time line, in ticks. */
     val whole: Long get() = Placing.whole(tracks)
@@ -139,7 +149,17 @@ data class TracksState(
 
     val canFade: Boolean get() = ready && current != null && selection != null
 
-    val canUndo: Boolean get() = ready && undoable
+    /** The Repeat tool can be opened: on the selection, or without one on the whole sound of the current track. */
+    val canRepeat: Boolean
+        get() {
+            val track = current ?: return false
+            val length = selection?.let { it.end - it.first } ?: track.numFrames
+            return ready && tool != Tool.Repeat && track.edits.size < MAX_EDITS && length >= track.minFrames &&
+                track.id in shapes && track.recording.file !in unopened
+        }
+
+    /** An open Repeat tool can always be closed by it, even with no step to take back. */
+    val canUndo: Boolean get() = ready && (undoable || tool == Tool.Repeat)
 
     val canPlay: Boolean
         get() {
@@ -174,7 +194,6 @@ data class TracksState(
             val file = current?.recording?.file ?: return false
             return tracks.count { it.recording.file == file } > 1
         }
-
 
     /** The large view shows the notes of the current track. */
     val notesShown: Boolean

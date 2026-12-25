@@ -165,6 +165,16 @@ class AutotuneControllerTest {
     // Turning on for the first time
 
     @Test
+    fun autotuneIsTheOpenToolUntilItIsClosed() {
+        open()
+        assertEquals(Tool.Autotune, state.tool)
+        assertNull(state.repeat)
+        tracks.closeTool()
+        assertNull(state.tool)
+        assertFalse(state.autotuneOpen)
+    }
+
+    @Test
     fun theFirstOpeningSearchesThenTurnsItOnWithTheDefaultsInOneStep() {
         open(guitar)
         tracks.openAutotune(442f)

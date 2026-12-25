@@ -2,6 +2,7 @@ package com.muffledduck.app.fakes
 
 import com.muffledduck.app.edit.EditKind
 import com.muffledduck.app.tracks.Edit
+import com.muffledduck.app.tracks.MAX_COPIES
 import com.muffledduck.app.tracks.MixStep
 import com.muffledduck.app.tracks.MixWriting
 import com.muffledduck.app.tracks.Program
@@ -9,11 +10,14 @@ import com.muffledduck.app.tracks.SoundShape
 import com.muffledduck.app.tracks.TrackEngine
 import java.io.File
 
+/** edit::kMaxEditedSeconds: no edit leaves more. */
+private const val LONGEST_SECONDS = 1860L
+
 /**
  * A TrackEngine without native code: no sound is read, only the lengths of the edits are worked out. As the real one,
  * it holds nothing for a file between two calls, cannot read a file that is gone, and refuses the edits that
- * edit::EditSession refuses. A writing reports a sound that is gone, has changed or has a refused edit. It takes [steps] steps, the last one Done; the file is a fake WAV of [FakeRecorderEngine], which
- * holds its length in milliseconds, and holds "partial" until then.
+ * edit::EditSession refuses. A writing reports a sound that is gone, has changed or has a refused edit. It takes [steps] steps, the last one Done; the file is a fake WAV of
+ * [FakeRecorderEngine], which holds its length in milliseconds, and holds "partial" until then.
  */
 class FakeTrackEngine(
     var sampleRate: Int = 48_000,
@@ -95,11 +99,19 @@ class FakeTrackEngine(
             if (edit.kind == EditKind.Cut && length - (end - first) < minFrames) {
                 return null
             }
+            val badCopies = edit.kind == EditKind.Repeat &&
+                (edit.copies !in 1..MAX_COPIES || edit.every < end - first)
+            if (badCopies) {
+                return null
+            }
             length = when (edit.kind) {
                 EditKind.Trim -> end - first
                 EditKind.Cut -> length - (end - first)
                 EditKind.FadeIn, EditKind.FadeOut -> length
                 EditKind.Repeat -> length + edit.copies * edit.every
+            }
+            if (length > LONGEST_SECONDS * format.sampleRate) {
+                return null
             }
         }
         return length

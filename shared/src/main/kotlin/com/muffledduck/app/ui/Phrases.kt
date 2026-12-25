@@ -221,4 +221,21 @@ object Phrases {
     val autotuneOf = Phrase("Autotune of %1\$s")
     val autotuneKeyChange = Phrase("Key, %1\$s, change")
     val autotuneStrengthSpoken = Phrase("Strength %1\$d%%, %2\$s")
+
+    // The notes of an autotune. "Unselect" is above.
+    val autotuneNotesHint = Phrase("Tap a note. ▶ to hear, switch off to compare.")
+
+    /** The note chosen, the note played and how far from it in cents: "D4, played C♯4 +38 cents". */
+    val autotuneNotePlayed = Phrase("%1\$s, played %2\$s %3\$+d cents")
+    val autotuneNotes = Phrase("%1\$d notes")
+    val autotuneAutomatic = Phrase("Automatic")
+    val autotuneOriginal = Phrase("Original")
+
+    // Spoken only.
+    val autotuneLower = Phrase("One semitone lower")
+    val autotuneHigher = Phrase("One semitone higher")
+    val autotuneChooseHere = Phrase("Choose the note here")
+
+    /** The large view with the notes, as "Waveform, %1\$s long". */
+    val autotuneNotesLabel = Phrase("Notes, %1\$s long")
 }

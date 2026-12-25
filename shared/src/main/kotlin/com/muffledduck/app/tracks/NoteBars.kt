@@ -30,6 +30,12 @@ internal data class NoteBar(
     val kind: BarKind,
 )
 
+/**
+ * What a move by hand can do. [from]: note to the MIDI number it is moved from. [by]: the semitones they can all go,
+ * always with 0; 0..0 without a note or an autotune.
+ */
+internal data class Reach(val from: Map<Int, Int>, val by: IntRange)
+
 /** The notes drawn as bars, and what the corrections by hand do to the autotune (ADR 0014). Pure functions. */
 internal object NoteBars {
     /** In order of time. With the switch off, what is heard is what was played. */
@@ -91,13 +97,14 @@ internal object NoteBars {
         return lowest..highest
     }
 
-    /**
-     * The autotune of [track] with [notes] placed by hand [by] semitones from where each is, or less: the first one to
-     * reach its limit stops them all. Null: nothing changes.
-     */
-    fun moved(notes: Set<Int>, by: Int, track: Track, map: PitchMap): Autotune? {
-        val autotune = track.autotune ?: return null
-        var semitones = by
+    /** In one pass over [notes]: the drag asks once, when it is recognized. */
+    fun reach(notes: Set<Int>, track: Track, map: PitchMap): Reach {
+        val autotune = track.autotune
+        if (autotune == null || notes.isEmpty()) {
+            return Reach(emptyMap(), 0..0)
+        }
+        var down = Int.MIN_VALUE
+        var up = Int.MAX_VALUE
         val from = notes.sorted().associateWith { index ->
             val note = map.notes[index]
             val played = NoteRules.played(note, autotune.a4Hz)
@@ -105,17 +112,26 @@ internal object NoteBars {
             val midi = if (fix == null) NoteRules.target(played, autotune.key) else fix.midi ?: played.roundToInt()
             val nearest = played.roundToInt()
             // A note already past its limit, since another A4, goes no further.
-            semitones = semitones.coerceIn(
-                minOf(0, nearest - FARTHEST_BY_HAND - midi),
-                maxOf(0, nearest + FARTHEST_BY_HAND - midi),
-            )
+            down = maxOf(down, minOf(0, nearest - FARTHEST_BY_HAND - midi))
+            up = minOf(up, maxOf(0, nearest + FARTHEST_BY_HAND - midi))
             midi
         }
-        if (from.isEmpty() || semitones == 0) {
+        return Reach(from, down..up)
+    }
+
+    /**
+     * The autotune of [track] with [notes] placed by hand [by] semitones from where each is, or less: the first one to
+     * reach its limit stops them all. Null: nothing changes.
+     */
+    fun moved(notes: Set<Int>, by: Int, track: Track, map: PitchMap): Autotune? {
+        val autotune = track.autotune ?: return null
+        val reach = reach(notes, track, map)
+        val semitones = by.coerceIn(reach.by)
+        if (semitones == 0) {
             return null
         }
-        val others = without(from.keys, autotune.fixes, map)
-        val placed = from.map { (index, midi) -> NoteFix(frameOf(map.notes[index], map), midi + semitones) }
+        val others = without(reach.from.keys, autotune.fixes, map)
+        val placed = reach.from.map { (index, midi) -> NoteFix(frameOf(map.notes[index], map), midi + semitones) }
         return autotune.copy(fixes = others + placed)
     }
 

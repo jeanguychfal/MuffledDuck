@@ -5,18 +5,23 @@ import com.muffledduck.app.record.Recording
 import java.io.File
 
 /**
- * What Undo brings back: the [tracks] as they were before a step, the track it concerned and its selection.
- * [held]: made by a button that can be held. [sounds]: the project's, as they were. [switched]: made by the switch of an
- * autotune that was there already.
+ * What Undo brings back: the [tracks] as they were before a step, the track it concerned and its selection. [use]:
+ * what made it; changes of one use in a row are one step. Null: a step of its own. [sounds]: the project's, as they
+ * were.
  */
 internal class Step(
     var tracks: List<Track>,
     val trackId: Int,
     val selection: FrameRange?,
-    val held: Boolean = false,
+    val use: Any? = null,
     var sounds: List<Recording>,
-    val switched: Boolean = false,
 )
+
+/** One press of a button that can be held, on a track. */
+internal data class HeldUse(val trackId: Int, val press: Int)
+
+/** The switch of the autotune of a track that had one. */
+internal data class SwitchUse(val trackId: Int)
 
 /** The steps of the window, the last one first out. Holds no peaks. */
 internal class TrackHistory {
@@ -28,22 +33,13 @@ internal class TrackHistory {
     val files: Set<File>
         get() = steps.flatMapTo(mutableSetOf()) { step -> step.tracks.map { it.recording.file } }
 
-    /** [goesOn]: nothing is added if the last step is held and of the same track. */
-    fun push(step: Step, goesOn: Boolean = false) {
-        val last = steps.lastOrNull()
-        if (goesOn && last != null && last.held && last.trackId == step.trackId) {
-            return
-        }
-        steps.add(step)
-    }
-
     /**
-     * The [step] of a switch that leaves the tracks as [after]. Switches of a track in a row are one step, or none if
-     * the tracks end as they were before the first one.
+     * The [step] of a change that leaves the tracks as [after]. With the use of the last step, nothing is added, and
+     * that step goes if the tracks are as they were before it.
      */
-    fun pushSwitch(step: Step, after: List<Track>) {
+    fun push(step: Step, after: List<Track>? = null) {
         val last = steps.lastOrNull()
-        if (last == null || !last.switched || last.trackId != step.trackId) {
+        if (step.use == null || last == null || last.use != step.use) {
             steps.add(step)
         } else if (last.tracks == after) {
             // Not removeLast(): on a recent JDK that is a method of java.util.List, which older phones lack.

@@ -22,7 +22,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
-import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -603,14 +602,18 @@ class SafetyCopyTest {
     fun aCopyThatCouldNotBeReadAtStartIsNotDeleted() {
         file.parentFile.mkdirs()
         file.writeText("kept")
-        assertTrue(file.setReadable(false))
-        // Not for a user who reads everything.
-        assumeTrue(!file.canRead())
-        val safety = safety()
+        // Is there, but cannot be opened. Permissions would stop neither root nor Windows.
+        var readable = true
+        val closing = object : File(file.path) {
+            override fun getPath(): String = super.getPath() + if (readable) "" else ".closed"
+        }
+        val safety = SafetyCopy(closing, hook, scope, queue) { lines.add(it) }
+        readable = false
         assertNull(safety.readAtStart())
+        readable = true
+        assertTrue(lines.toString(), lines.any { it.startsWith("safety copy not read") })
         safety.changed(null)
         queue.runAll()
-        assertTrue(file.setReadable(true))
         assertEquals("kept", file.readText())
     }
 

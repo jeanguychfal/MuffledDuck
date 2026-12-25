@@ -533,7 +533,7 @@ class AutotunePanelTest {
             app.pitch.maps[current.recording.file] = pitchMap(midis = THREE_NOTES)
             onNodeWithContentDescription("Autotune of guitar_E2").performClick()
             waitForIdle()
-            onNodeWithContentDescription("Notes, 0:10 long").performSemanticsAction(SemanticsActions.SetProgress) {
+            onNodeWithContentDescription("Notes, 0:10.00 long").performSemanticsAction(SemanticsActions.SetProgress) {
                 it(1.5f)
             }
             waitForIdle()

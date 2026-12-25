@@ -928,12 +928,12 @@ class TracksScreenTest {
             val to = across(450_000)
             onNotes { down(Offset(from, 2f)) }
             // Redrawn after each step, and then many steps before it is.
-            for (step in 1..20) {
+            for (step in 1..30) {
                 onNotes { moveTo(Offset(from + (to - from) * step / 40, 2f)) }
             }
             text("notes_name", "2 notes")
             onNotes {
-                for (step in 21..40) {
+                for (step in 31..40) {
                     moveTo(Offset(from + (to - from) * step / 40, 2f))
                 }
             }

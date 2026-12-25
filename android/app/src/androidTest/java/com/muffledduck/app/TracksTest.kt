@@ -207,12 +207,6 @@ class TracksTest {
         }
     }
 
-    /** Tools, then Autotune. */
-    private fun openAutotune() {
-        tap("tracks_tools", "the menu of the tools") { exists("tools_autotune") }
-        compose.tapOn("tools_autotune")
-    }
-
     /** A mono 24-bit recording of [times] the four notes of [PLAYED], each of 0.5 s with two harmonics. */
     private fun melody(name: String, times: Int) {
         val once = ByteArray(PLAYED.size * NOTE_FRAMES * 3)

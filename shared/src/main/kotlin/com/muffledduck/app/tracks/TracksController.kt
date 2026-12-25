@@ -155,7 +155,8 @@ class TracksController(
 
         override fun saved(next: TracksState, copies: Map<File, Recording>, rewritten: Int?) {
             player.moved(copies)
-            // Its peaks are those of the sound that was written, which has no edits.
+            // Its shape now stands for the sound that was written, which has no edits. After a Repeat it was
+            // worked out in memory, and is not exact at the joints.
             rewritten?.let { shapeEdits[it] = emptyList() }
             // The sounds that are not opened have their copies' files too.
             state = next.copy(unopened = next.unopened + next.unopened.mapNotNull { copies[it]?.file })
@@ -685,7 +686,8 @@ class TracksController(
     /** From the start of one copy to that of the next, in ticks: the length of the part or more. */
     fun setEvery(ticks: Long) {
         val s = ready()?.takeIf { it.tool == Tool.Repeat } ?: return
-        repeatTool.setEvery(checkNotNull(s.current).frames(ticks))
+        // Bounded first: a huge value, as can be typed, would overflow on its way to frames.
+        repeatTool.setEvery(checkNotNull(s.current).frames(ticks.coerceIn(0, TimeLine.LONGEST)))
     }
 
     /** *Done* and the back key: closes the open tool and keeps what it did. At any time. */
@@ -1060,6 +1062,8 @@ class TracksController(
         search.cancel()
         unsearchable.clear()
         player.close()
+        // It keeps the edits and the peaks of the sound it was opened on.
+        repeatTool.close()
         number++
         history.clear()
         shapeEdits.clear()

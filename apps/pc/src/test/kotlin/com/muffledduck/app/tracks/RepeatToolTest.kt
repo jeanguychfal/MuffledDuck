@@ -303,6 +303,20 @@ class RepeatToolTest {
         assertEquals("what was after it", Piece(2 * RATE, 2 * RATE + 3 * 2 * RATE, 8 * RATE), pieces.last())
     }
 
+    @Test
+    fun aHugeOneEveryStopsAtTheLongestThatFits() {
+        openOnASecond()
+        tracks.setCopies(2)
+        // As typed: 7 000 000 seconds. In frames it does not fit in a Long on the way.
+        for (ticks in listOf(7_000_000L * SECOND, Long.MAX_VALUE)) {
+            tracks.setEvery(SECOND)
+            tracks.setEvery(ticks)
+            assertEquals(925 * RATE, repeat.every)
+        }
+        tracks.setEvery(Long.MIN_VALUE)
+        assertEquals(RATE, repeat.every)
+    }
+
     // The end of the time line
 
     @Test
@@ -375,6 +389,18 @@ class RepeatToolTest {
     }
 
     @Test
+    fun fewerCopiesAfterTheViewWidenedKeepItInTheTimeLine() {
+        open()
+        tracks.show(view(0, 4))
+        select(3, 4)
+        openRepeat()
+        tracks.setCopies(9)
+        assertEquals(view(3, 13), state.view)
+        tracks.setCopies(1)
+        assertEquals("as long as before, within the 11 s", view(1, 11), state.view)
+    }
+
+    @Test
     fun playPlaysThePartAndAllItsCopies() {
         openOnASecond()
         tracks.setCopies(3)
@@ -422,6 +448,14 @@ class RepeatToolTest {
         undo()
         assertEquals(emptyList<Edit>(), current.edits)
         assertFalse(state.canUndo)
+    }
+
+    @Test
+    fun undoWhileItIsOpenPutsTheCursorAtTheStartOfThePart() {
+        openOnASecond()
+        tracks.tap(5 * SECOND / 2)
+        undo()
+        assertEquals(SECOND, cursor)
     }
 
     @Test
@@ -557,6 +591,7 @@ class RepeatToolTest {
 
     @Test
     fun unselectEndsTheTool() = endsTheTool {
+        tracks.tap(5 * SECOND / 2)
         tracks.removeSelection()
         assertNull(state.selection)
         assertEquals(SECOND, cursor)
@@ -752,11 +787,40 @@ class RepeatToolTest {
     }
 
     @Test
+    fun backAtNoCopyAfterASaveThereIsNoStepAndTheProjectIsNotSaved() {
+        openOnASecond()
+        save("Jam")
+        val copy = current.recording.file
+        tracks.setCopies(0)
+        assertEquals(emptyList<Edit>(), current.edits)
+        assertEquals(copy, current.recording.file)
+        assertFalse(state.undoable)
+        assertTrue(state.unsaved)
+    }
+
+    @Test
+    fun closeToolClosesItDuringATake() {
+        openOnASecond()
+        record.record()
+        scope.advanceTimeBy(500)
+        run()
+        recorder.hear(1000)
+        record.pollOnce(0)
+        run()
+        assertTrue(state.blocked)
+        tracks.closeTool()
+        assertClosed()
+        assertNull(state.selection)
+        assertEquals(1, current.edits.size)
+    }
+
+    @Test
     fun saveThisSoundEndsItOnceDone() {
         open()
         save("Jam")
         select(1, 2)
         openRepeat()
+        tracks.tap(5 * SECOND / 2)
         tracks.saveSound(replace = true, copyName = "")
         assertEquals("open until it is done", Tool.Repeat, state.tool)
         run()

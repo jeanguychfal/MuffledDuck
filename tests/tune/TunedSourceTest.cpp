@@ -832,6 +832,52 @@ TEST(TunedSource, GivesAMapWithoutNotesAsTheRecording) {
     EXPECT_EQ(tune(samples, map, {}), samples);
 }
 
+// What a read needs beyond its range, and beyond the ends of the recording, must not depend on what was read before.
+TEST(TunedSource, GivesTheSameSamplesInRangesOfMixedSizesUpToBothEndsOfTheRecording) {
+    constexpr std::size_t kFrames = 8001;
+    PitchMap map;
+    map.sampleRate = kRate;
+    map.numFrames = kFrames;
+    for (int i = 0; i <= 20; ++i) {
+        map.marks.push_back(400.0 * i);  // the first at 0, the last at numFrames - 1
+        map.pitches.push_back(static_cast<float>(kMidi));
+    }
+    map.notes = {{0, 7, kMidi, false}, {7, 14, kMidi, true}, {14, 21, kMidi, true}};
+    std::vector<float> samples(kFrames, 0.0f);
+    muffledduck::test::addNoise(samples, 0.2, 5);
+
+    for (const float by : {12.0f, -12.0f}) {
+        SCOPED_TRACE(by);
+        TunedSource source = makeTuned(samples, map, std::vector<NoteMove>{{by, 0.0f}, {-by, 0.0f}, {by, 0.0f}});
+        const std::vector<float> whole = readAll(source);
+        for (const std::size_t block : {1u, 63u, 400u, 1000u, 3001u}) {
+            SCOPED_TRACE(testing::Message() << "blocks of " << block);
+            // In steps of 37 blocks, around and around: every block once, neither forwards nor backwards.
+            const std::size_t blocks = (kFrames + block - 1) / block;
+            const std::size_t stride = blocks % 37 == 0 ? 1 : 37;
+            std::vector<float> out(kFrames, 9.0f);
+            for (std::size_t i = 0; i < blocks; ++i) {
+                const std::size_t first = i * stride % blocks * block;
+                source.read(first, std::span<float>(out).subspan(first, std::min(block, kFrames - first)));
+            }
+            ASSERT_EQ(out, whole);
+        }
+        // The start and the end, each just after a read of the middle.
+        for (const std::size_t length : {1u, 9u, 150u, 800u}) {
+            for (const std::size_t first : {std::size_t{0}, kFrames - length}) {
+                SCOPED_TRACE(testing::Message() << length << " frames from " << first);
+                std::vector<float> middle(3000);
+                source.read(2000, middle);
+                std::vector<float> out(length, 9.0f);
+                source.read(first, out);
+                for (std::size_t n = 0; n < length; ++n) {
+                    ASSERT_EQ(out[n], whole[first + n]) << "frame " << first + n;
+                }
+            }
+        }
+    }
+}
+
 /// A sound that cannot be read.
 class FailingSound final : public muffledduck::core::ISampleSource {
 public:

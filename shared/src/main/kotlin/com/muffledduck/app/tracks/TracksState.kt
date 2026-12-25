@@ -33,10 +33,16 @@ sealed interface Question {
     data class Leave(val project: String? = null, val then: Target = Target.Close) : Question
 
     data class OpenAnother(val recording: Recording, val canAdd: Boolean) : Question
+
+    /** Unsaved work is waiting: [name] is not opened before an answer. [then] opens it, after [Answer.Discard]. */
+    data class WorkWaits(val name: String, val then: Target) : Question
+
+    /** The project file of [name] cannot be read. Asked with no window open. */
+    data class Damaged(val name: String) : Question
 }
 
 /** [Close]: "Close them", and where there are no projects the only way to close. */
-enum class Answer { Add, Close, Cancel, Save, DontSave }
+enum class Answer { Add, Close, Cancel, Save, DontSave, Continue, Discard, OpenSounds }
 
 /**
  * The dialog of the first save and of Save as. [soundCount] sounds of [bytes] would be copied. [then]: what was asked
@@ -95,6 +101,11 @@ data class TracksState(
     val savedAs: String? = null,
     /** The dialog of the name is open. */
     val naming: Naming? = null,
+    /**
+     * Of a window without a project whose [projectSounds] are all in one project's folder, as those of a damaged one:
+     * its name, for the heading of the picker.
+     */
+    val soundsFrom: String? = null,
 ) {
     val current: Track? get() = tracks.firstOrNull { it.id == currentId }
 
@@ -133,4 +144,15 @@ data class TracksState(
     val canSave: Boolean get() = ready && hasProjects && picked == null && (project == null || unsaved)
 
     val canSaveAs: Boolean get() = ready && project != null && picked == null
+
+    /** *Save this sound*: the current track has edits and the window has a project. */
+    val canSaveSound: Boolean
+        get() = ready && project != null && picked == null && current?.edits?.isNotEmpty() == true
+
+    /** Another track uses the sound of the current one: it cannot be replaced. */
+    val soundShared: Boolean
+        get() {
+            val file = current?.recording?.file ?: return false
+            return tracks.count { it.recording.file == file } > 1
+        }
 }

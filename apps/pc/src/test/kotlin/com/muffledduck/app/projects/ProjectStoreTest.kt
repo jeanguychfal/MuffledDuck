@@ -1195,4 +1195,28 @@ class ProjectStoreTest {
         assertTrue(world.log.any { it.contains("not saved") })
         assertFalse(world.log.any { it.contains("Jam") || it.contains("guitar") || it.contains("drums") })
     }
+
+    // Which project it is (the time of its last save)
+
+    @Test
+    fun aSaveIntoAProjectWithAnotherTimeWritesNothing() {
+        val first = saveJam()
+        val folder = world.folder("Jam")
+        assertEquals(world.read("Jam").savedAtMs, first.savedAtMs)
+        // What a stopped save left, which a save cleans up first.
+        File(folder, "new-1.wav.saving").writeText("cut")
+        File(folder, journal).writeBytes(ProjectText.writeJournal(emptyList()))
+        val before = world.snapshot(folder)
+        val sounds = first.sounds.map(world::keep)
+        fun into(savedAtMs: Long?) = SaveRequest("Jam", false, sounds, savedAtMs) { refs ->
+            ProjectDocument("work", 2, 0, refs, listOf(world.track(0)))
+        }
+
+        for (other in listOf(0L, first.savedAtMs - 1, first.savedAtMs + 1)) {
+            assertEquals(SaveOutcome.NotSaved, world.store().save(into(other)) {})
+            assertEquals(before, world.snapshot(folder))
+        }
+        val again = world.save(world.store(), into(first.savedAtMs))
+        assertEquals(world.read("Jam").savedAtMs, again.savedAtMs)
+    }
 }

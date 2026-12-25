@@ -243,7 +243,7 @@ class ProjectStore(
             step = 6
             disk.replace(temp, File(project, PROJECT))
             replaced = true
-            saved = SaveOutcome.Saved(sounds, planned.filter { it.missing }.map { it.name })
+            saved = SaveOutcome.Saved(sounds, planned.filter { it.missing }.map { it.name }, document.savedAtMs)
             disk.syncFolder(project)
             // 7
             step = 7
@@ -422,8 +422,11 @@ class ProjectStore(
             }
             return null
         }
-        if (read(File(project, PROJECT)) !is ReadText.Read) {
-            throw Refused("no project file that can be read")
+        val found = read(File(project, PROJECT)) as? ReadText.Read
+            ?: throw Refused("no project file that can be read")
+        // Asked before anything is touched: the folder may hold another project of this name by now.
+        if (request.savedAtMs != null && request.savedAtMs != found.document.savedAtMs) {
+            throw Refused("not the project as the window has it")
         }
         undoSave(project)
         if (exists(File(project, JOURNAL))) {

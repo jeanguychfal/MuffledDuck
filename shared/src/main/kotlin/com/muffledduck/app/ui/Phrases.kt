@@ -219,6 +219,8 @@ object Phrases {
     val projectDeleteInWindows = Phrase("Delete its folder in Windows.")
     val projectNotChanged = Phrase("The project could not be changed. Another program may be using its files.")
     val projectNeeded = Phrase("Continue or discard its unsaved work first.")
+    /** In the menu of a recording that waiting work needs, in place of [openInEditTab]. */
+    val recordingNeeded = Phrase("Unsaved work needs it.")
     val projectNewer = Phrase("%1\$s was saved by a newer version of the app. Update the app to open it.")
     val projectDamaged = Phrase(
         "%1\$s is damaged. Open all the sound files of its folder, without their places and edits? %1\$s does not " +

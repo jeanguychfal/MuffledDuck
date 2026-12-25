@@ -15,14 +15,17 @@ import com.muffledduck.app.fakes.FakeTrackEngine
 import com.muffledduck.app.fakes.FakeTunerEngine
 import com.muffledduck.app.projects.Disk
 import com.muffledduck.app.projects.OwnedFile
+import com.muffledduck.app.projects.ProjectDocument
 import com.muffledduck.app.projects.ProjectText
 import com.muffledduck.app.projects.ProjectsProblem
 import com.muffledduck.app.projects.ReadText
+import com.muffledduck.app.projects.SoundRef
 import com.muffledduck.app.projects.SystemDisk
 import com.muffledduck.app.projects.TextKind
 import com.muffledduck.app.record.RecordController
 import com.muffledduck.app.record.Recording
 import com.muffledduck.app.record.TakePhase
+import com.muffledduck.app.ui.TestApp
 import java.io.File
 import java.io.IOException
 import java.io.RandomAccessFile
@@ -163,8 +166,28 @@ class ProjectWindowTest {
         start()
     }
 
+    /** A new start of the app, on the same files, some of which may be gone. */
+    private fun startAgain() {
+        launch()
+        lines.clear()
+    }
+
     /** A new start of the app, on the same files. */
     private fun start() {
+        launch()
+        guitar = recording(GUITAR)
+        sax = recording(SAX)
+        drums = recording(DRUMS)
+        lines.clear()
+    }
+
+    private fun launch() {
+        launchWithoutRunning()
+        run()
+    }
+
+    /** The start is asked, and nothing of it has happened yet. */
+    private fun launchWithoutRunning() {
         record = createRecordController(
             audio, recorder, folder, FakeCallMonitor(), player, FakeRecordingSharer(), scope, dispatcher,
             postToMain = { work ->
@@ -183,11 +206,6 @@ class ProjectWindowTest {
         player.durationMs = 60_000
         audio.setForeground(true)
         record.start()
-        run()
-        guitar = recording(GUITAR)
-        sax = recording(SAX)
-        drums = recording(DRUMS)
-        lines.clear()
     }
 
     private fun run() = scope.runCurrent()
@@ -888,7 +906,7 @@ class ProjectWindowTest {
     // A waiting copy at the start (06 answers it)
 
     @Test
-    fun aWaitingCopyIsLeftAsItIsByAWindowAndItsProjectIsNotTidied() {
+    fun aWaitingCopyIsLeftAsItIsByTheStartAndByAskingAndItsProjectIsNotTidied() {
         savedJam()
         openProject()
         change()
@@ -905,21 +923,18 @@ class ProjectWindowTest {
         assertEquals(2, record.projects.state.value.waiting?.tracks)
         assertTrue(leftover.exists())
         openProject()
-        change(-6)
+        assertTrue(state.tracks.isEmpty())
+        answer(Answer.Cancel)
+        open(drums)
         pass(2_000)
         record.setForeground(false)
         assertArrayEquals(waiting, safety.readBytes())
-        save()
-        leave()
-        assertArrayEquals(waiting, safety.readBytes())
         assertTrue("not while the copy waits", leftover.exists())
-        open(drums)
-        leave()
-        assertArrayEquals(waiting, safety.readBytes())
     }
 
+    /** No window, so no save, can take the name before the work is answered; after it, the window has no project. */
     @Test
-    fun aNameThatTheWaitingWorkNeedsIsRefusedThoughItsFolderIsGone() {
+    fun theNameThatTheWaitingWorkNeedsCannotBeTakenThoughItsFolderIsGone() {
         savedJam()
         openProject()
         change()
@@ -927,13 +942,10 @@ class ProjectWindowTest {
         File(projects, "Jam").deleteRecursively()
         start()
         open(drums)
-        change()
         save()
-        assertTrue("Jam" in state.naming!!.taken)
-        tracks.saveNamed("jam")
-        run()
-        assertNotNull(state.naming)
-        assertFalse(File(projects, "jam").exists())
+        assertNull(state.naming)
+        assertTrue(state.tracks.isEmpty())
+        assertFalse(projects.list().orEmpty().isNotEmpty())
     }
 
     /** It is not offered, and this run has no business with it before it has work of its own to keep. */
@@ -1392,5 +1404,1143 @@ class ProjectWindowTest {
         for (line in lines) {
             assertFalse(line, listOf(GUITAR, SAX, "Jam", temporary.root.path).any { it in line })
         }
+    }
+
+    // Waiting work
+
+    /** A project "Jam" whose guitar was turned down and not saved, and a new start of the app. */
+    private fun waitingJam() {
+        savedJam()
+        openProject()
+        change()
+        pass(1_000)
+        start()
+    }
+
+    /** Work without a project: the guitar, turned down and not saved, and a new start of the app. */
+    private fun waitingGuitar() {
+        open()
+        change()
+        pass(1_000)
+        start()
+    }
+
+    private fun continueWork() {
+        tracks.continueWork()
+        run()
+    }
+
+    private fun discardWork() {
+        tracks.discardWork()
+        run()
+    }
+
+    private val waiting get() = record.projects.state.value.waiting
+
+    private fun entry(name: String = "Jam") = record.projects.state.value.projects!!.single { it.name == name }
+
+    @Test
+    fun continueGivesTheWorkBackInItsProjectAsNotSaved() {
+        waitingJam()
+        assertTrue(record.projects.isLocked(entry()))
+
+        tracks.continueWork()
+        assertTrue(state.opening)
+        assertNotNull("until the window has the work", waiting)
+        run()
+
+        assertFalse(state.opening)
+        assertNull(waiting)
+        assertEquals("Jam", state.project)
+        assertEquals(listOf(GUITAR, SAX), state.tracks.map { it.recording.name })
+        assertEquals(listOf(-3, 0), state.tracks.map { it.levelDb }.sorted())
+        assertEquals(listOf(GUITAR, SAX), state.projectSounds.map { it.name })
+        assertTrue(state.tracks.all { it.recording.file.parentFile == File(projects, "Jam") })
+        assertTrue(state.unsaved)
+        assertTrue(state.canSave)
+        assertFalse(state.canUndo)
+        leave()
+        assertEquals(Question.Leave("Jam"), state.question)
+    }
+
+    @Test
+    fun afterContinueTheSafetyCopyFollowsAgain() {
+        waitingJam()
+        val before = copyDocument()
+        continueWork()
+        pass(1_000)
+        assertEquals(before.work, copyDocument().work)
+        assertEquals(before.revision, copyDocument().revision)
+        change(-6)
+        pass(1_000)
+        assertTrue(-6 in copyDocument().tracks.map { it.levelDb })
+        assertTrue(copyDocument().revision > before.revision)
+        save()
+        assertFalse(safety.exists())
+        leave()
+        assertClosed()
+        start()
+        assertNull(waiting)
+    }
+
+    @Test
+    fun continuedWorkWithoutAProjectIsNeverNothingToLoseBeforeItIsSaved() {
+        open()
+        add(sax)
+        tracks.remove(state.tracks[1].id)
+        run()
+        pass(1_000)
+        start()
+        continueWork()
+        assertNull(state.project)
+        assertEquals(1, state.tracks.size)
+        assertFalse(state.canUndo)
+
+        leave()
+        assertEquals(Question.Leave(), state.question)
+        answer(Answer.Cancel)
+        tracks.open(drums)
+        run()
+        assertTrue("${state.question}", state.question is Question.OpenAnother)
+        answer(Answer.Close)
+        assertEquals(Question.Leave(then = Target.Sound(drums)), state.question)
+        answer(Answer.Cancel)
+        tracks.export("cut", false)
+        run()
+        leave()
+        assertEquals("an export is not a save", Question.Leave(), state.question)
+        answer(Answer.Cancel)
+        pass(2_000)
+        assertTrue(safety.exists())
+
+        saveFirst()
+        leave()
+        assertClosed()
+        assertFalse(safety.exists())
+    }
+
+    @Test
+    fun theAppEndedAtAnyMomentOfContinueOffersTheWorkAgain() {
+        waitingJam()
+        val bytes = safety.readBytes()
+        holdPosts = true
+        tracks.continueWork()
+        run()
+        // Ended before the window has the work.
+        posted.clear()
+        holdPosts = false
+        assertArrayEquals(bytes, safety.readBytes())
+        start()
+        assertEquals("Jam", waiting?.name)
+        continueWork()
+        // Ended before the copy is written again.
+        start()
+        assertEquals("Jam", waiting?.name)
+        continueWork()
+        assertEquals(listOf(-3, 0), state.tracks.map { it.levelDb }.sorted())
+    }
+
+    @Test
+    fun aContinueThatIsLeftKeepsTheWork() {
+        waitingJam()
+        val bytes = safety.readBytes()
+        holdPosts = true
+        tracks.continueWork()
+        run()
+        tracks.leave()
+        deliverPosts()
+        assertClosed()
+        pass(2_000)
+        assertNotNull(waiting)
+        assertArrayEquals(bytes, safety.readBytes())
+        continueWork()
+        assertEquals("Jam", state.project)
+    }
+
+    @Test
+    fun twoContinuesOpenOnceAndNothingElseHappensMeanwhile() {
+        waitingJam()
+        val bytes = safety.readBytes()
+        engine.reads.clear()
+        tracks.continueWork()
+        tracks.continueWork()
+        tracks.discardWork()
+        tracks.open(drums)
+        tracks.openProject("Jam")
+        assertNull(state.question)
+        assertArrayEquals(bytes, safety.readBytes())
+        run()
+        assertEquals(2, engine.reads.size)
+        assertEquals("Jam", state.project)
+        tracks.continueWork()
+        tracks.discardWork()
+        run()
+        assertEquals(2, state.tracks.size)
+        assertTrue(safety.exists())
+    }
+
+    @Test
+    fun duringATakeTheWaitingWorkStays() {
+        waitingJam()
+        val bytes = safety.readBytes()
+        record.record()
+        run()
+        continueWork()
+        discardWork()
+        assertTrue(state.tracks.isEmpty())
+        assertNotNull(waiting)
+        assertArrayEquals(bytes, safety.readBytes())
+    }
+
+    @Test
+    fun aContinueThatCannotBeReadKeepsTheWork() {
+        waitingJam()
+        engine.onRead = { error("broken") }
+        continueWork()
+        assertFalse(state.opening)
+        assertEquals(listOf("Jam"), state.cannotOpen)
+        assertNotNull(waiting)
+        assertTrue(safety.exists())
+        engine.onRead = {}
+        continueWork()
+        assertEquals("Jam", state.project)
+    }
+
+    @Test
+    fun discardDeletesTheCopyAndNothingElse() {
+        waitingJam()
+        val before = projectFile().readBytes()
+        val files = projectFiles()
+        discardWork()
+        assertNull(waiting)
+        assertFalse(safety.exists())
+        assertFalse(record.projects.isLocked(entry()))
+        assertArrayEquals(before, projectFile().readBytes())
+        assertEquals(files, projectFiles())
+        assertClosed()
+        discardWork()
+        start()
+        assertNull(waiting)
+    }
+
+    @Test
+    fun openingARecordingWhileWorkWaitsAsksAndOpensNothing() {
+        waitingJam()
+        val bytes = safety.readBytes()
+        engine.reads.clear()
+        record.edit(drums)
+        run()
+        assertEquals(Question.WorkWaits(DRUMS, Target.Sound(drums)), state.question)
+        assertTrue(state.tracks.isEmpty())
+        assertTrue(engine.reads.isEmpty())
+        tracks.leave()
+        assertNotNull("the back key leaves the question to its dialog", state.question)
+        answer(Answer.Close)
+        answer(Answer.DontSave)
+        answer(Answer.Add)
+        assertNotNull(state.question)
+        answer(Answer.Cancel)
+        assertNull(state.question)
+        assertNotNull(waiting)
+        assertArrayEquals(bytes, safety.readBytes())
+
+        record.edit(drums)
+        answer(Answer.Discard)
+        assertNull(waiting)
+        assertEquals(listOf(DRUMS), state.tracks.map { it.recording.name })
+        change(-6)
+        pass(1_000)
+        assertEquals(1, copyDocument().tracks.size)
+    }
+
+    @Test
+    fun openingAProjectWhileWorkWaitsAsksAndContinueContinuesInstead() {
+        savedJam()
+        open(drums)
+        saveFirst("Blues")
+        leave()
+        openProject()
+        change()
+        pass(1_000)
+        start()
+
+        openProject("Blues")
+        assertEquals(Question.WorkWaits("Blues", Target.Project("Blues")), state.question)
+        assertTrue(state.tracks.isEmpty())
+        answer(Answer.Continue)
+        assertEquals("Jam", state.project)
+        assertNull(state.question)
+
+        start()
+        openProject("Blues")
+        answer(Answer.Discard)
+        assertEquals("Blues", state.project)
+        assertNull(waiting)
+    }
+
+    @Test
+    fun anImportWhileWorkWaitsAsks() {
+        waitingJam()
+        tracks.imported(drums)
+        run()
+        assertEquals(Question.WorkWaits(DRUMS, Target.Sound(drums)), state.question)
+        answer(Answer.Cancel)
+        assertTrue(state.tracks.isEmpty())
+        assertNotNull(waiting)
+    }
+
+    @Test
+    fun aTakeClosesTheQuestionAndKeepsTheWork() {
+        waitingJam()
+        val bytes = safety.readBytes()
+        tracks.open(drums)
+        record.record()
+        run()
+        assertNull(state.question)
+        answer(Answer.Discard)
+        assertNotNull(waiting)
+        assertArrayEquals(bytes, safety.readBytes())
+    }
+
+    @Test
+    fun theRecordingsOfWaitingWorkStayUntilItIsAnswered() {
+        waitingGuitar()
+        assertTrue(guitar.file in tracks.used.value)
+        record.rename(guitar, "other")
+        record.delete(guitar)
+        run()
+        assertTrue(guitar.file.exists())
+        continueWork()
+        assertTrue(guitar.file in tracks.used.value)
+        record.delete(guitar)
+        run()
+        assertTrue(guitar.file.exists())
+        leave()
+        answer(Answer.DontSave)
+        assertFalse(guitar.file in tracks.used.value)
+        record.delete(guitar)
+        run()
+        assertFalse(guitar.file.exists())
+    }
+
+    @Test
+    fun discardingFreesTheRecordings() {
+        waitingGuitar()
+        discardWork()
+        assertTrue(tracks.used.value.isEmpty())
+        record.delete(guitar)
+        run()
+        assertFalse(guitar.file.exists())
+    }
+
+    @Test
+    fun continueWithoutItsProjectReadsTheSoundsWhereTheyAre() {
+        waitingJam()
+        projectFile().writeText("broken")
+        val damaged = snapshot()
+        continueWork()
+        assertNull(state.project)
+        assertEquals("Jam", state.soundsFrom)
+        assertEquals(listOf(GUITAR, SAX), state.projectSounds.map { it.name })
+        assertEquals(2, state.tracks.size)
+        assertTrue(state.cannotOpen.isEmpty())
+        assertEquals(damaged, snapshot())
+        save()
+        assertEquals("Jam (2)", state.naming!!.proposed)
+        tracks.saveNamed("Jam (2)")
+        run()
+        assertEquals("Jam (2)", state.project)
+        assertNull(state.soundsFrom)
+        assertEquals(listOf("$GUITAR.wav", "project.muffledduck", "$SAX.wav"), projectFiles("Jam (2)"))
+        assertEquals(damaged, snapshot())
+    }
+
+    @Test
+    fun continueWithItsProjectGoneOrNewerOpensFlatOrWithoutIt() {
+        waitingJam()
+        File(projects, "Jam").deleteRecursively()
+        continueWork()
+        assertNull(state.project)
+        assertEquals(listOf(GUITAR, SAX), state.cannotOpen)
+        assertEquals(listOf(-3, 0), state.tracks.map { it.levelDb }.sorted())
+        assertEquals(emptyList<String>(), names())
+        leave()
+        assertEquals(Question.Leave(), state.question)
+        answer(Answer.Cancel)
+        saveFirst("Jam")
+        assertEquals("Jam", state.project)
+        assertEquals(2, document().tracks.size)
+    }
+
+    @Test
+    fun continueWithAMissingRecordingKeepsItsTrackFlat() {
+        open()
+        add(sax)
+        change()
+        pass(1_000)
+        assertTrue(sax.file.delete())
+        startAgain()
+        continueWork()
+        assertEquals(listOf(SAX), state.cannotOpen)
+        assertEquals(2, state.tracks.size)
+        assertEquals(480_000L, state.tracks[1].numFrames)
+        saveFirst()
+        assertEquals(2, document().tracks.size)
+        assertEquals(-3, document().tracks[1].levelDb)
+    }
+
+    // A damaged project
+
+    /** "Jam" with ten sounds in its folder, one of them not one, and a project file that cannot be read. */
+    private fun damagedJam(sounds: Int = 10) {
+        savedJam()
+        repeat(sounds - 2) { FakeRecorderEngine.writeWav(File(File(projects, "Jam"), "take $it.wav"), 10_000) }
+        File(File(projects, "Jam"), "notes.txt").writeText("mine")
+        projectFile().writeText("broken")
+        start()
+    }
+
+    /** Every file of the folder of "Jam", with its bytes and time. */
+    private fun snapshot(name: String = "Jam"): List<Triple<String, List<Byte>, Long>> =
+        File(projects, name).listFiles()!!.sortedBy { it.name }
+            .map { Triple(it.name, it.readBytes().toList(), it.lastModified()) }
+
+    private fun openSounds() {
+        openProject()
+        answer(Answer.OpenSounds)
+    }
+
+    @Test
+    fun aDamagedProjectIsAskedAboutWithNoWindow() {
+        damagedJam()
+        val before = snapshot()
+        engine.reads.clear()
+        openProject()
+        assertEquals(Question.Damaged("Jam"), state.question)
+        assertTrue(state.tracks.isEmpty())
+        assertFalse(state.opening)
+        assertTrue(engine.reads.isEmpty())
+        answer(Answer.Cancel)
+        assertClosed()
+        assertEquals(before, snapshot())
+    }
+
+    @Test
+    fun theSoundsOfADamagedProjectOpenAsWorkWithoutAProject() {
+        damagedJam()
+        val before = snapshot()
+        openSounds()
+        assertNull(state.question)
+        assertNull(state.project)
+        assertEquals("Jam", state.soundsFrom)
+        assertEquals(8, state.tracks.size)
+        assertEquals(10, state.projectSounds.size)
+        assertEquals(state.projectSounds.take(8), state.tracks.map { it.recording })
+        assertTrue(state.tracks.all { it.start == 0L && it.levelDb == 0 && !it.muted && it.edits.isEmpty() })
+        assertTrue(state.cannotOpen.isEmpty())
+        pass(2_000)
+        assertFalse(safety.exists())
+        leave()
+        assertClosed()
+        assertEquals(before, snapshot())
+    }
+
+    @Test
+    fun theSoundsOfADamagedProjectUndoneToTheStartAreNothingToLose() {
+        damagedJam()
+        openSounds()
+        change()
+        leave()
+        assertEquals(Question.Leave(), state.question)
+        answer(Answer.Cancel)
+        tracks.undo()
+        run()
+        leave()
+        assertClosed()
+    }
+
+    @Test
+    fun theFirstSaveOfADamagedProjectsSoundsCopiesThemAll() {
+        damagedJam()
+        val before = snapshot()
+        openSounds()
+        change()
+        pass(1_000)
+        assertNull(copyDocument().project)
+        assertEquals(10, copyDocument().sounds.size)
+        save()
+        assertEquals("Jam (2)", state.naming!!.proposed)
+        tracks.saveNamed("Jam (2)")
+        run()
+        assertEquals("Jam (2)", state.project)
+        assertNull(state.soundsFrom)
+        assertEquals(10, document("Jam (2)").sounds.size)
+        assertEquals(11, projectFiles("Jam (2)").size)
+        assertTrue(state.tracks.all { it.recording.file.parentFile == File(projects, "Jam (2)") })
+        tracks.undo()
+        run()
+        assertTrue(state.tracks.all { it.recording.file.parentFile == File(projects, "Jam (2)") })
+        leave()
+        answer(Answer.DontSave)
+        assertEquals(before, snapshot())
+    }
+
+    @Test
+    fun theSoundsOfADamagedProjectWaitAndLockIt() {
+        damagedJam()
+        val before = snapshot()
+        openSounds()
+        change()
+        pass(1_000)
+        start()
+        assertTrue(record.projects.isLocked(entry()))
+        continueWork()
+        assertNull(state.project)
+        assertEquals("Jam", state.soundsFrom)
+        assertEquals(10, state.projectSounds.size)
+        saveFirst("Jam (2)")
+        assertEquals(10, document("Jam (2)").sounds.size)
+        assertEquals(before, snapshot())
+    }
+
+    @Test
+    fun theSoundsThatCannotBeReadAreNamed() {
+        damagedJam(sounds = 3)
+        File(File(projects, "Jam"), "bad.wav").writeText("no sound")
+        engine.unreadable.add(File(File(projects, "Jam"), "take 0.wav"))
+        openSounds()
+        assertEquals(listOf("bad", "take 0"), state.cannotOpen)
+        assertEquals(listOf(GUITAR, SAX), state.tracks.map { it.recording.name })
+
+        leave()
+        engine.unreadable.addAll(File(projects, "Jam").listFiles()!!)
+        openSounds()
+        assertClosed()
+        assertFalse(state.opening)
+        assertTrue(state.cannotOpen.isNotEmpty())
+    }
+
+    @Test
+    fun twoAnswersAndLateOnesOpenTheSoundsOnce() {
+        damagedJam(sounds = 2)
+        openProject()
+        engine.reads.clear()
+        tracks.answer(Answer.OpenSounds)
+        tracks.answer(Answer.OpenSounds)
+        run()
+        assertEquals(2, engine.reads.size)
+        leave()
+
+        openProject()
+        holdPosts = true
+        tracks.answer(Answer.OpenSounds)
+        run()
+        tracks.leave()
+        deliverPosts()
+        assertClosed()
+        assertTrue(state.cannotOpen.isEmpty())
+    }
+
+    // A project folder replaced by hand by another of the same name
+
+    /** "Jam" gives way to another project "Jam" with [sounds], saved at another time, all made by the app. */
+    private fun replaceJam(sounds: List<String>) {
+        val folder = File(projects, "Jam")
+        val former = document()
+        folder.deleteRecursively()
+        folder.mkdirs()
+        val refs = sounds.map { name ->
+            val file = File(folder, "$name.wav")
+            FakeRecorderEngine.writeWav(file, 10_000)
+            file.appendBytes(name.toByteArray())
+            SoundRef(name, file.name, made = OwnedFile(file.name, file.length(), file.lastModified()))
+        }
+        val tracks = refs.indices.map { former.tracks[0].copy(sound = it, edits = emptyList(), levelDb = 1) }
+        val other = ProjectDocument("other", 1, former.savedAtMs + 1_000, refs, tracks)
+        projectFile().writeBytes(ProjectText.write(other, TextKind.Project))
+    }
+
+    private val otherNames = listOf("bass", "voice")
+    private val moreSounds = listOf(GUITAR, SAX, DRUMS, "bass")
+    private val fewerSounds = listOf(GUITAR)
+
+    /** Continue does not attach, and nothing done with the work changes the other project. */
+    private fun assertNotContinuedInto(sounds: List<String>) {
+        waitingJam()
+        replaceJam(sounds)
+        val other = snapshot()
+        start()
+        continueWork()
+        assertNull(state.project)
+        assertEquals(2, state.tracks.size)
+        pass(1_000)
+        assertNull(copyDocument().project)
+        assertEquals(0, copyDocument().savedAtMs)
+        save()
+        tracks.saveNamed("Mine")
+        run()
+        assertEquals("Mine", state.project)
+        leave()
+        start()
+        assertEquals(other, snapshot())
+    }
+
+    /** Neither Save nor Save this sound writes into the other project; Save as does not need it. */
+    private fun assertNotSavedInto(sounds: List<String>) {
+        savedJam()
+        openProject()
+        // The window has saved it, so it is tidied at the closing.
+        change(-1)
+        save()
+        assertNull(state.problem)
+        tracks.select(FrameRange(0, 2 * RATE))
+        tracks.apply(EditKind.FadeIn)
+        run()
+        replaceJam(sounds)
+        val other = snapshot()
+
+        change(-6)
+        save()
+        assertEquals(TracksProblem.NotSaved, state.problem)
+        assertTrue(state.unsaved)
+        assertEquals(other, snapshot())
+        saveSound(replace = false)
+        assertEquals(TracksProblem.NotSaved, state.problem)
+        assertEquals(other, snapshot())
+
+        saveAs("Mine")
+        assertEquals("Mine", state.project)
+        change(-9)
+        save()
+        // The sounds that went with the former folder are still named as missing.
+        assertTrue(state.problem != TracksProblem.NotSaved)
+        assertFalse(state.unsaved)
+        leave()
+        assertClosed()
+        assertEquals(other, snapshot())
+        start()
+        assertEquals(other, snapshot())
+    }
+
+    @Test
+    fun continueDoesNotAttachToAProjectWithOtherSounds() = assertNotContinuedInto(otherNames)
+
+    @Test
+    fun continueDoesNotAttachToAProjectWithMoreSounds() = assertNotContinuedInto(moreSounds)
+
+    @Test
+    fun continueDoesNotAttachToAProjectWithFewerSounds() = assertNotContinuedInto(fewerSounds)
+
+    @Test
+    fun aWindowDoesNotSaveIntoAProjectWithOtherSounds() = assertNotSavedInto(otherNames)
+
+    @Test
+    fun aWindowDoesNotSaveIntoAProjectWithMoreSounds() = assertNotSavedInto(moreSounds)
+
+    @Test
+    fun aWindowDoesNotSaveIntoAProjectWithFewerSounds() = assertNotSavedInto(fewerSounds)
+
+    /** The app is ended, and Continue gives the work back in [name]. */
+    private fun crashAndContinue(name: String = "Jam") {
+        pass(1_000)
+        assertEquals(document(name).savedAtMs, copyDocument().savedAtMs)
+        start()
+        continueWork()
+        assertEquals(name, state.project)
+    }
+
+    private fun assertSaves() {
+        save()
+        assertNull(state.problem)
+        assertFalse(state.unsaved)
+    }
+
+    /** The time of the last save must not stand in the way of any of these. */
+    @Test
+    fun aWindowsOwnSavesAreNeverTakenForAnotherProject() {
+        savedJam()
+        openProject()
+        change(-1)
+        assertSaves()
+        change(-2)
+        crashAndContinue()
+        assertSaves()
+        change(-3)
+        assertSaves()
+
+        // The last steps of a save fail, after the project file is replaced.
+        disk.failing = { it == "delete save.muffledduck" }
+        change(-4)
+        assertSaves()
+        disk.failing = { false }
+        change(-5)
+        assertSaves()
+        change(-6)
+        crashAndContinue()
+        assertSaves()
+
+        saveAs("Two")
+        change(-7)
+        crashAndContinue("Two")
+        assertSaves()
+
+        tracks.select(FrameRange(0, 2 * RATE))
+        tracks.apply(EditKind.Trim)
+        run()
+        assertSaves()
+        tracks.undo()
+        run()
+        tracks.select(FrameRange(0, 3 * RATE))
+        tracks.apply(EditKind.FadeIn)
+        run()
+        saveSound(replace = false)
+        assertNull(state.problem)
+        tracks.undo()
+        run()
+        crashAndContinue("Two")
+        assertSaves()
+        leave()
+
+        record.projects.rename(entry("Two"), "Three")
+        run()
+        record.projects.removeUnused(entry("Three"))
+        run()
+        openProject("Three")
+        change(-8)
+        crashAndContinue("Three")
+        assertSaves()
+    }
+
+    // The message of a save with a missing sound, kept over what the question asked
+
+    /** "Jam" open and changed, the file of the sax gone. */
+    private fun jamWithoutTheSax() {
+        savedJam()
+        openProject()
+        assertTrue(File(File(projects, "Jam"), "$SAX.wav").delete())
+        change()
+    }
+
+    private fun assertSaidMissing() {
+        assertEquals("Jam", state.savedAs)
+        assertEquals(TracksProblem.SoundGone(SAX), state.problem)
+    }
+
+    private fun assertNothingSaid() {
+        assertNull(state.savedAs)
+        assertNull(state.problem)
+    }
+
+    @Test
+    fun saveThenCloseStillSaysWhatIsMissing() {
+        jamWithoutTheSax()
+        leave()
+        answer(Answer.Save)
+        assertClosed()
+        assertSaidMissing()
+        open(drums)
+        assertNothingSaid()
+    }
+
+    @Test
+    fun saveThenAnotherRecordingStillSaysWhatIsMissing() {
+        jamWithoutTheSax()
+        open(drums)
+        answer(Answer.Close)
+        answer(Answer.Save)
+        assertEquals(listOf(DRUMS), state.tracks.map { it.recording.name })
+        assertSaidMissing()
+        change()
+        assertNothingSaid()
+    }
+
+    @Test
+    fun saveThenAnotherProjectStillSaysWhatIsMissing() {
+        open(drums)
+        saveFirst("Blues")
+        leave()
+        jamWithoutTheSax()
+        openProject("Blues")
+        answer(Answer.Save)
+        assertEquals("Blues", state.project)
+        assertSaidMissing()
+        change()
+        assertNothingSaid()
+    }
+
+    @Test
+    fun saveThenCloseSaysNothingWhenNothingIsMissing() {
+        savedJam()
+        openProject()
+        change()
+        leave()
+        answer(Answer.Save)
+        assertClosed()
+        assertNothingSaid()
+    }
+
+    // Named by the review
+
+    private fun linkSax() {
+        val link = File(File(projects, "Jam"), "$SAX.wav")
+        assertTrue(link.delete())
+        try {
+            Files.createSymbolicLink(link.toPath(), sax.file.toPath())
+        } catch (e: IOException) {
+            assumeTrue("no links here", false)
+        }
+    }
+
+    @Test
+    fun aLinkInAProjectIsNotReadAtContinue() {
+        for (damaged in listOf(false, true)) {
+            projects.deleteRecursively()
+            safety.delete()
+            start()
+            waitingJam()
+            linkSax()
+            if (damaged) {
+                projectFile().writeText("broken")
+            }
+            val link = File(File(projects, "Jam"), "$SAX.wav")
+            engine.reads.clear()
+            continueWork()
+            assertEquals(listOf(SAX), state.cannotOpen)
+            assertTrue(engine.reads.none { it.file == link })
+            leave()
+            answer(Answer.DontSave)
+        }
+    }
+
+    @Test
+    fun aDamagedProjectOpenedOverAWindowClosesItAndAsks() {
+        damagedJam()
+        open(drums)
+        openProject()
+        assertEquals(Question.Damaged("Jam"), state.question)
+        assertTrue(state.tracks.isEmpty())
+        assertTrue(tracks.used.value.isEmpty())
+    }
+
+    @Test
+    fun aDamagedProjectWithoutASoundThatCanBeReadOpensNoWindow() {
+        damagedJam(sounds = 2)
+        File(projects, "Jam").listFiles()!!.filter { it.name.endsWith(".wav") }.forEach { it.writeText("no sound") }
+        val before = snapshot()
+        openSounds()
+        assertClosed()
+        assertFalse(state.opening)
+        assertEquals(listOf(GUITAR, SAX), state.cannotOpen)
+        assertEquals(before, snapshot())
+    }
+
+    /** A window that was asked for before the start had answered: what waits is not put in its place. */
+    @Test
+    fun continueWorkWithAWindowOpenDoesNothing() {
+        savedJam()
+        openProject()
+        change()
+        pass(1_000)
+        val bytes = safety.readBytes()
+        val recording = drums
+        launchWithoutRunning()
+        tracks.open(recording)
+        run()
+        assertNotNull(waiting)
+        assertEquals(listOf(DRUMS), state.tracks.map { it.recording.name })
+        continueWork()
+        assertEquals(listOf(DRUMS), state.tracks.map { it.recording.name })
+        assertNotNull(waiting)
+        assertArrayEquals(bytes, safety.readBytes())
+    }
+
+    /** The app of the screens' tests can have projects too. */
+    @Test
+    fun theTestAppHasProjectsWhenAsked() {
+        val plain = TestApp()
+        plain.record.start()
+        assertFalse(plain.record.tracks.state.value.hasProjects)
+        val app = TestApp(withProjects = true)
+        app.record.start()
+        assertTrue(app.record.tracks.state.value.hasProjects)
+        assertEquals(app.projects, File(app.folder, "Projects"))
+    }
+
+    // Save this sound
+
+    /** The first 2 seconds of the current track are kept. */
+    private fun trim(end: Long = 2 * RATE) {
+        tracks.select(FrameRange(0, end))
+        tracks.apply(EditKind.Trim)
+        run()
+    }
+
+    private fun saveSound(replace: Boolean, name: String = tracks.proposedCopyName()) {
+        tracks.saveSound(replace, name)
+        run()
+    }
+
+    /** "Jam" of the guitar and the sax, open, with the guitar current and trimmed. */
+    private fun trimmedJam() {
+        savedJam()
+        openProject()
+        trim()
+        tracks.setLevel(current.id, -3)
+        tracks.moveTo(current.id, SECOND)
+        run()
+    }
+
+    private fun sound(file: String) = File(File(projects, "Jam"), "$file.wav")
+
+    @Test
+    fun saveThisSoundNeedsAProjectAndEdits() {
+        open()
+        trim()
+        assertFalse("before the first save", state.canSaveSound)
+        saveSound(replace = false)
+        assertFalse(projects.exists())
+        saveFirst()
+        assertTrue(state.canSaveSound)
+        tracks.undo()
+        run()
+        assertFalse("without edits", state.canSaveSound)
+        val writes = engine.writes.size
+        saveSound(replace = true)
+        assertEquals(writes, engine.writes.size)
+    }
+
+    @Test
+    fun replaceMakesTheSoundOfTheProjectHaveTheEdits() {
+        trimmedJam()
+        val former = current
+        val recording = guitar.file.readBytes()
+        assertFalse(state.soundShared)
+        tracks.saveSound(true, "")
+        assertTrue(state.saving)
+        run()
+
+        val write = engine.writes.last()
+        assertTrue(write.durable)
+        assertEquals(0L, write.program.first)
+        assertEquals(RATE.toInt(), write.program.sampleRate)
+        val part = write.program.parts.single()
+        assertEquals(listOf(0L, former.recording.file, former.edits), listOf(part.startFrame, part.file, part.edits))
+        assertEquals(0, part.levelDb)
+
+        assertFalse(state.saving)
+        assertNull(state.problem)
+        assertEquals("Jam", state.savedAs)
+        assertFalse(state.unsaved)
+        assertEquals(GUITAR, current.recording.name)
+        assertEquals(sound("$GUITAR (2)"), current.recording.file)
+        assertTrue(current.edits.isEmpty())
+        assertEquals(2 * RATE, current.numFrames)
+        assertEquals(2 * RATE, current.recordedFrames)
+        assertEquals(listOf(former.id, SECOND, -3), listOf(current.id, current.start, current.levelDb))
+        assertEquals(listOf(SAX, GUITAR).sorted(), state.projectSounds.map { it.name }.sorted())
+        assertTrue("Undo may need it", former.recording.file.exists())
+        assertArrayEquals(recording, guitar.file.readBytes())
+        val saved = document()
+        assertEquals("$GUITAR (2).wav", saved.sounds[saved.tracks[0].sound].file)
+        assertEquals(2 * RATE, saved.tracks[0].recordedFrames)
+        assertTrue(saved.tracks[0].edits.isEmpty())
+        assertFalse(safety.exists())
+        assertTrue(state.canUndo)
+
+        leave()
+        assertClosed()
+        assertFalse("no longer takes space", former.recording.file.exists())
+        assertTrue(sound("$GUITAR (2)").exists())
+    }
+
+    @Test
+    fun undoBringsBackTheFormerSoundAlsoAfterAnotherSave() {
+        trimmedJam()
+        val before = current
+        saveSound(replace = true)
+        change(-6)
+        save()
+        tracks.undo()
+        run()
+        assertEquals(sound("$GUITAR (2)"), current.recording.file)
+        tracks.undo()
+        run()
+        assertEquals(before.recording.file, current.recording.file)
+        assertEquals(before.edits, current.edits)
+        assertEquals(before.numFrames, current.numFrames)
+        assertTrue(state.unsaved)
+        assertEquals(listOf(GUITAR, SAX), state.projectSounds.map { it.name })
+        save()
+        assertNull(state.problem)
+        val saved = document()
+        assertEquals("$GUITAR.wav", saved.sounds[saved.tracks[0].sound].file)
+        assertEquals(before.edits, saved.tracks[0].edits)
+    }
+
+    @Test
+    fun aCopyLeavesTheFormerSoundAndTheOtherTracks() {
+        savedJam()
+        openProject()
+        add(state.projectSounds[0])
+        assertEquals(3, state.tracks.size)
+        trim()
+        val others = state.tracks.dropLast(1)
+        assertEquals("$GUITAR edited", tracks.proposedCopyName())
+        assertTrue(state.soundShared)
+        saveSound(replace = false)
+
+        assertNull(state.problem)
+        assertEquals("$GUITAR edited", current.recording.name)
+        assertEquals(sound("$GUITAR edited"), current.recording.file)
+        assertTrue(current.edits.isEmpty())
+        assertEquals(others, state.tracks.dropLast(1))
+        assertEquals(listOf(GUITAR, SAX, "$GUITAR edited"), state.projectSounds.map { it.name })
+        assertTrue(sound(GUITAR).exists())
+        assertEquals("$GUITAR edited (2)", tracks.proposedCopyName())
+        tracks.undo()
+        run()
+        assertEquals(sound(GUITAR), current.recording.file)
+    }
+
+    @Test
+    fun aSharedSoundIsNotReplaced() {
+        savedJam()
+        openProject()
+        add(state.projectSounds[0])
+        trim()
+        val writes = engine.writes.size
+        val before = state.tracks
+        saveSound(replace = true)
+        assertEquals(writes, engine.writes.size)
+        assertEquals(before, state.tracks)
+    }
+
+    @Test
+    fun aNameThatIsUsedOrForbiddenIsNoNameForACopy() {
+        trimmedJam()
+        val writes = engine.writes.size
+        for (name in listOf("", " ", "a/b", SAX.uppercase())) {
+            saveSound(replace = false, name)
+        }
+        assertEquals(writes, engine.writes.size)
+        saveSound(replace = false, " good ")
+        assertEquals("good", current.recording.name)
+    }
+
+    @Test
+    fun aSoundNotYetInTheProjectIsReplacedOrCopied() {
+        savedJam()
+        openProject()
+        add(drums)
+        trim()
+        saveSound(replace = true)
+        assertEquals(sound(DRUMS), current.recording.file)
+        assertFalse(state.projectSounds.any { it.file == drums.file })
+        assertTrue("Undo can bring it back", drums.file in tracks.used.value)
+        tracks.undo()
+        run()
+        assertEquals(drums.file, current.recording.file)
+    }
+
+    /** What must be the same after a sound could not be saved. */
+    private fun assertNothingSaved(problem: TracksProblem, break_: () -> Unit, repair: () -> Unit) {
+        trimmedJam()
+        pass(1_000)
+        val tracksBefore = state.tracks
+        val files = projectFiles()
+        val project = projectFile().readBytes()
+        break_()
+        saveSound(replace = true)
+        assertEquals(problem, state.problem)
+        assertFalse(state.saving)
+        assertEquals(tracksBefore, state.tracks)
+        assertEquals(files, projectFiles())
+        assertArrayEquals(project, projectFile().readBytes())
+        pass(1_000)
+        assertEquals(tracksBefore.size, copyDocument().tracks.size)
+        tracks.undo()
+        run()
+        assertEquals("no step was added", 0L, current.start)
+        repair()
+        saveSound(replace = true)
+        assertNull(state.problem)
+        assertTrue(current.edits.isEmpty())
+    }
+
+    @Test
+    fun aTooLoudSoundIsRefused() {
+        assertNothingSaved(TracksProblem.TooLoud, { engine.turnedDownDb = 0.2f }, { engine.turnedDownDb = 0f })
+    }
+
+    @Test
+    fun aDiskWithoutSpaceSavesNoSound() {
+        assertNothingSaved(
+            TracksProblem.NotSaved,
+            { disk.failing = { it.startsWith("sync new-") } },
+            { disk.failing = { false } },
+        )
+    }
+
+    @Test
+    fun aSoundThatIsNotWrittenIsNotSaved() {
+        assertNothingSaved(
+            TracksProblem.NotSaved, { engine.writeSucceeds = false }, { engine.writeSucceeds = true },
+        )
+    }
+
+    @Test
+    fun aSoundThatIsGoneSaysItsName() {
+        trimmedJam()
+        assertTrue(current.recording.file.delete())
+        saveSound(replace = false)
+        assertEquals(TracksProblem.SoundGone(GUITAR), state.problem)
+        assertFalse(state.saving)
+        assertEquals(1, current.edits.size)
+    }
+
+    @Test
+    fun twoTapsOnSaveThisSoundMakeOneSave() {
+        trimmedJam()
+        val writes = engine.writes.size
+        tracks.saveSound(false, "one")
+        tracks.saveSound(false, "two")
+        tracks.saveSound(true, "")
+        tracks.save()
+        run()
+        assertEquals(writes + 1, engine.writes.size)
+        assertEquals("one", current.recording.name)
+    }
+
+    /**
+     * The app can end at any moment of the save: before the project file is replaced, the safety copy has the edits;
+     * after it, the copy is out of date. The store's crash tests cover the files.
+     */
+    @Test
+    fun theSafetyCopyHasTheEditsUntilTheSaveOfThisSoundIsThere() {
+        trimmedJam()
+        tracks.saveSound(true, "")
+        assertEquals(1, copyDocument().tracks[0].edits.size)
+        holdPosts = true
+        run()
+        // Saved, and ended before the window hears of it: nothing is offered.
+        assertTrue(safety.exists())
+        posted.clear()
+        holdPosts = false
+        start()
+        assertNull(waiting)
+        openProject()
+        assertTrue(state.tracks.all { it.edits.isEmpty() })
+    }
+
+    @Test
+    fun aFailedSaveOfThisSoundKeepsTheCopyWithTheEdits() {
+        trimmedJam()
+        disk.failing = { it.startsWith("replace project") }
+        saveSound(replace = true)
+        assertEquals(TracksProblem.NotSaved, state.problem)
+        start()
+        assertEquals("Jam", waiting?.name)
+        continueWork()
+        assertEquals(1, state.tracks.single { it.recording.name == GUITAR }.edits.size)
     }
 }

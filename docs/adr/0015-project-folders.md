@@ -151,7 +151,7 @@ All on `audio-control`. `Disk` does each operation, so a test can stop at each o
 
 | Step | What | Killed just after it: at the next start |
 |---|---|---|
-| 0 | Existing project: its project file must be there and readable, or it fails. Free space for all copies and 1 MB, or it fails at once | As before |
+| 0 | Existing project: its project file must be there and readable, and for a save from a window have the `saved` that the window knows, or it fails before anything is written. Free space for all copies and 1 MB, or it fails at once | As before |
 | 1 | Folder if new, and then the folder of projects is synced; then `save.muffledduck` (the journal), empty | As before. Journal deleted, and a new folder with it. Killed between the two: an empty folder, not listed, used by the next project of that name |
 | 2 | Each new sound is written as `new-1.wav.saving`..., and synced | As before. These files are deleted |
 | 3 | The journal is replaced: final name, size and time of each. Synced | The same |
@@ -160,6 +160,7 @@ All on `audio-control`. `Disk` does each operation, so a test can stop at each o
 | 6 | **It replaces `project.muffledduck`, in one operation.** The folder is synced | **As after.** The files are listed: kept |
 | 7 | The journal is deleted | As after |
 
+- **Which project it is** is told by `saved`, the time of the last save: a folder can be replaced by hand by another project of the same name, whose sounds a save would make leftovers. `SaveOutcome.Saved` returns the time written; `ProjectWork` keeps that of the project as opened or last saved; `SaveRequest` carries it for a save into the window's project, not for **Save as…**. With another one in the file the answer is `NotSaved` and nothing is touched; **Save as…** works, as for a project deleted outside the app. `rename`, **Remove unused sounds** and `tidy` keep `saved`.
 - A failure in 1 to 6 runs the same clean-up at once: one code for both, `undoSave`. **In a folder whose project file is damaged or newer, nothing is touched**, the journal included.
 - **The replacement:** `Files.move(ATOMIC_MOVE)`, from API 26, our lowest. On the PC it is `MoveFileEx` with "replace existing" ([JDK 21 source](https://github.com/openjdk/jdk/blob/jdk-21%2B35/src/java.base/windows/classes/sun/nio/fs/WindowsFileCopy.java)), as for the settings today.
   Windows refuses it while another program (antivirus, OneDrive) holds the file: 5 tries, 100 ms apart.
@@ -196,7 +197,7 @@ All on `audio-control`. `Disk` does each operation, so a test can stop at each o
 
 ### The safety copy
 
-- **Same format**, first line `MuffledDuck unsaved work`; `project=Jam` if there is one; each `[sound]` has `in=recordings` or `in=project Jam`. It has the listed sounds too, used or not. It holds no audio and no path.
+- **Same format**, first line `MuffledDuck unsaved work`; `project=Jam` if there is one; each `[sound]` has `in=recordings` or `in=project Jam`. It has the listed sounds too, used or not. It holds no audio and no path. Its `saved` is that of the project as the window has it; 0 if it has none.
 - **Thread:** `safety-copy`, one thread, for this file only. It never waits for `audio-control`. The main thread gives it the data, already immutable.
 - **When:** 1 s after the first change not written yet, with the latest state; at once when the app goes to the background and when the PC window closes. So at most 1 s and the writing, for the 2 s of AC12. A nudge held for 10 s makes 10 writings.
 - **How:** written, renamed over the former one, *then* synced. What is renamed survives the end of the app at once, also while 2 GB are being copied. After a power cut it can be truncated: no `end`, so it is ignored.
@@ -204,7 +205,7 @@ All on `audio-control`. `Disk` does each operation, so a test can stop at each o
 - **PC:** `Closing` waits for this thread, in its 4.5 s. A save that does not end in time is cut, and undone at the next start; the safety copy was written before it began, as nothing can change during a save.
 - **When it goes:** when nothing is left to lose. A crash between a save and that would offer saved work again. So the project file has the `work` and `revision` of the window: **if a project has the same `work` and the same `revision` or a higher one, the safety copy is out of date**, and is deleted at the start. This also covers a first save, whose project it does not know.
 - **At the start**, on `audio-control`, in this order: recover the takes, read the safety copy, recover the projects, list both, and only then show the lists. So nothing it needs can be touched before it is known. Until it is answered, `used` has its recordings, and `locked` its projects.
-- **Continue** gives the window the same data, `work` and `revision` as before (the next safety copy can be one revision above, if its project is gone). If its project is gone, damaged or newer, the work opens without a project, its sounds read where they are, or flat. A damaged safety copy is deleted, with a log line.
+- **Continue** gives the window the same data, `work` and `revision` as before (the next safety copy can be one revision above, if its project is gone). It attaches to its project only if the project file has the copy's `saved`. If its project is gone, damaged, newer or another one by now, the work opens without a project, its sounds read where they are, or flat. Where another project has the folder, a sound file of the same name is read from it if it has the track's rate and length: nothing in the copy tells whose it is. A damaged safety copy is deleted, with a log line.
 - **A safety copy of a newer version, or one that could not be read,** is not offered, and the next change replaces it. Until a writing of this run has replaced it, "nothing to lose" neither deletes nor empties it.
 - **A writing that fails** is tried again at the next change, `flush` or `awaitWritten`.
 
@@ -292,9 +293,11 @@ class ProjectSound(val recording: Recording, val make: Make)                    
 sealed interface Make { data object Keep : Make; data object Copy : Make; class Write(val bytes: Long, val to: (File) -> Made) : Make }
 enum class Made { Done, SoundGone, NotWritten, TooLoud }
 class SaveRequest(val name: String, val isNew: Boolean, val sounds: List<ProjectSound>,      // isNew: refused if the name was taken meanwhile
+                  val savedAtMs: Long? = null,                                               // the window's, into its project: else NotSaved
                   val document: (List<SoundRef>) -> ProjectDocument)                         // sounds in the same order, with their final names
 sealed interface SaveOutcome {
-    class Saved(val sounds: List<Recording>, val missing: List<String>) : SaveOutcome        // as SaveRequest.sounds, now in the project
+    class Saved(val sounds: List<Recording>, val missing: List<String>,
+                val savedAtMs: Long) : SaveOutcome                                           // as SaveRequest.sounds, now in the project
     class SoundGone(val name: String) : SaveOutcome; data object TooLoud : SaveOutcome; data object NotSaved : SaveOutcome
 }
 sealed interface OpenedProject {

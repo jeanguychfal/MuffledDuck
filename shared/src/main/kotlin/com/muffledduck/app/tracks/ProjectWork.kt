@@ -52,6 +52,9 @@ internal class ProjectWork(private val projects: File?) {
     /** The tracks of the last save; null: none is known. */
     private var savedTracks: List<Written>? = null
 
+    /** The time of the last save of the project, by which its folder is known to hold it still; 0: no project. */
+    private var savedAtMs = 0L
+
     private val tidy = mutableSetOf<String>()
 
     /** The project; null: the work has none. */
@@ -61,6 +64,10 @@ internal class ProjectWork(private val projects: File?) {
     /** The project's sounds, used or not; without a project, those of a damaged or lost one. */
     var sounds: List<Recording> = emptyList()
         private set
+
+    /** Without a project, the one whose folder has all the [sounds]; else null. */
+    val soundsFrom: String?
+        get() = if (name != null) null else sounds.map { projectOf(it.file) }.distinct().singleOrNull()
 
     /** The projects to tidy at closing. */
     val touched: Set<String> get() = tidy
@@ -74,6 +81,7 @@ internal class ProjectWork(private val projects: File?) {
         this.name = name
         this.sounds = sounds
         savedTracks = saved?.tracks?.map { written(sounds[it.sound].file, it.edits, it.start, it.levelDb, it.muted) }
+        savedAtMs = saved?.savedAtMs ?: 0
     }
 
     /**
@@ -132,7 +140,7 @@ internal class ProjectWork(private val projects: File?) {
             SoundRef(shownName(sound.name), sound.file.name, place)
         }
         val saved = tracks.map { saved(it, indexes.getValue(it.recording.file)) }
-        return ProjectDocument(work, 0, 0, refs, saved, project = name)
+        return ProjectDocument(work, 0, savedAtMs, refs, saved, project = name)
     }
 
     /**
@@ -185,7 +193,7 @@ internal class ProjectWork(private val projects: File?) {
         val work = work
         val revision = revision
         val project = this.name
-        val request = SaveRequest(target, isNew, entries) { refs ->
+        val request = SaveRequest(target, isNew, entries, savedAtMs.takeUnless { isNew }) { refs ->
             ProjectDocument(work, revision, 0, refs, saved, project = project)
         }
         pending = Pending(request, tracks, of, written)
@@ -224,6 +232,7 @@ internal class ProjectWork(private val projects: File?) {
             written(outcome.sounds[it.sound].file, it.edits, it.start, it.levelDb, it.muted)
         }
         name = request.name
+        savedAtMs = outcome.savedAtMs
         tidy.add(request.name)
         sounds = outcome.sounds
         val tracks = made.tracks.map { track ->

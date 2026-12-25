@@ -28,6 +28,9 @@ The architect's throwaway prototype may help to understand the ADR, if it still 
 If a threshold of the ADR is not met, compare with the prototype, then stop and report: do not loosen it.
 - The two rows added to the ADR's Tests on 2026-12-24: joined scales give one phrase; an "s" of 50 ms still separates two notes.
 
+**First, a leftover of 007-01** (its own commit): the limit of the short gaps added to ADR 0013 after its review, `max(p0, p1) <= 2.5 * min(p0, p1)`, and the row of Tests on the end of a note.
+For this, `tune/src/PitchPath.{hpp,cpp}` and `tests/tune/{PitchPath,PeriodMarks}Test.cpp` may also change. An expected value of a phrase's end (0.65 s) may go back down.
+
 ## Done when
 
 - [ ] Criteria: AC16; the notes of AC3, AC5, AC23.

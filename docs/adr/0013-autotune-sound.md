@@ -71,9 +71,10 @@ autotune computes no waveform**.
 **2. Path.** States of a frame: its candidates, and "no note", which costs 0.45. From one candidate to the next: `|log2(lag / lag before)|`. Into or out of "no note": 0.15. Before the first frame: "no note". Keep the cheapest path (Viterbi).
 
 - The 0.08 for each octave is what prevents a period of two or three times the right one. With 0.02, and 0.25 for "no note", 8 notes of a high voice became 28 pieces; with these values there was no octave error for 5 vowels on 43 pitches (E2 to B♭5).
-- **Short gaps are filled**, after the best path, from left to right. For 1 to 6 frames of "no note" between two frames with a period `p0` (before) and `p1` (after), if `lowest < 0.7` in **every** one of them: the `i`-th of the `n` gets the period `p0 * (p1 / p0)^(i / (n + 1))`. Nothing else changes.
+- **Short gaps are filled**, after the best path, from left to right. For 1 to 6 frames of "no note" between two frames with a period `p0` (before) and `p1` (after), if `lowest < 0.7` in **every** one of them and `max(p0, p1) <= 2.5 * min(p0, p1)`: the `i`-th of the `n` gets the period `p0 * (p1 / p0)^(i / (n + 1))`. Nothing else changes.
   A fast slide between two joined notes gives no candidate for 10 to 50 ms, as the window holds both. Without this rule the phrase ended there: the slide was left as played between two corrected notes, and the second was not `joined`.
-  For 424 joined steps of 1 to 7 semitones, D2 to B♭5, voice and sax: 173 were split with slides of 30 ms and 98 with 60 ms; with the rule, 6 and 3. An "s", an "h" or a silence of 40 to 60 ms still ends the phrase (1512 notes, no error). With 0.8, consonants are filled; with 0.6, 36 steps are still split.
+  For 424 joined steps of 1 to 7 semitones, D2 to B♭5, voice and sax: 173 were split with slides of 30 ms and 98 with 60 ms; with the rule, 10 and 7. Joined octaves, 72 for each slide: 17 and 4 are split, against 72 and 66. An "s", an "h" or a silence of 40 to 60 ms still ends the phrase (1512 notes, no error). With 0.8, consonants are filled; with 0.6, more steps stay split.
+  The 2.5 keeps the end of a note from being joined to the ringing of a formant, at a period up to 10 times shorter. Without it, 102 of 540 ends of notes had marks at a wrong distance; with it 10, as without filling. A limit of 2 is no better there, and splits 14 and 11 steps.
 
 **3. Marks** (`PeriodMarks`), for each run of frames with a candidate, of 50 ms or more. **A run is ended after 10 s**, so that no step is long. The run goes from half a frame before its first frame to half a frame after its last.
 
@@ -264,6 +265,7 @@ All at a peak of 0.5, with noise of 0.0003 added. Random numbers from `std::mt19
 | Notes of 0.3 s | 0.8 cent | 3 |
 | Joined scales of AC3, voice and sax, slides of 30 ms: phrases | One for each scale, at every rate | One phrase: every note but the first is `joined` |
 | The same voice with an "s" of 50 ms between the notes | One phrase for each note | The same |
+| End of a note: voice, D2 to B♭5, notes of 0.4 s with 80 and 150 ms of silence between them. The last 5 distances between marks, against the period of the note | At most 1.30 times longer or shorter (9.1 without the limit of 2.5) | 1.4 times |
 | Marks on a steady tone, 44.1 to 96 kHz | Up to 440 Hz: 0.4% of a period from a fixed grid after 1 s. Above, the error of each step adds up (6% after 1 s at 988 Hz) | Up to 441 Hz: 0.5% from the grid. Above: 0.5% from one mark to the next |
 | Noise at -40, -30, -20 dB under the sound; simulated echo of 0.3 and 0.6 s | 1.9 cents, 8 notes | 4 (noise only) |
 | **AC5.** Vibrato ±50 and ±100 cents, 4.5 to 7 Hz, 35 cents off, move only | One note. Width 99 to 101%. Mean 1.3 cents (±50), 3.0 (±100) | One note, 95 to 105%, 3 and 5 cents |

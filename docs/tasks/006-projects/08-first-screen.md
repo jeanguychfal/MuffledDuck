@@ -30,6 +30,7 @@ Short names: `S/` = `shared/src/main/kotlin/com/muffledduck/app/`, `F/` = `share
 ## To do
 
 1. As drawn in the design, at 360 dp, in landscape and in a wide window. Look at your own pictures of each state before the review.
+2. "For the next tasks", 08, of [006-05](../../devlog/006-05.md), [006-06](../../devlog/006-06.md) and [006-07](../../devlog/006-07.md): the questions with no window open, the messages kept after a close, `NotChanged`, `changing`, `takenNames`.
 
 ## Done when
 

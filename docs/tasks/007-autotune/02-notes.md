@@ -31,6 +31,8 @@ If a threshold of the ADR is not met, compare with the prototype, then stop and 
 **First, a leftover of 007-01** (its own commit): the limit of the short gaps added to ADR 0013 after its review, `max(p0, p1) <= 2.5 * min(p0, p1)`, and the row of Tests on the end of a note.
 For this, `tune/src/PitchPath.{hpp,cpp}` and `tests/tune/{PitchPath,PeriodMarks}Test.cpp` may also change. An expected value of a phrase's end (0.65 s) may go back down.
 
+**Second leftover** (its own commit), after the octave error that this task found: the new cost of a candidate in step 1, and the octave row of Tests, which replaces the test of the 5 vowels. The end-of-note row is measured against the pitch synthesized.
+
 ## Done when
 
 - [ ] Criteria: AC16; the notes of AC3, AC5, AC23.

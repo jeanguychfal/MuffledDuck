@@ -213,7 +213,7 @@ internal object NoteBars {
 3. **AC27, "the held part of the other notes is not changed".** The samples of the notes before are the same; those after, if joined, have the same pitch (0.13 cent) but not the same samples, as their periods start elsewhere. *Proposed:* "The held part of the other notes **keeps its pitch within 2 cents**."
 4. **A note held for more than 10 s** is drawn, and corrected, as several notes one after the other. *Proposed,* under "What to expect": "A note longer than 10 seconds is shown in several parts."
 5. **"At the same position and level".** The corrected voice was up to 1.2 dB softer when moved by 2 semitones, 1.5 dB by 5. *Proposed:* "with the same level setting".
-6. **"Few clear notes" will miss some chords:** D3 A3 D4 F♯4 is taken for one low D, 91% clear. AC16 speaks only of clear notes in less than half of the time, and is met. The "Honest limit" of the design already says it: nothing to change.
+6. **"Few clear notes" will miss some chords:** D3 A3 D4 F♯4 is taken for one low D, 96% clear. AC16 speaks only of clear notes in less than half of the time, and is met. The "Honest limit" of the design already says it: nothing to change.
 
 All the other criteria can be met as written. AC22 is the only one that says something about real sounds: [what is not proven](0013-autotune-sound.md#what-is-not-proven).
 

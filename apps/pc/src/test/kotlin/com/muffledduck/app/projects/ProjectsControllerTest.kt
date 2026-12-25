@@ -1,6 +1,7 @@
 package com.muffledduck.app.projects
 
 import com.muffledduck.app.fakes.FakeDisk
+import com.muffledduck.app.record.NameProblem
 import java.io.File
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -57,7 +58,8 @@ class ProjectsControllerTest {
     @After
     fun noNameAndNoPathInTheLog() {
         for (line in lines + world.log) {
-            for (secret in listOf("Jam", "Blues", "Lesson", "Rock", "guitar", "sax", temporary.root.path)) {
+            val secrets = listOf("Jam", "Blues", "Lesson", "Rock", "Folk", "Soul", "guitar", "sax", temporary.root.path)
+            for (secret in secrets) {
                 assertFalse(line, secret in line)
             }
         }
@@ -152,10 +154,10 @@ class ProjectsControllerTest {
         projects.rename(entry("Jam"), "Rock")
 
         assertEquals(emptyList<String>(), disk.operations)
-        assertEquals(before, state)
+        assertEquals(before.copy(changing = true), state)
         settle()
         assertTrue(world.folder("Rock").isDirectory)
-        assertEquals(before, state)
+        assertEquals(before.copy(changing = true), state)
         runPosted()
         assertEquals(listOf("Lesson", "Blues", "Rock"), names)
         assertNull(state.problem)
@@ -350,6 +352,47 @@ class ProjectsControllerTest {
         assertEquals(listOf("Lesson", "Jam"), names)
     }
 
+    @Test
+    fun theWaitingWorkStaysWhenTheListComesAgain() {
+        val work = waiting(project = "Jam")
+        startedWith(work)
+
+        projects.changed(store.list())
+
+        assertEquals(work, state.waiting)
+        assertTrue(projects.isLocked(entry("Jam")))
+    }
+
+    // The names that the waiting work needs
+
+    @Test
+    fun noProjectIsGivenTheNameThatTheWaitingWorkNeeds() {
+        // The folders of the work's projects were removed outside the app.
+        startedWith(waiting(project = "Rock", soundsIn = listOf("Folk")))
+
+        for (name in listOf("Rock", " rock.wav ", "FOLK")) {
+            projects.rename(entry("Blues"), name)
+            settle()
+
+            assertEquals(name, emptyList<String>(), disk.operations)
+            assertEquals(name, "projects: rename refused: unsaved work needs the name", lines.removeAt(0))
+        }
+        assertFalse(state.changing)
+        projects.rename(entry("Blues"), "Soul")
+        settle()
+        assertEquals(listOf("Lesson", "Soul", "Jam"), names)
+    }
+
+    @Test
+    fun theTakenNamesAreThoseOfTheProjectsAndThoseThatTheWaitingWorkNeeds() {
+        assertEquals(listOf("Lesson", "Blues", "Jam"), projects.takenNames())
+
+        startedWith(waiting(project = "Rock", soundsIn = listOf("Folk", "Jam")))
+
+        assertEquals(setOf("Lesson", "Blues", "Jam", "Rock", "Folk"), projects.takenNames().toSet())
+        assertEquals(NameProblem.AlreadyUsed, FileNames.problem("rock", projects.takenNames()))
+    }
+
     // Two taps
 
     @Test
@@ -369,12 +412,88 @@ class ProjectsControllerTest {
 
         assertEquals(done, disk.operations)
         assertTrue(world.folder("Blues").isDirectory)
-        assertEquals(emptyList<String>(), lines)
+        val dropped = "refused: another action is running"
+        assertEquals(
+            listOf("projects: remove unused $dropped", "projects: delete $dropped", "projects: delete $dropped"),
+            lines,
+        )
         runPosted()
         holdPosts = false
         projects.delete(entry("Blues"))
         settle()
         assertEquals(listOf("Lesson", "Jam"), names)
+    }
+
+    @Test
+    fun theStateSaysThatAnActionRunsUntilItsListIsShown() {
+        holdPosts = true
+        assertFalse(state.changing)
+
+        projects.delete(entry("Blues"))
+
+        assertTrue(state.changing)
+        settle()
+        assertTrue(state.changing)
+        projects.changed(store.list())
+        assertTrue(state.changing)
+        runPosted()
+        assertFalse(state.changing)
+        assertEquals(listOf("Lesson", "Jam"), names)
+    }
+
+    @Test
+    fun theListIsReadWithTheActionAndNotOnTheMainThread() {
+        holdPosts = true
+        projects.delete(entry("Blues"))
+        settle()
+
+        // What comes to the disk after the engine thread is done is not in the list it posted.
+        save("Later", listOf("flute"))
+        runPosted()
+
+        assertEquals(listOf("Lesson", "Jam"), names)
+    }
+
+    // An unexpected exception
+
+    @Test
+    fun anActionThatThrowsEndsAndSaysSo() {
+        val broken = object : Disk by SystemDisk() {
+            override fun rename(from: File, to: File): Unit = throw IllegalStateException("${from.path} is odd")
+        }
+        projects = controller(world.store(broken))
+        projects.started(store.list(), null)
+
+        projects.rename(entry("Jam"), "Rock")
+        settle()
+
+        assertFalse(state.changing)
+        assertEquals(ProjectsProblem.NotChanged, state.problem)
+        assertEquals(listOf("Lesson", "Blues", "Jam"), names)
+        assertEquals(listOf("projects: rename failed: IllegalStateException"), lines)
+    }
+
+    @Test
+    fun aListThatThrowsEndsTheActionAndKeepsTheFormerList() {
+        var broken = false
+        val folder = object : File(world.projects.path) {
+            override fun list(): Array<String>? = if (broken) throw SecurityException(path) else super.list()
+        }
+        val odd = object : Disk by SystemDisk() {
+            override fun syncFolder(folder: File) {
+                broken = true
+            }
+        }
+        projects = controller(ProjectStore(folder, world.recordings, false, { 1 }, odd, { 0 }, world.log::add))
+        projects.started(store.list(), null)
+
+        projects.rename(entry("Jam"), "Rock")
+        settle()
+
+        assertFalse(state.changing)
+        assertEquals(ProjectsProblem.NotChanged, state.problem)
+        assertEquals(listOf("Lesson", "Blues", "Jam"), names)
+        assertEquals(listOf("projects: rename: list failed: SecurityException"), lines)
     }
 
     // The message

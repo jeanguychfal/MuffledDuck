@@ -64,7 +64,7 @@ data class TracksState(
     val whole: Long get() = Placing.whole(tracks)
 
     /** Of the recording of the current track; null: not searched. */
-    val clarity: Clarity? get() = current?.let { pitchMaps[it.recording.file]?.clarity }
+    val clarity: Clarity? get() = current?.let { pitchMaps.of(it)?.clarity }
 
     val ready: Boolean
         get() = tracks.isNotEmpty() && !blocked && !opening && !exporting && !busy && finding == null &&

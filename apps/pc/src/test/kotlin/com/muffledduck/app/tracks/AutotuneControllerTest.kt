@@ -655,6 +655,45 @@ class AutotuneControllerTest {
         assertEquals(listOf(guitar.file), pitch.opens)
     }
 
+    /** The guitar, searched, then its file holds another sound and is added again: the new track. */
+    private fun addOverwritten(sampleRate: Int = 44_100, numFrames: Long = 441_000): Int {
+        engine.formats[guitar.file] = FakeTrackEngine.Format(sampleRate, numFrames)
+        // The fake refuses a map of another rate or length: what the file holds now is searched.
+        pitch.maps.remove(guitar.file)
+        return add(guitar)
+    }
+
+    @Test
+    fun aFileOverwrittenOutsideTheAppAndAddedAgainIsSearchedAgain() {
+        open()
+        val first = current.id
+        val second = addOverwritten()
+        assertNull("the map is of what the file held before", state.clarity)
+        tracks.setAutotune(true, 440f)
+        run()
+        assertEquals(second, current.id)
+        assertEquals(2, pitch.opens.size)
+        assertNotNull(autotune)
+        assertEquals(Clarity.Good, state.clarity)
+        val map = state.pitchMaps.getValue(guitar.file)
+        assertEquals(44_100, map.sampleRate)
+        assertEquals(441_000L, map.recordedFrames)
+        // The new map is not used for the track of the old sound.
+        tracks.choose(first)
+        assertNull(state.clarity)
+    }
+
+    @Test
+    fun aMapOfAnotherLengthDoesNotKeepTheSwitchOfTheNewTrackOff() {
+        noClearNote()
+        open()
+        addOverwritten(48_000, 479_999)
+        assertNull(state.clarity)
+        openAutotune()
+        assertEquals(2, pitch.opens.size)
+        assertNotNull(autotune)
+    }
+
     @Test
     fun aMapStaysWhileItsFileIsUsed() {
         open(guitar)

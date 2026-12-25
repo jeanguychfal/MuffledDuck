@@ -36,11 +36,19 @@ internal class NoteSearch(
             if (mine != wish) {
                 return@launch
             }
-            val map = find(mine, track, onProgress)
+            var cause = ""
+            val map = try {
+                find(mine, track, onProgress)
+            } catch (e: Throwable) {
+                // The notes cannot be given, with no memory left for one: the search fails, not the app.
+                // Only the class: a message can hold a path.
+                cause = " (${e.javaClass.simpleName})"
+                null
+            }
             postToMain {
                 if (mine == wish) {
                     running = false
-                    log(map?.let { found(it, startedAtNanos) } ?: "tracks: the notes cannot be searched")
+                    log(map?.let { found(it, startedAtNanos) } ?: "tracks: the notes cannot be searched$cause")
                     onDone(map)
                 }
             }

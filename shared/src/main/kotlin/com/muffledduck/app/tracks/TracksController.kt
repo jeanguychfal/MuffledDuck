@@ -604,7 +604,7 @@ class TracksController(
 
     /** The first turning on, of a track that never had an autotune. */
     private fun turnOn(track: Track, a4Hz: Float) {
-        val map = _state.value.pitchMaps[track.recording.file]
+        val map = _state.value.pitchMaps.of(track)
         if (map != null) {
             correct(track, map, a4Hz)
             return

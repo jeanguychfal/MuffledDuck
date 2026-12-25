@@ -88,9 +88,13 @@ class TracksStateTest {
         assertNull("not searched", state.clarity)
         assertNull(state.copy(pitchMaps = mapOf(File("s1.wav") to pitchMap())).clarity)
         fun clarity(map: PitchMap) = state.copy(pitchMaps = mapOf(File("s2.wav") to map)).clarity
-        assertEquals(Clarity.None, clarity(pitchMap(midis = emptyList())))
-        assertEquals(Clarity.Few, clarity(pitchMap(clearSeconds = 4.9)))
-        assertEquals(Clarity.Good, clarity(pitchMap(clearSeconds = 5.0)))
+        fun map(clearSeconds: Double) =
+            pitchMap(recordedFrames = 48_000, soundSeconds = 10.0, clearSeconds = clearSeconds)
+        assertEquals(Clarity.None, clarity(pitchMap(recordedFrames = 48_000, midis = emptyList())))
+        assertEquals(Clarity.Few, clarity(map(4.9)))
+        assertEquals(Clarity.Good, clarity(map(5.0)))
+        assertNull("of what the file held before", clarity(pitchMap(recordedFrames = 47_999)))
+        assertNull("of another rate", clarity(pitchMap(sampleRate = 44_100, recordedFrames = 48_000)))
         assertNull(state.copy(currentId = null).clarity)
     }
 

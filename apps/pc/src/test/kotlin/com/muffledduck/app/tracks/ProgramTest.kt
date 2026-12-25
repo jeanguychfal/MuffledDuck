@@ -154,6 +154,13 @@ class ProgramTest {
         assertEquals("strength 0", plain, with(Autotune(strength = 0)))
         assertEquals("left as played", plain, with(Autotune(fixes = listOf(NoteFix(50, null)))))
         assertEquals("not searched", plain, with(Autotune(), emptyMap()))
+        // The file was overwritten: a map of what it held before is not used.
+        fun mapOfAnother(sampleRate: Int, recordedFrames: Long) = map().let {
+            val other = PitchMap(sampleRate, recordedFrames, it.marks, it.pitches, it.notes, 1.0, 1.0)
+            mapOf(sax.recording.file to other)
+        }
+        assertEquals("another rate", plain, with(Autotune(), mapOfAnother(44_100, 240_000)))
+        assertEquals("another length", plain, with(Autotune(), mapOfAnother(48_000, 240_001)))
         assertNotEquals(plain, with(Autotune()))
     }
 }

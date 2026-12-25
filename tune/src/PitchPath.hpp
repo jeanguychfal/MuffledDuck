@@ -6,6 +6,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <span>
 #include <vector>
 
@@ -17,6 +18,8 @@ inline constexpr std::size_t kMaxCandidates = 4;
 struct PathFrame {
     float rms = 0.0f;
     float period = 0.0f;  ///< Of the path, in frames of the recording. 0: no note.
+    /// The smallest normalized difference of the frame, as read. Infinity in a frame too quiet to be looked at.
+    float lowest = std::numeric_limits<float>::infinity();
     std::uint8_t numCandidates = 0;
     std::array<float, kMaxCandidates> lag{};  ///< In frames of the recording.
     std::array<float, kMaxCandidates> cost{};
@@ -24,6 +27,12 @@ struct PathFrame {
 
 /// The sum of a[i] * b[i], added in 8 separate sums (ADR 0011).
 [[nodiscard]] float dotProduct(const float* a, const float* b, std::size_t size) noexcept;
+
+/// Fills PathFrame::period with the cheapest path through the candidates (ADR 0013, step 2).
+void choosePath(std::span<PathFrame> frames);
+
+/// Gives a period to a gap of 1 to 6 frames of "no note" whose frames all have `lowest` under 0.7 (end of step 2).
+void fillShortGaps(std::span<PathFrame> frames) noexcept;
 
 /// The periods a sound may have at each frame, then the best path through them (ADR 0013, steps 1 and 2).
 /// Not real-time. One thread at a time.
@@ -35,7 +44,7 @@ public:
     /// Finds the candidates of the next second of frames. True: every frame is done, and later calls do nothing.
     [[nodiscard]] bool readFrames();
 
-    /// After readFrames() gave true: fills PathFrame::period.
+    /// After readFrames() gave true: fills PathFrame::period, short gaps included.
     void findPath();
 
     [[nodiscard]] std::span<const PathFrame> frames() const noexcept { return m_frames; }

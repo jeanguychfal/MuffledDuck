@@ -71,17 +71,19 @@ struct Samples {
 
 /// The marks of a run that lies between `from` and `to`, from its loudest frame outwards.
 [[nodiscard]] std::vector<double> findMarks(const Samples& x, std::span<const PathFrame> frames, FrameRun run,
-                                            std::uint32_t hop, std::int64_t from, std::int64_t to) {
+                                            std::uint32_t hop, double from, double to) {
     std::size_t loudest = run.first;
     for (std::size_t k = run.first; k < run.end; ++k) {
         if (frames[k].rms > frames[loudest].rms) {
             loudest = k;
         }
     }
-    const std::int64_t centre = std::clamp(static_cast<std::int64_t>(loudest) * hop, from, to - 1);
+    const std::int64_t first = static_cast<std::int64_t>(std::ceil(from));  // of the whole frames in the run
+    const std::int64_t end = static_cast<std::int64_t>(std::ceil(to));
+    const std::int64_t centre = std::clamp(static_cast<std::int64_t>(loudest) * hop, first, end - 1);
     const std::int64_t half = static_cast<std::int64_t>(frames[loudest].period / 2.0f);
     std::int64_t peak = centre;
-    for (std::int64_t n = std::max(from, centre - half); n < std::min(to, centre + half + 1); ++n) {
+    for (std::int64_t n = std::max(first, centre - half); n < std::min(end, centre + half + 1); ++n) {
         if (std::fabs(*x.at(n)) > std::fabs(*x.at(peak))) {
             peak = n;
         }
@@ -92,7 +94,7 @@ struct Samples {
     double mark = static_cast<double>(peak);
     while (true) {
         const double distance = nextDistance(x, mark, periodAt(frames, run, hop, mark), -1, scores);
-        if (distance <= 0.0 || mark - distance < static_cast<double>(from)) {
+        if (distance <= 0.0 || mark - distance < from) {
             break;
         }
         mark -= distance;
@@ -103,7 +105,7 @@ struct Samples {
     marks.push_back(mark);
     while (true) {
         const double distance = nextDistance(x, mark, periodAt(frames, run, hop, mark), 1, scores);
-        if (distance <= 0.0 || mark + distance >= static_cast<double>(to)) {
+        if (distance <= 0.0 || mark + distance >= to) {
             break;
         }
         mark += distance;
@@ -195,11 +197,11 @@ std::vector<FrameRun> findRuns(std::span<const PathFrame> frames) {
 
 void appendRunMarks(core::ISampleSource& sound, std::uint32_t sampleRate, std::uint32_t hop,
                     std::span<const PathFrame> frames, FrameRun run, PeriodMarks& result) {
-    // From half a frame before the first frame to half a frame after the last.
+    // From half a frame before the first frame to half a frame after the last: not whole numbers when a hop is odd.
     const std::int64_t length = static_cast<std::int64_t>(sound.numFrames());
-    const std::int64_t halfFrame = hop / 2;
-    const std::int64_t from = std::max<std::int64_t>(0, static_cast<std::int64_t>(run.first) * hop - halfFrame);
-    const std::int64_t to = std::min(length, static_cast<std::int64_t>(run.end) * hop - halfFrame);
+    const double halfFrame = hop / 2.0;
+    const double from = std::max(0.0, static_cast<double>(run.first) * hop - halfFrame);
+    const double to = std::min(static_cast<double>(length), static_cast<double>(run.end) * hop - halfFrame);
     if (from >= to) {
         return;
     }
@@ -211,8 +213,8 @@ void appendRunMarks(core::ISampleSource& sound, std::uint32_t sampleRate, std::u
     // The windows compared reach less than two periods beyond a mark.
     const std::int64_t margin = static_cast<std::int64_t>(2.0f * longest) + 8;
     Samples x;
-    x.first = std::max<std::int64_t>(0, from - margin);
-    x.end = std::min(length, to + margin);
+    x.first = std::max<std::int64_t>(0, static_cast<std::int64_t>(from) - margin);
+    x.end = std::min(length, static_cast<std::int64_t>(to) + 1 + margin);
     x.values.resize(static_cast<std::size_t>(x.end - x.first));
     sound.read(static_cast<std::uint64_t>(x.first), x.values);
 

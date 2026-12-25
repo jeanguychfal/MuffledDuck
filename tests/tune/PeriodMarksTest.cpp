@@ -143,7 +143,7 @@ TEST(PeriodMarks, PutsAPhraseOnEachSideOfAGap) {
     const PeriodMarks found = findMarks(muffledduck::test::synthVoice(notes, 44100.0, 1.4), 44100);
     expectWellFormed(found);
     ASSERT_EQ(found.phrases.size(), 2u);
-    EXPECT_LT(found.marks[found.phrases[0].endMark - 1], 0.63 * 44100);
+    EXPECT_LT(found.marks[found.phrases[0].endMark - 1], 0.65 * 44100);  // the decaying end of the first note
     EXPECT_GT(found.marks[found.phrases[1].firstMark], 0.65 * 44100);
 }
 
@@ -214,13 +214,144 @@ TEST(PeriodMarks, FindsNoAttackForVoiceAndSax) {
                     std::size_t runs = 0;
                     const PeriodMarks found = findMarks(std::move(samples), rate, &runs);
                     expectWellFormed(found);
-                    // An attack would make one phrase more than there are runs. A slide may end a run.
+                    // An attack would make one phrase more than there are runs. A wide slide may end a run.
                     EXPECT_EQ(found.phrases.size(), runs)
                         << (isVoice ? "voice, " : "sax, ") << rate << " Hz, from " << first << ", step " << step;
+                    if (step <= 2.0) {
+                        EXPECT_EQ(runs, 1u)
+                            << (isVoice ? "voice, " : "sax, ") << rate << " Hz, from " << first << ", step " << step;
+                    }
                 }
             }
         }
     }
+}
+
+constexpr double kPeriod = 480.0;  // 100 Hz at 48 kHz
+constexpr std::size_t kStep = 30;  // the mark around which the step is made
+
+/// A steady tone to which a tone of 6 kHz is added. It multiplies the energy of the differences by `rise` over a
+/// whole period, and starts `inside` of a period before the end of the period of mark kStep.
+PeriodMarks findMarksOfAStep(double rise, double inside) {
+    constexpr double kRate = 48000.0;
+    const auto power = [](double frequency, double level) {
+        return std::pow(level * 2.0 * std::sin(std::numbers::pi * frequency / kRate), 2.0) / 2.0;
+    };
+    double base = 0.0;
+    for (int k = 1; k <= 3; ++k) {
+        base += power(100.0 * k, 0.2 / k);
+    }
+    const double high = std::sqrt((rise - 1.0) * base / power(6000.0, 1.0));
+    const std::size_t start = static_cast<std::size_t>((static_cast<double>(kStep) + 0.5 - inside) * kPeriod);
+    std::vector<float> samples(28800);
+    for (std::size_t n = 0; n < samples.size(); ++n) {
+        double sum = 0.0;
+        for (int k = 1; k <= 3; ++k) {
+            sum += 0.2 / k * std::cos(2.0 * std::numbers::pi * k * static_cast<double>(n) / kPeriod);
+        }
+        if (n >= start) {
+            sum += high * std::sin(2.0 * std::numbers::pi * 6000.0 * static_cast<double>(n - start) / kRate);
+        }
+        samples[n] = static_cast<float>(sum);
+    }
+    return findMarks(std::move(samples), 48000);
+}
+
+/// The attack removed the mark at `mark` periods: the phrases are two periods apart around it.
+void expectAttackAt(const PeriodMarks& found, std::size_t mark) {
+    expectWellFormed(found);
+    ASSERT_EQ(found.phrases.size(), 2u);
+    const double last = found.marks[found.phrases[0].endMark - 1];
+    const double next = found.marks[found.phrases[1].firstMark];
+    EXPECT_NEAR(last, (static_cast<double>(mark) - 1.0) * kPeriod, 5.0);
+    EXPECT_NEAR(next, (static_cast<double>(mark) + 1.0) * kPeriod, 5.0);
+}
+
+TEST(PeriodMarks, RemovesTheMarkOfAnAttack) { expectAttackAt(findMarksOfAStep(10.0, 0.0), kStep + 1); }
+
+TEST(PeriodMarks, MovesAnAttackBackWhenThePeriodBeforeHasAlreadyRisen) {
+    expectAttackAt(findMarksOfAStep(10.0, 0.2), kStep);       // 2.8 times in the period before
+    expectAttackAt(findMarksOfAStep(10.0, 0.09), kStep);      // 1.8 times
+    expectAttackAt(findMarksOfAStep(10.0, 0.03), kStep + 1);  // 1.3 times
+}
+
+TEST(PeriodMarks, TakesARiseOfMoreThanFourTimesForAnAttack) {
+    EXPECT_EQ(findMarksOfAStep(3.6, 0.0).phrases.size(), 1u);
+    expectAttackAt(findMarksOfAStep(4.4, 0.0), kStep + 1);
+}
+
+TEST(PeriodMarks, ReadsEachPitchFromTheMarksTenMillisecondsAway) {
+    constexpr double kRate = 48000.0;
+    const std::array<MelodyNote, 1> notes{{{0.1, 0.9, 67.0}}};
+    muffledduck::test::VoiceSettings settings;
+    settings.jitter = 0.03;  // periods of unequal lengths: another reach gives another pitch
+    const PeriodMarks found = findMarks(muffledduck::test::synthVoice(notes, kRate, 1.0, settings), 48000);
+    expectWellFormed(found);
+    ASSERT_EQ(found.phrases.size(), 1u);
+    for (std::size_t i = 0; i < found.marks.size(); ++i) {
+        std::size_t low = i;
+        while (low > 0 && found.marks[i] - found.marks[low] < 0.010 * kRate) {
+            --low;
+        }
+        std::size_t high = i;
+        while (high + 1 < found.marks.size() && found.marks[high] - found.marks[i] < 0.010 * kRate) {
+            ++high;
+        }
+        const double period = (found.marks[high] - found.marks[low]) / static_cast<double>(high - low);
+        ASSERT_NEAR(found.pitches[i], 69.0 + 12.0 * std::log2(kRate / period / 440.0), 1e-4) << i;
+    }
+}
+
+TEST(PeriodMarks, KeepsThePeriodOfAToneThatFadesOrGrows) {
+    for (const double perSecond : {-20.0, 20.0}) {
+        std::vector<float> samples(14400);
+        for (std::size_t n = 0; n < samples.size(); ++n) {
+            const double seconds = static_cast<double>(n) / 48000.0;
+            const double envelope = std::exp(perSecond * (perSecond < 0.0 ? seconds : seconds - 0.3));
+            samples[n] = static_cast<float>(0.5 * envelope *
+                                            std::cos(2.0 * std::numbers::pi * static_cast<double>(n) / kPeriod));
+        }
+        const PeriodMarks found = findMarks(std::move(samples), 48000);
+        ASSERT_GT(found.marks.size(), 20u) << perSecond;
+        for (std::size_t i = 2; i + 2 < found.marks.size(); ++i) {
+            ASSERT_NEAR(found.marks[i] - found.marks[i - 1], kPeriod, 0.001 * kPeriod) << perSecond << ", " << i;
+        }
+    }
+}
+
+/// The marks of the frames [run.first, run.end) of a tone that has a peak at `peak` and every `period` around it.
+/// At 22050 Hz a frame is 221 samples: half a frame is not a whole number.
+PeriodMarks marksOfARun(FrameRun run, double peak, double period) {
+    std::vector<float> samples(8000);
+    for (std::size_t n = 0; n < samples.size(); ++n) {
+        double sum = 0.0;
+        for (int k = 1; k <= 3; ++k) {
+            sum += std::cos(2.0 * std::numbers::pi * k * (static_cast<double>(n) - peak) / period) / k;
+        }
+        samples[n] = static_cast<float>(0.2 * sum);
+    }
+    MemorySound sound(std::move(samples));
+    PathFrame frame;
+    frame.period = static_cast<float>(period);
+    const std::vector<PathFrame> frames(40, frame);
+    PeriodMarks result;
+    muffledduck::tune::appendRunMarks(sound, 22050, 221, frames, run, result);
+    return result;
+}
+
+TEST(PeriodMarks, StopAtHalfAFrameAfterTheLastFrameOfTheRun) {
+    const double end = 20 * 221 - 110.5;
+    const PeriodMarks found = marksOfARun({1, 20}, 231.0, (end + 0.25 - 231.0) / 41.0);
+    ASSERT_FALSE(found.marks.empty());
+    EXPECT_LT(found.marks.back(), end);
+    EXPECT_GT(found.marks.back(), end - 101.0);
+}
+
+TEST(PeriodMarks, StartAtHalfAFrameBeforeTheFirstFrameOfTheRun) {
+    const double from = 20 * 221 - 110.5;
+    const PeriodMarks found = marksOfARun({20, 30}, 4409.0, 4409.0 - (from + 0.25));
+    ASSERT_FALSE(found.marks.empty());
+    EXPECT_NEAR(found.marks.front(), from + 0.25, 0.1);
 }
 
 TEST(PeriodMarks, MarksANoteLongerThanARunWithoutOverlap) {

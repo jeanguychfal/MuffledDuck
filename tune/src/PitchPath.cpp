@@ -19,6 +19,8 @@ constexpr float kCandidateMax = 0.45f;
 constexpr double kOctaveCost = 0.08;
 constexpr double kNoNoteCost = 0.45;
 constexpr double kVoicingCost = 0.15;
+constexpr std::size_t kMaxGapFrames = 6;
+constexpr float kGapMax = 0.7f;
 
 [[nodiscard]] std::vector<float> makeLowPass(std::uint32_t decimation) {
     const int half = static_cast<int>(kHalfTaps * decimation);
@@ -125,6 +127,7 @@ void PitchPath::readReduced(std::int64_t first, std::int64_t end) {
 void PitchPath::findCandidates(std::span<const float> window, PathFrame& frame) noexcept {
     frame.rms = m_yin.detect(window).rms;
     frame.numCandidates = 0;
+    frame.lowest = std::numeric_limits<float>::infinity();
     if (frame.rms < kSilenceRms) {
         return;  // detect() left the difference of an earlier window
     }
@@ -133,6 +136,7 @@ void PitchPath::findCandidates(std::span<const float> window, PathFrame& frame) 
         const float centre = difference[tau];
         const float left = difference[tau - 1];
         const float right = difference[tau + 1];
+        frame.lowest = std::min(frame.lowest, centre);
         if (!(centre < kCandidateMax && centre <= left && centre < right)) {
             continue;
         }
@@ -160,14 +164,22 @@ void PitchPath::findCandidates(std::span<const float> window, PathFrame& frame) 
 }
 
 void PitchPath::findPath() {
+    choosePath(m_frames);
+    fillShortGaps(m_frames);
+}
+
+void choosePath(std::span<PathFrame> frames) {
+    if (frames.empty()) {
+        return;
+    }
     // Viterbi. The states of a frame: its candidates, then "no note".
     constexpr std::size_t kStates = kMaxCandidates + 1;
-    std::vector<std::array<std::uint8_t, kStates>> back(m_frames.size());
+    std::vector<std::array<std::uint8_t, kStates>> back(frames.size());
     std::array<double, kStates> total{};
     std::size_t previous = 0;  // candidates of the frame before; before the first one there is "no note" alone
 
-    for (std::size_t k = 0; k < m_frames.size(); ++k) {
-        const PathFrame& frame = m_frames[k];
+    for (std::size_t k = 0; k < frames.size(); ++k) {
+        const PathFrame& frame = frames[k];
         std::array<double, kStates> next{};
         for (std::size_t state = 0; state <= frame.numCandidates; ++state) {
             const bool noNote = state == frame.numCandidates;
@@ -178,7 +190,7 @@ void PitchPath::findPath() {
                 if (noNote != fromNoNote) {
                     step = kVoicingCost;
                 } else if (!noNote) {
-                    step = std::fabs(std::log2(static_cast<double>(frame.lag[state]) / m_frames[k - 1].lag[from]));
+                    step = std::fabs(std::log2(static_cast<double>(frame.lag[state]) / frames[k - 1].lag[from]));
                 }
                 const double cost = total[from] + step;
                 if (from == 0 || cost < best) {
@@ -194,10 +206,36 @@ void PitchPath::findPath() {
 
     std::size_t state = static_cast<std::size_t>(
         std::min_element(total.begin(), total.begin() + static_cast<std::ptrdiff_t>(previous) + 1) - total.begin());
-    for (std::size_t k = m_frames.size(); k-- > 0;) {
-        PathFrame& frame = m_frames[k];
+    for (std::size_t k = frames.size(); k-- > 0;) {
+        PathFrame& frame = frames[k];
         frame.period = state < frame.numCandidates ? frame.lag[state] : 0.0f;
         state = back[k][state];
+    }
+}
+
+void fillShortGaps(std::span<PathFrame> frames) noexcept {
+    std::size_t first = 1;  // a gap has a note before it
+    while (first < frames.size()) {
+        if (frames[first].period > 0.0f || frames[first - 1].period <= 0.0f) {
+            ++first;
+            continue;
+        }
+        std::size_t end = first;
+        bool close = true;
+        while (end < frames.size() && frames[end].period <= 0.0f) {
+            close = close && frames[end].lowest < kGapMax;
+            ++end;
+        }
+        const std::size_t count = end - first;
+        if (close && end < frames.size() && count <= kMaxGapFrames) {
+            const double before = frames[first - 1].period;
+            const double ratio = frames[end].period / before;
+            for (std::size_t i = 1; i <= count; ++i) {
+                const double place = static_cast<double>(i) / static_cast<double>(count + 1);
+                frames[first + i - 1].period = static_cast<float>(before * std::pow(ratio, place));
+            }
+        }
+        first = end + 1;
     }
 }
 

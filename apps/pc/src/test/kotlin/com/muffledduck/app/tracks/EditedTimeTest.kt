@@ -77,7 +77,7 @@ class EditedTimeTest {
         when (edit.kind) {
             EditKind.Trim -> sound.subList(first, end)
             EditKind.Cut -> sound.subList(0, first) + sound.subList(end, sound.size)
-            EditKind.FadeIn, EditKind.FadeOut -> sound
+            EditKind.FadeIn, EditKind.FadeOut, EditKind.Volume -> sound
             EditKind.Repeat -> {
                 val part = sound.subList(first, end)
                 val gap = List(edit.every.toInt() - part.size) { SILENCE }

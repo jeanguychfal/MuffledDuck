@@ -10,7 +10,9 @@ import com.muffledduck.app.fakes.FakeFilePlayer
 import com.muffledduck.app.fakes.FakeRecordingSharer
 import com.muffledduck.app.fakes.FakeToneEngine
 import com.muffledduck.app.fakes.FakeTunerEngine
+import com.muffledduck.app.tracks.NativePitchEngine
 import com.muffledduck.app.record.Recording
+import com.muffledduck.app.tracks.MusicalKey
 import com.muffledduck.app.tracks.NativeTrackEngine
 import com.muffledduck.app.tracks.TICKS_PER_SECOND
 import com.muffledduck.app.tracks.Track
@@ -59,7 +61,8 @@ class NativeProjectsTest {
         val record = createRecordController(
             AudioController(FakeTunerEngine(), FakeToneEngine(), scope, autoPoll = false),
             NativeTunerEngine(), folder, FakeCallMonitor(), FakeFilePlayer(), FakeRecordingSharer(), scope, dispatcher,
-            postToMain = { it() }, previewFile = File(temporary.root, "preview.wav"),
+            postToMain = { it() }, previewFile = File(temporary.root, "preview.wav"), importDispatcher = dispatcher,
+            pitchEngine = NativePitchEngine(),
             trackEngine = NativeTrackEngine(), projectsFolder = projects,
             safetyFile = File(temporary.root, "unsaved.muffledduck"),
         )
@@ -135,6 +138,59 @@ class NativeProjectsTest {
             opened.tracks.map { listOf(it.edits, it.start, it.levelDb, it.muted, it.numFrames) })
         assertTrue(opened.tracks.all { it.recording.file.parentFile == File(projects, ODD_NAME) })
         assertArrayEquals(before, export("after"))
+    }
+
+    /** Notes 40 cents high, with harmonics, so that the autotune has what to correct. */
+    private fun melody(name: String) {
+        val rate = 48_000
+        val bytes = ByteBuffer.allocate(44 + 3 * 2 * rate).order(ByteOrder.LITTLE_ENDIAN)
+        bytes.put("RIFF".toByteArray()).putInt(36 + 6 * rate).put("WAVE".toByteArray())
+        bytes.put("fmt ".toByteArray()).putInt(16).putShort(1).putShort(1).putInt(rate)
+        bytes.putInt(rate * 3).putShort(3).putShort(24).put("data".toByteArray()).putInt(6 * rate)
+        var phase = 0.0
+        for (frame in 0 until 2 * rate) {
+            val midi = (if (frame < rate) 57 else 60) + 0.4
+            phase += 2 * Math.PI * 440.0 * Math.pow(2.0, (midi - 69) / 12) / rate
+            val value = 0.2 * kotlin.math.sin(phase) + 0.1 * kotlin.math.sin(2 * phase) + 0.05 * kotlin.math.sin(3 * phase)
+            val sample = (value * 8_388_607).toInt()
+            bytes.put(sample.toByte()).put((sample shr 8).toByte()).put((sample shr 16).toByte())
+        }
+        File(folder, "$name.wav").writeBytes(bytes.array())
+    }
+
+    /** 007 with 006: the correction is the same after the project is closed and opened, and once written. */
+    @Test
+    fun theExportOfATunedProjectOpenedAgainIsTheSameFileByteForByte() {
+        melody(ODD_NAME)
+        start()
+        add(listOf(ODD_NAME))
+        val plain = export("plain")
+        tracks.openAutotune(440f)
+        run()
+        tracks.setKey(MusicalKey(0, minor = false), 442f)
+        tracks.setStrength(80)
+        tracks.moveNotes(1)
+        tracks.closeAutotune()
+        run()
+        val before = export("before")
+        assertTrue("corrected", !before.contentEquals(plain))
+        val autotune = tracks.state.value.current!!.autotune
+
+        saveFirst("Jam")
+        tracks.leave()
+        run()
+        tracks.openProject("Jam")
+        run()
+
+        assertNull(tracks.state.value.problem)
+        assertEquals(autotune, tracks.state.value.current!!.autotune)
+        assertArrayEquals(before, export("after"))
+
+        tracks.saveSound(true, "")
+        run()
+        assertNull(tracks.state.value.problem)
+        assertNull(tracks.state.value.current!!.autotune)
+        assertArrayEquals(before, export("written"))
     }
 
     /** The times are read in the log of the tests; the limit is that of ADR 0015. */

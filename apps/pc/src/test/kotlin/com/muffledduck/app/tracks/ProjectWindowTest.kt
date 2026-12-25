@@ -770,7 +770,8 @@ class ProjectWindowTest {
         assertFalse(record.canEdit())
         val shown = state.copy()
 
-        leave()
+        // Without running the audio-control thread: the save waits there.
+        tracks.leave()
         record.edit(drums)
         tracks.open(drums)
         tracks.openProject("x")
@@ -811,10 +812,9 @@ class ProjectWindowTest {
 
     @Test
     fun aLongSaveShowsHowFarItIs() {
-        RandomAccessFile(guitar.file, "rw").use { it.setLength(400_000_000) }
         disk.sparseCopies = true
-        start()
         open()
+        RandomAccessFile(guitar.file, "rw").use { it.setLength(400_000_000) }
         saveFirst()
         assertEquals("Jam", state.project)
         assertTrue("$percentages", percentages.containsAll(listOf(0, 50, 100)))
@@ -958,7 +958,7 @@ class ProjectWindowTest {
 
         disk.failing = { false }
         openProject()
-        change()
+        change(-9)
         save()
         leave()
         assertFalse(leftover.exists())

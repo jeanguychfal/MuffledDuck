@@ -138,7 +138,7 @@ class RecordController(
     /** The list of projects; it does nothing without a folder of them. */
     val projects: ProjectsController = ProjectsController(
         projectFiles?.store, scope, engineDispatcher, postToMain, log,
-        canChange = { false },
+        canChange = { canEdit() && tracks.state.value.tracks.isEmpty() },
         showFolder = showFolder,
     )
 
@@ -149,6 +149,10 @@ class RecordController(
     ) { list, toOpen ->
         _recordings.value = list
         toOpen?.let { tracks.imported(it) }
+    }
+
+    init {
+        projectFiles?.onList = { projects.changed(it) }
     }
 
     /** The take in progress, if any. Written on the main thread. */
@@ -164,9 +168,12 @@ class RecordController(
     private var loudUntilNanos: Long? = null
 
     /** Waits until the safety copy is written, [limitMs] at most. Not on the main thread. */
-    fun awaitSafetyCopy(limitMs: Long): Boolean = true
+    fun awaitSafetyCopy(limitMs: Long): Boolean = projectFiles?.awaitWritten(limitMs) ?: true
 
-    /** At app start: deletes the previews and the imports' copies, recovers the takes, then reads the list. */
+    /**
+     * At app start: deletes the previews and the imports' copies, recovers the takes, reads the safety copy, recovers
+     * the projects, then shows both lists.
+     */
     fun start() {
         scope.launch(engineDispatcher) {
             previewFile?.let {
@@ -177,9 +184,14 @@ class RecordController(
             tracks.deletePreview()
             importer.deleteCopies()
             val recovered = store.recover()
+            val atStart = projectFiles?.readAtStart()
             val list = store.list()
             postToMain {
                 _recordings.value = list
+                atStart?.let {
+                    projectFiles?.started(it)
+                    projects.started(it.projects, it.waiting)
+                }
                 // A take that cannot be read gets no notice.
                 recovered.firstOrNull { it.durationMs != null }?.let {
                     val notice = RecordNotice.StoppedEarly(it.name)
@@ -230,11 +242,11 @@ class RecordController(
         heldNotice = null
     }
 
-    /** False during a take, an import or an export, and while a sound is opened or an edit worked out. */
+    /** False during a take, an import, an export or a save, and while a sound is opened or an edit worked out. */
     fun canEdit(): Boolean {
         val window = tracks.state.value
         return _state.value.phase == TakePhase.Idle && importer.state.value.phase == ImportPhase.Idle &&
-            !window.exporting && !window.opening && !window.busy
+            !window.exporting && !window.saving && !window.opening && !window.busy
     }
 
     /** Opens [recording] in the window of the tracks, which may ask first: see [TracksController.open]. Nothing if not [canEdit]. */
@@ -275,6 +287,7 @@ class RecordController(
         take?.takeUnless { it.ending }?.let { end(it, End.LeftApp) }
         tracks.pause()
         playback.pause()
+        projectFiles?.flush()
     }
 
     /** Once per display frame, off the UI thread. [nowNanos] is a monotonic time. */

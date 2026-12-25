@@ -30,6 +30,14 @@ Write the tests first. The ADR has the formulas, the signatures and the threshol
 - Tests: the order of the second line, each case against the next one; "Few clear notes" comes after the selection
 - Look at the pictures yourself before the review, in both sizes.
 
+From the reviews of 007-06 and 007-07:
+
+- `S/ui/tracks/KeyDialog.kt` and `PT/ui/KeyDialogTest.kt` may also change, for this only: `.mod(12)` instead of `%` for the written key; a test that the phone's back closes the dialog without a choice.
+- Test the phrases with arguments that the dialog did not use: strength, finding, the spoken labels.
+- `RecordingList.kt`: the `remember` of `canEdit` must have `finding` among its keys, or the menu does not follow the search.
+
+Feature 006 is built in another session and changes `TracksScreen.kt`, `AppShell.kt` and `RecordingList.kt` too: keep the changes local, move and reformat nothing.
+
 ## Done when
 
 - [ ] Criteria: AC1, AC2, AC10, AC17 to AC21.

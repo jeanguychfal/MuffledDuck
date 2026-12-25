@@ -14,14 +14,7 @@ if(NOT GTest_FOUND)
 endif()
 
 # pocketfft: a trusted FFT, used only as the reference our own FFT is checked against.
-set(MD_POCKETFFT_DIR ${CMAKE_CURRENT_BINARY_DIR}/external/pocketfft)
-if(NOT EXISTS ${MD_POCKETFFT_DIR}/pocketfft_hdronly.h)
-  file(DOWNLOAD
-    https://raw.githubusercontent.com/mreineck/pocketfft/2b80f5e8f323e5c5f5aa8f4f579265d9c364728d/pocketfft_hdronly.h
-    ${MD_POCKETFFT_DIR}/pocketfft_hdronly.h
-    EXPECTED_HASH SHA256=c24d4e4ad1bc3a4b58fe658b90f3675588d5cb73787fb728e439fa1135c1fe5d
-    TLS_VERIFY ON)
-endif()
+set(MD_POCKETFFT_DIR ${PROJECT_SOURCE_DIR}/third_party/pocketfft)
 
 include(GoogleTest)
 

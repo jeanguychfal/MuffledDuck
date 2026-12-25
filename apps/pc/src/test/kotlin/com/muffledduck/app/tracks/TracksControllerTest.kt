@@ -393,7 +393,7 @@ class TracksControllerTest {
         play()
         assertPlayingThePreview()
         tracks.leave()
-        assertEquals(Question.Leave, state.question)
+        assertEquals(Question.Leave(), state.question)
         tracks.answer(Answer.Cancel)
         assertNull(state.question)
         assertEquals(1, state.tracks.size)
@@ -412,7 +412,7 @@ class TracksControllerTest {
         tracks.apply(EditKind.FadeIn)
         assertTrue(state.busy)
         tracks.leave()
-        assertEquals(Question.Leave, state.question)
+        assertEquals(Question.Leave(), state.question)
     }
 
     @Test
@@ -421,7 +421,7 @@ class TracksControllerTest {
         add(sax)
         export()
         tracks.leave()
-        assertEquals(Question.Leave, state.question)
+        assertEquals(Question.Leave(), state.question)
     }
 
     @Test
@@ -435,7 +435,7 @@ class TracksControllerTest {
         add(sax)
         tracks.remove(state.tracks.last().id)
         tracks.remove(state.tracks.single().id)
-        assertEquals(Question.Leave, state.question)
+        assertEquals(Question.Leave(), state.question)
         assertEquals(1, state.tracks.size)
         tracks.answer(Answer.Close)
         run()
@@ -1573,7 +1573,7 @@ class TracksControllerTest {
         tracks.apply(EditKind.FadeIn)
         run()
         tracks.leave()
-        assertEquals("an edit being worked out also asks", Question.Leave, state.question)
+        assertEquals("an edit being worked out also asks", Question.Leave(), state.question)
         tracks.answer(Answer.Close)
         deliverPosts()
         assertEmpty()

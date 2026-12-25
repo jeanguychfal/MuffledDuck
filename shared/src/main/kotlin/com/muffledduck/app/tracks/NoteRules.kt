@@ -49,6 +49,16 @@ internal object NoteRules {
         return NoteMove(semitones.toFloat() + 0f, flatten.toFloat())
     }
 
+    /**
+     * What a track keeps of its autotune once its sound is written (*Save this sound*, 006): null where the
+     * correction is in that sound. One that is not, switched off or without effect, stays switched off, without the
+     * notes corrected by hand, as the edits move their frames; null if only the defaults are left.
+     */
+    fun kept(autotune: Autotune?, map: PitchMap?): Autotune? =
+        autotune?.takeIf { tuning(it, map) == null }
+            ?.copy(on = false, fixes = emptyList())
+            ?.takeIf { it != Autotune(on = false) }
+
     /** Null: the sound is the recorded one. */
     fun tuning(autotune: Autotune?, map: PitchMap?): Tuning? {
         if (autotune == null || !autotune.on || map == null) {

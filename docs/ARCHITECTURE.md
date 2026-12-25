@@ -235,6 +235,8 @@ Reasons: [ADR 0013](adr/0013-autotune-sound.md) (the sound) and [ADR 0014](adr/0
   on the same time line and with the same gestures. `EditedTime` says where the recording is after the edits, and
   `NoteBars` gives one bar for each part of a note that is left. A chosen note is a selection that holds its middle,
   so there is no second kind of selection.
+- In a project the autotune is saved with its track (ADR 0015, "Autotune"), never the notes found: after **Open** or
+  **Continue**, `TracksController` searches them again before the window is ready. After a save they follow the copies.
 
 ### Threads
 
@@ -278,6 +280,40 @@ PC:    FileSound (the file window)    ├─► ImportController ─► ImportEn
   failure of it ends in a message.
 - The PC reads the file where it is.
 - A new format is a new `io::ISoundStream`, chosen in `openSoundFile` by the content.
+
+## Projects
+
+A project is a folder: a small text file, `project.muffledduck`, and its own copy of each sound. The name of the folder
+is the name of the project. Reasons, the format and the rules: [ADR 0015](adr/0015-project-folders.md).
+
+```
+PC      <Music>/MuffledDuck/Projects/<name>/     %LOCALAPPDATA%/MuffledDuck/unsaved.muffledduck
+phone   filesDir/projects/<name>/                filesDir/unsaved.muffledduck
+```
+
+```
+RecordController
+  projects: ProjectsController    the list of the first screen, its menus, the work that waits
+  tracks: TracksController
+    ProjectSession                the window's project: Save, Save as, open, questions (main thread)
+      ProjectWork                 pure: what is unsaved, what a save asks, what Undo needs
+    ProjectFiles                  what of it reads and writes files (audio-control)
+      ProjectStore ─┬─ ProjectText (read, write) ── Disk (one operation each; FakeDisk stops or fails any)
+      SafetyCopy  ──┘                              on its own thread, safety-copy
+```
+
+- `projects/` in `shared/` is the files; `tracks/` and the screens know it, not the other way round. No native code:
+  *Save this sound* uses the writing of **Export**.
+- Each app gives `createRecordController` the folder of projects, the file of the safety copy and, on the PC only,
+  `showFolder`. Without a folder there are no projects (the tests of everything else).
+- **A save** copies the new sounds under new names, then replaces the project file in one rename. Ended at any moment,
+  the project opens as before or as after.
+- **The safety copy** is the same text, without audio. It is written 1 s after a change, at once when the app goes to
+  the background or the PC window closes (`Closing` waits for it), and deleted when nothing is left to lose.
+- **Whose file is it?** The app deletes only what it recorded as its own, with size and time. A project folder can come
+  from elsewhere: its file is untrusted input.
+- A new thing that a track has is a new key of the file and a new version: add it to `ProjectText`, and to both places of
+  `ProjectWork` that say what Save writes, or a change of it is not "unsaved".
 
 ## Developer desktop app
 

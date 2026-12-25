@@ -83,6 +83,9 @@ class MuffledDuckApplication : Application() {
             importEngine = NativeImportEngine(),
             importCopies = File(cacheDir, "import"),
             trackEngine = NativeTrackEngine(),
+            // Private to the app, as the recordings; not in the cache, which Android may empty.
+            projectsFolder = File(filesDir, "projects"),
+            safetyFile = File(filesDir, "unsaved.muffledduck"),
             pitchEngine = NativePitchEngine(),
         )
         toolContext = ToolContext(audio, settings, record, AppPlatform(version = BuildConfig.VERSION_NAME))

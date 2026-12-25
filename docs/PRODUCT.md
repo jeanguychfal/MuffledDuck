@@ -16,8 +16,8 @@ Unmix has the most unknowns: its design may start earlier, alongside another fea
 | [003-waveform-editing](#003-waveform-editing) | Merged into `main` on 2026-12-24 | The editor, phone and PC: waveform, zoom, trim, cut, fades, undo, saved as a new recording |
 | [004-edit-tab-import](#004-edit-tab-import) | Merged into `main` on 2026-12-24 | Edit tab, phone and PC: opens a recording, or imports a WAV, MP3 or FLAC as a mono copy |
 | [005-mix](#005-mix) | Merged into `main` on 2026-12-24 | One window in the Edit tab, phone and PC, to edit and mix up to 8 tracks; **Export** builds the audio file |
-| [006-projects](#006-projects) | Backlog | The mix and the editor |
-| [007-autotune](#007-autotune) | In review: the PO checks it by hand, then merges | Pitch detection |
+| [006-projects](#006-projects) | In review: the PO checks it by hand, then merges | Save the work as a small project file, organize sounds by project, save an edited sound back |
+| [007-autotune](#007-autotune) | Merged into `main` on 2026-12-25 | Pitch detection |
 | Unmix a file into tracks | Not started | [Brainstorm](brainstorm/plan-v2-separation.md) |
 
 ### 001-record-audio
@@ -117,7 +117,7 @@ On the same pull request. Built on 2026-12-24. The last column is the PM's readi
 | 4 | Choose sounds with a picker | **Add a track** opens a picker with the recordings, and a way to the phone's or the PC's own files. The list is no longer a screen of its own |
 | 5 | Export | Building the final audio file is called **Export**, so that **Save** is free for the project (006) |
 
-Until 006 exists, tracks and edits are lost when the app is closed, unless they are exported.
+Before 006, tracks and edits were lost when the app was closed, unless they were exported.
 
 ### 006-projects
 
@@ -126,10 +126,16 @@ Organize sounds by project, and save the work without building an audio file. Fr
 | Order | Part | What it is |
 |---|---|---|
 | 1 | Project file | A small file that lists the sounds of a mix, with their start, level, mute and edits. **Save** writes it, and it can be opened again. It holds no audio. **Export** stays apart |
-| 2 | Project folders | Sounds are organized by project (a folder). Base sounds are shared by projects and never changed |
+| 2 | Project folders | Sounds are organized by project (a folder), each with its own copy of its sounds. Recordings are never changed |
 | 3 | Save a sound back | In a project, an edited sound can be saved back. The user chooses each time: replace it, or save a copy |
 
-To settle in its design: whether a project copies its base sounds or points to them, what happens when one is missing, and what becomes of the recordings that exist today.
+Decided by the PO: each project has its own copy of its sounds, and saving is a button with a safety copy behind it. See the [design](design/006-projects.md).
+
+Built at the same time as 007-autotune, each on its own branch from `main`. 007 was merged first; 006 has integrated it: a project
+also keeps the autotune of each track ([006-11](devlog/006-11.md)).
+
+**Known limits:** an edit still being worked out when the PC app is closed is lost. After autotune could not find the notes of a sound, another
+track of the same sound is refused too, until autotune is switched off. An uninstall of the phone app deletes the projects.
 
 ### 007-autotune
 
@@ -163,6 +169,7 @@ Ideas accepted by the PO for later, not designed yet.
 | "Share to MuffledDuck" from other phone apps | 004 | To settle: what happens when a sound is open or a take is running |
 | Import more formats: M4A, OGG | 004 | Not useful for now. Android can decode both; the PC needs code or a library for each |
 | **Export** starts on **This track only** when that switch is on | 005, review | Today it always starts on **Everything**, as designed |
+| Back up or share a whole project from the phone, as one file | 006, choice C | Until then an uninstall or a lost phone loses the projects. About 2 tasks |
 | Pause during the silence before a mix or an edit is heard | 005, review | Headphones unplugged, or another app that starts to play, in that short time do not stop it: it then plays on the speaker, or takes the sound back. Same in the editor since 003. The players of both apps must listen from the tap on **▶** |
 | Names that Windows reserves (`CON`, `AUX`, `NUL`...) for a recording | 004, review | An import or a rename with such a name may fail on some versions of Windows. Rare |
 
@@ -172,6 +179,8 @@ Newest first. The PM adds a line for each decision.
 
 | Date | Decision | Details |
 |---|---|---|
+| 2026-12-24 | 006 approved, with the recommended choices: takes go to the recordings; a sound that several tracks use is saved as a copy, not replaced; backup or sharing of a project later; **Save** is the main button. The edit tools stay hidden until a part is selected | [Design](design/006-projects.md#four-choices-that-need-you) |
+| 2026-12-24 | 006: a project keeps its own copy of each sound, so "replace" changes only that copy and base sounds stay intact. A **Save** button, plus a safety copy: work not saved is offered back after a crash or a closing. The weekly usage limit is ignored for this feature; design and approval come first | [006](#006-projects) |
 | 2026-12-24 | 007: autotune is built now, before projects (006) and unmix. It is a tool of the Edit tab, automatic first, then note by note, for singing voice, tenor sax and guitar melodies | [007](#007-autotune) |
 | 2026-12-24 | 007: built without the PO's approval of the design. The PM settles open points with the simplest choice and lists them on the pull request into `main`, which the PO reviews and merges | [007](#007-autotune) |
 | 2026-12-24 | 007: the weekly usage limit is ignored for this work, at 85% when it started; the 5-hour limit still applies | [007](#007-autotune) |

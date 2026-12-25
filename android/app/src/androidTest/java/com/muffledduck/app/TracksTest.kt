@@ -134,6 +134,8 @@ class TracksTest {
             tracks.leave()
             tracks.answer(Answer.Close)
         }
+        // Deleted off the main thread: a test that reads the lists again must not find it.
+        poll("no safety copy") { !File(app.filesDir, "unsaved.muffledduck").exists() }
     }
 
     /** Without waiting for Compose: while the sound plays, the cursor moves and a slow emulator is never idle. */
@@ -300,7 +302,8 @@ class TracksTest {
     }
 
     private fun export() {
-        tap("tracks_export", "the export dialog") { exists("export_dialog") }
+        tap("tracks_more", "the menu of the window") { exists("more_export") }
+        tap("more_export", "the export dialog") { exists("export_dialog") }
         compose.tapOn("export_confirm")
     }
 

@@ -214,7 +214,8 @@ class ImportTest {
                 val frames = track()!!.numFrames
                 onMain { tracks.select(FrameRange(0, frames / 2)) }
                 tap("tracks_trim", "the trim") { track()?.edits?.size == 1 }
-                tap("tracks_export", "the export dialog") { exists("export_dialog") }
+                tap("tracks_more", "the menu of the window") { exists("more_export") }
+                tap("more_export", "the export dialog") { exists("export_dialog") }
                 tap("export_confirm", "the new recording") { tracks.state.value.exportedAs != null }
                 closeTheWindow()
                 assertEquals("${copy.name} edited", record.recordings.value!!.first().name)

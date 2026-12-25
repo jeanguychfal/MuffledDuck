@@ -192,6 +192,101 @@ object Phrases {
     val tracksPickerRow = Phrase("Select %1\$s, %2\$s long")
     val tracksRemove = Phrase("Remove %1\$s")
 
+    // Projects.
+    val nameReserved = Phrase("Windows reserves this name. Choose another.")
+    val projectNameUsed = Phrase("Another project has this name.")
+    val projectsTitle = Phrase("Projects")
+    val projectsShowAll = Phrase("Show all %1\$d")
+    val projectTrack = Phrase("1 track")
+    val projectTracks = Phrase("%1\$d tracks")
+    val projectsUninstall = Phrase("Uninstalling the app deletes projects and recordings.")
+    val projectsFolder = Phrase("Projects are in %1\$s.")
+    val projectRemoveUnused = Phrase("Remove unused sounds")
+    val projectShowInFolder = Phrase("Show in folder")
+    val projectRemoveOneQuestion =
+        Phrase("Remove 1 sound that no track uses? %1\$s. This frees %2\$s and cannot be undone.")
+    val projectRemoveQuestion =
+        Phrase("Remove %1\$d sounds that no track uses? %2\$s. This frees %3\$s and cannot be undone.")
+    val projectRemove = Phrase("Remove")
+    val projectDeleteOneQuestion =
+        Phrase("Delete %1\$s and its sound? %2\$s. This frees %3\$s. Your recordings stay. This cannot be undone.")
+    val projectDeleteQuestion = Phrase(
+        "Delete %1\$s and its %2\$d sounds? %3\$s. This frees %4\$s. Your recordings stay. This cannot be undone.",
+    )
+    val projectDeleteOtherFiles = Phrase("Other files in its folder stay.")
+    val projectDeleteAllQuestion =
+        Phrase("Delete %1\$s and everything in it? This frees %2\$s. Your recordings stay. This cannot be undone.")
+    val projectDeleteInWindows = Phrase("Delete its folder in Windows.")
+    val projectNotChanged = Phrase("The project could not be changed. Another program may be using its files.")
+    val projectNeeded = Phrase("Continue or discard its unsaved work first.")
+    /** In the menu of a recording that waiting work needs, in place of [openInEditTab]. */
+    val recordingNeeded = Phrase("Unsaved work needs it.")
+    val projectNewer = Phrase("%1\$s was saved by a newer version of the app. Update the app to open it.")
+    val projectDamaged = Phrase(
+        "%1\$s is damaged. Open all the sound files of its folder, without their places and edits? %1\$s does not " +
+            "change. Save makes a new project.",
+    )
+    val projectOpenSounds = Phrase("Open its sounds")
+
+    // The work that was not saved.
+    val unsavedWorkOneTrack = Phrase("Not saved: %1\$s, 1 track")
+    val unsavedWork = Phrase("Not saved: %1\$s, %2\$d tracks")
+    val unsavedContinue = Phrase("Continue")
+    val unsavedDiscard = Phrase("Discard")
+    val unsavedDiscardQuestion = Phrase("Discard the unsaved work? This cannot be undone.")
+    val unsavedWaitsQuestion = Phrase("Unsaved work is waiting. Continue it, or discard it and open %1\$s?")
+
+    // Saving. "Save" is renameSave, "Name" tracksExportName and "Recordings" recordingsTitle.
+    val saveWorking = Phrase("Saving…")
+    val saveWorkingPercent = Phrase("Saving… %1\$d %%")
+    val saveDone = Phrase("Saved in %1\$s.")
+    val saveNotSaved = Phrase("%1\$s · changes not saved")
+    val saveAsTitle = Phrase("Save as a project")
+    val saveAsNoteOne = Phrase(
+        "Keeps your tracks and edits, with a copy of 1 sound: %1\$s. For an audio file to share, use Export.",
+    )
+    val saveAsNote = Phrase(
+        "Keeps your tracks and edits, with a copy of %1\$d sounds: %2\$s. For an audio file to share, use Export.",
+    )
+    val saveAs = Phrase("Save as…")
+    val saveExport = Phrase("Export…")
+
+    /** In place of tracksExportNote where there are projects. */
+    val saveExportNote = Phrase("Makes one audio file, in your recordings.")
+    val saveLeaveQuestion = Phrase("Save the changes to %1\$s?")
+    val saveFirstQuestion = Phrase("Save the tracks as a project?")
+
+    /** In place of tracksOpenQuestion where there are projects. */
+    val saveOpenQuestion = Phrase("Tracks are open. Add %1\$s to them, or close them?")
+    val saveDont = Phrase("Don't save")
+
+    // Save this sound.
+    val soundSave = Phrase("Save this sound…")
+    val soundSaveTitle = Phrase("Save %1\$s with its edits")
+    val soundSaveCopy = Phrase("Save a copy")
+    val soundReplace = Phrase("Replace it in this project")
+    val soundShared = Phrase("Another track uses this sound.")
+    val soundSaveNote = Phrase("Your recordings do not change. This also saves the project.")
+    val soundSaveFirst = Phrase("Save the project first.")
+    val soundTooLoud = Phrase("This sound is too loud to be saved with its edits. Use Export.")
+
+    // The picker.
+    val pickerInProject = Phrase("In this project")
+    val pickerInDamaged = Phrase("In %1\$s")
+
+    // Spoken only.
+    val projectOpen = Phrase("Open project %1\$s, %2\$d tracks")
+    val projectOpenOne = Phrase("Open project %1\$s, 1 track")
+    val tracksMore = Phrase("More actions for the tracks")
+
+    /** A sound of a project may have the name that was typed: nameUsed would say a recording has it. */
+    val soundNameUsed = Phrase("Another sound has this name.")
+
+    // *Save this sound* of a track with an autotune that is not in the written sound (006 with 007).
+    val soundFixesRemovedOff = Phrase("Removes the notes you corrected in Autotune, which is off.")
+    val soundFixesRemoved = Phrase("Removes the notes you corrected in Autotune.")
+
+
     // Autotune of a track. "Cancel", "OK", "A4 = …" and "Concert pitch · written …" are above.
     val autotune = Phrase("Autotune")
 

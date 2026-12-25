@@ -57,7 +57,7 @@ Kept by the Production Manager. Status: `Waiting` · `Todo` · `Ready` · `In pr
 | [005-13](005-mix/13-tracks-window.md) | 005-mix | The window, the picker and the dialogs | 005-11, 005-12 | Merged | [PR 63](https://github.com/jeanguychfal/MuffledDuck/pull/63) |
 | [005-14](005-mix/14-switch.md) | 005-mix | The app shows the new window | 005-10, 005-13 | Merged | [PR 64](https://github.com/jeanguychfal/MuffledDuck/pull/64) |
 | [005-15](005-mix/15-clean-up.md) | 005-mix | Remove the first round, whole-app tests and documentation | 005-14 | Merged | [PR 65](https://github.com/jeanguychfal/MuffledDuck/pull/65) |
-| [006-01](006-projects/01-format.md) | 006-projects | Project file format, names and disk | none | In progress | `task/006-projects-01` |
+| [006-01](006-projects/01-format.md) | 006-projects | Project file format, names and disk | none | In review | [PR 70](https://github.com/jeanguychfal/MuffledDuck/pull/70) |
 | [006-02](006-projects/02-store.md) | 006-projects | The project store: save, recovery, list | 006-01 | Todo | `task/006-projects-02` |
 | [006-03](006-projects/03-safety-copy.md) | 006-projects | The safety copy | 006-01 | Todo | `task/006-projects-03` |
 | [006-04](006-projects/04-moving-tracks.md) | 006-projects | Tracks that can move to the project's copies | 006-01 | Todo | `task/006-projects-04` |

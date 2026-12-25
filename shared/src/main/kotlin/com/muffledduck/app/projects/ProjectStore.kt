@@ -87,7 +87,7 @@ class ProjectStore(
         for (project in folders()) {
             try {
                 if (!exists(File(project, PROJECT)) && exists(File(project, DELETING))) {
-                    finishDelete(project)
+                    finishDelete(project, asked = false)
                     deleted++
                     continue
                 }
@@ -331,7 +331,7 @@ class ProjectStore(
             disk.rename(file, File(project, DELETING))
             gone = true
             disk.syncFolder(project)
-            finishDelete(project)
+            finishDelete(project, asked = true)
             true
         } catch (e: IOException) {
             // What is left is deleted at the next start.
@@ -352,10 +352,7 @@ class ProjectStore(
         val kept = document.copy(
             sounds = used.map { document.sounds[it] },
             tracks = document.tracks.map { it.copy(sound = used.indexOf(it.sound)) },
-            leftovers = document.leftovers + unused.mapNotNull { sound ->
-                val file = find(project, sound.file)
-                if (isOrdinary(file)) owned(file, file.name) else null
-            },
+            leftovers = document.leftovers + unused.mapNotNull { it.made },
         )
         return try {
             if (!holds(kept)) {
@@ -364,6 +361,11 @@ class ProjectStore(
             }
             removeTemporaries(project)
             replaceProject(project, kept)
+            try {
+                unused.forEach { deleteSound(project, it, asked = true) }
+            } catch (e: IOException) {
+                log("an unused sound not deleted: ${described(e)}")
+            }
             tidy(name)
             true
         } catch (e: IOException) {
@@ -424,7 +426,7 @@ class ProjectStore(
         val kept = request.sounds.filter { it.make == Make.Keep }.map { it.recording }
         val names = kept.map { it.name }.toMutableList()
         val files = (entries(project) + listed + kept.map { it.file.name }).toMutableList()
-        val listedFolded = listed.map(::folded).toSet()
+        val listedNames = listed.associateBy(::folded)
         // What was recorded of each file when the app made it: never what is there now.
         val recorded = former?.let { document ->
             document.leftovers.filter(::isRecord) + document.sounds.mapNotNull { it.made }
@@ -434,12 +436,17 @@ class ProjectStore(
             val planned = if (sound.make == Make.Keep) {
                 // A file of the folder that the project does not list is the user's: it is not taken over.
                 val ours = recording.file.parentFile == project &&
-                    (folded(recording.file.name) in listedFolded || !exists(recording.file))
+                    (folded(recording.file.name) in listedNames || !exists(recording.file))
                 if (former == null || !ours) {
                     throw Refused("a sound to keep is not the project's")
                 }
-                Planned(sound, recording.name, recording.file.name).apply {
-                    made = recorded[folded(file)]?.copy(file = file)
+                // The name under which the project has it, unless the file found under another case is ours.
+                val record = recorded[folded(recording.file.name)]
+                val name = listedNames[folded(recording.file.name)]
+                val ourName = record != null && isAsListed(recording.file, record)
+                val file = if (name == null || ourName) recording.file.name else name
+                Planned(sound, recording.name, file).apply {
+                    made = record?.copy(file = file)
                     missing = !isOrdinary(recording.file)
                 }
             } else {
@@ -503,7 +510,7 @@ class ProjectStore(
     }
 
     private fun savedSound(project: File, item: Planned): Recording {
-        val file = File(project, item.file)
+        val file = if (item.sound.make == Make.Keep) item.sound.recording.file else File(project, item.file)
         val size = if (item.missing) 0 else file.length()
         val duration = when {
             item.missing -> null
@@ -621,12 +628,12 @@ class ProjectStore(
     }
 
     /** From the renamed project file on: the files that it lists, itself, then the folder. */
-    private fun finishDelete(project: File) {
+    private fun finishDelete(project: File, asked: Boolean) {
         val deleting = File(project, DELETING)
         val read = read(deleting) ?: return
         if (read is ReadText.Read) {
             for (sound in read.document.sounds) {
-                remove(find(project, sound.file))
+                deleteSound(project, sound, asked)
             }
             for (leftover in read.document.leftovers) {
                 val file = find(project, leftover.file)
@@ -649,6 +656,22 @@ class ProjectStore(
         if (isEmptyFolder(project)) {
             disk.delete(project)
             syncProjects()
+        }
+    }
+
+    /**
+     * The file of a sound that a question names, if the app made one. Under its exact name it goes changed or not, when
+     * the user has just said yes ([asked]). Else, at a start or under another case, only as it is recorded.
+     */
+    private fun deleteSound(project: File, sound: SoundRef, asked: Boolean) {
+        val made = sound.made ?: return
+        if (asked && sound.file in entries(project)) {
+            remove(File(project, sound.file))
+            return
+        }
+        val found = find(project, sound.file)
+        if (isAsListed(found, made)) {
+            disk.delete(found)
         }
     }
 

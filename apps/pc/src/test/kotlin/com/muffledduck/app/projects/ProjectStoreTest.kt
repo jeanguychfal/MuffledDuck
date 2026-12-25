@@ -12,6 +12,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeFalse
 import org.junit.Assume.assumeNoException
 import org.junit.Rule
 import org.junit.Test
@@ -473,7 +474,12 @@ class ProjectStoreTest {
 
     private val theirs = "the user's own sound, longer than any of ours"
 
-    private class Users(val world: ProjectWorld, val store: ProjectStore, val first: SaveOutcome.Saved)
+    private class Users(
+        val world: ProjectWorld,
+        val store: ProjectStore,
+        val first: SaveOutcome.Saved,
+        val missing: Boolean,
+    )
 
     /**
      * Two projects "Jam", of guitar, used, and sax, unused. The user put a file where sax was missing from the start,
@@ -494,7 +500,7 @@ class ProjectStoreTest {
             )
             val first = world.save(store, request)
             world.file("Jam", "sax.wav").writeText(theirs)
-            Users(world, store, first)
+            Users(world, store, first, missing)
         }
 
     private fun Users.sax() = world.file("Jam", "sax.wav")
@@ -553,20 +559,124 @@ class ProjectStoreTest {
         }
     }
 
+    // A sound that the app never made is not its file to delete; one that the user changed is named in the question.
+
     @Test
-    fun removeUnusedRemovesTheSoundsThatItNames() {
+    fun removeUnusedRemovesTheNamedSoundsThatTheAppMade() {
         for (users in users()) {
             assertTrue(users.store.removeUnused("Jam"))
-            assertFalse(users.sax().exists())
+            assertEquals(users.missing, users.sax().exists())
+            assertEquals(listOf("guitar"), users.world.read("Jam").sounds.map { it.name })
+            assertEquals(emptyList<OwnedFile>(), users.world.read("Jam").leftovers)
         }
     }
 
     @Test
-    fun deleteRemovesTheSoundsThatItNames() {
+    fun deleteRemovesTheNamedSoundsThatTheAppMade() {
         for (users in users()) {
             assertTrue(users.store.delete("Jam"))
-            assertFalse(users.world.folder("Jam").exists())
+            assertFalse(users.world.file("Jam", "guitar.wav").exists())
+            assertEquals(if (users.missing) listOf("sax.wav") else emptyList(), users.world.names("Jam"))
         }
+    }
+
+    /** "Jam" with guitar and sax, and the user's "Guitar.wav" beside ours: one name on Windows, two here. */
+    private fun otherCase(): File {
+        assumeFalse(System.getProperty("os.name").startsWith("Windows"))
+        saveJam()
+        return world.file("Jam", "Guitar.wav").apply { writeText(theirs) }
+    }
+
+    private fun resumedDeleteKeeps(stop: FakeDisk.() -> Unit) {
+        val users = otherCase()
+        val disk = FakeDisk(SystemDisk()).apply(stop)
+        try {
+            world.store(disk).delete("Jam")
+        } catch (e: Stopped) {
+            // The app ended.
+        }
+        world.store().recover(null)
+        assertEquals(theirs, users.readText())
+        assertEquals(listOf("Guitar.wav"), world.names("Jam"))
+    }
+
+    @Test
+    fun aDeleteStoppedAfterASoundKeepsTheOtherCase() = resumedDeleteKeeps { stopAfter = 2 }
+
+    @Test
+    fun aDeleteStoppedBeforeTheNextSoundKeepsTheOtherCase() = resumedDeleteKeeps { stopBefore = 3 }
+
+    @Test
+    fun aDeleteThatFailedKeepsTheOtherCase() = resumedDeleteKeeps { failAt = 3 }
+
+    @Test
+    fun anOtherCaseIsDeletedOnlyIfItIsOurFile() {
+        assumeFalse(System.getProperty("os.name").startsWith("Windows"))
+        saveJam()
+        // Ours under another case, and the user's where ours was.
+        assertTrue(world.file("Jam", "guitar.wav").renameTo(world.file("Jam", "Guitar.wav")))
+        world.file("Jam", "sax.wav").delete()
+        world.file("Jam", "SAX.wav").writeText(theirs)
+        assertTrue(store.delete("Jam"))
+        assertEquals(listOf("SAX.wav"), world.names("Jam"))
+    }
+
+    @Test
+    fun removeUnusedAndASaveLeaveAnOtherCaseAlone() {
+        assumeFalse(System.getProperty("os.name").startsWith("Windows"))
+        world.save(
+            store,
+            world.request("Jam", listOf(world.copy("guitar"), world.copy("sax")), used = listOf(0)),
+        )
+        world.file("Jam", "sax.wav").delete()
+        world.file("Jam", "SAX.wav").writeText(theirs)
+        // A save keeps the name under which the project has the sound: another is not taken over.
+        val opened = store.open("Jam") as OpenedProject.Read
+        val saved = world.save(
+            store,
+            world.request("Jam", opened.sounds.map { world.keep(it) }, isNew = false, used = listOf(0)),
+        )
+        assertEquals(world.file("Jam", "SAX.wav"), saved.sounds[1].file)
+        assertEquals("sax.wav", world.read("Jam").sounds[1].file)
+        assertTrue(store.removeUnused("Jam"))
+        assertEquals(theirs, world.file("Jam", "SAX.wav").readText())
+    }
+
+    @Test
+    fun aResumedDeleteKeepsASoundThatChanged() {
+        saveJam()
+        world.file("Jam", "sax.wav").writeText(theirs)
+        val disk = FakeDisk(SystemDisk()).apply { stopAfter = 1 }
+        assertThrows(Stopped::class.java) { world.store(disk).delete("Jam") }
+        store.recover(null)
+        assertEquals(listOf("sax.wav"), world.names("Jam"))
+    }
+
+    @Test
+    fun aResumedRemoveOfUnusedKeepsASoundThatChanged() {
+        world.save(
+            store,
+            world.request("Jam", listOf(world.copy("guitar"), world.copy("sax")), used = listOf(0)),
+        )
+        world.file("Jam", "sax.wav").writeText(theirs)
+        val whole = FakeDisk(SystemDisk())
+        // Stopped once the project file no longer lists the sound.
+        val replaced = 2
+        whole.stopAfter = replaced
+        assertThrows(Stopped::class.java) { world.store(whole).removeUnused("Jam") }
+        store.recover(null)
+        assertEquals(theirs, world.file("Jam", "sax.wav").readText())
+        assertEquals(listOf("guitar"), world.read("Jam").sounds.map { it.name })
+    }
+
+    @Test
+    fun anEmptyFileOfTimeZeroIsNoRecordedFile() {
+        val users = users().first()
+        users.replaceSax()
+        users.sax().writeText("")
+        assertTrue(users.sax().setLastModified(0))
+        users.store.tidy("Jam")
+        assertTrue(users.sax().exists())
     }
 
     @Test

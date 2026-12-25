@@ -25,6 +25,8 @@ class ProjectCrashTest {
         val private: Boolean = false,
         /** A file of "Jam" that the user wrote, and that stays whatever happens. */
         val theirs: String? = null,
+        /** A changed sound that the question names: gone, or, after a stop, still there as the user wrote it. */
+        val mayStay: String? = null,
     )
 
     private fun jam(world: ProjectWorld): SaveOutcome.Saved {
@@ -168,13 +170,13 @@ class ProjectCrashTest {
         users(world, missing)
         val action: (ProjectStore) -> Unit = { it.removeUnused("Jam") }
         action
-    })
+    }, theirs = "sax.wav".takeIf { missing }, mayStay = "sax.wav".takeUnless { missing })
 
     private fun deleteOfTheirs(missing: Boolean) = Scenario({ world ->
         users(world, missing)
         val action: (ProjectStore) -> Unit = { it.delete("Jam") }
         action
-    })
+    }, theirs = "sax.wav".takeIf { missing }, mayStay = "sax.wav".takeUnless { missing })
 
     private var worlds = 0
 
@@ -203,8 +205,14 @@ class ProjectCrashTest {
     }
 
     /** After a recovery: nothing of the app is left that no project lists, and no leftover. */
-    private fun checkClean(world: ProjectWorld, private: Boolean, at: String, theirs: String?) {
-        val users = setOf("mine.wav", "notes.txt", "takes") + listOfNotNull(theirs)
+    private fun checkClean(world: ProjectWorld, scenario: Scenario, at: String) {
+        val private = scenario.private
+        val theirs = scenario.theirs
+        val mayStay = scenario.mayStay
+        if (mayStay != null && world.file("Jam", mayStay).exists()) {
+            assertEquals("$at: the user's sound", usersSound, world.file("Jam", mayStay).readText())
+        }
+        val users = setOf("mine.wav", "notes.txt", "takes") + listOfNotNull(theirs, mayStay)
         if (theirs != null) {
             assertEquals("$at: the user's sound", usersSound, world.file("Jam", theirs).readText())
         }
@@ -219,7 +227,7 @@ class ProjectCrashTest {
                 val read = ProjectText.read(File(folder, project).readBytes(), TextKind.Project)
                 if (read is ReadText.Read) {
                     assertEquals("$at: leftovers", emptyList<OwnedFile>(), read.document.leftovers)
-                    val listed = read.document.sounds.map { it.file }.toSet() + project - listOfNotNull(theirs).toSet()
+                    val listed = read.document.sounds.map { it.file }.toSet() + project - listOfNotNull(theirs, mayStay).toSet()
                     assertEquals("$at: files", listed, names)
                 } else {
                     assertTrue("$at: a damaged project of the phone", private)
@@ -294,7 +302,7 @@ class ProjectCrashTest {
         world.store(recovery, scenario.private).recover(null)
         val now = view(world, scenario.private)
         assertTrue("$name: neither before nor after: $now", now == before || now == after)
-        checkClean(world, scenario.private, name, scenario.theirs)
+        checkClean(world, scenario, name)
         world.root.deleteRecursively()
         return recovery.operations.size
     }
@@ -347,7 +355,7 @@ class ProjectCrashTest {
             }
             world.store(unflushed, scenario.private).recover(null)
             assertEquals(name, after, view(world, scenario.private))
-            checkClean(world, scenario.private, name, scenario.theirs)
+            checkClean(world, scenario, name)
             world.root.deleteRecursively()
         }
     }

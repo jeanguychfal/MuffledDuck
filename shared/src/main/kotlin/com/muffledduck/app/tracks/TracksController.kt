@@ -524,8 +524,8 @@ class TracksController(
             EditKind.Trim -> s.canTrim
             EditKind.Cut -> s.canCut
             EditKind.FadeIn, EditKind.FadeOut -> s.canFade
-            // It needs its copies: not a command of the selection.
-            EditKind.Repeat -> false
+            // They need more than a selection: their copies, their gains.
+            EditKind.Repeat, EditKind.Volume -> false
         }
         if (!allowed) {
             return
@@ -1215,7 +1215,7 @@ class TracksController(
             EditKind.Trim -> altered.start
             // 1 s before the joint, so that play lets the user hear it.
             EditKind.Cut -> timeOf(altered, maxOf(0L, range.first - altered.sampleRate))
-            EditKind.FadeIn, EditKind.FadeOut, EditKind.Repeat -> timeOf(altered, range.first)
+            EditKind.FadeIn, EditKind.FadeOut, EditKind.Repeat, EditKind.Volume -> timeOf(altered, range.first)
         }.coerceIn(0, whole)
         shapeEdits[track.id] = altered.edits
         _cursor.value = cursor

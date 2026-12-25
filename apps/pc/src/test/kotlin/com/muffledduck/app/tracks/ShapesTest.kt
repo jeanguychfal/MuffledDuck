@@ -88,4 +88,63 @@ class ShapesTest {
         assertEquals(0.5f, Shapes.scale(track, floatArrayOf(2f, 0.5f)), 0f)
         assertEquals("silence", 4f, Shapes.scale(track, floatArrayOf(0f, 0f)), 0f)
     }
+
+    private fun gain(first: Long, end: Long, centibels: Int) = Gain(FrameRange(first, end), centibels)
+
+    @Test
+    fun peaksOfARangeAreMultipliedByItsGain() {
+        val peaks = floatArrayOf(0.1f, 0.2f, 0.3f, 0.4f)
+        val shape = Shapes.louder(peaks, listOf(gain(64, 192, 2000 / 2)))
+        val factor = Math.pow(10.0, 0.5).toFloat()
+        assertArrayEquals(floatArrayOf(0.1f, 0.2f * factor, 0.3f * factor, 0.4f), shape, 1e-6f)
+        assertArrayEquals("the peaks given are not changed", floatArrayOf(0.1f, 0.2f, 0.3f, 0.4f), peaks, 0f)
+    }
+
+    @Test
+    fun aGroupInTwoVolumesShowsTheLouderOne() {
+        val peaks = floatArrayOf(1f, 1f, 1f)
+        // Partly in a lowered range: the rest of the group keeps the peak.
+        assertArrayEquals(floatArrayOf(1f, 1f, 1f), Shapes.louder(peaks, listOf(gain(32, 96, -2000))), 0f)
+        // Partly in a raised one: it may be there.
+        assertArrayEquals(floatArrayOf(10f, 10f, 1f), Shapes.louder(peaks, listOf(gain(32, 96, 2000))), 1e-5f)
+        // All of it in two lowered ranges: the less lowered one.
+        val both = listOf(gain(0, 70, -2000), gain(70, 192, -4000))
+        assertArrayEquals(floatArrayOf(0.1f, 0.1f, 0.01f), Shapes.louder(peaks, both), 1e-6f)
+    }
+
+    @Test
+    fun aRaisedPeakIsNeverDrawnLowerThanItIsHeard() {
+        val random = Random(17)
+        repeat(300) { run ->
+            val samples = FloatArray(500 + random.nextInt(3_000)) { random.nextFloat() - 0.5f }
+            var at = random.nextInt(100)
+            val gains = buildList {
+                while (at < samples.size) {
+                    val end = minOf(samples.size, at + 1 + random.nextInt(300))
+                    add(gain(at.toLong(), end.toLong(), random.nextInt(-3000, 1801)))
+                    at = end + random.nextInt(3) * random.nextInt(100)
+                }
+            }
+            val changed = samples.copyOf()
+            for (gain in gains) {
+                val factor = Math.pow(10.0, gain.centibels / 2000.0).toFloat()
+                for (frame in gain.range.first.toInt() until gain.range.end.toInt()) {
+                    changed[frame] *= factor
+                }
+            }
+            val shape = Shapes.louder(peaksOf(samples), gains)
+            val real = peaksOf(changed)
+            for (group in real.indices) {
+                assertTrue("run $run lower at $group", shape[group] >= real[group] * 0.99999f)
+            }
+        }
+    }
+
+    @Test
+    fun aPeakIsNeverAbove1000000() {
+        var shape = floatArrayOf(0.5f, 0f, Float.MAX_VALUE)
+        repeat(10) { shape = Shapes.louder(shape, listOf(gain(0, 128, 1800))) }
+        assertArrayEquals(floatArrayOf(1e6f, 0f, Float.MAX_VALUE), shape, 0f)
+        assertArrayEquals(floatArrayOf(1e6f), Shapes.louder(floatArrayOf(Float.MAX_VALUE), listOf(gain(0, 64, 1800))), 0f)
+    }
 }

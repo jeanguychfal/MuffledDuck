@@ -2,7 +2,9 @@ package com.muffledduck.app.fakes
 
 import com.muffledduck.app.edit.EditKind
 import com.muffledduck.app.tracks.Edit
+import com.muffledduck.app.tracks.Loudness
 import com.muffledduck.app.tracks.MAX_COPIES
+import com.muffledduck.app.tracks.MAX_GAINS
 import com.muffledduck.app.tracks.MixStep
 import com.muffledduck.app.tracks.MixWriting
 import com.muffledduck.app.tracks.Program
@@ -42,6 +44,9 @@ class FakeTrackEngine(
     var turnedDownDb = 0f
     var loudest = 0.5f
 
+    /** The energies of the blocks of a sound of so many frames with its edits, instead of a level of [loudest]. */
+    var powers: ((Read, Long) -> FloatArray)? = null
+
     var onRead: (Read) -> Unit = {}
 
     /** Before each step, with the number of those taken. */
@@ -51,6 +56,7 @@ class FakeTrackEngine(
     var onClose: (File) -> Unit = {}
 
     val reads = mutableListOf<Read>()
+    val loudnessReads = mutableListOf<Read>()
 
     /** The programs asked for, with their targets. */
     val writes = mutableListOf<Write>()
@@ -74,6 +80,20 @@ class FakeTrackEngine(
         return SoundShape(format.sampleRate, format.numFrames, length, minFramesOf(format.sampleRate), peaks)
     }
 
+    override fun loudness(file: File, edits: List<Edit>): Loudness? {
+        val read = Read(file, edits.toList())
+        loudnessReads.add(read)
+        if (file in unreadable || !file.isFile || (edits.isNotEmpty() && !editSucceeds)) {
+            return null
+        }
+        val format = formatOf(file)
+        val length = lengthAfter(format, edits) ?: return null
+        val block = Loudness(format.sampleRate, FloatArray(0)).blockFrames
+        val found = powers?.invoke(read, length)
+            ?: FloatArray(((length + block - 1) / block).toInt()) { loudest * loudest }
+        return Loudness(format.sampleRate, found)
+    }
+
     override fun write(program: Program, target: File, durable: Boolean): MixWriting? {
         writes.add(Write(program, target, durable))
         return if (canWrite) Writing(program, target) else null
@@ -88,10 +108,19 @@ class FakeTrackEngine(
     private fun lengthAfter(format: Format, edits: List<Edit>): Long? {
         val minFrames = minFramesOf(format.sampleRate)
         var length = format.numFrames
+        var gains = 0
         for (edit in edits) {
             val (first, end) = edit.range
-            if (first < 0 || end > length || end - first < minFrames) {
+            // A Volume has no shortest range.
+            val shortest = if (edit.kind == EditKind.Volume) 1 else minFrames
+            if (first < 0 || end > length || end - first < shortest) {
                 return null
+            }
+            if (edit.kind == EditKind.Volume) {
+                gains += edit.gains.size
+                if (gains > MAX_GAINS || !gainsFit(edit)) {
+                    return null
+                }
             }
             if (edit.kind == EditKind.Trim && end - first == length) {
                 return null
@@ -107,7 +136,7 @@ class FakeTrackEngine(
             length = when (edit.kind) {
                 EditKind.Trim -> end - first
                 EditKind.Cut -> length - (end - first)
-                EditKind.FadeIn, EditKind.FadeOut -> length
+                EditKind.FadeIn, EditKind.FadeOut, EditKind.Volume -> length
                 EditKind.Repeat -> length + edit.copies * edit.every
             }
             if (length > LONGEST_SECONDS * format.sampleRate) {
@@ -115,6 +144,16 @@ class FakeTrackEngine(
             }
         }
         return length
+    }
+
+    /** At least one gain, in order, none over another, none of 0 dB, and the range of the edit is theirs. */
+    private fun gainsFit(edit: Edit): Boolean {
+        val gains = edit.gains
+        return gains.isNotEmpty() &&
+            gains.first().range.first == edit.range.first &&
+            gains.last().range.end == edit.range.end &&
+            gains.all { it.range.first < it.range.end && it.centibels != 0 && it.centibels in -3000..1800 } &&
+            gains.zipWithNext().all { (before, after) -> before.range.end <= after.range.first }
     }
 
     private inner class Writing(private val program: Program, private val target: File) : MixWriting {

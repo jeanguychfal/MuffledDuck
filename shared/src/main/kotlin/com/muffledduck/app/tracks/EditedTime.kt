@@ -14,7 +14,7 @@ internal object EditedTime {
             when (edit.kind) {
                 EditKind.Trim -> kept(pieces, first, end, at = 0)
                 EditKind.Cut -> kept(pieces, 0, first, at = 0) + kept(pieces, end, Long.MAX_VALUE, at = first)
-                EditKind.FadeIn, EditKind.FadeOut -> pieces
+                EditKind.FadeIn, EditKind.FadeOut, EditKind.Volume -> pieces
                 EditKind.Repeat -> repeated(pieces, edit)
             }
         }

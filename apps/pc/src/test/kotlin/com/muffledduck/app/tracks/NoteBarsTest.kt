@@ -194,6 +194,16 @@ class NoteBarsTest {
     }
 
     @Test
+    fun aFixMadeForMarksThatAreNotWholeNumbersIsFoundAgain() {
+        // One mark at 10.7: its frame is 11, also that of the fix.
+        val notes = listOf(FoundNote(0, 1, 60.3, joined = false))
+        val between = PitchMap(48_000, 480_000, doubleArrayOf(10.7), floatArrayOf(200f), notes, 10.0, 10.0)
+        val autotune = NoteBars.moved(setOf(0), 1, track(), between)!!
+        assertEquals(BarKind.ByHand, NoteBars.of(track(autotune), between).single().kind)
+        assertPitches(listOf(61.0), NoteBars.of(track(autotune), between).heard())
+    }
+
+    @Test
     fun aNoteStopsFiveSemitonesFromWhatWasPlayed() {
         // Played 60.3: from 55 to 65. Played 63.8: from 59 to 69.
         assertEquals(listOf(fix(0, 65)), fixes(setOf(0), 12))

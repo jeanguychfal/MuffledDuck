@@ -65,9 +65,9 @@ Kept by the Production Manager. Status: `Waiting` · `Todo` · `Ready` · `In pr
 | [007-06](007-autotune/06-controller.md) | 007-autotune | Controller | 007-04 | Merged | [PR 68](https://github.com/jeanguychfal/MuffledDuck/pull/68) |
 | [007-07](007-autotune/07-key-dialog.md) | 007-autotune | Key dialog and texts | 007-04 | Merged | [PR 69](https://github.com/jeanguychfal/MuffledDuck/pull/69) |
 | [007-08](007-autotune/08-window.md) | 007-autotune | The window with Autotune | 007-06, 007-07 | Merged | [PR 71](https://github.com/jeanguychfal/MuffledDuck/pull/71) |
-| [007-09](007-autotune/09-part-1-complete.md) | 007-autotune | Part 1 complete in both apps | 007-05, 007-08 | In review | [PR 80](https://github.com/jeanguychfal/MuffledDuck/pull/80) |
-| [007-10](007-autotune/10-bars.md) | 007-autotune | Notes as bars, in Kotlin | 007-09 | Waiting | |
-| [007-11](007-autotune/11-commands.md) | 007-autotune | Commands of part 2 | 007-10 | Waiting | |
-| [007-12](007-autotune/12-note-view.md) | 007-autotune | Large view with notes | 007-10 | Waiting | |
-| [007-13](007-autotune/13-window-part-2.md) | 007-autotune | The window with notes | 007-11, 007-12 | Waiting | |
-| [007-14](007-autotune/14-part-2-complete.md) | 007-autotune | Part 2 complete in both apps | 007-13 | Waiting | |
+| [007-09](007-autotune/09-part-1-complete.md) | 007-autotune | Part 1 complete in both apps | 007-05, 007-08 | Paused (review to launch) | [PR 80](https://github.com/jeanguychfal/MuffledDuck/pull/80) |
+| [007-10](007-autotune/10-bars.md) | 007-autotune | Notes as bars, in Kotlin | 007-09 | Paused | |
+| [007-11](007-autotune/11-commands.md) | 007-autotune | Commands of part 2 | 007-10 | Paused | |
+| [007-12](007-autotune/12-note-view.md) | 007-autotune | Large view with notes | 007-10 | Paused | |
+| [007-13](007-autotune/13-window-part-2.md) | 007-autotune | The window with notes | 007-11, 007-12 | Paused | |
+| [007-14](007-autotune/14-part-2-complete.md) | 007-autotune | Part 2 complete in both apps | 007-13 | Paused | |

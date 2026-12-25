@@ -84,6 +84,11 @@ internal fun TracksScreen(context: ToolContext, landscape: Boolean) {
     val state by tracks.state.collectAsState()
     // Where the track that is being dragged is shown.
     var dragged by remember { mutableStateOf<Long?>(null) }
+    // By how many semitones the notes under the finger are being dragged.
+    var draggedBy by remember { mutableStateOf<Int?>(null) }
+    // Worked out once, for the large view and for the panel.
+    val bars = if (state.notesShown) rememberShownBars(state) else emptyList()
+    val chosen = rememberChosenNotes(state, bars)
     var exportAsked by rememberSaveable(key = "tracks_export") { mutableStateOf(false) }
     var timeAsked by rememberSaveable(key = "tracks_time") { mutableStateOf<Int?>(null) }
     var keyAsked by rememberSaveable(key = "tracks_key") { mutableStateOf<Long?>(null) }
@@ -116,12 +121,13 @@ internal fun TracksScreen(context: ToolContext, landscape: Boolean) {
                     tracks, state, dragged, landscape, onTypeTime = { timeAsked = it }, a4Hz = settings.a4Hz,
                     // A number of its own: what one dialog saved is not shown by the next.
                     onKey = { keyAsked = System.nanoTime() },
+                    chosen = chosen,
                 )
             }
             if (state.tracks.isEmpty()) {
                 Column(Modifier.fillMaxSize()) {
                     bar {}
-                    SecondLine(state)
+                    SecondLine(state, chosen = chosen, draggedBy = { draggedBy })
                 }
             } else if (landscape) {
                 Column(Modifier.fillMaxSize()) {
@@ -130,10 +136,10 @@ internal fun TracksScreen(context: ToolContext, landscape: Boolean) {
                         Shares(
                             Modifier.weight(1f),
                             most = { height -> (height * TRACKS_SHARE).toInt() },
-                            top = { SecondLine(state) },
+                            top = { SecondLine(state, chosen = chosen, draggedBy = { draggedBy }) },
                             lanes = { Lanes(tracks, state) { dragged = it } },
                             navigator = { NavigatorRow(tracks, state) },
-                            large = { LargeView(tracks, state) },
+                            large = { LargeView(tracks, state, bars, onDragged = { draggedBy = it }) },
                             navigatorLast = true,
                         )
                         VerticalDivider()
@@ -151,12 +157,12 @@ internal fun TracksScreen(context: ToolContext, landscape: Boolean) {
                     top = {
                         Column {
                             bar {}
-                            SecondLine(state)
+                            SecondLine(state, chosen = chosen, draggedBy = { draggedBy })
                         }
                     },
                     lanes = { Lanes(tracks, state) { dragged = it } },
                     navigator = { NavigatorRow(tracks, state) },
-                    large = { LargeView(tracks, state) },
+                    large = { LargeView(tracks, state, bars, onDragged = { draggedBy = it }) },
                     play = { PlayRow(tracks, state) },
                     panel = {
                         Column(Modifier.verticalScroll(rememberScrollState()).testTag("tracks_scroll")) { panel() }
@@ -310,11 +316,11 @@ private fun TopBar(context: ToolContext, state: TracksState, time: @Composable (
 }
 
 /**
- * The first that applies: a take, opening, an error, finding the notes, no clear note, exported, too loud, the
- * selection, few clear notes, the hint. What is about the notes is said only while the autotune is open.
+ * The first that applies: a take, opening, an error, finding the notes, no clear note, the chosen notes, exported, too
+ * loud, the selection, few clear notes, the hint. What is about the notes is said only while the autotune is open.
  */
 @Composable
-private fun SecondLine(state: TracksState) {
+private fun SecondLine(state: TracksState, chosen: ChosenNotes? = null, draggedBy: () -> Int? = { null }) {
     val problem = state.problem
     val exported = state.exportedAs
     val turnedDown = if (state.turnedDownDb > 0) phrase(Phrases.tracksTurnedDown, state.turnedDownDb) else null
@@ -341,6 +347,8 @@ private fun SecondLine(state: TracksState) {
         phrase(Phrases.autotuneFinding, finding)
     } else if (clarity == Clarity.None) {
         phrase(Phrases.autotuneNoClearNote)
+    } else if (chosen != null) {
+        chosen.told(draggedBy() ?: 0)
     } else if (exported != null) {
         listOfNotNull(phrase(Phrases.tracksExportedAs, exported), turnedDown).joinToString(" ")
     } else if (turnedDown != null) {
@@ -353,7 +361,11 @@ private fun SecondLine(state: TracksState) {
         phrase(Phrases.autotuneFewClearNotes)
     } else {
         color = dimColor()
-        if (state.autotuneOpen) {
+        if (state.autotuneOpen && track?.autotune?.on != true) {
+            phrase(Phrases.autotuneOffHint)
+        } else if (state.notesShown) {
+            phrase(Phrases.autotuneNotesHint)
+        } else if (state.autotuneOpen) {
             phrase(Phrases.autotuneHint)
         } else {
             phrase(if (state.tracks.size > 1) Phrases.tracksHintSeveral else Phrases.tracksHintOne)
@@ -374,10 +386,19 @@ private fun Lanes(tracks: TracksController, state: TracksState, onDragged: (Long
 }
 
 @Composable
-private fun LargeView(tracks: TracksController, state: TracksState) {
-    TrackWaveform(
-        state, tracks.cursor, tracks::tap, tracks::select, tracks::removeSelection, tracks::show, Modifier.fillMaxSize(),
-    )
+private fun LargeView(tracks: TracksController, state: TracksState, bars: List<ShownBar>, onDragged: (Int?) -> Unit) {
+    // The state of the controller as it is: a drag gives up when a selection is not one of its own.
+    if (state.notesShown) {
+        TrackNotes(
+            state, tracks.cursor, tracks::tap, tracks::select, tracks::removeSelection, tracks::show, tracks::moveNotes,
+            onDragged, Modifier.fillMaxSize(), bars = bars,
+        )
+    } else {
+        TrackWaveform(
+            state, tracks.cursor, tracks::tap, tracks::select, tracks::removeSelection, tracks::show,
+            Modifier.fillMaxSize(),
+        )
+    }
 }
 
 /** The navigator between the two zoom buttons, which go on while held. */

@@ -82,9 +82,10 @@ private val LEVELS = -30f..12f
 
 /**
  * The start, the level, Mute, Autotune and ✕ of the current track, the four edits while a part of it is selected, or the
- * controls of its autotune while they are open. In portrait it has the same height in all cases, so that nothing jumps.
- * In [landscape] it is a column that also holds the name and This track only. [dragged] is where a dragged track is
- * shown. [a4Hz] is the tuning of the settings, and [onKey] asks for the key of the autotune.
+ * controls of its autotune while they are open, or of the notes chosen then. In portrait it has the same height in all
+ * cases, so that nothing jumps. In [landscape] it is a column that also holds the name and This track only. [dragged] is
+ * where a dragged track is shown. [a4Hz] is the tuning of the settings, and [onKey] asks for the key of the autotune.
+ * [chosen]: the notes chosen on the large view, while they can be.
  */
 @Composable
 internal fun TrackPanel(
@@ -95,6 +96,7 @@ internal fun TrackPanel(
     onTypeTime: (Int) -> Unit,
     a4Hz: Float,
     onKey: () -> Unit,
+    chosen: ChosenNotes? = null,
 ) {
     val track = state.current ?: return
     val start = dragged ?: track.start
@@ -110,7 +112,9 @@ internal fun TrackPanel(
             if (state.tracks.size > 1) {
                 OnlySwitch(tracks, state)
             }
-            if (state.autotuneOpen) {
+            if (chosen != null) {
+                NotesColumn(tracks, state, chosen)
+            } else if (state.autotuneOpen) {
                 key(track.id) {
                     AutotuneColumn(tracks, state, track, a4Hz, onKey)
                 }
@@ -157,10 +161,20 @@ internal fun TrackPanel(
             AutotuneRows(tracks, state, track, a4Hz, onKey)
         }
     }
-    val shown = if (state.autotuneOpen) tuning else if (selecting) editing else placing
+    // Also measured while no note is chosen, with a name that is only as long as a real one.
+    val correcting = @Composable { NotesRows(tracks, state, chosen ?: ChosenNotes(1, midi = 61, played = 61.0)) }
+    val shown = if (chosen != null) {
+        correcting
+    } else if (state.autotuneOpen) {
+        tuning
+    } else if (selecting) {
+        editing
+    } else {
+        placing
+    }
     AsTallAsAll(
         shown = shown,
-        others = listOf(placing, editing, tuning).filter { it !== shown },
+        others = listOf(placing, editing, tuning, correcting).filter { it !== shown },
         modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp).testTag("tracks_panel"),
     )
 }
@@ -366,7 +380,7 @@ private fun Edits(tracks: TracksController, state: TracksState) {
 }
 
 @Composable
-private fun Unselect(tracks: TracksController, state: TracksState) {
+internal fun Unselect(tracks: TracksController, state: TracksState) {
     EditButton(Phrases.tracksUnselect, "tracks_unselect", state.ready, tracks::removeSelection)
 }
 
@@ -391,7 +405,7 @@ internal fun IconAction(
     }
 }
 
-private fun DrawScope.drawSign(color: Color, plus: Boolean) {
+internal fun DrawScope.drawSign(color: Color, plus: Boolean) {
     val line = 2.dp.toPx()
     drawLine(color, Offset(0f, size.height / 2), Offset(size.width, size.height / 2), line)
     if (plus) {

@@ -51,7 +51,7 @@ class KeyDialogTest {
                 val registry = shown.registry
                 if (registry != null) {
                     CompositionLocalProvider(LocalSaveableStateRegistry provides registry) {
-                        KeyDialog(key, a4Hz, instrument, { shown.chosen += it }, { shown.dismissals++ })
+                        KeyDialog(key, a4Hz, instrument, { shown.chosen += it }, { shown.dismissals++ }, "key_dialog")
                     }
                 }
             }

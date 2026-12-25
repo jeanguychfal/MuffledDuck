@@ -74,7 +74,7 @@ private const val SELECTION_ALPHA = 0.25f
 
 private enum class Edge { Start, End }
 
-private class Actions(
+internal class Actions(
     val tap: (Long) -> Unit,
     val select: (FrameRange) -> Unit,
     val removeSelection: () -> Unit,
@@ -159,7 +159,7 @@ internal fun TrackWaveform(
 internal val NO_PEAKS = FloatArray(0)
 
 @Composable
-private fun ViewTime(ticks: Long, tag: String) {
+internal fun ViewTime(ticks: Long, tag: String) {
     Text(
         TimeLine.text(ticks),
         modifier = Modifier.testTag(tag),
@@ -425,7 +425,7 @@ private class Drag(
 }
 
 /** Two fingers: the time between them follows them, further apart is closer in. All from where they started. */
-private class Pinch(
+internal class Pinch(
     scope: AwaitPointerEventScope,
     first: PointerInputChange,
     second: PointerInputChange,
@@ -466,7 +466,7 @@ private class Pinch(
 }
 
 /** The wheel zooms around the pointer. */
-private fun Modifier.wheel(state: State<TracksState>, actions: State<Actions>): Modifier = pointerInput(Unit) {
+internal fun Modifier.wheel(state: State<TracksState>, actions: State<Actions>): Modifier = pointerInput(Unit) {
     awaitPointerEventScope {
         // Two notches may come before the screen is redrawn: the second goes on from the first.
         var seen: TracksState? = null

@@ -65,16 +65,18 @@ autotune computes no waveform**.
 
 - `D = max(1, fs / 16000)`, integer division. If `D > 1`, a low-pass and one sample kept out of `D`: `16 D + 1` points, `sinc(0.9 i / D)` × `0.5 + 0.5 cos(pi i / (8D + 1))`, `i` from `-8D` to `8D`, divided by their sum. Silence outside the sound. Add the products in 8 separate sums (0011).
 - `YinPitchDetector` at `fs / D`: 69 to `min(1400, fs / D / 3)` Hz, `silenceRms` 0.0005, window the smallest power of two whose half is greater than `ceil(fs / D / 69) + 2`. Window centered on the frame. Only its `rms` and `normalizedDifference()` are used; below `silenceRms` the frame has no candidate, and the difference must not be read.
-- **Candidates:** each lag from `minLag` to `maxLag` where the difference `c` is a local minimum (`c[t] <= c[t-1]`, `c[t] < c[t+1]`) under 0.45. Parabola through the three points for the lag and the value. `cost = max(0, value) + 0.08 log2(1400 * period)`, `period` in seconds. Keep the 4 lowest costs.
+- **Candidates:** each lag from `minLag` to `maxLag` where the difference `c` is a local minimum (`c[t] <= c[t-1]`, `c[t] < c[t+1]`) under 0.45. Parabola through the three points for the lag and the value. `cost = 2/3 * sqrt(max(0, value)) + 0.04 log2(1400 * period)`, `period` in seconds. Keep the 4 lowest costs.
 - Also keep, for each frame, `lowest`: the smallest `c[t]` from `minLag` to `maxLag`, as read, without the parabola. Without a candidate because of `silenceRms`: infinity.
 
 **2. Path.** States of a frame: its candidates, and "no note", which costs 0.45. From one candidate to the next: `|log2(lag / lag before)|`. Into or out of "no note": 0.15. Before the first frame: "no note". Keep the cheapest path (Viterbi).
 
-- The 0.08 for each octave is what prevents a period of two or three times the right one. With 0.02, and 0.25 for "no note", 8 notes of a high voice became 28 pieces; with these values there was no octave error for 5 vowels on 43 pitches (E2 to B♭5).
+- The 0.04 for each octave is what prevents a period of two or three times the right one. **The square root prevents half the period.** When the 2nd harmonic sits on a formant, `value` is about 0.05 at half the period and 0.001 at the right one: a small difference, but a large ratio, and the root sees ratios.
+  With `max(0, value) + 0.08 log2(…)`, as first written, the test voice was read an octave up from about 64.2 to 65.7. The 2/3 keeps the cost of a candidate at the limit of 0.45 equal to that of "no note".
+  Measured at 44.1 kHz: this voice and 5 vowels, first formant × 0.85, 0.925, 1, 1.075, 1.15, from 38 to 82 by quarter tones: 5310 notes, an error of an octave in 95 with the first cost, **in 1 with this one**. With the 0.08 only lowered to 0.04: 31, to 0.02: 13.
 - **Short gaps are filled**, after the best path, from left to right. For 1 to 6 frames of "no note" between two frames with a period `p0` (before) and `p1` (after), if `lowest < 0.7` in **every** one of them and `max(p0, p1) <= 2.5 * min(p0, p1)`: the `i`-th of the `n` gets the period `p0 * (p1 / p0)^(i / (n + 1))`. Nothing else changes.
   A fast slide between two joined notes gives no candidate for 10 to 50 ms, as the window holds both. Without this rule the phrase ended there: the slide was left as played between two corrected notes, and the second was not `joined`.
-  For 424 joined steps of 1 to 7 semitones, D2 to B♭5, voice and sax: 173 were split with slides of 30 ms and 98 with 60 ms; with the rule, 10 and 7. Joined octaves, 72 for each slide: 17 and 4 are split, against 72 and 66. An "s", an "h" or a silence of 40 to 60 ms still ends the phrase (1512 notes, no error). With 0.8, consonants are filled; with 0.6, more steps stay split.
-  The 2.5 keeps the end of a note from being joined to the ringing of a formant, at a period up to 10 times shorter. Without it, 102 of 540 ends of notes had marks at a wrong distance; with it 10, as without filling. A limit of 2 is no better there, and splits 14 and 11 steps.
+  For 424 joined steps of 1 to 7 semitones, D2 to B♭5, voice and sax: 173 were split with slides of 30 ms and 98 with 60 ms; with the rule, 6 and 3. Joined octaves, 72 for each slide: 17 and 4 are split, against 72 and 66. An "s", an "h" or a silence of 40 to 60 ms still ends the phrase (1512 notes, no error). With 0.8, consonants are filled; with 0.6, more steps stay split.
+  The 2.5 keeps the end of a note from being joined to the ringing of a formant, at a period up to 10 times shorter. Without it, 48 of 540 ends of notes had marks at a wrong distance; with it, none. A limit of 2 is no better there, and splits a few more octaves.
 
 **3. Marks** (`PeriodMarks`), for each run of frames with a candidate, of 50 ms or more. **A run is ended after 10 s**, so that no step is long. The run goes from half a frame before its first frame to half a frame after its last.
 
@@ -265,7 +267,8 @@ All at a peak of 0.5, with noise of 0.0003 added. Random numbers from `std::mt19
 | Notes of 0.3 s | 0.8 cent | 3 |
 | Joined scales of AC3, voice and sax, slides of 30 ms: phrases | One for each scale, at every rate | One phrase: every note but the first is `joined` |
 | The same voice with an "s" of 50 ms between the notes | One phrase for each note | The same |
-| End of a note: voice, D2 to B♭5, notes of 0.4 s with 80 and 150 ms of silence between them. The last 5 distances between marks, against the period of the note | At most 1.30 times longer or shorter (9.1 without the limit of 2.5) | 1.4 times |
+| End of a note: voice, D2 to B♭5, notes of 0.4 s with 80 and 150 ms of silence between them. The last 5 distances between marks, against the period **that was synthesized** (not the one found) | At most 1.22 times longer or shorter (8.9 without the limit of 2.5) | 1.4 times |
+| No octave error: held notes of the test voice (700, 1220, 2600, 3500 Hz), of the same with a first formant of 595 and of 805 Hz, and of the vowels a (730, 1090, 2440, 3400), i (270, 2290, 3010, 3600), u (300, 870, 2240, 3300), o (450, 800, 2500, 3400), e (530, 1840, 2480, 3500). 38 to 82 by quarter tones, 44.1 kHz. The path, against the pitch synthesized | No frame further than 2 semitones | The same. The test voice from 63 to 67 also at 8, 48 and 96 kHz |
 | Marks on a steady tone, 44.1 to 96 kHz | Up to 440 Hz: 0.4% of a period from a fixed grid after 1 s. Above, the error of each step adds up (6% after 1 s at 988 Hz) | Up to 441 Hz: 0.5% from the grid. Above: 0.5% from one mark to the next |
 | Noise at -40, -30, -20 dB under the sound; simulated echo of 0.3 and 0.6 s | 1.9 cents, 8 notes | 4 (noise only) |
 | **AC5.** Vibrato ±50 and ±100 cents, 4.5 to 7 Hz, 35 cents off, move only | One note. Width 99 to 101%. Mean 1.3 cents (±50), 3.0 (±100) | One note, 95 to 105%, 3 and 5 cents |
@@ -293,8 +296,10 @@ All at a peak of 0.5, with noise of 0.0003 added. Random numbers from `std::mt19
 
 - **Any real voice, sax or guitar.** Not covered by synthetic sounds: breathy or creaky voice, growl, voiced consonants ("v", "z", "m"), strings that ring together, clicks of keys and frets, a real room, a second person in the background. Only AC22 decides.
 - **Speed on a phone:** the factor 10 is an assumption, as in 0008 and 0011.
-- **Chords:** four strummed chords out of five gave no note. The fifth, D3 A3 D4 F♯4, gave one clear note for 91% of the time: its strings are harmonics of one low D. No detector of a single pitch can tell.
-- If AC22 fails on one instrument: first look at the map, then change `0.45`, `0.08` (step 1), `0.7` (step 2, short gaps) or `6` (step 5). They are the settings with the most effect on what counts as a note.
+- **Octaves, what is left on synthetic sounds.** *An octave up:* an "a" with a first formant of 840 Hz, just under the second (1090 Hz), near 68.25 (A♭4); with more noise or a vibrato, up to 68.5. *An octave down or more:* very high notes whose period has few samples. From 22 kHz up, only a guitar at 48 and 96 kHz, near 87.5 (between D♯6 and E6), in 1 of 67 pitches.
+  At 8 and 11 kHz, some notes from 75.5 (D♯5) up: 1 of 67 pitches for the voice, 3 for the sax, 7 for the guitar at 8 kHz. The first cost did not have these, but a phone or a PC records at 44.1 or 48 kHz.
+- **Chords:** four strummed chords out of five gave no note. The fifth, D3 A3 D4 F♯4, gave one clear note for 96% of the time: its strings are harmonics of one low D. No detector of a single pitch can tell.
+- If AC22 fails on one instrument: first look at the map, then change `0.45`, `0.04` (step 1), `0.7` (step 2, short gaps) or `6` (step 5). They are the settings with the most effect on what counts as a note.
 
 ## Parts that can be built in parallel
 

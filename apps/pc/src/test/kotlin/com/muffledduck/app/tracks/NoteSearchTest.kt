@@ -105,6 +105,39 @@ class NoteSearchTest {
         assertOneLine("tracks: the notes cannot be searched")
     }
 
+    /** As the native search with no memory left: the notes cannot be given. */
+    @Test
+    fun aResultThatThrowsIsAFailedSearchWithItsCauseInTheLog() {
+        for (failure in listOf(IllegalStateException(NAME), OutOfMemoryError(NAME))) {
+            val throwing = object : PitchEngine {
+                override fun open(file: File, sampleRate: Int, recordedFrames: Long): PitchSearch? {
+                    val search = engine.open(file, sampleRate, recordedFrames) ?: return null
+                    return object : PitchSearch by search {
+                        override fun result(): PitchMap = throw failure
+                    }
+                }
+            }
+            val failing = NoteSearch(
+                throwing, scope, StandardTestDispatcher(scope.testScheduler),
+                postToMain = { posted.add(it) }, log = lines::add,
+            )
+            done.clear()
+            lines.clear()
+            val closes = engine.closes
+
+            failing.start(track, onProgress = {}, onDone = { done.add(it) })
+            work()
+            deliver()
+
+            assertEquals(listOf<PitchMap?>(null), done)
+            assertEquals(closes + 1, engine.closes)
+            // The class of what was thrown, never its message.
+            assertEquals(
+                listOf("tracks: the notes cannot be searched (${failure.javaClass.simpleName})"), lines,
+            )
+        }
+    }
+
     @Test
     fun aSearchGivenUpDuringAStepStopsThereAndCallsNothing() {
         engine.onStep = { taken ->

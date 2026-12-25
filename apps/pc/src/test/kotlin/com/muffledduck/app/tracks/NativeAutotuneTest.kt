@@ -165,6 +165,22 @@ class NativeAutotuneTest {
         }
     }
 
+    /**
+     * The strength above 50 % flattens a note by its periods in seconds, so the mixer must take the map at the rate
+     * of the recording, also when that is not 48 kHz.
+     */
+    @Test
+    fun aRecordingAt44100IsFlattenedToItsNoteAtFullStrength() {
+        val vibrato = listOf(Sung(0.1, 2.1, 57.35, 100.0))
+        val sound = recording("vibrato", 44_100, voice(vibrato, 44_100, 2.2))
+        val (track, maps) = tuned(sound, Autotune(strength = 100))
+
+        val flat = readings(export(track, maps), 44_100, 57.0, 0.4, 1.9)
+
+        assertTrue(flat.size > 200)
+        assertTrue("${flat.maxOf { abs(it) }}", flat.all { abs(it) < 10.0 })
+    }
+
     /** AC7. */
     @Test
     fun theSoundKeepsItsLengthAndAnAttackItsMoment() {

@@ -14,6 +14,7 @@ import com.muffledduck.app.record.RecordController
 import com.muffledduck.app.record.Recording
 import com.muffledduck.app.record.RecordingSharer
 import com.muffledduck.app.record.TakePhase
+import com.muffledduck.app.tracks.NativePitchEngine
 import com.muffledduck.app.tracks.NativeTrackEngine
 import com.muffledduck.app.tracks.TICKS_PER_SECOND
 import com.muffledduck.app.tracks.TracksController
@@ -27,6 +28,9 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import javax.swing.SwingUtilities
 import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.log2
+import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.system.exitProcess
@@ -56,6 +60,17 @@ private const val LONG_FRAMES = 20L * 60 * RATE
 
 private const val TWO_MINUTES = 2L * 60 * RATE
 
+/** What is played by [melody], as MIDI numbers: each 30 to 40 cents off the note it goes to. */
+private val PLAYED = listOf(57.35, 59.70, 62.30, 63.70)
+
+/** The frames from one note of [melody] to the next, of which the last tenth of a second is silent. */
+private const val NOTE_FRAMES = RATE * 6 / 10
+
+/** 4 minutes of [melody]: its search is still running long after it has started. */
+private const val LONG_MELODIES = 100
+
+private fun hertz(midi: Double): Double = 440.0 * 2.0.pow((midi - 69) / 12)
+
 /** A time of the line, in ticks. */
 private fun ms(ms: Long): Long = ms * TICKS_PER_SECOND / 1000
 
@@ -63,9 +78,10 @@ private fun ms(ms: Long): Long = ms * TICKS_PER_SECOND / 1000
 private const val KILLED = 3
 
 /**
- * The child of the tests of an export cut short: the app as PcApp wires it, the one recording opened and exported, then
- * either closed at once ("close", which ends as the app does, with Closing) or killed with the file half written
- * ("kill"). Its arguments are that word, the data folder and the folder of recordings.
+ * The child of the tests of an app that ends: the app as PcApp wires it and the one recording opened. It is then
+ * exported, and the app closed at once ("close", which ends as the app does, with Closing) or killed with the file half
+ * written ("kill"); or its notes are searched, and the app closed during the search ("search"). Its arguments are that
+ * word, the data folder and the folder of recordings.
  */
 internal object EndedDuringExport {
     @JvmStatic
@@ -85,9 +101,23 @@ internal object EndedDuringExport {
         waitFor { record.recordings.value != null }
         SwingUtilities.invokeAndWait { record.edit(record.recordings.value!!.single()) }
         waitFor { record.tracks.state.value.tracks.size == 1 }
-        println("exporting")
+        println(if (args[0] == "search") "searching" else "exporting")
         System.out.flush()
-        if (args[0] == "close") {
+        if (args[0] == "search") {
+            SwingUtilities.invokeLater { record.tracks.openAutotune(440f) }
+            waitFor {
+                val tracks = record.tracks.state.value
+                if (tracks.problem != null) {
+                    exitProcess(2)
+                }
+                // In the same turn of the main thread as the progress that was seen.
+                val running = (tracks.finding ?: 0) > 0
+                if (running) {
+                    app.close()
+                }
+                running
+            }
+        } else if (args[0] == "close") {
             // In one turn of the main thread: the export is queued before what the closing waits for.
             SwingUtilities.invokeLater {
                 record.tracks.export("Mix", only = false)
@@ -178,6 +208,7 @@ class PcTracksTest {
             audio, engine, folder, CallMonitor { false }, PcFilePlayer(scope, ::log, clips), RecordingSharer {}, scope,
             engineThread.asCoroutineDispatcher(), postToMain, ::log,
             previewFile = preview, importEngine = NativeImportEngine(), trackEngine = NativeTrackEngine(),
+            pitchEngine = NativePitchEngine(),
         )
         val tracks: TracksController = record.tracks
 
@@ -627,6 +658,129 @@ class PcTracksTest {
         }
     }
 
+    // Autotune
+
+    @Test
+    fun aMelodyIsOpenedTunedPlayedCutUndoneAndExported() {
+        val folder = folder()
+        val source = File(folder, "mélodie été.wav")
+        melody(source, 1)
+        val original = source.readBytes()
+        Run(folder).use { app ->
+            app.start()
+            app.open("mélodie été")
+            app.onMain { app.tracks.openAutotune(440f) }
+            app.waitFor("the autotune") { app.tracks.state.value.current?.autotune != null }
+            assertEquals(PLAYED.size, app.state().pitchMaps.values.single().notes.size)
+
+            app.play()
+            val heard = app.preview.readBytes()
+            val tuned = samplesOf(app.preview)
+            app.onMain { app.tracks.pause() }
+            assertEquals(samplesOf(source).size, tuned.size)
+            PLAYED.forEachIndexed { i, midi ->
+                val played = centsFrom(samplesOf(source), i, midi)
+                assertEquals("note $i as recorded", 0.0, played, 5.0)
+                val off = centsFrom(tuned, i, midi.roundToInt().toDouble())
+                assertEquals("note $i tuned", 0.0, off, 5.0)
+            }
+
+            // The second note is cut out: the others keep their correction.
+            val cut = FrameRange(NOTE_FRAMES.toLong(), 2L * NOTE_FRAMES)
+            app.onMain { app.tracks.closeAutotune() }
+            app.edit(EditKind.Cut, cut)
+            app.onMain {
+                app.tracks.removeSelection()
+                app.tracks.tap(0)
+            }
+            app.play()
+            val shorter = samplesOf(app.preview)
+            app.onMain { app.tracks.pause() }
+            assertEquals(tuned.size - NOTE_FRAMES, shorter.size)
+            assertArrayEquals(tuned.copyOfRange(0, NOTE_FRAMES - BLEND), shorter.copyOfRange(0, NOTE_FRAMES - BLEND))
+            assertArrayEquals(
+                tuned.copyOfRange(2 * NOTE_FRAMES + BLEND, tuned.size),
+                shorter.copyOfRange(NOTE_FRAMES + BLEND, shorter.size),
+            )
+
+            app.onMain { app.tracks.undo() }
+            app.waitFor("the undo") { app.tracks.state.value.current?.edits?.isEmpty() == true }
+            val name = app.export()
+            assertArrayEquals("what was heard is what is exported", heard, app.recording(name).file.readBytes())
+
+            app.onMain { app.tracks.setAutotune(false, 440f) }
+            val off = app.export()
+            assertArrayEquals(samplesOf(source), samplesOf(app.recording(off).file))
+        }
+        assertArrayEquals(original, source.readBytes())
+        assertEquals(lines.toString(), 1, lines.count { it.startsWith("tracks: notes found") })
+        assertTrue(lines.toString(), lines.none { "été" in it || temporary.root.path in it })
+    }
+
+    /** AC17, with a native search that is running. */
+    @Test
+    fun doneAndATakeGiveARunningSearchUpAndTheNextOneFindsTheNotes() {
+        val folder = folder()
+        val source = File(folder, "mélodie.wav")
+        melody(source, LONG_MELODIES)
+        val original = source.readBytes()
+        Run(folder).use { app ->
+            app.start()
+            app.open("mélodie")
+            val before = app.state().current
+            fun duringASearch(what: () -> Unit) {
+                app.onMain { app.tracks.openAutotune(440f) }
+                app.waitFor("the search under way") {
+                    // In the same turn of the main thread as the progress that was seen.
+                    val running = (app.tracks.state.value.finding ?: 0) > 0
+                    if (running) {
+                        what()
+                    }
+                    running
+                }
+                val state = app.state()
+                assertNull(state.finding)
+                assertEquals(before, state.current)
+                assertFalse(state.undoable)
+            }
+
+            duringASearch { app.tracks.closeAutotune() }
+            duringASearch { app.record.record() }
+            app.takeStarted()
+            app.stopTake()
+            assertEquals(before, app.state().current)
+            assertTrue(app.state().pitchMaps.isEmpty())
+            assertNull(app.state().problem)
+            synchronized(lines) {
+                assertEquals(2, lines.count { it == "tracks: the search for notes is given up" })
+                assertTrue(lines.toString(), lines.none { it.startsWith("tracks: notes found") })
+            }
+
+            app.onMain { app.tracks.setAutotune(true, 440f) }
+            app.waitFor("the autotune") { app.tracks.state.value.current?.autotune != null }
+            assertEquals(PLAYED.size * LONG_MELODIES, app.state().pitchMaps.values.single().notes.size)
+        }
+        assertArrayEquals(original, source.readBytes())
+    }
+
+    @Test
+    fun closedDuringASearchTheAppEndsAndLeavesTheRecording() {
+        // Plain names: the Windows launcher reads the command line in the ANSI code page.
+        val data = temporary.newFolder("data")
+        val recordings = temporary.newFolder("recordings")
+        val source = File(recordings, "private.wav")
+        melody(source, LONG_MELODIES)
+        val original = source.readBytes()
+
+        endDuringExport("search", data, recordings, expectedStatus = 0, says = "searching")
+
+        assertEquals(listOf("private.wav"), recordings.list()!!.sorted())
+        assertArrayEquals(original, source.readBytes())
+        val logged = logged(data)
+        assertTrue(logged, "closed" in logged && "gave up after" !in logged)
+        assertTrue(logged, "private" !in logged && recordings.path !in logged)
+    }
+
     // Export cut short
 
     @Test
@@ -734,7 +888,13 @@ class PcTracksTest {
     }
 
     /** Runs [EndedDuringExport] to its end. */
-    private fun endDuringExport(how: String, data: File, recordings: File, expectedStatus: Int) {
+    private fun endDuringExport(
+        how: String,
+        data: File,
+        recordings: File,
+        expectedStatus: Int,
+        says: String = "exporting",
+    ) {
         val output = File(temporary.root, "child.txt")
         val child = ProcessBuilder(
             File(System.getProperty("java.home"), "bin/java").path,
@@ -753,7 +913,7 @@ class PcTracksTest {
         }
         val said = output.readText()
         assertEquals(said, expectedStatus, child.exitValue())
-        assertTrue(said, "exporting" in said)
+        assertTrue(said, says in said)
     }
 
     /** The app's own wiring, not started: no window, no microphone and no sound. */
@@ -787,6 +947,60 @@ class PcTracksTest {
         waitFor("the export") { record.tracks.state.value.exportedAs == "cut" }
 
         assertEquals(44 + RATE * 3L, File(recordings, "cut.wav").length())
+    }
+
+    /** The app's own wiring, not started: its notes are found by the real library. */
+    @Test
+    fun thePcAppTunesWithTheRealLibrary() {
+        val data = temporary.newFolder("data")
+        val recordings = File(data, "recordings").apply { mkdirs() }
+        melody(File(recordings, "old.wav"), 1)
+        val app = PcApp(PcOptions(), PcDirectories(data, recordings), LogFile(data))
+        val record = app.context.record
+        fun waitFor(what: String, condition: () -> Boolean) {
+            val end = System.nanoTime() + 5_000_000_000
+            var met = false
+            while (!met) {
+                assertTrue("not within 5 s: $what (${record.tracks.state.value})", System.nanoTime() < end)
+                Thread.sleep(10)
+                SwingUtilities.invokeAndWait { met = condition() }
+            }
+        }
+
+        SwingUtilities.invokeAndWait { record.start() }
+        waitFor("the list") { record.recordings.value != null }
+        SwingUtilities.invokeAndWait { record.edit(record.recordings.value!!.single()) }
+        waitFor("the track") { record.tracks.state.value.tracks.size == 1 }
+        SwingUtilities.invokeAndWait { record.tracks.openAutotune(440f) }
+        waitFor("the autotune") { record.tracks.state.value.current?.autotune != null }
+
+        assertEquals(PLAYED.size, record.tracks.state.value.pitchMaps.values.single().notes.size)
+    }
+
+    /**
+     * How far, in cents, the note [index] of [melody] is from [midi] in [samples]: by the lag at which the middle of
+     * the note differs the least from itself, within a semitone of it.
+     */
+    private fun centsFrom(samples: IntArray, index: Int, midi: Double): Double {
+        val from = index * NOTE_FRAMES + RATE / 10
+        val window = RATE / 5
+        val period = RATE / hertz(midi)
+        fun difference(lag: Int): Double {
+            var sum = 0.0
+            for (i in from until from + window) {
+                val d = (samples[i] - samples[i + lag]).toDouble()
+                sum += d * d
+            }
+            return sum
+        }
+        val lags = (period / 2.0.pow(1.0 / 12)).toInt()..(period * 2.0.pow(1.0 / 12)).toInt() + 1
+        val best = lags.minBy { difference(it) }
+        val (before, at, after) = listOf(best - 1, best, best + 1).map { difference(it) }
+        // The lowest point of the parabola through the three.
+        val found = best + (before - after) / (2 * (before - 2 * at + after))
+        val cents = 1200 * log2(period / found)
+        assertTrue("$cents", abs(cents) < 100)
+        return cents
     }
 
     /** The samples of a mono 24-bit file. */
@@ -838,6 +1052,30 @@ class PcTracksTest {
             samples[3 * i + 2] = (value shr 16).toByte()
         }
         file.writeBytes(header(sampleRate, frames.toLong()) + samples)
+        older(file)
+    }
+
+    /** [times] the four notes of [PLAYED], each of 0.5 s with two harmonics and a 10 ms attack and release. */
+    private fun melody(file: File, times: Int) {
+        val once = ByteArray(PLAYED.size * NOTE_FRAMES * 3)
+        val length = RATE / 2
+        val ramp = RATE / 100
+        PLAYED.forEachIndexed { note, midi ->
+            val step = 2 * PI * hertz(midi) / RATE
+            for (i in 0 until length) {
+                val level = minOf(1.0, i.toDouble() / ramp, (length - i).toDouble() / ramp)
+                val sample = sin(step * i) + 0.5 * sin(2 * step * i) + 0.25 * sin(3 * step * i)
+                val value = (1_500_000 * level * sample).roundToInt()
+                val at = 3 * (note * NOTE_FRAMES + i)
+                once[at] = value.toByte()
+                once[at + 1] = (value shr 8).toByte()
+                once[at + 2] = (value shr 16).toByte()
+            }
+        }
+        file.outputStream().use { out ->
+            out.write(header(RATE, times.toLong() * PLAYED.size * NOTE_FRAMES))
+            repeat(times) { out.write(once) }
+        }
         older(file)
     }
 

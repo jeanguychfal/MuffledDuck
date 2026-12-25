@@ -44,6 +44,8 @@ import com.muffledduck.app.tracks.Question
 import com.muffledduck.app.tracks.TimeLine
 import com.muffledduck.app.tracks.TracksController
 import com.muffledduck.app.tracks.TracksState
+import com.muffledduck.app.tracks.ticks
+import com.muffledduck.app.ui.Phrase
 import com.muffledduck.app.ui.Phrases
 import com.muffledduck.app.ui.ToolContext
 import com.muffledduck.app.ui.phrase
@@ -130,10 +132,7 @@ private fun leaveQuestion(question: Question.Leave, hasProjects: Boolean): Strin
     }
 }
 
-/**
- * Where the track [id] starts, typed. It closes when a time is understood; until then nothing moves. Confirmed as it was
- * shown, it only closes: the time shown is rounded.
- */
+/** Where the track [id] starts, typed. */
 @Composable
 internal fun TypedTimeDialog(tracks: TracksController, state: TracksState, id: Int, onDismiss: () -> Unit) {
     val track = state.tracks.find { it.id == id }
@@ -141,21 +140,48 @@ internal fun TypedTimeDialog(tracks: TracksController, state: TracksState, id: I
         LaunchedEffect(Unit) { onDismiss() }
         return
     }
-    val run = runOf(tracks)
-    val shown = rememberSaveable(key = "tracks_shown_time_$run") { TimeLine.text(track.start) }
-    var typed by rememberSaveable(stateSaver = TextFieldValue.Saver, key = "tracks_typed_time_$run") {
+    TypedTime(Phrases.mixStart, "time", runOf(tracks), track.start, { tracks.moveTo(id, it) }, onDismiss)
+}
+
+/** One every of the Repeat tool, typed. */
+@Composable
+internal fun TypedEveryDialog(tracks: TracksController, state: TracksState, onDismiss: () -> Unit) {
+    val track = state.current
+    val repeat = state.repeat
+    if (track == null || repeat == null || state.blocked) {
+        LaunchedEffect(Unit) { onDismiss() }
+        return
+    }
+    TypedTime(Phrases.repeatEvery, "every", runOf(tracks), track.ticks(repeat.every), tracks::setEvery, onDismiss)
+}
+
+/**
+ * A time, typed. It closes when one is understood; until then nothing changes. Confirmed as it was shown, it only
+ * closes: the time shown is rounded. [kind] keeps apart what is saved of each dialog in one [run].
+ */
+@Composable
+private fun TypedTime(
+    title: Phrase,
+    kind: String,
+    run: Long,
+    ticks: Long,
+    onTyped: (Long) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val shown = rememberSaveable(key = "tracks_shown_${kind}_$run") { TimeLine.text(ticks) }
+    var typed by rememberSaveable(stateSaver = TextFieldValue.Saver, key = "tracks_typed_${kind}_$run") {
         val time = shown
         mutableStateOf(TextFieldValue(time, TextRange(0, time.length)))
     }
-    var unreadable by rememberSaveable(key = "tracks_unreadable_time_$run") { mutableStateOf(false) }
+    var unreadable by rememberSaveable(key = "tracks_unreadable_${kind}_$run") { mutableStateOf(false) }
     val confirm = {
-        val ticks = TimeLine.parsed(typed.text)
+        val read = TimeLine.parsed(typed.text)
         if (typed.text == shown) {
             onDismiss()
-        } else if (ticks == null) {
+        } else if (read == null) {
             unreadable = true
         } else {
-            tracks.moveTo(id, ticks)
+            onTyped(read)
             onDismiss()
         }
     }
@@ -163,7 +189,7 @@ internal fun TypedTimeDialog(tracks: TracksController, state: TracksState, id: I
     AlertDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier.testTag("time_dialog"),
-        title = { Text(phrase(Phrases.mixStart)) },
+        title = { Text(phrase(title)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 OutlinedTextField(

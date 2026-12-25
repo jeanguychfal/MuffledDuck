@@ -83,9 +83,10 @@ class AutotunePanelTest {
         for ((width, height) in listOf(1000 to 640, 360 to 640)) {
             onTheWindow(width, height) { ui ->
                 with(ui) {
-                    assertEquals(ToggleableState.Off, toggled("tracks_autotune"))
-                    onNodeWithTag("tracks_autotune").assertContentDescriptionEquals("Autotune of guitar_E2")
-                    click("tracks_autotune")
+                    assertEquals(ToggleableState.Off, toggled("tracks_tools"))
+                    click("tracks_tools")
+                    onNodeWithTag("tools_autotune").assertContentDescriptionEquals("Autotune of guitar_E2")
+                    click("tools_autotune")
                     text("tracks_info", NOTES_HINT)
                     onNodeWithTag("autotune_switch").assertIsOn()
                         .assertContentDescriptionEquals("Autotune of guitar_E2")
@@ -94,14 +95,14 @@ class AutotunePanelTest {
                     strengthShows(this, 50, "Natural")
                     enabled("autotune_done", "autotune_strength", "tracks_undo")
                     gone(
-                        "tracks_autotune", "tracks_start", "tracks_start_here", "tracks_level", "tracks_mute",
+                        "tracks_tools", "tracks_start", "tracks_start_here", "tracks_level", "tracks_mute",
                         "tracks_remove",
                     )
                     assertEquals(Autotune(), current.autotune)
                     click("autotune_done")
                     gone("autotune_switch", "autotune_done")
-                    assertEquals(ToggleableState.On, toggled("tracks_autotune"))
-                    click("tracks_autotune")
+                    assertEquals(ToggleableState.On, toggled("tracks_tools"))
+                    openAutotune()
                     assertEquals(Autotune(), current.autotune)
                     click("tracks_undo")
                     assertNull(current.autotune)
@@ -113,14 +114,17 @@ class AutotunePanelTest {
         }
     }
 
-    /** AC1. */
+    /** AC1 of 008: it covers the whole track, so it is not offered with a selection. */
     @Test
-    fun itIsOfferedWithASelectionWhichOpeningRemoves() = onTheWindow(360, 640) { ui ->
+    fun itIsNotOfferedWithASelectionAndOpeningRemovesOne() = onTheWindow(360, 640) { ui ->
         with(ui) {
             tracks.select(FrameRange(RATE, 5 * RATE))
             waitForIdle()
-            enabled("tracks_unselect", "tracks_autotune")
-            click("tracks_autotune")
+            enabled("tracks_unselect")
+            gone("tracks_tools", "tools_autotune")
+            // Opened by the command all the same, it removes the selection.
+            tracks.openAutotune(440f)
+            waitForIdle()
             assertNull(state.selection)
             text("tracks_info", NOTES_HINT)
             // A selection made meanwhile leaves the controls where they are.
@@ -134,7 +138,7 @@ class AutotunePanelTest {
     @Test
     fun theStrengthChangesAtTheReleaseInOneStep() = onTheWindow { ui ->
         with(ui) {
-            click("tracks_autotune")
+            openAutotune()
             onNodeWithTag("autotune_strength").performMouseInput {
                 moveTo(center)
                 press()
@@ -165,7 +169,7 @@ class AutotunePanelTest {
         }
         onTheWindow { ui ->
             with(ui) {
-                click("tracks_autotune")
+                openAutotune()
                 for ((percent, word) in words) {
                     tracks.setStrength(percent)
                     waitForIdle()
@@ -179,7 +183,7 @@ class AutotunePanelTest {
     @Test
     fun theKeyIsChosenInItsDialog() = onTheWindow(360, 640) { ui ->
         with(ui) {
-            click("tracks_autotune")
+            openAutotune()
             click("autotune_key")
             click("key_major")
             click("key_note_1")
@@ -204,7 +208,7 @@ class AutotunePanelTest {
     @Test
     fun theDialogOfTheKeyKeepsItsChoiceWhenTheLayoutChangesAndTheNextOneDoesNot() = onTheWindow { ui ->
         with(ui) {
-            click("tracks_autotune")
+            openAutotune()
             click("autotune_key")
             click("key_minor")
             click("key_note_4")
@@ -227,7 +231,7 @@ class AutotunePanelTest {
         with(ui) {
             app.store.update { it.copy(a4Hz = 442f) }
             waitForIdle()
-            click("tracks_autotune")
+            openAutotune()
             assertEquals(442f, current.autotune!!.a4Hz)
             app.store.update { it.copy(a4Hz = 438f) }
             waitForIdle()
@@ -243,7 +247,7 @@ class AutotunePanelTest {
     @Test
     fun theSwitchDisablesTheKeyAndTheSliderAndKeepsThem() = onTheWindow { ui ->
         with(ui) {
-            click("tracks_autotune")
+            openAutotune()
             tracks.setKey(MusicalKey(0, minor = false), 440f)
             tracks.setStrength(75)
             waitForIdle()
@@ -253,8 +257,8 @@ class AutotunePanelTest {
             strengthShows(this, 75, "Tight")
             onNodeWithTag("autotune_key").assertContentDescriptionEquals("Key, C major, change")
             click("autotune_done")
-            assertEquals(ToggleableState.Off, toggled("tracks_autotune"))
-            click("tracks_autotune")
+            assertEquals(ToggleableState.Off, toggled("tracks_tools"))
+            openAutotune()
             onNodeWithTag("autotune_switch").assertIsOff()
             click("autotune_switch")
             assertEquals(Autotune(key = MusicalKey(0, minor = false), strength = 75), current.autotune)
@@ -265,7 +269,7 @@ class AutotunePanelTest {
     @Test
     fun anotherTrackThatNeverHadOneHasItsSwitchOff() = onTheWindow(open = listOf("guitar_E2", "sax solo")) { ui ->
         with(ui) {
-            click("tracks_autotune")
+            openAutotune()
             click("lane_${state.tracks.first().id}")
             onNodeWithTag("autotune_switch").assertIsOff()
                 .assertContentDescriptionEquals("Autotune of guitar_E2")
@@ -283,7 +287,7 @@ class AutotunePanelTest {
     fun whileTheNotesAreFoundOnlyDoneWorks() = onTheWindow(open = listOf("guitar_E2", "sax solo")) { ui ->
         with(ui) {
             importThread.held = true
-            click("tracks_autotune")
+            openAutotune()
             text("tracks_info", "Finding the notes\u2026 0%")
             disabled(
                 "tracks_back", "tracks_add", "tracks_undo", "tracks_export", "play_Mix", "tracks_only", "zoom_in",
@@ -296,7 +300,7 @@ class AutotunePanelTest {
             waitForIdle()
             assertNull(current.autotune)
             gone("autotune_done")
-            enabled("tracks_back", "tracks_autotune")
+            enabled("tracks_back", "tracks_tools")
             assertEquals(false, keptOn)
         }
     }
@@ -312,7 +316,7 @@ class AutotunePanelTest {
                 }
             }
             importThread.held = true
-            click("tracks_autotune")
+            openAutotune()
             val search = Thread { importThread.release() }.apply { start() }
             waitUntil(timeoutMillis = 5000) { state.finding == 40 }
             waitForIdle()
@@ -330,7 +334,7 @@ class AutotunePanelTest {
     fun withoutAClearNoteTheSwitchStaysOffAndDisabled() = onTheWindow { ui ->
         with(ui) {
             app.pitch.maps[current.recording.file] = pitchMap(midis = emptyList())
-            click("tracks_autotune")
+            openAutotune()
             text("tracks_info", "No clear note found: one note at a time only.")
             onNodeWithTag("autotune_switch").assertIsOff().assertIsNotEnabled()
             disabled("autotune_key", "autotune_strength", "tracks_undo")
@@ -342,7 +346,7 @@ class AutotunePanelTest {
     fun aSearchThatFailsSaysSoAndLeavesTheSwitchOff() = onTheWindow { ui ->
         with(ui) {
             app.pitch.failing.add(current.recording.file)
-            click("tracks_autotune")
+            openAutotune()
             text("tracks_info", "guitar_E2 can no longer be read. Remove it.")
             onNodeWithTag("autotune_switch").assertIsOff().assertIsEnabled()
             disabled("tracks_undo")
@@ -354,7 +358,7 @@ class AutotunePanelTest {
     fun aRecordingCannotBeEditedUntilTheSearchIsOver() = onTheWindow { ui ->
         with(ui) {
             importThread.held = true
-            click("tracks_autotune")
+            openAutotune()
             click("nav_record")
             click("menu_sax solo")
             onNodeWithTag("menu_edit").assertIsNotEnabled()
@@ -373,7 +377,7 @@ class AutotunePanelTest {
                 with(ui) {
                     fun height() = onNodeWithTag("tracks_panel").fetchSemanticsNode().size.height
                     val closed = height()
-                    click("tracks_autotune")
+                    openAutotune()
                     assertEquals("$width dp", closed, height())
                 }
             }
@@ -383,9 +387,8 @@ class AutotunePanelTest {
     private fun allReachedAt(width: Int, height: Int, fontScale: Float = 1f) =
         onTheWindow(width, height, open = listOf("guitar_E2", "sax solo", "drums"), fontScale = fontScale) { ui ->
             with(ui) {
-                onNodeWithTag("tracks_autotune").performScrollTo().assertIsDisplayed()
-                onNodeWithTag("tracks_autotune").performClick()
-                waitForIdle()
+                onNodeWithTag("tracks_tools").performScrollTo().assertIsDisplayed()
+                openAutotune()
                 val controls = listOf(
                     "autotune_switch", "autotune_key", "autotune_strength_value", "autotune_strength_word",
                     "autotune_strength", "autotune_done",
@@ -413,7 +416,7 @@ class AutotunePanelTest {
     /** The autotune of the current track, on, with [THREE_NOTES]. */
     private fun TracksApp.withThreeNotes(ui: DesktopComposeUiTest, clearSeconds: Double = 10.0) = with(ui) {
         app.pitch.maps[current.recording.file] = pitchMap(midis = THREE_NOTES, clearSeconds = clearSeconds)
-        click("tracks_autotune")
+        openAutotune()
     }
 
     private fun TracksApp.choose(ui: DesktopComposeUiTest, range: FrameRange) = with(ui) {
@@ -530,6 +533,8 @@ class AutotunePanelTest {
     fun aNoteIsChosenAndCorrectedWithTheSpokenLabelsAlone() = onTheWindow { ui ->
         with(ui) {
             app.pitch.maps[current.recording.file] = pitchMap(midis = THREE_NOTES)
+            onNodeWithContentDescription("Tools for guitar_E2").performClick()
+            waitForIdle()
             onNodeWithContentDescription("Autotune of guitar_E2").performClick()
             waitForIdle()
             onNodeWithContentDescription("Notes, 0:10.00 long").performSemanticsAction(SemanticsActions.SetProgress) {
@@ -581,8 +586,8 @@ class AutotunePanelTest {
         onTheWindow(width, height, fontScale = fontScale) { ui ->
             with(ui) {
                 app.pitch.maps[current.recording.file] = pitchMap(midis = THREE_NOTES)
-                onNodeWithTag("tracks_autotune").performScrollTo().performClick()
-                waitForIdle()
+                onNodeWithTag("tracks_tools").performScrollTo()
+                openAutotune()
                 choose(this, FIRST_NOTE)
                 for (tag in NOTE_CONTROLS) {
                     onNodeWithTag(tag).performScrollTo().assertIsDisplayed()

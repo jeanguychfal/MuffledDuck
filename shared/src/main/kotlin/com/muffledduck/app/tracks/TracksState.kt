@@ -125,8 +125,6 @@ data class TracksState(
 ) {
     val current: Track? get() = tracks.firstOrNull { it.id == currentId }
 
-    val autotuneOpen: Boolean get() = tool == Tool.Autotune
-
     /** The whole time line, in ticks. */
     val whole: Long get() = Placing.whole(tracks)
 
@@ -199,7 +197,7 @@ data class TracksState(
     val notesShown: Boolean
         get() {
             val track = current ?: return false
-            return autotuneOpen && track.autotune != null && pitchMaps.of(track)?.notes?.isNotEmpty() == true
+            return tool == Tool.Autotune && track.autotune != null && pitchMaps.of(track)?.notes?.isNotEmpty() == true
         }
 
     /** The notes shown can be moved: the switch is on. */

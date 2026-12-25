@@ -24,6 +24,7 @@ import kotlinx.coroutines.test.runCurrent
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
@@ -171,14 +172,14 @@ class AutotuneControllerTest {
         assertNull(state.repeat)
         tracks.closeTool()
         assertNull(state.tool)
-        assertFalse(state.autotuneOpen)
+        assertNotEquals(Tool.Autotune, state.tool)
     }
 
     @Test
     fun theFirstOpeningSearchesThenTurnsItOnWithTheDefaultsInOneStep() {
         open(guitar)
         tracks.openAutotune(442f)
-        assertTrue(state.autotuneOpen)
+        assertEquals(Tool.Autotune, state.tool)
         assertEquals(0, state.finding)
         assertFalse(state.ready)
         assertNull(autotune)
@@ -191,7 +192,7 @@ class AutotuneControllerTest {
         assertEquals(listOf(guitar.file), pitch.opens)
         assertEquals(1, steps())
         assertNull(autotune)
-        assertTrue("an Undo leaves the panel", state.autotuneOpen)
+        assertEquals("an Undo leaves the panel", Tool.Autotune, state.tool)
     }
 
     @Test
@@ -210,9 +211,9 @@ class AutotuneControllerTest {
         tracks.setKey(MusicalKey(0, minor = false), 440f)
         val before = current
         tracks.closeAutotune()
-        assertFalse(state.autotuneOpen)
+        assertNotEquals(Tool.Autotune, state.tool)
         openAutotune(442f)
-        assertTrue(state.autotuneOpen)
+        assertEquals(Tool.Autotune, state.tool)
         assertNull(state.finding)
         assertEquals(before, current)
         assertEquals(1, pitch.opens.size)
@@ -235,10 +236,10 @@ class AutotuneControllerTest {
     @Test
     fun nothingOpensWithoutATrackOrWhileNotReady() {
         openAutotune()
-        assertFalse(state.autotuneOpen)
+        assertNotEquals(Tool.Autotune, state.tool)
         tracks.open(guitar)
         openAutotune()
-        assertFalse(state.autotuneOpen)
+        assertNotEquals(Tool.Autotune, state.tool)
         assertTrue(pitch.opens.isEmpty())
     }
 
@@ -272,7 +273,7 @@ class AutotuneControllerTest {
         open()
         assertEquals(TracksProblem.SoundGone(GUITAR), state.problem)
         assertNull(state.finding)
-        assertTrue(state.autotuneOpen)
+        assertEquals(Tool.Autotune, state.tool)
         assertNull(autotune)
         assertNull(state.clarity)
         assertFalse(state.undoable)
@@ -415,7 +416,7 @@ class AutotuneControllerTest {
         val before = current
         tracks.openAutotune(440f)
         tracks.closeAutotune()
-        assertFalse(state.autotuneOpen)
+        assertNotEquals(Tool.Autotune, state.tool)
         assertNull(state.finding)
         assertTrue(state.ready)
         run()
@@ -471,7 +472,7 @@ class AutotuneControllerTest {
         tracks.openAutotune(440f)
         record.record()
         assertNull(state.finding)
-        assertTrue(state.autotuneOpen)
+        assertEquals(Tool.Autotune, state.tool)
         run()
         assertEquals(before, current)
         assertFalse(state.undoable)
@@ -503,7 +504,7 @@ class AutotuneControllerTest {
         tracks.setAutotune(true, 442f)
         run()
         assertEquals(Autotune(a4Hz = 442f), autotune)
-        assertFalse("the panel is not opened", state.autotuneOpen)
+        assertNotEquals("the panel is not opened", Tool.Autotune, state.tool)
         assertEquals(1, steps())
     }
 
@@ -643,7 +644,7 @@ class AutotuneControllerTest {
         open()
         val first = current.id
         val second = add(guitar)
-        assertTrue("choosing and adding keep the panel", state.autotuneOpen)
+        assertEquals("choosing and adding keep the panel", Tool.Autotune, state.tool)
         assertNull("not turned on by itself", autotune)
         tracks.setAutotune(true, 440f)
         tracks.setStrength(100)
@@ -735,7 +736,7 @@ class AutotuneControllerTest {
         open()
         open(sax)
         assertEquals(SAX, current.recording.name)
-        assertFalse(state.autotuneOpen)
+        assertNotEquals(Tool.Autotune, state.tool)
         assertTrue(state.pitchMaps.isEmpty())
     }
 
@@ -746,7 +747,7 @@ class AutotuneControllerTest {
         engine.unreadable.add(sax.file)
         open(sax)
         assertEquals(GUITAR, current.recording.name)
-        assertTrue(state.autotuneOpen)
+        assertEquals(Tool.Autotune, state.tool)
         assertEquals(Clarity.None, state.clarity)
     }
 
@@ -754,7 +755,7 @@ class AutotuneControllerTest {
     fun aRecordingThatIsAlreadyATrackKeepsThePanel() {
         open()
         open(guitar)
-        assertTrue(state.autotuneOpen)
+        assertEquals(Tool.Autotune, state.tool)
         assertNotNull(autotune)
     }
 

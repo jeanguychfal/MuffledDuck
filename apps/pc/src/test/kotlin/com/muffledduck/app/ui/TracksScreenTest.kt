@@ -241,6 +241,12 @@ internal class TracksApp(withProjects: Boolean = false) {
         waitForIdle()
     }
 
+    /** Tools, then Autotune. */
+    fun DesktopComposeUiTest.openAutotune() {
+        click("tracks_tools")
+        click("tools_autotune")
+    }
+
     fun DesktopComposeUiTest.text(tag: String, text: String) {
         onNodeWithTag(tag).assertTextEquals(text)
     }
@@ -769,7 +775,7 @@ class TracksScreenTest {
     fun whatIsSaidOfTheNotesHasItsPlaceOnTheSecondLine() = onTheWindow { ui ->
         with(ui) {
             app.pitch.maps[current.recording.file] = pitchMap(midis = emptyList())
-            click("tracks_autotune")
+            openAutotune()
             text("tracks_info", NO_CLEAR_NOTE)
             // An error comes before it.
             app.player.canOpen = false
@@ -795,7 +801,7 @@ class TracksScreenTest {
     fun fewClearNotesComeAfterAnExportAndASelectionAndBeforeTheHint() = onTheWindow { ui ->
         with(ui) {
             app.pitch.maps[current.recording.file] = pitchMap(clearSeconds = 1.0)
-            click("tracks_autotune")
+            openAutotune()
             text("tracks_info", FEW_CLEAR_NOTES)
             tracks.select(FrameRange(RATE, 5 * RATE))
             waitForIdle()
@@ -816,7 +822,7 @@ class TracksScreenTest {
     @Test
     fun theSearchComesBeforeASelection() = onTheWindow(open = listOf("guitar_E2", "sax solo")) { ui ->
         with(ui) {
-            click("tracks_autotune")
+            openAutotune()
             text("tracks_info", NOTES_HINT)
             click("lane_${state.tracks.first().id}")
             tracks.select(FrameRange(RATE, 5 * RATE))
@@ -860,7 +866,7 @@ class TracksScreenTest {
         with(ui) {
             threeNotes()
             largeViewIsTheWaveform(this)
-            click("tracks_autotune")
+            openAutotune()
             largeViewIsTheNotes(this)
             // The other track never had one.
             click("lane_${state.tracks.first().id}")
@@ -878,7 +884,7 @@ class TracksScreenTest {
     fun withoutAClearNoteTheWaveformStays() = onTheWindow { ui ->
         with(ui) {
             app.pitch.maps[current.recording.file] = pitchMap(midis = emptyList())
-            click("tracks_autotune")
+            openAutotune()
             for (selecting in listOf(false, true)) {
                 if (selecting) {
                     select(this, part)
@@ -894,7 +900,7 @@ class TracksScreenTest {
         onTheWindow(open = listOf("guitar_E2", "sax solo")) { ui ->
             with(ui) {
                 // The controls are opened on one track, and the other one is turned on from them.
-                click("tracks_autotune")
+                openAutotune()
                 click("lane_${state.tracks.first().id}")
                 if (selecting) {
                     select(this, part)
@@ -918,7 +924,7 @@ class TracksScreenTest {
     fun withTheSwitchOffTheNotesAreShownWithThePanelOfTheSwitch() = onTheWindow { ui ->
         with(ui) {
             threeNotes()
-            click("tracks_autotune")
+            openAutotune()
             click("autotune_switch")
             largeViewIsTheNotes(this)
             text("tracks_info", OFF_HINT)
@@ -940,7 +946,7 @@ class TracksScreenTest {
     fun withTheSwitchOnTheNotesAreShownAndTheChosenOnesTakeThePanel() = onTheWindow { ui ->
         with(ui) {
             threeNotes()
-            click("tracks_autotune")
+            openAutotune()
             largeViewIsTheNotes(this)
             onNodeWithTag("autotune_switch").assertIsOn()
             text("tracks_info", NOTES_HINT)
@@ -977,7 +983,7 @@ class TracksScreenTest {
     private fun aLongSidewaysDragGoesOnToItsEnd(width: Int, height: Int) = onTheWindow(width, height) { ui ->
         with(ui) {
             threeNotes()
-            click("tracks_autotune")
+            openAutotune()
             val from = across(20_000)
             val to = across(450_000)
             onNotes { down(Offset(from, 2f)) }
@@ -1010,7 +1016,7 @@ class TracksScreenTest {
     private fun aNoteIsDraggedToItsRelease(width: Int, height: Int) = onTheWindow(width, height) { ui ->
         with(ui) {
             threeNotes()
-            click("tracks_autotune")
+            openAutotune()
             val node = onNodeWithTag("notes_drawing").fetchSemanticsNode()
             // Rows of A#3 to F#4: D4 is the fifth from the top.
             val row = node.size.height / 9f
@@ -1092,7 +1098,7 @@ class TracksScreenTest {
     fun theSecondLineAfterADragGivenUpIsThatOfBefore() = onTheWindow { ui ->
         with(ui) {
             threeNotes()
-            click("tracks_autotune")
+            openAutotune()
             select(this, FrameRange(200_000, 280_001))
             val from = onD4()
             val up = onD4(2)
@@ -1122,7 +1128,7 @@ class TracksScreenTest {
         onTheWindow(open = listOf("guitar_E2", "sax solo")) { ui ->
             with(ui) {
                 threeNotes()
-                click("tracks_autotune")
+                openAutotune()
                 val tuned = current.id
                 val from = onD4(shown = 600_000)
                 val up = onD4(2, shown = 600_000)
@@ -1144,7 +1150,7 @@ class TracksScreenTest {
         onTheWindow(open = listOf("guitar_E2", "sax solo")) { ui ->
             with(ui) {
                 threeNotes()
-                click("tracks_autotune")
+                openAutotune()
                 val first = current.id
                 val second = state.tracks.first { it.id != first }.id
                 tracks.choose(second)
@@ -1170,7 +1176,7 @@ class TracksScreenTest {
     fun undoCanRemoveTheAutotuneWhileItsControlsAreOpen() = onTheWindow { ui ->
         with(ui) {
             threeNotes()
-            click("tracks_autotune")
+            openAutotune()
             select(this, FrameRange(200_000, 280_001))
             text("notes_name", "D4")
             click("tracks_undo")
@@ -1189,7 +1195,8 @@ class TracksScreenTest {
         onTheWindow(width, height, fontScale = if (exported) 1f else 1.5f) { ui ->
             with(ui) {
                 threeNotes()
-                onNodeWithTag("tracks_autotune").performScrollTo().performClick()
+                onNodeWithTag("tracks_tools").performScrollTo()
+                openAutotune()
                 waitForIdle()
                 if (exported) {
                     click("tracks_export")
@@ -1239,7 +1246,8 @@ class TracksScreenTest {
             with(ui) {
                 if (tag == "notes_drawing") {
                     threeNotes()
-                    onNodeWithTag("tracks_autotune").performScrollTo().performClick()
+                    onNodeWithTag("tracks_tools").performScrollTo()
+                openAutotune()
                     waitForIdle()
                 }
                 val before = drawing(tag)
@@ -1593,8 +1601,8 @@ class TracksScreenTest {
                 click("tracks_export")
                 picture("export_$size")
                 click("export_cancel")
-                onNodeWithTag("tracks_autotune").performScrollTo()
-                click("tracks_autotune")
+                onNodeWithTag("tracks_tools").performScrollTo()
+                openAutotune()
                 picture("window_autotune_$size")
                 tracks.select(FrameRange(0, 9 * RATE))
                 picture("window_note_$size")

@@ -50,11 +50,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.muffledduck.app.edit.Viewport
 import com.muffledduck.app.tracks.Clarity
+import com.muffledduck.app.tracks.RepeatState
 import com.muffledduck.app.tracks.TICKS_PER_SECOND
 import com.muffledduck.app.tracks.TimeLine
+import com.muffledduck.app.tracks.Tool
+import com.muffledduck.app.tracks.Track
 import com.muffledduck.app.tracks.TracksController
 import com.muffledduck.app.tracks.TracksProblem
 import com.muffledduck.app.tracks.TracksState
+import com.muffledduck.app.tracks.ticks
 import com.muffledduck.app.tracks.ticksAt
 import com.muffledduck.app.ui.Phrases
 import com.muffledduck.app.ui.SystemBack
@@ -107,10 +111,15 @@ internal fun TracksScreen(context: ToolContext, landscape: Boolean) {
     var timeAsked by rememberSaveable(key = "tracks_time") { mutableStateOf<Int?>(null) }
     var soundAsked by rememberSaveable(key = "tracks_sound") { mutableStateOf<Int?>(null) }
     var keyAsked by rememberSaveable(key = "tracks_key") { mutableStateOf<Long?>(null) }
+    var everyAsked by rememberSaveable(key = "tracks_every") { mutableStateOf(false) }
     val settings by context.settings.settings.collectAsState()
     // The dialog of the key closes with the controls it was asked from.
-    if (!state.autotuneOpen) {
+    if (state.tool != Tool.Autotune) {
         LaunchedEffect(Unit) { keyAsked = null }
+    }
+    // And that of One every with the Repeat tool.
+    if (state.repeat == null) {
+        LaunchedEffect(Unit) { everyAsked = false }
     }
     // As in ForgetDialogs, while the first recording is being opened.
     if (state.tracks.isEmpty()) {
@@ -126,8 +135,8 @@ internal fun TracksScreen(context: ToolContext, landscape: Boolean) {
     }
     val picking = state.picked != null
     if (state.tracks.isNotEmpty() || state.opening) {
-        // It closes the controls of the autotune first.
-        SystemBack(if (state.autotuneOpen) tracks::closeAutotune else tracks::leave)
+        // It closes the open tool first.
+        SystemBack(if (state.tool != null) tracks::closeTool else tracks::leave)
     }
     Box(Modifier.fillMaxSize().testTag("tracks")) {
         // Under the picker, the window is neither seen nor read.
@@ -146,6 +155,7 @@ internal fun TracksScreen(context: ToolContext, landscape: Boolean) {
                     // A number of its own: what one dialog saved is not shown by the next.
                     onKey = { keyAsked = System.nanoTime() },
                     chosen = chosen,
+                    onTypeEvery = { everyAsked = true },
                 )
             }
             if (state.tracks.isEmpty()) {
@@ -202,6 +212,9 @@ internal fun TracksScreen(context: ToolContext, landscape: Boolean) {
     if (asked != null) {
         TypedTimeDialog(tracks, state, asked, onDismiss = { timeAsked = null })
     }
+    if (everyAsked && state.repeat != null) {
+        TypedEveryDialog(tracks, state, onDismiss = { everyAsked = false })
+    }
     if (exportAsked && state.tracks.isNotEmpty()) {
         ExportDialog(context, state, onDismiss = { exportAsked = false })
     }
@@ -215,7 +228,7 @@ internal fun TracksScreen(context: ToolContext, landscape: Boolean) {
     }
     val autotune = state.current?.autotune
     val keyRun = keyAsked
-    if (keyRun != null && state.autotuneOpen && autotune != null) {
+    if (keyRun != null && state.tool == Tool.Autotune && autotune != null) {
         KeyDialog(
             autotune.key, settings.a4Hz, settings.instrument,
             onOk = { tracks.setKey(it, settings.a4Hz) },
@@ -236,11 +249,13 @@ internal fun ForgetDialogs() {
     var timeAsked by rememberSaveable(key = "tracks_time") { mutableStateOf<Int?>(null) }
     var soundAsked by rememberSaveable(key = "tracks_sound") { mutableStateOf<Int?>(null) }
     var keyAsked by rememberSaveable(key = "tracks_key") { mutableStateOf<Long?>(null) }
+    var everyAsked by rememberSaveable(key = "tracks_every") { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         exportAsked = false
         timeAsked = null
         soundAsked = null
         keyAsked = null
+        everyAsked = false
     }
 }
 
@@ -406,7 +421,7 @@ private fun TopBar(
 
 /**
  * The first that applies: a take, opening, how far a long save or an export is, an error, finding the notes, no clear
- * note, saved, the chosen notes, exported, too loud, the selection, few clear notes; then the project and whether it has
+ * note, saved, the chosen notes, exported, too loud, the text of the Repeat tool, the selection, few clear notes; then the project and whether it has
  * changes, or the hint. In a project without changes, the hint of the autotune takes the place of the project's name.
  * What is about the notes is said only while the autotune is open.
  */
@@ -421,7 +436,8 @@ private fun SecondLine(state: TracksState, chosen: ChosenNotes? = null, draggedB
     val selection = state.selection
     val track = state.current
     val finding = state.finding
-    val clarity = state.clarity.takeIf { state.autotuneOpen }
+    val repeat = state.repeat
+    val clarity = state.clarity.takeIf { state.tool == Tool.Autotune }
     var color = MaterialTheme.colorScheme.onSurface
     val text = if (state.blocked) {
         phrase(Phrases.stopToEdit)
@@ -458,6 +474,8 @@ private fun SecondLine(state: TracksState, chosen: ChosenNotes? = null, draggedB
         listOfNotNull(phrase(Phrases.tracksExportedAs, exported), turnedDown).joinToString(" ")
     } else if (turnedDown != null) {
         turnedDown
+    } else if (repeat != null && track != null) {
+        repeatText(track, repeat)
     } else if (selection != null && track != null) {
         val first = track.ticksAt(selection.first)
         val end = track.ticksAt(selection.end)
@@ -466,7 +484,7 @@ private fun SecondLine(state: TracksState, chosen: ChosenNotes? = null, draggedB
         phrase(Phrases.autotuneFewClearNotes)
     } else {
         // The hint of the autotune takes the place of the project's name, when there is nothing to save.
-        val ofAutotune = if (state.autotuneOpen && track?.autotune?.on != true) {
+        val ofAutotune = if (state.tool == Tool.Autotune && track?.autotune?.on != true) {
             Phrases.autotuneOffHint
         } else {
             Phrases.autotuneNotesHint.takeIf { state.notesShown }
@@ -484,6 +502,19 @@ private fun SecondLine(state: TracksState, chosen: ChosenNotes? = null, draggedB
         style = secondLineStyle(),
         color = color,
     )
+}
+
+/** How many copies there are and how much longer they make the track, or that there is no room for one. */
+private fun repeatText(track: Track, repeat: RepeatState): String {
+    if (repeat.most == 0) {
+        return phrase(Phrases.repeatNoRoom)
+    }
+    val more = TimeLine.text(track.ticks(repeat.copies * repeat.every))
+    return if (repeat.copies == 1) {
+        phrase(Phrases.repeatOneMore, more)
+    } else {
+        phrase(Phrases.repeatMore, repeat.copies, more)
+    }
 }
 
 private fun Modifier.secondLine(): Modifier =

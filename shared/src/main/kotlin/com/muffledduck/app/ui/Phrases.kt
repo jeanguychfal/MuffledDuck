@@ -333,4 +333,23 @@ object Phrases {
 
     /** The large view with the notes, as "Waveform, %1\$s long". */
     val autotuneNotesLabel = Phrase("Notes, %1\$s long")
+
+    // The tools of a track (008). "Done" and "Unselect" are above.
+    val tools = Phrase("Tools")
+    val toolsAutotuneOn = Phrase("Autotune \u00b7 on")
+    val toolsRepeat = Phrase("Repeat")
+    val repeatCopies = Phrase("Copies")
+    val repeatEvery = Phrase("One every")
+    val repeatOneMore = Phrase("1 copy, %1\$s more")
+    val repeatMore = Phrase("%1\$d copies, %2\$s more")
+    val repeatNoRoom = Phrase("No room: a track ends at 31 minutes at the latest.")
+
+    // Spoken only.
+    val toolsOf = Phrase("Tools for %1\$s")
+    val repeatCopiesSpoken = Phrase("Copies, %1\$d")
+    val repeatCopyLess = Phrase("One copy less")
+    val repeatCopyMore = Phrase("One copy more")
+    val repeatEveryChange = Phrase("One every %1\$s, change")
+    val repeatEveryShorter = Phrase("One every, shorter")
+    val repeatEveryLonger = Phrase("One every, longer")
 }

@@ -194,6 +194,12 @@ class ProjectCrashTest {
         waiting = ProjectDocument("w", 1, 0, emptyList(), emptyList(), project = "Jam"),
     )
 
+    private val deleteAsSaved = Scenario({ world ->
+        jam(world)
+        val action: (ProjectStore) -> Unit = { it.delete("Jam") }
+        action
+    })
+
     private var worlds = 0
 
     private fun world() = ProjectWorld(temporary.newFolder("world${worlds++}"))
@@ -423,6 +429,12 @@ class ProjectCrashTest {
 
     @Test
     fun aFailureInAFirstSaveIntoAnEmptyFolderOfAnotherCase() = everyFailure(intoAnEmptyFolder)
+
+    @Test
+    fun aDeleteBesideAnotherCase() = everyStop(deleteAsSaved)
+
+    @Test
+    fun aFailureInADeleteBesideAnotherCase() = everyFailure(deleteAsSaved)
 
     @Test
     fun aFailureInAFirstSave() = everyFailure(firstSave)

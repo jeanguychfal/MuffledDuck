@@ -1,0 +1,233 @@
+#include "SpliceFinder.hpp"
+
+#include "PaddedSound.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdlib>
+
+namespace muffledduck::tempo {
+namespace {
+
+constexpr double kBoundSeconds = 0.0125;
+constexpr double kLongestFadeSeconds = 0.030;
+constexpr double kFadeShare = 0.45;  ///< Of the error allowed, that the sound may drift during a fade.
+constexpr double kShortestSeconds = 0.004;
+constexpr double kGapFades = 1.1;
+constexpr double kStepSeconds = 0.010;
+constexpr double kWindowSeconds = 0.024;
+constexpr double kSearchSeconds = 4.0;
+constexpr double kLevelSeconds = 2.0;
+constexpr double kBeforeAttackSeconds = 0.002;
+constexpr double kAfterAttackSeconds = 0.004;
+constexpr double kBalanceCost = 0.5;
+constexpr double kQuietCost = 0.1;
+constexpr double kShortJumpCost = 0.05;
+constexpr double kAttackCost = 4.0;
+constexpr double kLateAttackCost = 2.0;
+constexpr double kTiny = 1e-9;
+
+}  // namespace
+
+SpliceFinder::SpliceFinder(core::ISampleSource& sound, std::uint32_t sampleRate, std::uint32_t tempo,
+                           std::uint64_t numResult)
+    : m_sound(sound),
+      m_reduced(sound, sampleRate),
+      m_attacks(sound, sampleRate),
+      m_sampleRate(sampleRate),
+      m_numResult(static_cast<std::int64_t>(numResult)),
+      m_sign(tempo > kSameTempo ? 1 : -1),
+      m_slope(std::abs(static_cast<std::int64_t>(tempo) - static_cast<std::int64_t>(kSameTempo))),
+      m_bound(kBoundSeconds * sampleRate) {
+    double fade = kLongestFadeSeconds * sampleRate;
+    if (m_slope > 0) {
+        fade = std::min(fade, kFadeShare * m_bound * kSameTempo / static_cast<double>(m_slope));
+    }
+    m_fade = roundToFrames(fade);
+    m_gap = std::max<std::int64_t>(roundToFrames(kGapFades * static_cast<double>(m_fade)),
+                                   roundToFrames(kShortestSeconds * sampleRate));
+    m_step = roundToFrames(kStepSeconds * sampleRate);
+    m_window = roundToFrames(kWindowSeconds * sampleRate / m_reduced.decimation());
+    m_fullWindow = roundToFrames(kWindowSeconds * sampleRate);
+}
+
+double SpliceFinder::errorAt(std::int64_t shift, std::int64_t at) const noexcept {
+    return static_cast<double>(m_sign * shift) - static_cast<double>(m_slope) * static_cast<double>(at) / kSameTempo;
+}
+
+std::optional<Splice> SpliceFinder::next(const std::optional<Splice>& previous) {
+    if (m_slope == 0) {
+        return std::nullopt;
+    }
+    const std::int64_t shift = previous ? previous->shift : 0;
+    const std::int64_t start = previous ? static_cast<std::int64_t>(previous->at) + m_fade / 2 + m_gap : m_gap;
+    // The last frame where the error is not below -E, in whole numbers: E * 10000 = 125 * rate.
+    const std::int64_t deadline = floorDivide(
+        m_sign * shift * static_cast<std::int64_t>(kSameTempo) + 125 * static_cast<std::int64_t>(m_sampleRate),
+        m_slope);
+    if (deadline >= m_numResult) {
+        return std::nullopt;
+    }
+    const std::int64_t last = std::max(deadline, start);
+    if (last >= m_numResult) {
+        return std::nullopt;
+    }
+    const std::int64_t from = std::max(start, last - roundToFrames(kSearchSeconds * m_sampleRate));
+    std::optional<Candidate> best = search(from, last, shift);
+    if (best) {
+        return refine(*best, shift);
+    }
+    Candidate fallback;
+    fallback.at = last;
+    fallback.jump = roundToFrames(m_bound);
+    fallback.lowest = fallback.jump;
+    fallback.highest = fallback.jump;
+    return refine(fallback, shift);
+}
+
+std::optional<SpliceFinder::Candidate> SpliceFinder::search(std::int64_t from, std::int64_t deadline,
+                                                            std::int64_t shift) {
+    const std::int64_t decimation = m_reduced.decimation();
+    // The longest jump is that at the deadline, and a window reaches half its length further.
+    const std::int64_t longest = roundToFrames(std::max(0.0, m_bound - errorAt(shift, deadline)));
+    const std::int64_t reach = longest / decimation + m_window + 2;
+    const std::int64_t level = roundToFrames(kLevelSeconds * m_sampleRate / static_cast<double>(decimation));
+    const std::int64_t levelEnd = std::max<std::int64_t>(0, floorDivide(deadline + shift, decimation));
+    const std::int64_t first =
+        std::min(floorDivide(from + shift, decimation) - reach, std::max<std::int64_t>(0, levelEnd - level));
+    const std::int64_t end = std::max(floorDivide(deadline + shift, decimation) + reach, levelEnd);
+    m_samples = m_reduced.range(first, end);
+    m_samplesFirst = first;
+    m_energies.assign(static_cast<std::size_t>(end - first), -1.0);
+    m_attacks.from(from + shift - roundToFrames(0.1 * m_sampleRate));
+
+    const double levelMean = levelBefore(deadline, shift);
+    std::optional<Candidate> best;
+    for (std::int64_t at = from; at <= deadline; at += m_step) {
+        searchAt(at, shift, levelMean, best);
+    }
+    return best;
+}
+
+/// The mean square of the reduced sound over the 2 s before the deadline.
+double SpliceFinder::levelBefore(std::int64_t deadline, std::int64_t shift) {
+    const std::int64_t decimation = m_reduced.decimation();
+    const std::int64_t length = roundToFrames(kLevelSeconds * m_sampleRate / static_cast<double>(decimation));
+    const std::int64_t end = std::max<std::int64_t>(0, floorDivide(deadline + shift, decimation));
+    const std::int64_t first = std::max<std::int64_t>(0, end - length);
+    double sum = 0.0;
+    for (std::int64_t k = first; k < end; ++k) {
+        const double sample = m_samples[k - m_samplesFirst];
+        sum += sample * sample;
+    }
+    return end > first ? sum / static_cast<double>(end - first) : 0.0;
+}
+
+double SpliceFinder::windowEnergy(std::int64_t start) {
+    double& energy = m_energies[static_cast<std::size_t>(start - m_samplesFirst)];
+    if (energy < 0.0) {
+        const float* samples = m_samples + (start - m_samplesFirst);
+        energy = dotProduct(samples, samples, static_cast<std::size_t>(m_window));
+    }
+    return energy;
+}
+
+void SpliceFinder::searchAt(std::int64_t at, std::int64_t shift, double levelMean, std::optional<Candidate>& best) {
+    const std::int64_t decimation = m_reduced.decimation();
+    const double error = errorAt(shift, at);
+    const double nextStart = static_cast<double>(m_fade) * 0.5 + static_cast<double>(m_gap);
+    const double slope = static_cast<double>(m_slope) / kSameTempo;
+    Candidate candidate;
+    candidate.at = at;
+    candidate.lowest = static_cast<std::int64_t>(
+        std::ceil(std::max(kShortestSeconds * m_sampleRate, slope * nextStart - m_bound - error)));
+    candidate.highest = static_cast<std::int64_t>(std::floor(m_bound - error));
+    const std::int64_t shortest = (candidate.lowest + decimation - 1) / decimation;
+    const std::int64_t longest = floorDivide(candidate.highest, decimation);
+    if (shortest > longest) {
+        return;
+    }
+
+    const std::int64_t source = at + shift;
+    const std::int64_t from = floorDivide(source, decimation) - m_window / 2;
+    const std::size_t window = static_cast<std::size_t>(m_window);
+    const float* left = m_samples + (from - m_samplesFirst);
+    const double leftEnergy = windowEnergy(from);
+    const double level = std::min(1.0, std::sqrt(leftEnergy / static_cast<double>(m_window) / (levelMean + kTiny)));
+
+    for (std::int64_t jump = shortest; jump <= longest; ++jump) {
+        const std::int64_t to = from + m_sign * jump;
+        const double rightEnergy = windowEnergy(to);
+        const double product = dotProduct(left, m_samples + (to - m_samplesFirst), window);
+        const double alike = (product + kTiny) / std::sqrt((leftEnergy + kTiny) * (rightEnergy + kTiny));
+        const double unbalance = std::fabs(leftEnergy - rightEnergy) / (leftEnergy + rightEnergy + kTiny);
+        candidate.jump = jump * decimation;
+        candidate.cost = (1.0 - alike + kBalanceCost * unbalance) * (kQuietCost + level) +
+                         kShortJumpCost * (m_bound - error - static_cast<double>(candidate.jump)) / (2.0 * m_bound);
+        if (best && candidate.cost >= best->cost) {
+            continue;
+        }
+        candidate.cost += attackCost(candidate, shift, error);
+        if (!best || candidate.cost < best->cost) {
+            best = candidate;
+        }
+    }
+}
+
+/// What a jump costs because of the attacks: much for one that is lost or doubled, and some for one that comes late.
+double SpliceFinder::attackCost(const Candidate& candidate, std::int64_t shift, double error) {
+    const std::int64_t a = candidate.at + shift;
+    const std::int64_t b = a + m_sign * candidate.jump;
+    const std::int64_t first = std::min(a, b) - m_fade / 2 - roundToFrames(kBeforeAttackSeconds * m_sampleRate);
+    const std::int64_t last = std::max(a, b) + m_fade / 2 + roundToFrames(kAfterAttackSeconds * m_sampleRate);
+    double cost = m_attacks.anyIn(first, last) ? kAttackCost : 0.0;
+
+    const std::int64_t newShift = shift + m_sign * candidate.jump;
+    const double slope = static_cast<double>(m_slope) / kSameTempo;
+    const double jumped = error + static_cast<double>(candidate.jump);
+    // An attack after this frame is heard when the error is -E or below.
+    const std::int64_t limit =
+        candidate.at + newShift + static_cast<std::int64_t>(std::floor((jumped + m_bound) / slope));
+    const std::optional<std::int64_t> attack = m_attacks.firstAfter(last, limit);
+    if (attack) {
+        const double late = jumped - slope * static_cast<double>(*attack - newShift - candidate.at);
+        if (late > -m_bound) {
+            cost += kLateAttackCost * (late / m_bound) * (late / m_bound);
+        }
+    }
+    return cost;
+}
+
+float SpliceFinder::matchOf(const float* a, const float* b) const noexcept {
+    const std::size_t size = static_cast<std::size_t>(m_fullWindow);
+    const double product = dotProduct(a, b, size);
+    const double energies =
+        (static_cast<double>(dotProduct(a, a, size)) + kTiny) * (static_cast<double>(dotProduct(b, b, size)) + kTiny);
+    return static_cast<float>((product + kTiny) / std::sqrt(energies));
+}
+
+Splice SpliceFinder::refine(const Candidate& candidate, std::int64_t shift) {
+    const std::int64_t decimation = m_reduced.decimation();
+    const std::int64_t shortest = std::max(candidate.lowest, candidate.jump - decimation);
+    const std::int64_t longest = std::max(shortest, std::min(candidate.highest, candidate.jump + decimation));
+    const std::int64_t from = candidate.at + shift - m_fullWindow / 2;
+
+    m_from.resize(static_cast<std::size_t>(m_fullWindow));
+    readPadded(m_sound, from, m_from);
+    const std::int64_t toFirst = from + std::min(m_sign * shortest, m_sign * longest);
+    m_to.resize(static_cast<std::size_t>(m_fullWindow + longest - shortest));
+    readPadded(m_sound, toFirst, m_to);
+
+    std::int64_t bestJump = shortest;
+    float bestMatch = -2.0f;
+    for (std::int64_t jump = shortest; jump <= longest; ++jump) {
+        const float match = matchOf(m_from.data(), m_to.data() + (from + m_sign * jump - toFirst));
+        if (match > bestMatch) {
+            bestMatch = match;
+            bestJump = jump;
+        }
+    }
+    return {static_cast<std::uint64_t>(candidate.at), shift + m_sign * bestJump, std::clamp(bestMatch, 0.0f, 1.0f)};
+}
+
+}  // namespace muffledduck::tempo

@@ -300,7 +300,8 @@ TEST(PitchAnalysis, CountsEachFrameOfSoundForTheTimeFromItToTheNext) {
     // At 8050 Hz a frame is 81 samples, not 10 ms: 10 s of a tone are 994 frames of it.
     std::vector<float> samples(80500);
     for (std::size_t n = 0; n < samples.size(); ++n) {
-        samples[n] = static_cast<float>(0.2 * std::sin(2.0 * std::numbers::pi * 200.0 * static_cast<double>(n) / 8050.0));
+        samples[n] =
+            static_cast<float>(0.2 * std::sin(2.0 * std::numbers::pi * 200.0 * static_cast<double>(n) / 8050.0));
     }
     EXPECT_NEAR(analyze(std::move(samples), 8050).soundSeconds, 994 * 81 / 8050.0, 1e-9);
 }

@@ -192,8 +192,8 @@ double width(const std::vector<float>& samples, double midi, double from, double
 // AC5.
 TEST(TunedSource, KeepsTheWidthOfAVibratoThatIsOnlyMoved) {
     for (const Vibrato& vibrato : vibratos()) {
-        SCOPED_TRACE(testing::Message()
-                     << "sound " << vibrato.sound << ", " << vibrato.cents << " cents, " << vibrato.hz << " Hz");
+        SCOPED_TRACE(testing::Message() << "sound " << vibrato.sound << ", " << vibrato.cents << " cents, "
+                                        << vibrato.hz << " Hz");
         ASSERT_EQ(vibrato.map.notes.size(), 1u);
         const std::vector<float> out = tune(vibrato.samples, vibrato.map, nearest(vibrato.map));
         const double ratio = width(out, 57.0, 0.4, 1.9) / width(vibrato.samples, 57.35, 0.4, 1.9);
@@ -209,8 +209,8 @@ TEST(TunedSource, KeepsTheWidthOfAVibratoThatIsOnlyMoved) {
 // AC6.
 TEST(TunedSource, FlattensAVibrato) {
     for (const Vibrato& vibrato : vibratos()) {
-        SCOPED_TRACE(testing::Message()
-                     << "sound " << vibrato.sound << ", " << vibrato.cents << " cents, " << vibrato.hz << " Hz");
+        SCOPED_TRACE(testing::Message() << "sound " << vibrato.sound << ", " << vibrato.cents << " cents, "
+                                        << vibrato.hz << " Hz");
         const std::vector<float> out = tune(vibrato.samples, vibrato.map, nearest(vibrato.map, 0.0, 1.0f));
         const double limit = vibrato.cents > 60.0 ? 10.0 : 6.0;
         for (const PitchReading& reading : measurePitch(out, 44100.0, 57.0, 0.4, 1.9)) {
@@ -220,9 +220,7 @@ TEST(TunedSource, FlattensAVibrato) {
 }
 
 /// Three joined notes, off by 30, 20 and 10 cents.
-std::vector<MelodyNote> threeNotes() {
-    return {{0.2, 0.8, 57.3}, {0.8, 1.4, 59.2}, {1.4, 2.0, 61.1}};
-}
+std::vector<MelodyNote> threeNotes() { return {{0.2, 0.8, 57.3}, {0.8, 1.4, 59.2}, {1.4, 2.0, 61.1}}; }
 
 // AC27, at the three ways a strength moves the notes that are not moved by hand.
 TEST(TunedSource, MovesOneNoteByHandAndLeavesTheOthers) {
@@ -390,7 +388,7 @@ TEST(TunedSource, KeepsTheFormantsTheLevelAndNoClickOfAVoice) {
     const VoiceSettings settings{.jitter = 0.002, .breath = 0.001};
     const std::array<MelodyNote, 1> buzz{{{0.05, 3.0, 69.0 + 12.0 * std::log2(40.0 / 440.0)}}};
     const std::vector<Harmonic> reference =
-        harmonics(muffledduck::test::synthVoice(buzz, kRate, 3.1, VoiceSettings{.jitter = 0.0, .breath = 0.0}), kRate, 40.0, 0.3, 2.8);
+        harmonics(muffledduck::test::synthVoice(buzz, kRate, 3.1, settings), kRate, 40.0, 0.3, 2.8);
     for (const double midi : {43.0, 46.4, 49.8, 53.2, 56.6, 60.0}) {
         const std::array<MelodyNote, 1> notes{{{0.1, 1.6, midi}}};
         const std::vector<float> samples = muffledduck::test::synthVoice(notes, kRate, 1.8, settings);
@@ -510,8 +508,8 @@ TEST(TunedSource, GivesTheSameSamplesInAnyBlocksAndAnyOrder) {
                 SCOPED_TRACE(testing::Message() << "sound " << s << ", by " << by << ", blocks of " << block);
                 std::vector<float> forwards(samples.size(), 9.0f);
                 for (std::size_t first = 0; first < forwards.size(); first += block) {
-                    source.read(first, std::span<float>(forwards).subspan(
-                                           first, std::min(block, forwards.size() - first)));
+                    source.read(first,
+                                std::span<float>(forwards).subspan(first, std::min(block, forwards.size() - first)));
                 }
                 EXPECT_EQ(forwards, whole);
                 std::vector<float> backwards(samples.size(), 9.0f);
@@ -730,8 +728,7 @@ TEST(TunedSource, ReadsBetweenTheFramesOfTheRecording) {
         samples[n] = static_cast<float>(x(static_cast<double>(n)));
     }
     const double semitones = static_cast<float>(semitonesForPeriod(83.3));
-    const std::vector<float> out =
-        tune(samples, map, std::array{NoteMove{static_cast<float>(semitones), 0.0f}});
+    const std::vector<float> out = tune(samples, map, std::array{NoteMove{static_cast<float>(semitones), 0.0f}});
     // 256 fractions of a frame: at 0.3 cycles each frame, up to 0.002 of error.
     expectGrains(out, kPeriod * std::exp2(-semitones / 12.0), x, 0.0025);
 }
@@ -763,8 +760,7 @@ TEST(TunedSource, InterpolatesWithSixteenPointsInAKaiserWindowAt256Fractions) {
     samples[kImpulse] = 1.0f;
     const double semitones = static_cast<float>(semitonesForPeriod(90.3));
     const double period = kPeriod * std::exp2(-semitones / 12.0);
-    const std::vector<float> out =
-        tune(samples, map, std::array{NoteMove{static_cast<float>(semitones), 0.0f}});
+    const std::vector<float> out = tune(samples, map, std::array{NoteMove{static_cast<float>(semitones), 0.0f}});
     // The grain at 1000 + period takes the mark 1100: it is heard `shift` frames later, and whole for 0.3 period.
     const double at = 1000.0 + period;
     const double shift = std::round((at - 1100.0) * 256.0) / 256.0;
@@ -902,9 +898,9 @@ TEST(TunedSource, RefusesAMoveAbove12SemitonesAndAFlattenOutside0To1) {
     constexpr float kInfinity = std::numeric_limits<float>::infinity();
     constexpr float kNan = std::numeric_limits<float>::quiet_NaN();
     const PitchMap map = handMap({5, 5});
-    for (const NoteMove move : {NoteMove{12.01f, 0.0f}, NoteMove{-12.01f, 0.0f}, NoteMove{kInfinity, 0.0f},
-                                NoteMove{kNan, 0.0f}, NoteMove{0.0f, -0.01f}, NoteMove{0.0f, 1.01f},
-                                NoteMove{0.0f, kNan}, NoteMove{0.0f, kInfinity}}) {
+    for (const NoteMove move :
+         {NoteMove{12.01f, 0.0f}, NoteMove{-12.01f, 0.0f}, NoteMove{kInfinity, 0.0f}, NoteMove{kNan, 0.0f},
+          NoteMove{0.0f, -0.01f}, NoteMove{0.0f, 1.01f}, NoteMove{0.0f, kNan}, NoteMove{0.0f, kInfinity}}) {
         SCOPED_TRACE(testing::Message() << move.semitones << ", " << move.flatten);
         expectRefused(map, {{}, move});
     }

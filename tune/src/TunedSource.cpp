@@ -128,9 +128,8 @@ TunedSource::TunedSource(std::unique_ptr<core::ISampleSource> sound, const Pitch
 void TunedSource::planPhrase(const PitchMap& map, std::span<const NoteMove> moves, std::size_t firstNote,
                              std::size_t endNote) {
     const bool moved = std::any_of(moves.begin() + static_cast<std::ptrdiff_t>(firstNote),
-                                   moves.begin() + static_cast<std::ptrdiff_t>(endNote), [](const NoteMove& move) {
-                                       return move.semitones != 0.0f || move.flatten != 0.0f;
-                                   });
+                                   moves.begin() + static_cast<std::ptrdiff_t>(endNote),
+                                   [](const NoteMove& move) { return move.semitones != 0.0f || move.flatten != 0.0f; });
     const std::size_t firstMark = map.notes[firstNote].firstMark;
     const std::size_t count = map.notes[endNote - 1].endMark - firstMark;
     if (!moved || count < 2) {

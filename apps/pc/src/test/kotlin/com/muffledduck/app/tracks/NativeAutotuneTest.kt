@@ -368,8 +368,9 @@ class NativeAutotuneTest {
         val lines = nativeLines()
         assertEquals(lines.toString(), 7, lines.size)
         assertEquals(List(2) { "error: search refused: std::invalid_argument" }, lines.take(2))
-        assertTrue(lines.toString(), lines.drop(2).all { it.startsWith("error: notes cannot be searched: ") })
-        assertEquals("error: notes cannot be searched: WavError", lines.last())
+        // On Windows the message of the error cannot hold such a path, and another class is thrown.
+        val classes = setOf("WavError", "std::system_error").map { "error: notes cannot be searched: $it" }
+        assertTrue(lines.toString(), lines.drop(2).all { it in classes })
         assertTrue(lines.toString(), lines.none { "Répétition" in it || temporary.root.path in it })
         assertNotOpen(sound.file)
     }

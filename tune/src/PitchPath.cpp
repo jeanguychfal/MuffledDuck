@@ -21,6 +21,7 @@ constexpr double kNoNoteCost = 0.45;
 constexpr double kVoicingCost = 0.15;
 constexpr std::size_t kMaxGapFrames = 6;
 constexpr float kGapMax = 0.7f;
+constexpr float kGapMaxRatio = 2.5f;  ///< Between the periods on both sides of a gap.
 
 [[nodiscard]] std::vector<float> makeLowPass(std::uint32_t decimation) {
     const int half = static_cast<int>(kHalfTaps * decimation);
@@ -227,7 +228,9 @@ void fillShortGaps(std::span<PathFrame> frames) noexcept {
             ++end;
         }
         const std::size_t count = end - first;
-        if (close && end < frames.size() && count <= kMaxGapFrames) {
+        if (close && end < frames.size() && count <= kMaxGapFrames &&
+            std::max(frames[first - 1].period, frames[end].period) <=
+                kGapMaxRatio * std::min(frames[first - 1].period, frames[end].period)) {
             const double before = frames[first - 1].period;
             const double ratio = frames[end].period / before;
             for (std::size_t i = 1; i <= count; ++i) {

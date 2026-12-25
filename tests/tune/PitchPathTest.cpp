@@ -1,3 +1,4 @@
+#include "PeriodMarks.hpp"
 #include "PitchPath.hpp"
 
 #include "support/MelodySynth.hpp"
@@ -171,16 +172,24 @@ TEST(PitchPath, FillsNoGapBeforeTheFirstNoteOrAfterTheLast) {
     EXPECT_EQ(frames[4].period, 0.0f);
 }
 
-/// The number of runs of frames with a period.
-std::size_t countRuns(const Path& path) {
-    std::size_t runs = 0;
-    for (std::size_t k = 0; k < path.frames.size(); ++k) {
-        if (path.frames[k].period > 0.0f && (k == 0 || path.frames[k - 1].period <= 0.0f)) {
-            ++runs;
+TEST(PitchPath, FillsNoGapBetweenPeriodsMoreThanTwoAndAHalfTimesApart) {
+    for (const auto& [other, filled] : {std::pair{250.0f, true}, std::pair{251.0f, false}}) {
+        for (const bool shorterAfter : {false, true}) {
+            std::vector<PathFrame> frames = withGap(2, 0.1f);
+            for (std::size_t k = 0; k < 3; ++k) {
+                frames[k].period = shorterAfter ? other : 100.0f;
+                frames[5 + k].period = shorterAfter ? 100.0f : other;
+            }
+            fillShortGaps(frames);
+            for (const std::size_t k : {3u, 4u}) {
+                EXPECT_EQ(frames[k].period > 0.0f, filled) << other << ", " << shorterAfter << ", " << k;
+            }
         }
     }
-    return runs;
 }
+
+/// The number of runs that are marked. Shorter ones, such as the ringing of a formant after a note, make no phrase.
+std::size_t countRuns(const Path& path) { return muffledduck::tune::findRuns(path.frames).size(); }
 
 /// A major scale of 8 notes of 0.3 s, 10 to 40 cents off, with `gap` seconds between them.
 std::vector<MelodyNote> scale(double first, double gap) {

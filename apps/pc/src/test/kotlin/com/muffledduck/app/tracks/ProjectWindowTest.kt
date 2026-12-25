@@ -1095,6 +1095,68 @@ class ProjectWindowTest {
         assertTrue("${engine.reads}", engine.reads.none { it.file == file })
     }
 
+    /** A link or a missing sound that no track of the project uses is in the picker all the same. */
+    @Test
+    fun anUnusedSoundThatCannotBeOpenedIsNotOpenedFromThePicker() {
+        savedJam()
+        openProject()
+        tracks.remove(state.tracks[1].id)
+        save()
+        leave()
+        val file = File(File(projects, "Jam"), "$SAX.wav")
+        file.delete()
+        openProject()
+        assertTrue("no track uses it", state.cannotOpen.isEmpty())
+        engine.reads.clear()
+        // Whatever is at its name by now is not opened: it was not looked at.
+        FakeRecorderEngine.writeWav(file, 10_000)
+        add(state.projectSounds[1])
+        assertEquals(1, state.tracks.size)
+        assertEquals(listOf(SAX), state.cannotOpen)
+        assertTrue("${engine.reads}", engine.reads.none { it.file == file })
+    }
+
+    @Test
+    fun aSoundThatCannotBeOpenedStaysSoAfterSaveAs() {
+        savedJam()
+        File(File(projects, "Jam"), "$SAX.wav").delete()
+        openProject()
+        saveAs("Jam bis")
+        assertEquals("Jam bis", state.project)
+        engine.reads.clear()
+        tracks.choose(state.tracks[1].id)
+        tracks.setOnly(true)
+        tracks.play()
+        run()
+        assertEquals(TracksProblem.SoundGone(SAX), state.problem)
+        assertFalse(state.playing)
+    }
+
+    @Test
+    fun aTakeDuringASaveKeepsTheWindowThatWasToClose() {
+        open()
+        change()
+        leave()
+        answer(Answer.Save)
+        tracks.saveNamed("Jam")
+        record.record()
+        run()
+        record.stop()
+        run()
+        assertEquals("Jam", state.project)
+        assertEquals(1, state.tracks.size)
+    }
+
+    /** Nothing that the store should not throw leaves the window waiting for ever. */
+    @Test
+    fun aReadingThatThrowsEndsTheOpening() {
+        savedJam()
+        engine.onRead = { error("broken") }
+        openProject()
+        assertFalse(state.opening)
+        assertEquals(listOf("Jam"), state.cannotOpen)
+    }
+
     @Test
     fun aProjectThatIsGoneNewerOrDamagedSaysSoAndTheListIsReadAgain() {
         savedJam()

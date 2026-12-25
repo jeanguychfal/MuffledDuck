@@ -89,7 +89,7 @@ class ProjectFiles internal constructor(
     internal fun awaitWritten(limitMs: Long): Boolean = safety?.awaitWritten(limitMs) ?: true
 
     /** At the app's start, once: reads the safety copy, recovers the projects, lists them. */
-    internal fun readAtStart(): ProjectsAtStart {
+    internal fun readAtStart(): ProjectsAtStart? = attempt("start", null) {
         val copy = safety?.readAtStart()
         val outdated = copy != null && store.isOutdated(copy)
         val document = copy.takeUnless { outdated }
@@ -98,7 +98,7 @@ class ProjectFiles internal constructor(
             val name = work.project ?: work.sounds[work.tracks[0].sound].name
             Waiting(name, work.tracks.size, work)
         }
-        return ProjectsAtStart(store.list(), found, outdated)
+        ProjectsAtStart(store.list(), found, outdated)
     }
 
     /** Main thread, with what [readAtStart] found. */
@@ -126,14 +126,18 @@ class ProjectFiles internal constructor(
      * another rate or length than in the project file is never opened: its track is flat. Null: [wanted] said no
      * between two tracks.
      */
-    internal fun open(name: String, engine: TrackEngine, wanted: () -> Boolean): ProjectOpening? {
+    internal fun open(name: String, engine: TrackEngine, wanted: () -> Boolean): ProjectOpening? =
+        attempt("open", ProjectOpening.Failed) { opened(name, engine, wanted) }
+
+    private fun opened(name: String, engine: TrackEngine, wanted: () -> Boolean): ProjectOpening? {
         val read = when (val opened = store.open(name)) {
             is OpenedProject.Read -> opened
             OpenedProject.Newer -> return ProjectOpening.Newer
             is OpenedProject.Damaged, OpenedProject.Gone -> return ProjectOpening.Failed
         }
         val shapes = mutableMapOf<Int, FloatArray>()
-        val unopened = mutableSetOf<File>()
+        // Those that no track uses too: they are in the picker.
+        val unopened = read.sounds.filter { it.durationMs == null }.mapTo(mutableSetOf()) { it.file }
         val cannotOpen = mutableListOf<String>()
         val tracks = read.document.tracks.mapIndexed { index, saved ->
             if (!wanted()) {
@@ -161,12 +165,12 @@ class ProjectFiles internal constructor(
     }
 
     internal fun save(request: SaveRequest, onPercent: (Int) -> Unit): SaveResult {
-        val outcome = attempt("save") { store.save(request, onPercent) } ?: SaveOutcome.NotSaved
+        val outcome = attempt("save", SaveOutcome.NotSaved) { store.save(request, onPercent) }
         return SaveResult(outcome, list())
     }
 
     /** Null: it cannot be read. */
-    internal fun list(): List<ProjectEntry>? = attempt("list") { store.list() }
+    internal fun list(): List<ProjectEntry>? = attempt("list", null) { store.list() }
 
     /**
      * After a window has closed: deletes the leftovers of the projects [names] that it saved or continued. Only once
@@ -182,17 +186,17 @@ class ProjectFiles internal constructor(
             log("tracks: not tidied, the safety copy is not written")
             return null
         }
-        free.forEach { name -> attempt("tidy") { store.tidy(name) } }
+        free.forEach { name -> attempt("tidy", Unit) { store.tidy(name) } }
         return list()
     }
 
-    /** Null, with a log line, if [block] throws what the store should not: the window must not stay as it is. */
-    private fun <T> attempt(what: String, block: () -> T): T? =
+    /** [otherwise], with a log line, if [block] throws what it should not: the window must not stay as it is. */
+    private fun <T> attempt(what: String, otherwise: T, block: () -> T): T =
         try {
             block()
         } catch (e: Exception) {
             // Only the class: the message can hold a path.
             log("tracks: $what failed: ${e.javaClass.simpleName}")
-            null
+            otherwise
         }
 }

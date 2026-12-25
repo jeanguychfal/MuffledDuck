@@ -695,7 +695,7 @@ class TracksController(
         }
         val moved = work.afterSave(request, outcome, history)
         player.moved(moved.files)
-        unopened = unopened.map { moved.files[it]?.file ?: it }.toSet()
+        unopened = unopened + unopened.mapNotNull { moved.files[it]?.file }
         _state.value = s.copy(
             tracks = moved.tracks,
             project = work.name,

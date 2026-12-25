@@ -8,7 +8,8 @@ Status: plan v1 (real-time tuner and live spectrum) implemented. The plan and it
 ```
 Front ends  apps/cli (pitch, tuner)  ·  apps/desktop (ImGui)  ·  android/ and apps/pc (Compose + JNI)
                   │
-Bridge      bridge/  TunerHost · ToneRenderer · ClipRenderer · readTrack · SoundImport · MixWriter, behind the JNI of the two Compose apps
+Bridge      bridge/  TunerHost · ToneRenderer · ClipRenderer · readTrack · SoundImport · MixWriter · PitchFinder,
+                  │  behind the JNI of the two Compose apps
                   │ read results: TunerReading, SpectrumSnapshot · send commands
 Engine      engine/  AnalysisEngine (ring buffer, analysis thread, triple buffers) · TunerService
                   │ audio::IAudioSink / IAudioSource
@@ -22,6 +23,7 @@ Analysis    profiles/  guitar · tenor sax (B♭): ranges, windows, transpositio
 Plugins     plugins/gain (future: plugins/<name>)  ── each implements core::IAudioProcessor
 Editing     edit/  editedSound (trim, cut, fades) · EditSession · peaks          (no file, no thread, no UI)
 Mixing      mix/   MixSource (the sum) · ResampledSource (to a higher rate)     (no file, no thread, no UI)
+Autotune    tune/  PitchAnalysis (the notes of a sound) · TunedSource (moves them) (no file, no thread, no UI)
 I/O         io/  WAV read and write, whole or in blocks (WavReader, WavAppender)
                  openSoundFile: WAV, MP3, FLAC, read once (miniaudio; a library of its own, md_io_sound)
 Core        core/  IAudioProcessor · ISampleSource · ProcessorChain · AudioBuffer(View) · LinearSmoother · Decibels
@@ -30,8 +32,8 @@ Core        core/  IAudioProcessor · ISampleSource · ProcessorChain · AudioBu
 
 Dependencies only point **down**. `dsp` and `core` depend on nothing but the C++ standard library;
 `profiles` depends on `dsp`; `engine` on `dsp`, `profiles` and the `audio` interfaces; `edit` and `mix` on
-`core` alone (they read sound through `core::ISampleSource`, which `io::WavReader` behind `bridge::readTrack` and
-`bridge::MixWriter` provides); `bridge` joins them for the apps (`SoundImport` reads an `io::ISoundStream` and writes
+`core` alone, and `tune` on `core` and `dsp` (they read sound through `core::ISampleSource`, which `io::WavReader`
+behind `bridge::readTrack`, `bridge::MixWriter` and `bridge::PitchFinder` provides); `bridge` joins them for the apps (`SoundImport` reads an `io::ISoundStream` and writes
 with `io::WavAppender`, as `MixWriter` does). No library knows about a front end. The engine does not know where audio comes from: the microphone on the
 desktop (miniaudio) and on Android (Oboe) are two small adapters behind `audio::IAudioSource`.
 
@@ -179,8 +181,8 @@ shared file has the right name. The `FileProvider` gives other apps the recordin
 
 ## Editing and mixing
 
-The **Edit** tab is one window: up to 8 recordings as tracks, each edited, placed and balanced, heard together and
-exported as a new recording. Reasons: [ADR 0012](adr/0012-tracks-as-data.md), with what it keeps of
+The **Edit** tab is one window: up to 8 recordings as tracks, each edited, placed, balanced and, if wanted, put in
+tune ([Autotune](#autotune)), heard together and exported as a new recording. Reasons: [ADR 0012](adr/0012-tracks-as-data.md), with what it keeps of
 [0008](adr/0008-edit-library.md) (the edits), [0009](adr/0009-editor-in-the-app.md) (the preview, the waveform),
 [0010](adr/0010-edit-tab-import.md) (the Edit tab and the import) and [0011](adr/0011-mix.md) (the sum).
 
@@ -190,6 +192,9 @@ exported as a new recording. Reasons: [ADR 0012](adr/0012-tracks-as-data.md), wi
 RecordController
   TracksController      the window, once for the app: tracks, selection, cursor, view, one Undo, export (shared/, .../tracks/)
     TimeLine · Placing · TrackHistory · Program     pure: ticks, places, the undo steps, what is heard or written
+    NoteRules           pure: from the notes found and the settings of a track, how far each note moves
+    NoteSearch          finds the notes of a recording, one search at a time
+    PitchEngine         NativePitchEngine: JNI (PitchJni.cpp)
     TrackPlayer         writes the preview and plays it, through the list's PlaybackController
     TrackEngine         NativeTrackEngine: JNI (TrackJni.cpp), a shape or a writing at a time
     RecordingStore      "name.wav.saving", then the rename
@@ -197,17 +202,32 @@ RecordController
 Native   readTrack ─┬─► edit::editedSound ─► io::WavReader
          MixWriter ─┘─► mix::MixSource ─► [mix::ResampledSource]
                     └─► io::WavAppender
+         PitchFinder ─► tune::PitchAnalysis ─► io::WavReader
+         MixWriter puts tune::TunedSource between the file and the edits of a track that is tuned
 Screens  ui/edit/: EditTool is the Edit tab: EditHome (Browse..., the recordings), or the window.
-         ui/tracks/: TracksScreen (TrackLanes, Navigator, TrackWaveform, TrackPanel), TrackPicker, TrackDialogs
+         ui/tracks/: TracksScreen (TrackLanes, Navigator, TrackWaveform, TrackPanel, AutotunePanel), TrackPicker,
+                     TrackDialogs, KeyDialog
 ```
 
-- A track is plain data: its recording, a list of edits with their ranges, start, level, mute. The history holds the
+- A track is plain data: its recording, a list of edits with their ranges, start, level, mute, autotune. The history holds the
   list of tracks before each step. The recordings are never changed and no sound is loaded whole or held open.
 - Time is in ticks, 28 224 000 a second, exact for every usual sample rate. A selection is in frames of its track.
 - What is drawn, heard and exported comes from the same `editedSound`, so they cannot differ.
 - **Nothing is mixed live.** To play, the sound is written to `preview.wav` and given to the player. A change while
   playing writes it again, 300 ms later. **Export** writes the same samples. One track, untouched, plays its file.
 - The mix has the highest rate among its tracks. A sum that passes what 24 bits hold is turned down to 0.99.
+
+### Autotune
+
+Reasons: [ADR 0013](adr/0013-autotune-sound.md) (the sound) and [ADR 0014](adr/0014-autotune-in-the-app.md) (the app).
+
+- Autotune is a setting of the track (on, key, strength, A4), not an edit: the recording is never changed, and every
+  writing works it out again from the recording. It comes before the edits, so their order does not matter.
+- The notes of a recording (`PitchMap`) are found once, the first time a track of it is turned on, and kept by
+  `TracksController` while the file is used. A map of another rate or length than the track's is not used: the file
+  was overwritten outside the app, and is searched again.
+- `NoteRules` gives one move for each note, in Kotlin; the C++ only moves. With no note to move, the program is that
+  of the track without autotune, so the samples are the same.
 
 ### Threads
 
@@ -216,6 +236,10 @@ steps (a change, a pause, a take); an export never is, so **Record** during an e
 closing the PC window, up to its 5 seconds. The main thread decides and publishes `TracksState`; what arrives for a
 window closed meanwhile is ignored. The window belongs to the app, not to a screen: rotating, resizing and changing
 tab lose nothing. It uses no microphone. A take can start while tracks are open: the window waits until it is saved.
+
+The search for notes runs on the thread of the imports (`Dispatchers.IO`), by steps, so that a take or the microphone
+of another tab never waits for it. It goes on in another tab and with the app left; **Done**, the back button, a take
+and closing the window give it up. The screen stays on, and the PC awake, while it runs.
 
 ### Files
 

@@ -1,7 +1,7 @@
 # Testing on a PC
 
 Two parts: [the MuffledDuck app on Windows](#the-muffledduck-app-on-windows), with the checks by hand on the
-PC and on the phone (those of the tracks and of the import apart, for each), then [the developer programs](#developer-programs) (tuner and spectrum).
+PC and on the phone (those of the tracks and of the import apart, for each, and those of the autotune for both), then [the developer programs](#developer-programs) (tuner and spectrum).
 
 ## The MuffledDuck app on Windows
 
@@ -89,6 +89,27 @@ Several tracks:
 - [ ] Make the window narrow and low: every control is still reached, by scrolling where needed.
 - [ ] With tracks of 30 minutes if you have them, **Export**, and close the window at once: at the next start, the
       export is either complete or absent, and no message shows.
+
+### Autotune: checks by hand, on the PC and on the phone
+
+CI proves the autotune on synthetic sounds only: what real sounds become is judged here, by ear. Do them on each, with
+headphones. Have a melody sung, one played on the tenor sax and one on the guitar, one note at a time and a little out
+of tune, and one take of 2 minutes. Have also held notes, about 2 seconds each, sung on "a", "e", "i", "o" and "u",
+each vowel on a low and on a high note.
+
+In the **Edit** tab, open a sound, tap **Autotune**, then **▶**. The strength is 50%. The switch compares with the
+original at the same place.
+
+- [ ] Voice, sax and guitar melody at **50%**: it sounds natural, each note is in tune, vibrato and slides are still
+      there.
+- [ ] The same three at **100%**: it sounds robotic, with flat notes and sudden steps.
+- [ ] At 50% and at 100%, with each of the three: no click, at the start of a note, between two notes and at the end.
+- [ ] Each held vowel, low and high, at 50%, switch on and off: it is still recognized as the same vowel. Write down
+      each one that is not, with its note.
+- [ ] **Waits**, with the 2-minute take: the notes are found in 10 seconds at most, once. After that, **▶** or a
+      change (switch, key, strength) is heard within 3 seconds.
+- [ ] While the notes of the 2-minute take are found, leave the device alone: the screen stays on, and the percentage
+      reaches the end.
 
 ### Import: checks by hand on the PC
 

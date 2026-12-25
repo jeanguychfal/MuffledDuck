@@ -4,7 +4,7 @@
 - **Task branch:** `task/008-sound-tools-08`
 - **ADR:** [0016](../../adr/0016-sound-tools.md), [0017](../../adr/0017-volume-of-sounds.md)
 - **Design:** [008-sound-tools](../../design/008-sound-tools.md)
-- **Needs:** 07
+- **Needs:** 01. It shares no file with 04 and 07, so it does not wait for them
 - **In parallel with:** 09
 
 ## Goal

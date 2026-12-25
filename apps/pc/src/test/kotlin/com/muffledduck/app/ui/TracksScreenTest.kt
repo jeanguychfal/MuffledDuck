@@ -1021,7 +1021,7 @@ class TracksScreenTest {
         val row = node.size.height / 9f
         val slop = node.layoutInfo.viewConfiguration.touchSlop
         val semitone = maxOf(row, with(node.layoutInfo.density) { 16.dp.toPx() })
-        val x = across(240_000 * 480_000 / shown)
+        val x = across(240_000L * 480_000 / shown)
         val bar = Offset(node.boundsInRoot.left + x, node.boundsInRoot.top + 4.5f * row)
         return bar - Offset(0f, semitones * semitone + semitones.sign * slop)
     }

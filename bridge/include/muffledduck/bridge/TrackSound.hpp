@@ -10,7 +10,7 @@
 
 namespace muffledduck::bridge {
 
-inline constexpr double kMaxSoundSeconds = 1860.0;
+inline constexpr double kMaxSoundSeconds = edit::kMaxEditedSeconds;
 inline constexpr std::uint32_t kMinSampleRate = 8000;
 inline constexpr std::uint32_t kMaxSampleRate = 192000;
 inline constexpr std::size_t kFramesPerPeak = 64;

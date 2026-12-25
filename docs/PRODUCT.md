@@ -165,7 +165,9 @@ editing is not good enough today.
 | 1 | Copy a sound | Take one sound, or a selected part of it, and repeat it several times without adding and placing it by hand each time |
 | 2 | Even out the volumes | A track holds loud and quiet sounds. From the waveform, bring them to the same volume: one by one, or all at once |
 | 3 | Change the tempo of a track | Two tracks do not always have the same tempo: slow one down a bit, or make it faster, so that they match |
-| 4 | Adjust the wave | "Eventually": change the shape of the sound directly on the waveform. Later than the others |
+
+**Where the tools are used** (PO, 2026-12-25): on the same graph that shows the envelope of the sound, the large waveform view. Not on a separate screen or
+graph. "Adjust the wave" in the first request meant this; it is not a tool of its own.
 
 As for the other edits: heard at once in the mix, covered by **Undo**, and recordings are never changed.
 
@@ -174,7 +176,6 @@ To settle with the PO before or during the design:
 - **Copies:** one after the other on the same track, or each on a track of its own? Today a track holds one sound, and there are 8 tracks at most.
 - **Tempo:** the PM assumes that the pitch stays the same, so that the tracks stay in tune. Set by hand (a percentage, or a length), or also matched to
   another track by the app? Finding the tempo of a recording is a separate piece of work.
-- **Adjust the wave:** a volume line dragged on the waveform, or redrawing the wave itself? The first is close to part 2.
 
 For the designer and the architect:
 

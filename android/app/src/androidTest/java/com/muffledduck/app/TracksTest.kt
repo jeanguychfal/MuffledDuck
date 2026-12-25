@@ -595,6 +595,8 @@ class TracksTest {
 
             compose.tapOn("tracks_autotune")
             poll("the search under way") { (state().finding ?: 0) > 0 }
+            // The handler of the back button is that of the composition that shows the search.
+            compose.drawFrame()
             device.pressBack()
             waitUntil("the usual panel, the search given up") { !state().autotuneOpen && state().finding == null }
             assertEquals(before, current())

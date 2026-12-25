@@ -82,7 +82,7 @@ Kept by the Production Manager. Status: `Waiting` · `Todo` · `Ready` · `In pr
 | [007-12](007-autotune/12-note-view.md) | 007-autotune | Large view with notes | 007-10 | Merged | [PR 84](https://github.com/jeanguychfal/MuffledDuck/pull/84) |
 | [007-13](007-autotune/13-window-part-2.md) | 007-autotune | The window with notes | 007-11, 007-12 | Merged | [PR 86](https://github.com/jeanguychfal/MuffledDuck/pull/86) |
 | [007-14](007-autotune/14-part-2-complete.md) | 007-autotune | Part 2 complete in both apps | 007-13 | Merged | [PR 88](https://github.com/jeanguychfal/MuffledDuck/pull/88) |
-| [008-01](008-sound-tools/01-repeat-layer.md) | 008-sound-tools | The Repeat edit in the native library | none | Ready | `task/008-sound-tools-01` |
+| [008-01](008-sound-tools/01-repeat-layer.md) | 008-sound-tools | The Repeat edit in the native library | none | In progress | `task/008-sound-tools-01` |
 | [008-02](008-sound-tools/02-data.md) | 008-sound-tools | Repeat as data, and time through copies | none | Merged | `task/008-sound-tools-02` |
 | [008-03](008-sound-tools/03-project-file.md) | 008-sound-tools | Project file, version 3 | 008-02 | Merged | `task/008-sound-tools-03` |
 | [008-04](008-sound-tools/04-bridge.md) | 008-sound-tools | Repeat with the real library | 008-01, 008-02 | Waiting | `task/008-sound-tools-04` |

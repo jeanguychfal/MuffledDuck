@@ -17,6 +17,8 @@ Only these may change, plus the dev log `docs/devlog/008-02.md`. Short names as 
 
 New `S/tracks/Shapes.kt`, `PT/tracks/ShapesTest.kt`; `S/edit/FrameRange.kt`, `S/tracks/{Track,Placing,Program,EditedTime,NoteBars,TrackPlayer}.kt`, `S/tracks/TracksController.kt` (`when`, `timeOf`), `S/ui/tracks/{TrackWaveform,TrackLanes,TrackNotes,TracksScreen}.kt` (only time) and their tests
 
+Added by the PM on 2026-12-25, as the new kind does not compile without them: `S/projects/ProjectText.kt` (its name and its length, not the format of task 03) and `F/fakes/FakeTracks.kt` (its length).
+
 ## To do
 
 Write the tests first: those that the ADR lists for this part, and the criteria below. The ADR has the API, the rules and the thresholds.

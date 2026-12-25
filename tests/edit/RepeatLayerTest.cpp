@@ -142,8 +142,6 @@ protected:
         const std::size_t partFrames = end - first;
         const std::size_t after = length - end;
         const std::size_t gap = every - partFrames;
-        const std::size_t r = std::min(m_h, gap / 2);
-        const std::size_t h = m_h;
         std::vector<float> expected(length + copies * every, 0.0f);
         std::vector<bool> exact(expected.size(), true);
         const auto put = [&expected, &exact](std::size_t n, double sample, bool isExact) {
@@ -162,32 +160,45 @@ protected:
         for (std::size_t n = end; n < length; ++n) {
             put(n + copies * every, original[n], true);
         }
+        // At each joint, with d from the start of the copy: out(d) goes on from the part, in(d) leads to the copy.
+        const std::int64_t h = static_cast<std::int64_t>(m_h);
+        const std::int64_t g = static_cast<std::int64_t>(gap);
+        const std::int64_t a = std::min(h, static_cast<std::int64_t>(after));
+        const std::int64_t b = std::min(h, static_cast<std::int64_t>(first));
+        const std::int64_t shared = a + b - g;  // n
+        const auto out = [&original, end, g](std::int64_t d) {
+            return static_cast<double>(original[static_cast<std::size_t>(static_cast<std::int64_t>(end) + g + d)]);
+        };
+        const auto in = [&original, first](std::int64_t d) {
+            return static_cast<double>(original[static_cast<std::size_t>(static_cast<std::int64_t>(first) + d)]);
+        };
         for (std::size_t k = 1; k <= copies; ++k) {
-            const std::size_t joint = first + k * every;
-            const std::size_t partEnd = joint - gap;  // of the part before this copy
-            if (gap == 0 && first >= h) {
-                const std::size_t a = std::min(h, after);
-                for (std::size_t i = 0; i < h + a; ++i) {
-                    const double w = (static_cast<double>(i) + 0.5) / static_cast<double>(h + a);
-                    put(joint - h + i, (1.0 - w) * original[end - h + i] + w * original[first - h + i], false);
+            const std::int64_t joint = static_cast<std::int64_t>(first + k * every);
+            const auto at = [joint](std::int64_t d) { return static_cast<std::size_t>(joint + d); };
+            if (first == 0) {
+                const std::int64_t e = std::min<std::int64_t>(a - g, 0);
+                for (std::int64_t d = e - h; d < e; ++d) {
+                    put(at(d), out(d) * (static_cast<double>(e - d) - 0.5) / static_cast<double>(h), false);
                 }
-                continue;
-            }
-            if (gap == 0 || after < r) {
-                for (std::size_t i = 0; i < h; ++i) {
-                    const double gain = (static_cast<double>(h - i) - 0.5) / static_cast<double>(h);
-                    put(partEnd - h + i, original[end - h + i] * gain, false);
+            } else if (shared >= h) {
+                for (std::int64_t d = -g; d < -b; ++d) {
+                    put(at(d), out(d), true);
+                }
+                for (std::int64_t d = -b; d < a - g; ++d) {
+                    const double w = (static_cast<double>(d + b) + 0.5) / static_cast<double>(shared);
+                    put(at(d), (1.0 - w) * out(d) + w * in(d), false);
+                }
+                for (std::int64_t d = a - g; d < 0; ++d) {
+                    put(at(d), in(d), true);
                 }
             } else {
-                for (std::size_t i = 0; i < r; ++i) {
-                    const double gain = (static_cast<double>(r - i) - 0.5) / static_cast<double>(r);
-                    put(partEnd + i, original[end + i] * gain, false);
+                for (std::int64_t d = a - g - h; d < a - g; ++d) {
+                    put(at(d), out(d) * (static_cast<double>(a - g - d) - 0.5) / static_cast<double>(h), false);
                 }
-            }
-            if (gap > 0 && first >= r) {
-                for (std::size_t i = 0; i < r; ++i) {
-                    const double gain = (static_cast<double>(i) + 0.5) / static_cast<double>(r);
-                    put(joint - r + i, original[first - r + i] * gain, false);
+                for (std::int64_t d = -b; d < h - b; ++d) {
+                    const double faded = in(d) * (static_cast<double>(d + b) + 0.5) / static_cast<double>(h);
+                    const bool both = d < a - g;
+                    put(at(d), both ? static_cast<double>(expected[at(d)]) + faded : faded, false);
                 }
             }
         }
@@ -236,14 +247,27 @@ TEST_P(RepeatLayerTest, ThePartCanBeTheWholeSound) {
 
 TEST_P(RepeatLayerTest, AGapIsSilenceBetweenWhatFollowsAndWhatPrecedes) { expectRepeat(20000, 5000, 9000, 3, 7000); }
 
-TEST_P(RepeatLayerTest, AShortGapHasShorterEdges) {
-    expectRepeat(20000, 5000, 9000, 2, 4101);                // r = 50, one frame of silence
-    expectRepeat(20000, 5000, 9000, 2, 4000 + 2 * m_h - 1);  // r = h - 1
-    expectRepeat(20000, 5000, 9000, 2, 4001);                // r = 0
-    expectRepeat(20000, 50, 4050, 2, 4101);                  // just enough before the part
-    expectRepeat(20000, 49, 4049, 2, 4101);                  // one frame too few
-    expectRepeat(20000, 15950, 19950, 2, 4101);              // just enough after it
-    expectRepeat(20000, 15951, 19951, 2, 4101);              // one frame too few
+TEST_P(RepeatLayerTest, AShortGapIsBlendedOrFaded) {
+    expectRepeat(20000, 5000, 9000, 2, 4101);                // a gap of 101 frames: a blend
+    expectRepeat(20000, 5000, 9000, 2, 4000 + 2 * m_h - 1);  // the two fades overlap by one frame
+    expectRepeat(20000, 5000, 9000, 2, 4000 + 2 * m_h);      // and no longer
+    expectRepeat(20000, 5000, 9000, 2, 4001);                // a gap of one frame
+    expectRepeat(20000, 5000, 9000, 2, 4000 + m_h);          // n = h: the longest gap that is blended
+    expectRepeat(20000, 5000, 9000, 2, 4001 + m_h);          // n = h - 1
+    expectRepeat(20000, 50, 4050, 2, 4101);                  // little before the part
+    expectRepeat(20000, 49, 4049, 2, 4101);
+    expectRepeat(20000, 15950, 19950, 2, 4101);  // little after it
+    expectRepeat(20000, 15951, 19951, 2, 4101);
+}
+
+TEST_P(RepeatLayerTest, APartThatStartsInTheFirstFiveMillisecondsIsFadedIn) {
+    expectRepeat(20000, 1, 4001, 2, 4000);              // n = h + 1: blended
+    expectRepeat(20000, 25, 4025, 2, 4025);             // n = h
+    expectRepeat(20000, 25, 4025, 2, 4026);             // n = h - 1
+    expectRepeat(20000, 25, 4025, 2, 4000 + m_h + 24);  // n = 1
+    expectRepeat(20000, 25, 4025, 2, 4000 + m_h + 25);  // n = 0: the two fades are apart
+    expectRepeat(4025, 25, 4025, 2, 4000);              // nothing after the part
+    expectRepeat(20000, 0, 4000, 2, 4001);              // from frame 0, a gap shorter than what follows
 }
 
 TEST_P(RepeatLayerTest, AGapNearAnEndOfTheSound) {
@@ -281,6 +305,45 @@ TEST_P(RepeatLayerTest, ASteadyToneOfWholePeriodsHasNoStep) {
         EditSession session = sessionOf(tone);
         ASSERT_TRUE(session.apply(repeatOf(repeat.first, repeat.end, 3, repeat.every)));
         EXPECT_LE(largestStep(readAll(session.sound())), allowed) << repeat.first << " every " << repeat.every;
+    }
+}
+
+/// The joint falls on a peak of the tone. The part is whole periods, or half a period more: then the two sides of a
+/// joint are opposed.
+TEST_P(RepeatLayerTest, NoJointStepsMoreThanATone) {
+    const double period = static_cast<double>(m_rate) / 220.0;
+    const std::vector<std::size_t> gaps = {0, 1, 2, 4, 20, 48, 96, m_h - 1, m_h, 2 * m_h - 1, 2 * m_h, 7000};
+    const std::vector<std::size_t> firsts = {0, 1, 25, 125, m_h - 1, m_h};
+    const std::vector<std::size_t> afters = {0, m_h / 2, m_h};
+    for (const double periods : {12.0, 12.5}) {
+        const std::size_t partFrames = static_cast<std::size_t>(std::lround(periods * period));
+        for (const std::size_t first : firsts) {
+            const std::size_t end = first + partFrames;
+            for (const std::size_t after : afters) {
+                std::vector<float> tone(end + after);
+                for (std::size_t n = 0; n < tone.size(); ++n) {
+                    const double fromEnd = static_cast<double>(n) - static_cast<double>(end);
+                    tone[n] = static_cast<float>(std::cos(2.0 * std::numbers::pi * fromEnd / period));
+                }
+                const float allowed = 1.2f * largestStep(tone);
+                for (const std::size_t gap : gaps) {
+                    const std::size_t every = partFrames + gap;
+                    EditSession session = sessionOf(tone);
+                    ASSERT_TRUE(session.apply(repeatOf(first, end, 2, every)));
+                    const std::vector<float> result = readAll(session.sound());
+                    float largest = 0.0f;
+                    for (std::size_t n = 1; n < result.size(); ++n) {
+                        // A copy of the start of the sound starts as the sound starts.
+                        const bool startOfACopy = first == 0 && (n == every || n == 2 * every);
+                        if (!startOfACopy) {
+                            largest = std::max(largest, std::fabs(result[n] - result[n - 1]));
+                        }
+                    }
+                    EXPECT_LE(largest, allowed)
+                        << "periods " << periods << " first " << first << " after " << after << " gap " << gap;
+                }
+            }
+        }
     }
 }
 

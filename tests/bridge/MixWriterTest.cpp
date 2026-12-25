@@ -181,8 +181,8 @@ const std::vector<tune::NoteMove> kMoves{{2.0f, 0.0f}, {-3.0f, 0.5f}};
 
 /// The sound tuned, then edited, then converted to `mixRate`: made of the libraries themselves.
 std::vector<float> tunedThenEdited(const std::vector<float>& samples, const Sound& sound, std::uint32_t mixRate) {
-    std::unique_ptr<core::ISampleSource> source = std::make_unique<tune::TunedSource>(
-        std::make_unique<test::MemorySound>(samples), *sound.pitch, sound.moves);
+    std::unique_ptr<core::ISampleSource> source =
+        std::make_unique<tune::TunedSource>(std::make_unique<test::MemorySound>(samples), *sound.pitch, sound.moves);
     source = edit::editedSound(std::move(source), sound.sampleRate, sound.edits);
     if (sound.sampleRate != mixRate) {
         source = std::make_unique<mix::ResampledSource>(std::move(source), sound.sampleRate, mixRate);
@@ -611,6 +611,24 @@ TEST_F(MixWriterTest, AnEditedSoundAtZeroDbIsTheEditedSound) {
     EXPECT_TRUE(result == samplesOf(file("expected.wav")));
 }
 
+TEST_F(MixWriterTest, ARepeatedSoundAtZeroDbHasItsCopiesAndExactSilence) {
+    const std::vector<std::int32_t> values = tone(2 * kRate, 440.0, 0.5);
+    Sound only = sound("a.wav", values);
+    only.edits = {{EditKind::Repeat, {kRate / 2, kRate}, 2, kRate}};
+    const std::size_t h = kRate / 200;
+
+    const std::vector<std::int32_t> result = mixed({only});
+
+    ASSERT_EQ(result.size(), 4U * kRate);
+    for (std::size_t copy = 1; copy <= 2; ++copy) {
+        const std::size_t start = kRate / 2 + copy * kRate;
+        EXPECT_TRUE(part(result, start + h, start + kRate / 2 - h) == part(values, kRate / 2 + h, kRate - h)) << copy;
+        EXPECT_TRUE(part(result, start - kRate / 2 + h, start - h) == std::vector<std::int32_t>(kRate / 2 - 2 * h, 0));
+    }
+    // A range that begins and ends at a joint is that part of the whole.
+    EXPECT_TRUE(ranged({only}, {kRate + 7, 3 * kRate - 3}) == part(result, kRate + 7, 3 * kRate - 3));
+}
+
 TEST_F(MixWriterTest, ARangeIsThatPartOfTheWholeMix) {
     constexpr std::uint32_t kMixRate = 2 * kRate;
     // Converted, with a fade over its first second; then silence; then a second sound from 5 s on.
@@ -722,7 +740,9 @@ namespace {
 
 /// A trim, a cut in the middle of a note, and two fades.
 std::vector<Edit> allEdits() {
-    return {{EditKind::Trim, {800, 9500}}, {EditKind::Cut, {2000, 3500}}, {EditKind::FadeIn, {0, 1000}},
+    return {{EditKind::Trim, {800, 9500}},
+            {EditKind::Cut, {2000, 3500}},
+            {EditKind::FadeIn, {0, 1000}},
             {EditKind::FadeOut, {6000, 7000}}};
 }
 
@@ -749,6 +769,27 @@ TEST_F(MixWriterTest, ATunedSoundIsTunedBeforeItsEdits) {
     Sound untuned = tuned;
     untuned.pitch = nullptr;  // the moves are then of no use
     EXPECT_NE(mixed({untuned}), result);
+}
+
+TEST_F(MixWriterTest, ACorrectedNoteIsHeardInEveryCopy) {
+    const std::vector<std::int32_t> values = tone(10000, 80.0, 0.5);
+    Sound tuned = sound("a.wav", values);
+    tuned.pitch = handMap(values.size());
+    tuned.moves = kMoves;
+    tuned.edits = {{EditKind::Repeat, {2000, 6000}, 2, 4000}};
+
+    const std::vector<std::int32_t> result = mixed({tuned});
+
+    ASSERT_EQ(result.size(), 18000U);
+    const std::size_t h = kRate / 200;
+    for (std::size_t copy = 1; copy <= 2; ++copy) {
+        EXPECT_TRUE(part(result, 2000 + copy * 4000 + h, 6000 + copy * 4000 - h) == part(result, 2000 + h, 6000 - h));
+    }
+    const std::vector<float> expected = tunedThenEdited(floatsOf(values), tuned, kRate);
+    ASSERT_EQ(result.size(), expected.size());
+    for (std::size_t i = 0; i < result.size(); ++i) {
+        ASSERT_NEAR(result[i], static_cast<double>(expected[i]) * 8388608.0, 1.0) << i;
+    }
 }
 
 TEST_F(MixWriterTest, ATunedSoundOfALowerRateIsTunedBeforeItIsConverted) {

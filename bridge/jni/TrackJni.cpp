@@ -50,22 +50,39 @@ jint failedStep(const char* errorClass, jint code) noexcept {
     return code;
 }
 
-/// Three numbers for each edit: kind, first, end. Nothing: not in threes, a negative number or an unknown kind.
+/// For each edit: kind, first, end, count, then `count` numbers. 2 for Repeat (copies, every), 0 for the others.
+/// Nothing: numbers missing or left over, a negative one, an unknown kind or a count that is not that of the kind.
 std::optional<std::vector<edit::Edit>> editsFrom(JNIEnv* env, jlongArray numbers) {
     const jsize count = env->GetArrayLength(numbers);
-    if (count % 3 != 0) {
-        return std::nullopt;
-    }
     std::vector<edit::Edit> edits;
-    for (jsize i = 0; i < count; i += 3) {
-        jlong values[3] = {};
-        env->GetLongArrayRegion(numbers, i, 3, values);
-        if (values[0] < 0 || values[0] > static_cast<jlong>(edit::EditKind::FadeOut) || values[1] < 0 ||
-            values[2] < 0) {
+    jsize at = 0;
+    while (at < count) {
+        jlong head[4] = {};
+        if (count - at < 4) {
             return std::nullopt;
         }
-        edits.push_back({static_cast<edit::EditKind>(values[0]),
-                         {static_cast<std::uint64_t>(values[1]), static_cast<std::uint64_t>(values[2])}});
+        env->GetLongArrayRegion(numbers, at, 4, head);
+        at += 4;
+        if (head[0] < 0 || head[0] > static_cast<jlong>(edit::EditKind::Repeat) || head[1] < 0 || head[2] < 0) {
+            return std::nullopt;
+        }
+        edit::Edit next{static_cast<edit::EditKind>(head[0]),
+                        {static_cast<std::uint64_t>(head[1]), static_cast<std::uint64_t>(head[2])}};
+        const bool repeat = next.kind == edit::EditKind::Repeat;
+        if (head[3] != (repeat ? 2 : 0) || count - at < head[3]) {
+            return std::nullopt;
+        }
+        if (repeat) {
+            jlong values[2] = {};
+            env->GetLongArrayRegion(numbers, at, 2, values);
+            at += 2;
+            if (values[0] < 0 || values[0] > std::numeric_limits<std::uint32_t>::max() || values[1] < 0) {
+                return std::nullopt;
+            }
+            next.copies = static_cast<std::uint32_t>(values[0]);
+            next.every = static_cast<std::uint64_t>(values[1]);
+        }
+        edits.push_back(next);
     }
     return edits;
 }
@@ -112,8 +129,8 @@ std::optional<Tuning> tuningFrom(JNIEnv* env, jdoubleArray marks, jfloatArray pi
         if (!isIndex(note[0]) || !isIndex(note[1])) {
             return std::nullopt;
         }
-        map->notes.push_back({static_cast<std::uint32_t>(note[0]), static_cast<std::uint32_t>(note[1]), note[2],
-                              note[3] != 0.0});
+        map->notes.push_back(
+            {static_cast<std::uint32_t>(note[0]), static_cast<std::uint32_t>(note[1]), note[2], note[3] != 0.0});
         jfloat move[2] = {};
         env->GetFloatArrayRegion(moves, 2 * i, 2, move);
         tuning.moves.push_back({move[0], move[1]});
@@ -230,8 +247,7 @@ JNIEXPORT jlong JNICALL Java_com_muffledduck_app_tracks_NativeTrackEngine_native
             throw std::invalid_argument("a negative number");
         }
         std::unique_ptr<MixWriter> writer = std::make_unique<MixWriter>(
-            soundsFrom(env, paths, sampleRates, recordedFrames, edits, marks, pitches, notes, moves, starts,
-                       levelsDb),
+            soundsFrom(env, paths, sampleRates, recordedFrames, edits, marks, pitches, notes, moves, starts, levelsDb),
             static_cast<std::uint32_t>(sampleRate), pathFromUtf8(env, target), durable == JNI_TRUE,
             MixWriter::Range{static_cast<std::uint64_t>(first), static_cast<std::uint64_t>(end)});
         return reinterpret_cast<jlong>(writer.release());

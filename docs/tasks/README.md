@@ -59,7 +59,7 @@ Kept by the Production Manager. Status: `Waiting` · `Todo` · `Ready` · `In pr
 | [005-15](005-mix/15-clean-up.md) | 005-mix | Remove the first round, whole-app tests and documentation | 005-14 | Merged | [PR 65](https://github.com/jeanguychfal/MuffledDuck/pull/65) |
 | [007-01](007-autotune/01-marks.md) | 007-autotune | Marks of the periods | none | Merged | [PR 67](https://github.com/jeanguychfal/MuffledDuck/pull/67) |
 | [007-02](007-autotune/02-notes.md) | 007-autotune | Notes of a recording | 007-01 | Merged | [PR 73](https://github.com/jeanguychfal/MuffledDuck/pull/73) |
-| [007-03](007-autotune/03-moving.md) | 007-autotune | Moving the notes | 007-02 | Blocked | `task/007-autotune-03`: AC8, formants at C4 6.75% for 5%, with the architect |
+| [007-03](007-autotune/03-moving.md) | 007-autotune | Moving the notes | 007-02 | In progress | |
 | [007-04](007-autotune/04-data-and-rules.md) | 007-autotune | Data and rules in Kotlin | none | Merged | [PR 66](https://github.com/jeanguychfal/MuffledDuck/pull/66) |
 | [007-05](007-autotune/05-real-engine.md) | 007-autotune | Real engine | 007-03, 007-04 | Waiting | |
 | [007-06](007-autotune/06-controller.md) | 007-autotune | Controller | 007-04 | Merged | [PR 68](https://github.com/jeanguychfal/MuffledDuck/pull/68) |

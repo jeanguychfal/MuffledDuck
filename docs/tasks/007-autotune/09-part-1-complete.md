@@ -26,6 +26,8 @@ Write the tests first. The ADR has the formulas, the signatures and the threshol
 
 - Whole app, real library: a melody opened, tuned, played, cut, undone, exported; a take during a search; closing during a search
 
+**AC22 grew after this file was written:** the checks by hand in `docs/TESTING_ON_PC.md` include held notes sung on a, e, i, o and u, low and high (see the design).
+
 ## Done when
 
 - [ ] Criteria: AC14, AC15, AC17; prepares AC22.

@@ -13,7 +13,11 @@
 
 ## Files
 
-To be listed when it starts, from the conflicts of the merge.
+`main` holds 007 since 07d3462 (2026-12-25). Merging it conflicts in: `MuffledDuckApplication`, `PcApp`, `PcLoop`, `RecordWiring`,
+`RecordController`, `Program`, `TrackEngine`, `TrackHistory`, `TracksController`, `TracksState`, `AppShell`, `Phrases`, `RecordingList`,
+`TracksScreen`, `TestApp`, the tests `PcLoopTest`, `ProgramTest`, `TracksStateTest`, `TracksScreenTest`, and `PRODUCT.md` with the
+indexes of the ADRs, designs, dev logs and tasks. The autotune itself goes in `ProjectDocument`, `ProjectText`, `ProjectWork`,
+`ProjectSession`, and their tests.
 
 ## To do
 

@@ -25,6 +25,8 @@ The architect's throwaway prototype may help, if it still exists: `/tmp/claude-0
 
 The Production Manager runs the command on real recordings after the merge. **No recording, nor anything made from one, goes into git, CI or a dev log.**
 
+From the review of 008-14: the code that writes the files (`writeTrialFiles`) has no automated test. If one needs files outside the list above, say so in the dev log and check it by hand.
+
 ## Done when
 
 - [ ] Criteria covered: AC39, AC42 (60 and 120), AC43, AC44, AC40 (what stays in place), AC48 and AC49 (lines and BPM used); **[files for the PO](../../adr/0019-automatic-tempo.md#the-trial-together-with-that-of-task-14)**

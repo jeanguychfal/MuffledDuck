@@ -90,7 +90,7 @@ Kept by the Production Manager. Status: `Waiting` · `Todo` · `Ready` · `In pr
 | [008-06](008-sound-tools/06-window.md) | 008-sound-tools | The window: Tools and Repeat | 008-05 | Waiting | `task/008-sound-tools-06` |
 | [008-07](008-sound-tools/07-both-apps.md) | 008-sound-tools | Repeat complete in both apps | 008-03, 008-04, 008-06 | Waiting | `task/008-sound-tools-07` |
 | [008-14](008-sound-tools/14-tempo-library.md) | 008-sound-tools | Tempo library, and the `stretch` command | none | Merged | `task/008-sound-tools-14` |
-| [008-23](008-sound-tools/23-beat-library.md) | 008-sound-tools | Beat library, and the `match` command | 008-14 | In review | `task/008-sound-tools-23` |
+| [008-23](008-sound-tools/23-beat-library.md) | 008-sound-tools | Beat library, and the `match` command | 008-14 | In progress | `task/008-sound-tools-23` |
 | [008-08 to 13, 20](../adr/0016-sound-tools.md#tasks) | 008-sound-tools | Part 2, Volume: 7 tasks, files written when part 1 is merged | 008-07 | Waiting | |
 | [008-15 to 19, 21, 22](../adr/0016-sound-tools.md#tasks) | 008-sound-tools | Part 3, Tempo: 6 tasks, and 22 if needed | 008-13, the PO accepts the sound of 008-14 | Waiting | |
 | [008-24 to 28](../adr/0016-sound-tools.md#tasks) | 008-sound-tools | Part 4, Automatic tempo: 5 tasks | 008-19, the PO accepts the beats of 008-23 | Waiting | |

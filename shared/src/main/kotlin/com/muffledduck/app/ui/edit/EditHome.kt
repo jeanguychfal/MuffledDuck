@@ -22,10 +22,14 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -42,6 +46,7 @@ import com.muffledduck.app.edit.ImportState
 import com.muffledduck.app.edit.editTime
 import com.muffledduck.app.record.Recording
 import com.muffledduck.app.record.TakePhase
+import com.muffledduck.app.tracks.TracksProblem
 import com.muffledduck.app.ui.Phrase
 import com.muffledduck.app.ui.Phrases
 import com.muffledduck.app.ui.SystemBack
@@ -50,10 +55,12 @@ import com.muffledduck.app.ui.TunerColors
 import com.muffledduck.app.ui.phrase
 import com.muffledduck.app.ui.record.ShowNewTake
 import com.muffledduck.app.ui.record.takeTime
+import com.muffledduck.app.ui.tracks.Questions
 import com.muffledduck.app.ui.tuner.dimColor
 
 private const val BYTES_PER_MB = 1_000_000f
 private const val DIMMED_ALPHA = 0.38f
+private const val PROJECTS_SHOWN = 3
 
 /**
  * Opens the system's file picker; what is chosen is given to the importer. Given by each platform: a picker that is
@@ -65,6 +72,8 @@ internal val LocalPickSound = staticCompositionLocalOf<() -> Unit> { {} }
  * The first screen of the Edit tab: Browse… above the recordings, or beside them in landscape.
  * The list scrolls; the import's column does only where it does not fit: in a low landscape window, or in portrait when
  * it would take more than half of the height. During a take, all of it waits.
+ *
+ * With projects or unsaved work, they are in the same list, above the recordings (006).
  */
 @Composable
 internal fun EditHome(context: ToolContext, landscape: Boolean) {
@@ -73,6 +82,13 @@ internal fun EditHome(context: ToolContext, landscape: Boolean) {
         // Leaving the app would end the take.
         SystemBack {}
     }
+    // Keys of their own, so that an open dialog survives a rotation that changes the layout.
+    var asking by rememberSaveable(key = "project_asking") { mutableStateOf<ProjectAsking?>(null) }
+    var askingAbout by rememberSaveable(key = "project_asking_about") { mutableStateOf<String?>(null) }
+    val ask = { what: ProjectAsking, about: String? ->
+        askingAbout = about
+        asking = what
+    }
     val padding = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
     if (landscape) {
         Row(Modifier.fillMaxSize().testTag("edit_home")) {
@@ -80,7 +96,7 @@ internal fun EditHome(context: ToolContext, landscape: Boolean) {
                 ImportArea(context, Modifier.verticalScroll(rememberScrollState()).then(padding))
             }
             VerticalDivider()
-            Recordings(context, oneLine = true, Modifier.weight(1.2f).fillMaxHeight())
+            Lists(context, oneLine = true, ask, Modifier.weight(1.2f).fillMaxHeight())
         }
     } else {
         BoxWithConstraints(Modifier.fillMaxSize().testTag("edit_home")) {
@@ -89,10 +105,14 @@ internal fun EditHome(context: ToolContext, landscape: Boolean) {
             Column(Modifier.fillMaxSize()) {
                 ImportArea(context, Modifier.heightIn(max = half).verticalScroll(rememberScrollState()).then(padding))
                 HorizontalDivider()
-                Recordings(context, oneLine = false, Modifier.fillMaxWidth().weight(1f))
+                Lists(context, oneLine = false, ask, Modifier.fillMaxWidth().weight(1f))
             }
         }
     }
+    ProjectDialogs(context, asking, askingAbout) { asking = null }
+    // Unsaved work waits, or a project is damaged: asked here while there is no window.
+    val window by context.record.tracks.state.collectAsState()
+    Questions(context.record.tracks, window)
 }
 
 /**
@@ -139,6 +159,26 @@ private fun ImportArea(context: ToolContext, modifier: Modifier) {
                 modifier = Modifier.testTag("edit_cannot_open"),
                 style = style,
                 color = MaterialTheme.colorScheme.error,
+                textAlign = TextAlign.Center,
+            )
+        }
+        // What a save said before the window closed.
+        val saved = window.savedAs
+        if (saved != null) {
+            Text(
+                phrase(Phrases.saveDone, saved),
+                modifier = Modifier.testTag("edit_saved"),
+                style = style,
+                textAlign = TextAlign.Center,
+            )
+        }
+        val problem = window.problem
+        if (problem != null) {
+            Text(
+                problemText(problem),
+                modifier = Modifier.testTag("edit_problem"),
+                style = style,
+                color = TunerColors.Off,
                 textAlign = TextAlign.Center,
             )
         }
@@ -199,21 +239,77 @@ internal fun Importing(importing: ImportState, onCancel: () -> Unit) {
     }
 }
 
+private fun problemText(problem: TracksProblem): String = when (problem) {
+    TracksProblem.CannotPlay -> phrase(Phrases.playbackFailed)
+    TracksProblem.NotSaved -> phrase(Phrases.editorNotSaved)
+    is TracksProblem.SoundGone -> phrase(Phrases.tracksSoundGone, problem.name)
+    TracksProblem.TooLoud -> phrase(Phrases.soundTooLoud)
+    is TracksProblem.ProjectNewer -> phrase(Phrases.projectNewer, problem.name)
+}
+
 /**
- * The recordings, newest first: a tap opens one. The rows are dimmed during an import and a take. [oneLine]: the short
- * rows of landscape.
+ * One list that scrolls: the unsaved work, the projects saved last, then the recordings, newest first. A tap opens
+ * one. The rows are dimmed during an import and a take. [oneLine]: the short rows of landscape.
  */
 @Composable
-private fun Recordings(context: ToolContext, oneLine: Boolean, modifier: Modifier) {
+private fun Lists(context: ToolContext, oneLine: Boolean, ask: (ProjectAsking, String?) -> Unit, modifier: Modifier) {
     val take by context.record.state.collectAsState()
     val importing by context.record.importer.state.collectAsState()
     val recordings by context.record.recordings.collectAsState()
+    val projects by context.record.projects.state.collectAsState()
     val enabled = take.phase == TakePhase.Idle && importing.phase == ImportPhase.Idle
     val listState = rememberLazyListState()
-    ShowNewTake(recordings, listState)
+    val all = projects.projects.orEmpty()
+    val waiting = projects.waiting
+    // Without any of these, the screen is as it was before there were projects.
+    val above = waiting != null || all.isNotEmpty()
+    var showAll by rememberSaveable(key = "projects_show_all") { mutableStateOf(false) }
+    val shown = if (showAll) all else all.take(PROJECTS_SHOWN)
+    val more = all.size > shown.size
+    // The title of the recordings comes after the item of the top, the projects and "Show all".
+    val recordingsAt = if (above) 1 + shown.size + (if (more) 1 else 0) else 0
+    ShowNewTake(recordings, listState, recordingsAt)
+    val title = @Composable { padding: Modifier ->
+        Text(phrase(Phrases.editListTitle), padding.testTag("edit_title"), style = MaterialTheme.typography.titleSmall)
+    }
     Column(modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-        Text(phrase(Phrases.editListTitle), style = MaterialTheme.typography.titleSmall)
+        if (!above) {
+            title(Modifier)
+        }
         LazyColumn(Modifier.fillMaxWidth().weight(1f).testTag("edit_list"), state = listState) {
+            // Always there, also empty: a list at its top stays there when the projects come.
+            item(key = "/top") {
+                Column {
+                    if (waiting != null) {
+                        UnsavedCard(
+                            waiting,
+                            enabled,
+                            onContinue = { context.record.tracks.continueWork() },
+                            onDiscard = { ask(ProjectAsking.Discard, null) },
+                        )
+                    }
+                    if (all.isNotEmpty()) {
+                        Text(
+                            phrase(Phrases.projectsTitle),
+                            Modifier.padding(top = 4.dp).testTag("projects_title"),
+                            style = MaterialTheme.typography.titleSmall,
+                        )
+                    }
+                }
+            }
+            items(shown, key = { "project/${it.name}" }) { entry ->
+                ProjectRow(context, entry, oneLine) { what, name -> ask(what, name) }
+            }
+            if (more) {
+                item(key = "/all") {
+                    TextButton(onClick = { showAll = true }, modifier = Modifier.testTag("projects_show_all")) {
+                        Text(phrase(Phrases.projectsShowAll, all.size))
+                    }
+                }
+            }
+            if (above) {
+                item(key = "/title") { title(Modifier.padding(top = 8.dp)) }
+            }
             // Null until the folder has been read: nothing is known to be empty yet.
             val list = recordings ?: return@LazyColumn
             if (list.isEmpty()) {
@@ -233,12 +329,31 @@ private fun Recordings(context: ToolContext, oneLine: Boolean, modifier: Modifie
                 }
             }
         }
+        if (projects.problem != null) {
+            Text(
+                phrase(Phrases.projectNotChanged),
+                modifier = Modifier.padding(top = 4.dp).testTag("projects_problem"),
+                style = MaterialTheme.typography.bodySmall,
+                color = TunerColors.Off,
+            )
+        }
         Text(
             phrase(Phrases.editListKept),
             modifier = Modifier.padding(top = 4.dp).testTag("edit_footer"),
             style = MaterialTheme.typography.bodySmall,
             color = dimColor(),
         )
+        val first = all.firstOrNull()
+        if (first != null) {
+            // Only the PC has a folder that the user can reach.
+            val folder = first.folder.parent.takeIf { context.record.projects.showFolder != null }
+            Text(
+                if (folder == null) phrase(Phrases.projectsUninstall) else phrase(Phrases.projectsFolder, folder),
+                modifier = Modifier.testTag("projects_footer"),
+                style = MaterialTheme.typography.bodySmall,
+                color = dimColor(),
+            )
+        }
     }
 }
 

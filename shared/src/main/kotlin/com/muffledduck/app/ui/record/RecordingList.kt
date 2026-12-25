@@ -40,6 +40,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.muffledduck.app.projects.Place
 import com.muffledduck.app.record.PlaybackState
 import com.muffledduck.app.record.RecordController
 import com.muffledduck.app.record.Recording
@@ -149,10 +150,11 @@ fun RecordingList(
 
 /**
  * Scrolls to the top when a new recording is first in the list: the list would otherwise keep its first visible row
- * in place, with the new one above it. A rename or a delete adds nothing, so it moves nothing.
+ * in place, with the new one above it. A rename or a delete adds nothing, so it moves nothing. [top] is the item that
+ * is put at the top: where other things are above the recordings, the list's first one is not theirs.
  */
 @Composable
-internal fun ShowNewTake(recordings: List<Recording>?, listState: LazyListState) {
+internal fun ShowNewTake(recordings: List<Recording>?, listState: LazyListState, top: Int = 0) {
     // Saved with the scroll position, so that a take saved while the screen is recreated is still seen as new.
     var count by rememberSaveable { mutableStateOf<Int?>(null) }
     var first by rememberSaveable { mutableStateOf<String?>(null) }
@@ -165,7 +167,7 @@ internal fun ShowNewTake(recordings: List<Recording>?, listState: LazyListState)
         count = recordings.size
         first = recordings.firstOrNull()?.name
         if (added) {
-            listState.scrollToItem(0)
+            listState.scrollToItem(top)
         }
     }
 }
@@ -271,7 +273,7 @@ internal fun PlayButton(name: String, playing: Boolean, enabled: Boolean, onPlay
 }
 
 /**
- * The ⋮ of a row: edit, rename, share, delete. A recording of the tracks keeps its
+ * The ⋮ of a row: edit, rename, share, delete. A recording of the tracks or of the unsaved work keeps its
  * file: it cannot be renamed or deleted, and the menu says why.
  */
 @Composable
@@ -286,23 +288,18 @@ private fun RowMenu(
     onDelete: () -> Unit,
 ) {
     val name = recording.name
-    val label = phrase(Phrases.recordingMenu, name)
     var open by remember { mutableStateOf(false) }
     Box {
-        IconButton(onClick = { open = true }, enabled = enabled, modifier = Modifier.testTag("menu_$name")) {
-            val color = LocalContentColor.current
-            Canvas(Modifier.size(16.dp).semantics { contentDescription = label }) {
-                for (dot in 0..2) {
-                    drawCircle(color, radius = size.width / 9f, center = Offset(size.width / 2f, size.height * (1 + 3 * dot) / 8f))
-                }
-            }
-        }
+        MenuButton(name, enabled, "menu_$name") { open = true }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             // Read here, so that the items follow an import or a save that starts or ends while the menu is open.
             val take by record.state.collectAsState()
             val importing by record.importer.state.collectAsState()
             val window by record.tracks.state.collectAsState()
             val used by record.tracks.used.collectAsState()
+            val projects by record.projects.state.collectAsState()
+            val needed = projects.waiting?.document?.sounds.orEmpty()
+                .any { it.place == Place.Recordings && it.file == recording.file.name }
             val canEdit = remember(take.phase, importing.phase, window.exporting, window.opening, window.busy) {
                 record.canEdit()
             }
@@ -318,7 +315,7 @@ private fun RowMenu(
             )
             if (!free) {
                 Text(
-                    phrase(Phrases.openInEditTab),
+                    phrase(if (needed) Phrases.recordingNeeded else Phrases.openInEditTab),
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp).testTag("menu_open_note"),
                     style = MaterialTheme.typography.labelMedium,
                     color = dimColor(),
@@ -350,6 +347,20 @@ private fun RowMenu(
                 modifier = Modifier.testTag("menu_delete"),
                 enabled = free,
             )
+        }
+    }
+}
+
+/** The ⋮ of the row [name]. */
+@Composable
+internal fun MenuButton(name: String, enabled: Boolean, tag: String, onClick: () -> Unit) {
+    val label = phrase(Phrases.recordingMenu, name)
+    IconButton(onClick = onClick, enabled = enabled, modifier = Modifier.testTag(tag)) {
+        val color = LocalContentColor.current
+        Canvas(Modifier.size(16.dp).semantics { contentDescription = label }) {
+            for (dot in 0..2) {
+                drawCircle(color, radius = size.width / 9f, center = Offset(size.width / 2f, size.height * (1 + 3 * dot) / 8f))
+            }
         }
     }
 }

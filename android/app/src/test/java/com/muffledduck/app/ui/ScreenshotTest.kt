@@ -686,7 +686,8 @@ class ScreenshotTest {
     /**
      * Shows the window, does [prepare], and captures it. Nothing of [whole] is cut off, and at the normal text size the
      * waveform keeps [waveform] dp. [drawing] is what the large view draws with: the waveform, or the notes. [after]
-     * is what needs the notes that [prepare] asked to be found, and [opened] what is touched then.
+     * is what needs the notes that [prepare] asked to be found, and [opened] what is touched then. With [tuned],
+     * [prepare] asked for an autotune whose notes are found: it is waited for.
      */
     @OptIn(ExperimentalRoborazziApi::class)
     private fun captureTracks(
@@ -696,6 +697,7 @@ class ScreenshotTest {
         dialog: Boolean = false,
         whole: List<String> = listOf("tracks_back", "tracks_add", "tracks_export", "tracks_info", "navigator"),
         drawing: String = "waveform",
+        tuned: Boolean = false,
         after: (RecordController) -> Unit = {},
         opened: () -> Unit = {},
         prepare: (TestApp, RecordController) -> Unit,
@@ -717,7 +719,11 @@ class ScreenshotTest {
         compose.waitForIdle()
         compose.runOnUiThread { prepare(app, record) }
         // The notes are found on a thread of their own.
-        compose.waitUntil(5000) { record.tracks.state.value.finding == null }
+        compose.waitUntil(5000) {
+            val state = record.tracks.state.value
+            // The search is over a moment before the autotune is turned on: what [after] did then would be lost.
+            state.finding == null && (!tuned || state.current?.autotune != null)
+        }
         compose.runOnUiThread { after(record) }
         compose.waitForIdle()
         opened()
@@ -998,7 +1004,10 @@ class ScreenshotTest {
         compose.waitForIdle()
         compose.runOnUiThread { record.openTracks() }
         compose.runOnUiThread { record.tracks.openAutotune(440f) }
-        compose.waitUntil(5000) { record.tracks.state.value.finding == null }
+        compose.waitUntil(5000) {
+            val state = record.tracks.state.value
+            state.finding == null && state.current?.autotune != null
+        }
         compose.runOnUiThread { record.tracks.setKey(MusicalKey(0, minor = false), 440f) }
         compose.onNodeWithTag("autotune_key").performClick()
         compose.waitForIdle()
@@ -1041,6 +1050,7 @@ class ScreenshotTest {
         largeText = largeText,
         whole = if (largeText) emptyList() else listOf("tracks_back", "tracks_info", "navigator") + panel,
         drawing = "notes",
+        tuned = true,
         after = { record ->
             val tracks = record.tracks
             tracks.setKey(MusicalKey(0, minor = false), 440f)
@@ -1079,7 +1089,7 @@ class ScreenshotTest {
 
     /** The button of a track whose autotune is on is filled, with the controls closed. */
     private fun tracksAutotuneOn(size: String) =
-        captureTracks("tracks_autotune_on_$size", after = { it.tracks.closeAutotune() }) { app, record ->
+        captureTracks("tracks_autotune_on_$size", tuned = true, after = { it.tracks.closeAutotune() }) { app, record ->
             sing(app)
             record.tracks.open(record.named("voice"))
             record.tracks.openAutotune(440f)

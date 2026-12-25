@@ -14,6 +14,7 @@ import com.muffledduck.app.record.RecordController
 import com.muffledduck.app.record.Recording
 import com.muffledduck.app.record.RecordingSharer
 import com.muffledduck.app.record.TakePhase
+import com.muffledduck.app.tracks.Edit
 import com.muffledduck.app.tracks.NativePitchEngine
 import com.muffledduck.app.tracks.NativeTrackEngine
 import com.muffledduck.app.tracks.NoteFix
@@ -75,14 +76,18 @@ private fun hertz(midi: Double): Double = 440.0 * 2.0.pow((midi - 69) / 12)
 /** A time of the line, in ticks. */
 private fun ms(ms: Long): Long = ms * TICKS_PER_SECOND / 1000
 
+/** The part of the sound that the tests of Repeat take: a quarter of a second, from a quarter of a second in. */
+private val REPEATED = FrameRange(RATE / 4L, RATE / 2L)
+
 /** The status of a child that ends itself in the middle of an export, as a killed process would. */
 private const val KILLED = 3
 
 /**
  * The child of the tests of an app that ends: the app as PcApp wires it and the one recording opened. It is then
  * exported, and the app closed at once ("close", which ends as the app does, with Closing) or killed with the file half
- * written ("kill"); or its notes are searched, and the app closed during the search ("search"). Its arguments are that
- * word, the data folder and the folder of recordings.
+ * written ("kill"); or its notes are searched, and the app closed during the search ("search"); or a part of it is
+ * repeated and exported, and the app killed with that work unsaved ("repeat, kill"). Its arguments are that word, the
+ * data folder and the folder of recordings.
  */
 internal object EndedDuringExport {
     @JvmStatic
@@ -104,7 +109,21 @@ internal object EndedDuringExport {
         waitFor { record.tracks.state.value.tracks.size == 1 }
         println(if (args[0] == "search") "searching" else "exporting")
         System.out.flush()
-        if (args[0] == "search") {
+        if (args[0] == "repeat, kill") {
+            // A part repeated and exported, then the app killed once the safety copy is on the disk.
+            SwingUtilities.invokeAndWait {
+                record.tracks.select(REPEATED)
+                record.tracks.openRepeat()
+                record.tracks.setCopies(3)
+                record.tracks.closeTool()
+                record.tracks.export("Mix", only = false)
+            }
+            waitFor { record.tracks.state.value.exportedAs == "Mix" }
+            // Once exported, nothing would be lost: a change after it is work that only the safety copy has.
+            SwingUtilities.invokeAndWait { record.tracks.setLevel(record.tracks.state.value.currentId!!, -3) }
+            check(record.awaitSafetyCopy(5_000))
+            Runtime.getRuntime().halt(KILLED)
+        } else if (args[0] == "search") {
             SwingUtilities.invokeLater { record.tracks.openAutotune(440f) }
             waitFor {
                 val tracks = record.tracks.state.value
@@ -191,8 +210,11 @@ class PcTracksTest {
         }
     }
 
-    /** One run of the app. Its main thread is a thread of its own, as Swing's is. */
-    private inner class Run(val folder: File) : AutoCloseable {
+    /**
+     * One run of the app. Its main thread is a thread of its own, as Swing's is. With [data], it has projects, in the
+     * folder of the recordings, and the safety copy, in [data], where the PC app has them.
+     */
+    private inner class Run(val folder: File, data: File? = null) : AutoCloseable {
         private val main = Executors.newSingleThreadExecutor()
         val engineThread = Executors.newSingleThreadExecutor()
         private val scope = CoroutineScope(main.asCoroutineDispatcher())
@@ -210,6 +232,8 @@ class PcTracksTest {
             engineThread.asCoroutineDispatcher(), postToMain, ::log,
             previewFile = preview, importEngine = NativeImportEngine(), trackEngine = NativeTrackEngine(),
             pitchEngine = NativePitchEngine(),
+            projectsFolder = data?.let { File(folder, "Projects") },
+            safetyFile = data?.let { File(it, "unsaved.muffledduck") },
         )
         val tracks: TracksController = record.tracks
 
@@ -280,10 +304,29 @@ class PcTracksTest {
             waitFor("playback") { clips.plays != before && record.playback.state.value.playing }
         }
 
+        /** Repeats [part] of the current track, or with null its whole sound, [copies] times, and taps Done. */
+        fun repeat(part: FrameRange?, copies: Int) {
+            onMain {
+                part?.let(tracks::select)
+                tracks.openRepeat()
+                tracks.setCopies(copies)
+                tracks.closeTool()
+            }
+            assertEquals(copies, state().current!!.edits.last().copies)
+        }
+
+        /** Save, the name [name] and Save. */
+        fun saveAsProject(name: String) {
+            onMain { tracks.save() }
+            waitFor("the dialog of the name") { tracks.state.value.naming != null }
+            onMain { tracks.saveNamed(name) }
+            waitFor("saved") { !tracks.state.value.saving && tracks.state.value.savedAs == name }
+        }
+
         /** Exports under the proposed name, which it gives back. */
-        fun export(limitMs: Long = 20_000): String {
-            val name = onMain { tracks.proposedName(only = false) }
-            onMain { tracks.export(name, only = false) }
+        fun export(limitMs: Long = 20_000, only: Boolean = false): String {
+            val name = onMain { tracks.proposedName(only) }
+            onMain { tracks.export(name, only) }
             waitFor("the export", limitMs) { !tracks.state.value.exporting }
             assertNull(state().problem)
             assertEquals(name, state().exportedAs)
@@ -657,6 +700,190 @@ class PcTracksTest {
             app.onMain { app.tracks.addPicked() }
             app.waitFor("the fifth track") { app.tracks.state.value.tracks.size == 5 }
         }
+    }
+
+    // Repeat
+
+    @Test
+    fun aPartIsRepeatedHeardWithItsCopiesExportedAndUndone() {
+        val folder = twoRecordings()
+        val sources = folder.listFiles()!!.associateWith { it.readBytes() }
+        Run(folder).use { app ->
+            app.start()
+            app.open("guitare été")
+            app.add("sax")
+            val (guitar, sax) = app.state().tracks
+            app.onMain { app.tracks.choose(sax.id) }
+            val original = samplesOf(app.recording(app.export(only = true)).file)
+            val part = REPEATED
+            val length = (part.end - part.first).toInt()
+
+            app.onMain {
+                app.tracks.select(part)
+                app.tracks.openRepeat()
+                app.tracks.setCopies(3)
+                app.tracks.setOnly(true)
+            }
+            assertEquals(FrameRange(part.first, part.end + 3 * length), app.state().selection)
+            // While the tool is open, the part and its three copies are what is heard.
+            app.play()
+            val heard = samplesOf(app.preview)
+            app.onMain { app.tracks.pause() }
+            assertEquals(4 * length, heard.size)
+            for (copy in 1..3) {
+                assertCopy("heard, copy $copy", heard, 0, copy * length, length)
+            }
+
+            app.onMain { app.tracks.closeTool() }
+            assertNull(app.state().selection)
+            val repeated = app.state().current!!
+            assertEquals(sax.numFrames + 3 * length, repeated.numFrames)
+            assertEquals(sax.start, repeated.start)
+            assertEquals("the other track", guitar, app.state().tracks[0])
+            val exported = samplesOf(app.recording(app.export(only = true)).file)
+            assertEquals(original.size + 3 * length, exported.size)
+            val first = part.first.toInt()
+            val end = part.end.toInt()
+            // Up to the end of the part, and from the end of the last copy, it is the sound as it was.
+            assertArrayEquals(original.copyOfRange(0, end - BLEND), exported.copyOfRange(0, end - BLEND))
+            assertArrayEquals(
+                original.copyOfRange(end + BLEND, original.size),
+                exported.copyOfRange(end + 3 * length + BLEND, exported.size),
+            )
+            for (copy in 1..3) {
+                assertCopy("exported, copy $copy", exported, first, first + copy * length, length)
+            }
+
+            app.onMain { app.tracks.undo() }
+            app.waitFor("the undo") { app.tracks.state.value.current?.edits?.isEmpty() == true }
+            assertEquals(part, app.state().selection)
+            app.onMain { app.tracks.removeSelection() }
+            assertArrayEquals(original, samplesOf(app.recording(app.export(only = true)).file))
+        }
+        sources.forEach { (file, bytes) -> assertArrayEquals(bytes, file.readBytes()) }
+        assertTrue(lines.toString(), lines.none { "été" in it || "sax" in it || temporary.root.path in it })
+    }
+
+    @Test
+    fun aProjectWithCopiesExportsTheSameFileWhenOpenedAgainAndAfterSaveThisSound() {
+        val folder = twoRecordings()
+        val data = temporary.newFolder("data")
+        val sources = folder.listFiles()!!.associateWith { it.readBytes() }
+        lateinit var exported: ByteArray
+        lateinit var edits: List<List<Edit>>
+        Run(folder, data).use { app ->
+            app.start()
+            app.open("guitare été")
+            app.add("sax")
+            val (guitar, sax) = app.state().tracks.map { it.id }
+            app.onMain { app.tracks.choose(guitar) }
+            app.repeat(FrameRange(11_025, 33_075), copies = 2)
+            app.onMain { app.tracks.choose(sax) }
+            // With silence between the copies.
+            app.onMain {
+                app.tracks.select(REPEATED)
+                app.tracks.openRepeat()
+                app.tracks.setCopies(3)
+                app.tracks.setEvery(ms(400))
+                app.tracks.closeTool()
+            }
+            exported = app.recording(app.export()).file.readBytes()
+            edits = app.state().tracks.map { it.edits }
+            app.saveAsProject("Été")
+        }
+        Run(folder, data).use { app ->
+            app.start()
+            app.onMain { app.tracks.openProject("Été") }
+            app.waitFor("the project") { app.tracks.state.value.project == "Été" }
+            assertEquals(edits, app.state().tracks.map { it.edits })
+            assertArrayEquals(exported, app.recording(app.export()).file.readBytes())
+
+            // Save this sound builds the copies into the sound: what is heard is the same (AC17 of 006).
+            val before = app.state().tracks
+            app.onMain {
+                app.tracks.choose(before[1].id)
+                app.tracks.saveSound(replace = true, copyName = "")
+            }
+            app.waitFor("the sound saved") { !app.tracks.state.value.saving && app.tracks.state.value.savedAs == "Été" }
+            assertNull(app.state().problem)
+            val saved = app.state().tracks[1]
+            assertEquals(emptyList<Edit>(), saved.edits)
+            assertEquals(before[1].numFrames, saved.numFrames)
+            val first = samplesOf(exported)
+            val again = samplesOf(app.recording(app.export()).file)
+            assertEquals(first.size, again.size)
+            assertTrue("more than 4 steps apart", first.indices.all { abs(first[it] - again[it]) <= 4 })
+        }
+        sources.forEach { (file, bytes) -> assertArrayEquals(bytes, file.readBytes()) }
+        assertTrue(lines.toString(), lines.none { "été" in it || "Été" in it || temporary.root.path in it })
+    }
+
+    @Test
+    fun killedWithCopiesNotSavedContinueGivesTheSameTracks() {
+        val data = temporary.newFolder("data")
+        val recordings = temporary.newFolder("recordings")
+        val source = File(recordings, "private.wav")
+        tone(source, RATE, RATE, 660.0)
+        val original = source.readBytes()
+
+        endDuringExport("repeat, kill", data, recordings, expectedStatus = KILLED)
+        val exported = File(recordings, "Mix.wav").readBytes()
+        assertEquals(RATE + 3 * (REPEATED.end - REPEATED.first).toInt(), samplesOf(exported).size)
+
+        Run(recordings, data).use { app ->
+            app.start()
+            app.waitFor("the work that waits") { app.record.projects.state.value.waiting != null }
+            app.onMain { app.tracks.continueWork() }
+            app.waitFor("the work back") { app.tracks.state.value.tracks.size == 1 }
+            val repeat = Edit(EditKind.Repeat, REPEATED, 3, REPEATED.end - REPEATED.first)
+            assertEquals(listOf(repeat), app.state().current!!.edits)
+            assertEquals(-3, app.state().current!!.levelDb)
+            // At the level it was exported at.
+            app.onMain { app.tracks.setLevel(app.tracks.state.value.currentId!!, 0) }
+            assertArrayEquals(exported, app.recording(app.export()).file.readBytes())
+        }
+        assertArrayEquals(original, source.readBytes())
+        val logged = logged(data)
+        assertTrue(logged, "private" !in logged && recordings.path !in logged)
+    }
+
+    /** AC10, with the notes of the real library. */
+    @Test
+    fun aNoteOfARepeatedPartIsCorrectedInEveryCopy() {
+        val folder = folder()
+        melody(File(folder, "mélodie.wav"), 1)
+        Run(folder).use { app ->
+            app.start()
+            app.open("mélodie")
+            app.onMain { app.tracks.openAutotune(440f) }
+            app.waitFor("the autotune") { app.tracks.state.value.current?.autotune != null }
+            app.onMain { app.tracks.closeAutotune() }
+            // The second note twice more: the third and fourth places.
+            app.repeat(noteAlone(1), copies = 2)
+            app.onMain {
+                app.tracks.openAutotune(440f)
+                // The first copy.
+                app.tracks.select(noteAlone(2))
+                app.tracks.moveNotes(2)
+            }
+            assertEquals(1, app.state().current!!.autotune!!.fixes.size)
+            val heard = samplesOf(app.recording(app.export()).file)
+            assertEquals((PLAYED.size + 2) * NOTE_FRAMES, heard.size)
+            for (place in 1..3) {
+                assertEquals("note at place $place", 0.0, centsFrom(heard, place, 62.0), 5.0)
+            }
+        }
+        assertTrue(lines.toString(), lines.none { "mélodie" in it || temporary.root.path in it })
+    }
+
+    /** The [length] frames from [copy] are those from [part], but for 5 ms at each joint. */
+    private fun assertCopy(what: String, samples: IntArray, part: Int, copy: Int, length: Int) {
+        assertArrayEquals(
+            what,
+            samples.copyOfRange(part + BLEND, part + length - BLEND),
+            samples.copyOfRange(copy + BLEND, copy + length - BLEND),
+        )
+        assertTrue("$what: silent", (copy until copy + length).any { samples[it] != 0 })
     }
 
     // Autotune
@@ -1112,8 +1339,9 @@ class PcTracksTest {
     }
 
     /** The samples of a mono 24-bit file. */
-    private fun samplesOf(file: File): IntArray {
-        val bytes = file.readBytes()
+    private fun samplesOf(file: File): IntArray = samplesOf(file.readBytes())
+
+    private fun samplesOf(bytes: ByteArray): IntArray {
         val buffer = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
         var chunk = 12
         while (String(bytes, chunk, 4, Charsets.US_ASCII) != "data") {

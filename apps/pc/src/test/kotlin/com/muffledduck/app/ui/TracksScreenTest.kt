@@ -1247,7 +1247,7 @@ class TracksScreenTest {
                 if (tag == "notes_drawing") {
                     threeNotes()
                     onNodeWithTag("tracks_tools").performScrollTo()
-                openAutotune()
+                    openAutotune()
                     waitForIdle()
                 }
                 val before = drawing(tag)

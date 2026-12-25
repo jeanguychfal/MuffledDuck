@@ -86,7 +86,8 @@ class TracksStateTest {
     @Test
     fun theClarityIsThatOfTheRecordingOfTheCurrentTrack() {
         assertNull("not searched", state.clarity)
-        assertNull(state.copy(pitchMaps = mapOf(File("s1.wav") to pitchMap())).clarity)
+        val ofAnotherFile = mapOf(File("s1.wav") to pitchMap(recordedFrames = 48_000))
+        assertNull(state.copy(pitchMaps = ofAnotherFile).clarity)
         fun clarity(map: PitchMap) = state.copy(pitchMaps = mapOf(File("s2.wav") to map)).clarity
         fun map(clearSeconds: Double) =
             pitchMap(recordedFrames = 48_000, soundSeconds = 10.0, clearSeconds = clearSeconds)

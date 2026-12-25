@@ -85,7 +85,7 @@ TracksController ─┬─ pitchMaps: File → PitchMap         found once for e
 ### Part 2: the bars
 
 - `EditedTime.pieces`: which parts of the recording are left, and where. Start with one piece, the whole; *Trim* and *Cut* clip, shift and split them; fades change nothing.
-- A bar is a note within a piece, in frames of the edited sound. A note cut in two has two bars, a note removed has none.
+- A bar is a note within a piece, in frames of the edited sound. A note cut in two has two bars, a note removed has none. It goes from the frame of the first mark to that of the last, both included: the frames a fix of the note can have.
 - **Chosen:** the notes with a bar whose middle is in the selection. Tapping a bar selects its range, made at least `minFrames` long by `Selections.dragged`.
 - **What is shown while the panel is open**, for the current track. Two values computed in `TracksState`: `notesShown` (panel open, `autotune` not null, its map there with at least one note) and `notesCanChange` (`notesShown`, `autotune.on` and `ready`).
 
@@ -95,7 +95,9 @@ TracksController ─┬─ pitchMaps: File → PitchMap         found once for e
   | Switch off | `TrackNotes`, bars dimmed, at the height of the pitch played. Taps and drags as on the waveform; no drag moves a note | Part 1, with its switch | The selection |
   | Switch on, no note chosen (also a selection without a note) | `TrackNotes` | Part 1, with its switch | The selection |
   | Switch on, one note chosen or more | `TrackNotes` | The chosen notes | The chosen notes |
-- Rows: from `floor(lowest heard or played) - 2` to `ceil(highest) + 2` of the bars in view, at least 8, more added above and below in turn. Without a bar in view: the rows of the whole track. Kept from the first touch to the last finger up.
+- Rows: from `floor(lowest heard or played) - 2` to `ceil(highest) + 2` of the bars in view, at least 8, more added above and below in turn. Without a bar in view: the rows of the whole track; if every note was cut away, 57 to 64. A pitch less than 0.0001 semitone from a row is on it (`NoteMove` holds a Float). Kept from the first touch to the last finger up.
+- **Corrections by hand** are written in one place, `NoteBars`: `moved`, `original`, `automatic`. Each gives null if nothing changes for the ear: all the notes already original, or none with a fix. Otherwise the older fixes of these notes go; `moved` and `original` put one for each, at the middle of the whole note, also if a part of it was cut. Fixes of other notes, or in no note, stay.
+- A note already past its limit of 5 (A4 changed since) goes no further, and may come back.
 - Names: each row if it is 14 dp high or more; otherwise every `ceil(14 dp / height)`-th.
 - **A drag on a bar** (or within 24 dp above or below it), past the slop, more vertical than horizontal, moves: `round(-dy / max(row height, 16 dp))` semitones, counted from where it was recognized, sent on release. If that note is not chosen, it is first selected. Any other drag selects; two fingers and the wheel are those of the waveform.
 
@@ -167,6 +169,8 @@ internal object NoteBars {
     fun chosen(bars: List<NoteBar>, selection: FrameRange?): Set<Int>          // notes
     fun rows(bars: List<NoteBar>, view: FrameRange): IntRange                  // view: frames of the edited sound
     fun moved(notes: Set<Int>, by: Int, track: Track, map: PitchMap): Autotune?     // null: nothing changes
+    fun original(notes: Set<Int>, track: Track, map: PitchMap): Autotune?           // the same; both are added by task 11
+    fun automatic(notes: Set<Int>, track: Track, map: PitchMap): Autotune?
 }
 ```
 
@@ -307,10 +311,12 @@ Until 09 the search has no real engine in the apps: **Autotune** answers that th
 **10 Bars** (Kotlin, nothing drawn). Needs 09. AC23, AC25, AC26 (the limit), AC29.
 - Create `S/tracks/{EditedTime,NoteBars}.kt`, `PT/tracks/{EditedTime,NoteBars}Test.kt`
 - Change `S/tracks/TracksState.kt`, `PT/tracks/TracksStateTest.kt`: `notesShown`, `notesCanChange`, in every case of the [table](#part-2-the-bars)
-- Tests: pieces against the lengths and samples of `FakeTrackEngine` for ten mixed edits; a note cut in two, removed, trimmed; the limit of several notes
+- Tests: for ten mixed edits, pieces against the lengths of `FakeTrackEngine`, and against a list of the recording's frames that the test edits itself (the fake has no samples; 11 checks the real ones); a note cut in two, removed, trimmed; the limit of several notes
 
 **11 Commands.** Needs 10. AC24, AC27 to AC30.
-- Change `S/tracks/TracksController.kt`, `PT/tracks/{AutotuneController,NativeAutotune}Test.kt`
+- Change `S/tracks/{TracksController,NoteBars}.kt`, `PT/tracks/{AutotuneController,NativeAutotune,NoteBars}Test.kt`
+- `NoteBars.original` and `automatic`, sharing with `moved` the frame of a fix and the removal of older ones
+- AC29 with the real library also checks `EditedTime.pieces`: after a *Trim* and a *Cut*, without autotune, the samples are those of the pieces, further than 5 ms from each joint
 - With the switch off, no autotune, or during a search, the three commands change nothing and make no step
 
 **12 Large view with notes**, and all the texts of part 2. Needs 10. AC23, AC25, AC26, AC31.

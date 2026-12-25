@@ -304,6 +304,8 @@ private fun SecondLine(state: TracksState) {
             TracksProblem.CannotPlay -> phrase(Phrases.playbackFailed)
             TracksProblem.NotSaved -> phrase(Phrases.editorNotSaved)
             is TracksProblem.SoundGone -> phrase(Phrases.tracksSoundGone, problem.name)
+            TracksProblem.TooLoud -> phrase(Phrases.soundTooLoud)
+            is TracksProblem.ProjectNewer -> phrase(Phrases.projectNewer, problem.name)
         }
     } else if (state.cannotOpen.isNotEmpty()) {
         color = MaterialTheme.colorScheme.error

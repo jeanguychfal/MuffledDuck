@@ -75,7 +75,7 @@ internal fun Questions(tracks: TracksController, state: TracksState) {
         text = {
             Text(
                 when (question) {
-                    Question.Leave -> phrase(Phrases.tracksLeaveQuestion)
+                    is Question.Leave -> phrase(Phrases.tracksLeaveQuestion)
                     is Question.OpenAnother -> phrase(Phrases.tracksOpenQuestion, question.recording.name)
                 },
                 modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -84,7 +84,7 @@ internal fun Questions(tracks: TracksController, state: TracksState) {
         confirmButton = {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
                 when (question) {
-                    Question.Leave -> {
+                    is Question.Leave -> {
                         button(phrase(Phrases.dialogCancel), "question_cancel", true, Answer.Cancel)
                         button(phrase(Phrases.tracksQuestionClose), "question_close", true, Answer.Close)
                     }

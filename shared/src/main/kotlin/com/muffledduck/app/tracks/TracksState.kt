@@ -11,15 +11,44 @@ sealed interface TracksProblem {
     data object NotSaved : TracksProblem
 
     data class SoundGone(val name: String) : TracksProblem
+
+    /** A sound that would change if it were written in a project. */
+    data object TooLoud : TracksProblem
+
+    /** The project [name] is of a newer version of the app. */
+    data class ProjectNewer(val name: String) : TracksProblem
+}
+
+/** What comes once the window is closed. */
+sealed interface Target {
+    data object Close : Target
+
+    data class Sound(val recording: Recording) : Target
+
+    data class Project(val name: String) : Target
 }
 
 sealed interface Question {
-    data object Leave : Question
+    /** Something would be lost. [project]: that of the window, null before its first save. */
+    data class Leave(val project: String? = null, val then: Target = Target.Close) : Question
 
     data class OpenAnother(val recording: Recording, val canAdd: Boolean) : Question
 }
 
-enum class Answer { Add, Close, Cancel }
+/** [Close]: "Close them", and where there are no projects the only way to close. */
+enum class Answer { Add, Close, Cancel, Save, DontSave }
+
+/**
+ * The dialog of the first save and of Save as. [soundCount] sounds of [bytes] would be copied. [then]: what was asked
+ * before the save. [taken]: the names that no new project can have.
+ */
+data class Naming(
+    val proposed: String,
+    val soundCount: Int,
+    val bytes: Long,
+    val then: Target?,
+    val taken: List<String> = emptyList(),
+)
 
 /** Everything the window shows, but the cursor. */
 data class TracksState(
@@ -51,6 +80,21 @@ data class TracksState(
     val exportedAs: String? = null,
     /** Rounded up; 0: not turned down. */
     val turnedDownDb: Int = 0,
+    /** False: there is no folder of projects, and nothing is saved. */
+    val hasProjects: Boolean = false,
+    /** The project of the window; null before the first save. */
+    val project: String? = null,
+    /** The project's sounds, used or not. */
+    val projectSounds: List<Recording> = emptyList(),
+    /** Save would write other tracks than those of the last save. */
+    val unsaved: Boolean = false,
+    val saving: Boolean = false,
+    /** Of a long save; null: not shown. */
+    val savingPercent: Int? = null,
+    /** The project of the last save, until something else is done. */
+    val savedAs: String? = null,
+    /** The dialog of the name is open. */
+    val naming: Naming? = null,
 ) {
     val current: Track? get() = tracks.firstOrNull { it.id == currentId }
 
@@ -58,7 +102,8 @@ data class TracksState(
     val whole: Long get() = Placing.whole(tracks)
 
     val ready: Boolean
-        get() = tracks.isNotEmpty() && !blocked && !opening && !exporting && !busy && question == null
+        get() = tracks.isNotEmpty() && !blocked && !opening && !exporting && !saving && !busy && question == null &&
+            naming == null
 
     val canTrim: Boolean
         get() = canFade && selection != FrameRange(0, current?.numFrames ?: 0)
@@ -83,4 +128,9 @@ data class TracksState(
     val canExport: Boolean get() = ready && tracks.any { !it.muted }
 
     val canAdd: Boolean get() = ready && tracks.size < MAX_TRACKS
+
+    /** In a project, only with something to save. */
+    val canSave: Boolean get() = ready && hasProjects && picked == null && (project == null || unsaved)
+
+    val canSaveAs: Boolean get() = ready && project != null && picked == null
 }

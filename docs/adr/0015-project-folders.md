@@ -205,7 +205,7 @@ All on `audio-control`. `Disk` does each operation, so a test can stop at each o
 - **When it goes:** when nothing is left to lose. A crash between a save and that would offer saved work again. So the project file has the `work` and `revision` of the window: **if a project has the same `work` and the same `revision` or a higher one, the safety copy is out of date**, and is deleted at the start. This also covers a first save, whose project it does not know.
 - **At the start**, on `audio-control`, in this order: recover the takes, read the safety copy, recover the projects, list both, and only then show the lists. So nothing it needs can be touched before it is known. Until it is answered, `used` has its recordings, and `locked` its projects.
 - **Continue** gives the window the same data, `work` and `revision` as before (the next safety copy can be one revision above, if its project is gone). If its project is gone, damaged or newer, the work opens without a project, its sounds read where they are, or flat. A damaged safety copy is deleted, with a log line.
-- **A safety copy of a newer version, or one that could not be read,** is not offered, and the next change replaces it.
+- **A safety copy of a newer version, or one that could not be read,** is not offered, and the next change replaces it. Until a writing of this run has replaced it, "nothing to lose" neither deletes nor empties it.
 - **A writing that fails** is tried again at the next change, `flush` or `awaitWritten`.
 
 ### Save this sound
@@ -365,8 +365,10 @@ sealed interface Target { data object Close : Target; data class Sound(val recor
 // Question: Leave(project: String?, then: Target), OpenAnother (as today), WorkWaits(name: String, then: Target), Damaged(name: String)
 // Answer: Add, Close, Cancel, and Save, DontSave, Continue, Discard, OpenSounds
 // TracksProblem: and TooLoud, ProjectNewer(name)
-data class Naming(val proposed: String, val soundCount: Int, val bytes: Long, val then: Target?)    // the dialog of the first save and of Save as…
+data class Naming(val proposed: String, val soundCount: Int, val bytes: Long, val then: Target?,     // the dialog of the first save and of Save as…
+                  val taken: List<String> = emptyList())   // read when the dialog is asked: every entry of the projects' folder but an empty one, and the names that waiting work needs
 // TracksState: project: String?, projectSounds: List<Recording>, soundsFrom: String? (a damaged project's name, for the picker), unsaved, saving: Boolean, savingPercent: Int?, savedAs: String?, naming: Naming?
+//   hasProjects: Boolean (false without a folder: nothing is saved, and closing asks as before)
 //   canSave, canSaveAs, canSaveSound: Boolean; soundShared: Boolean (Replace is not allowed)
 
 // TracksController.kt, added
@@ -376,7 +378,11 @@ fun saveAs(); fun saveNamed(name: String); fun cancelNaming()
 fun saveSound(replace: Boolean, copyName: String); fun proposedCopyName(): String
 ```
 
-`createRecordController` gets `projectsFolder: File? = null`, `safetyFile: File? = null`, `safetyThread`, `showFolder` (null on the phone, whose projects' folder is then private); without a folder there are no projects. `RecordController` has `val projects`, and `awaitSafetyCopy(limitMs)`.
+`createRecordController` gets `projectsFolder: File? = null`, `safetyFile: File? = null`, `safetyThread`, `showFolder` (null on the phone, whose projects' folder is then private), and last `disk: Disk = SystemDisk()` (for the tests of a failing disk); without a folder there are no projects. `RecordController` has `val projects`, and `awaitSafetyCopy(limitMs)`.
+
+What the window does with files and needs none of its state is `tracks/ProjectFiles.kt`, on audio-control: reading a project and its sounds, the save, the names taken on disk, tidying. It also holds back `SafetyCopy.changed` until the copy of the start is read, and while its work waits.
+
+What the window holds of its project, and everything that follows from it, is `tracks/ProjectSession.kt`, on the main thread: nothing to lose and the safety copy, opening, save, Save as, the name, what follows a save. `TracksController` creates it and is its `Window`: `state`, `number`, `disposable`, `pause`, `cleared`, `closeAndGoOn`, `saved`, `show`. Its public functions call it.
 **Log**, one line each, no names: saved with ms, sounds, bytes, tracks; not saved, with the step and the free space; recovered or tidied, with counts; damaged, with `why`; a safety copy not written.
 
 ## Tests

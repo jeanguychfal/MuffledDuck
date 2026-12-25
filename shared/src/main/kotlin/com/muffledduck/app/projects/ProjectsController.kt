@@ -85,10 +85,7 @@ class ProjectsController(
     }
 
     /** The projects that the waiting work names, as its own or for a sound. */
-    private fun neededNames(): List<String> {
-        val document = _state.value.waiting?.document ?: return emptyList()
-        return document.sounds.mapNotNull { (it.place as? Place.Project)?.name } + listOfNotNull(document.project)
-    }
+    private fun neededNames(): List<String> = _state.value.waiting?.document?.namedProjects().orEmpty()
 
     /** Ignoring case, as the store does. */
     private fun isNeeded(name: String): Boolean = neededNames().any { it.equals(name, ignoreCase = true) }

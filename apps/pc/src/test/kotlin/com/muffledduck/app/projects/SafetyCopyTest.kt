@@ -22,6 +22,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -561,6 +562,69 @@ class SafetyCopyTest {
         assertNull(safety().readAtStart())
         assertEquals(newer, file.readText())
         assertEquals(1, lines.size)
+    }
+
+    /** A copy of a newer version, after the start has read it. */
+    private fun leftAtStart(safety: SafetyCopy): String {
+        val newer = ProjectText.write(document(1), TextKind.Unsaved).decodeToString().replace("version=1", "version=2")
+        file.parentFile.mkdirs()
+        file.writeText(newer)
+        assertNull(safety.readAtStart())
+        return newer
+    }
+
+    @Test
+    fun aCopyThatTheStartLeftIsNotDeletedOrEmptiedBeforeAWritingHasReplacedIt() {
+        var failing = "delete "
+        val safety = safety(on = Failing({ it.startsWith(failing) }))
+        val newer = leftAtStart(safety)
+        safety.changed(null)
+        queue.runAll()
+        assertEquals(newer, file.readText())
+
+        // A writing that starts and fails replaces nothing.
+        failing = "replace "
+        safety.changed(document(2))
+        pass(1000)
+        safety.changed(null)
+        queue.runAll()
+        assertEquals(newer, file.readText())
+
+        failing = "nothing"
+        safety.changed(document(3))
+        pass(1000)
+        assertEquals(document(3), onDisk())
+        safety.changed(null)
+        queue.runAll()
+        assertFalse(file.exists())
+    }
+
+    @Test
+    fun aCopyThatCouldNotBeReadAtStartIsNotDeleted() {
+        file.parentFile.mkdirs()
+        file.writeText("kept")
+        assertTrue(file.setReadable(false))
+        // Not for a user who reads everything.
+        assumeTrue(!file.canRead())
+        val safety = safety()
+        assertNull(safety.readAtStart())
+        safety.changed(null)
+        queue.runAll()
+        assertTrue(file.setReadable(true))
+        assertEquals("kept", file.readText())
+    }
+
+    /** The real disk, but for the operations that [fails] refuses. */
+    private class Failing(private val fails: (String) -> Boolean, private val real: Disk = SystemDisk()) : Disk by real {
+        private fun check(operation: String) {
+            if (fails(operation)) {
+                throw IOException("No space left on device")
+            }
+        }
+
+        override fun write(file: File, bytes: ByteArray) = check("write ${file.name}").also { real.write(file, bytes) }
+        override fun replace(from: File, to: File) = check("replace ${from.name}").also { real.replace(from, to) }
+        override fun delete(file: File) = check("delete ${file.name}").also { real.delete(file) }
     }
 
     @Test

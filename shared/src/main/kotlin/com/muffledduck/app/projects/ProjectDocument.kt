@@ -47,4 +47,8 @@ data class ProjectDocument(
     val tracks: List<SavedTrack>,
     val leftovers: List<OwnedFile> = emptyList(),
     val project: String? = null,
-)
+) {
+    /** The projects that the document names: those of its sounds and its own. */
+    internal fun namedProjects(): List<String> =
+        sounds.mapNotNull { (it.place as? Place.Project)?.name } + listOfNotNull(project)
+}

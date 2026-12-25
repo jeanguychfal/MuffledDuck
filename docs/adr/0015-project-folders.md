@@ -175,7 +175,7 @@ All on `audio-control`. `Disk` does each operation, so a test can stop at each o
 
 ### Undo and leftovers
 
-- **What Undo brings back** is a `Step`; it now also holds the project's sounds as they were. After a save, `ProjectWork.saved` gives the map that changes the files of the tracks, of all steps and of the sounds; copies made by this save are added to the sounds of every step.
+- **What Undo brings back** is a `Step`; it now also holds the project's sounds as they were. After a save, `ProjectWork.saved` gives the map that changes the files of the tracks, of all steps and of the sounds; the copies that this save made of sounds that were not the project's are added to the sounds of every step (after **Save as…**, a step from before a Replace does not get the replacement).
 - **Nothing is read again:** ids and edits do not change, so the peaks stay. `TrackPlayer.moved` changes the names in the prepared preview, whose bytes are still right. The cache of shapes is known by file *and* edits: after a Replace, the shape stays; its Undo reads the former sound again.
 - **`used`** follows by itself: recordings of the tracks are free. A recording whose track was **removed before the save** stays locked while Undo can bring it back: [objection 1](#objections-to-the-design).
 - **A sound's file that differs** from what was recorded is still opened and played: the user may have changed it in another program.
@@ -337,7 +337,7 @@ Changes in `tracks`:
 // Track.kt: `editedFrames`, moved from TrackPlayer.kt. Null: an edit is out of the sound
 internal fun lengthAfter(recordedFrames: Long, edits: List<Edit>): Long?
 // TrackEngine.kt: MixPart has `val name: String = file.name.removeSuffix(".wav")`, last: the shown name, for SoundGone
-// TrackHistory.kt: Step has `val sounds: List<Recording> = emptyList()`; new:
+// TrackHistory.kt: Step has `var tracks` and `var sounds: List<Recording>`, without a default, before any field added later with one; new:
 fun moved(files: Map<File, Recording>, added: List<Recording>)
 // TrackPlayer.kt
 fun moved(files: Map<File, Recording>)                        // nothing plays; the preview stays valid
@@ -345,17 +345,17 @@ fun moved(files: Map<File, Recording>)                        // nothing plays; 
 // ProjectWork.kt. Main thread, no file. The project of the window; one for each window
 internal class ProjectWork(projects: File?) {               // the store's folder; null: no projects
     val name: String?; val sounds: List<Recording>; val touched: Set<String>     // sounds: also without a project, if it was damaged; touched: the projects to tidy at closing
-    val added: List<Recording>                               // of the last save: for TrackHistory.moved
-    fun opened(name: String?, sounds: List<Recording>, saved: ProjectDocument? = null)    // name null: a damaged project's sounds
+    fun opened(name: String?, sounds: List<Recording>, saved: ProjectDocument? = null)    // name null: a damaged project's sounds. Refused after `resumed`
     fun resumed(waiting: ProjectDocument, all: List<Recording>)     // Continue, after `opened` if the project can be read. all: as waiting.sounds
     fun restore(sounds: List<Recording>)                     // Undo: those of the step
     fun isUnsaved(tracks: List<Track>): Boolean
     fun proposedName(tracks: List<Track>, taken: Collection<String>): String
-    fun changed()                                             // one more revision
-    fun unsavedDocument(tracks: List<Track>): ProjectDocument
+    fun unsavedDocument(tracks: List<Track>): ProjectDocument    // one more revision if it differs from the last one given, or from the last save
     fun request(name: String?, isNew: Boolean, tracks: List<Track>, written: ProjectSound? = null,
                 of: Int? = null, replace: Boolean = false): SaveRequest      // of: the track of `written`; both or neither. replace: refused if another track uses the sound
-    fun saved(request: SaveRequest, outcome: SaveOutcome.Saved, tracks: List<Track>): Map<File, Recording>   // the copies only, not a written sound
+    class Moved(val tracks: List<Track>, val files: Map<File, Recording>)        // files: the copies, by their sources
+    fun afterSave(request: SaveRequest, outcome: SaveOutcome.Saved, history: TrackHistory, step: Step? = null): Moved
+        // request: the last one made. step: of *Save this sound* only, with the tracks and sounds as before; pushed, then history.moved
 }
 
 // TracksState.kt, added

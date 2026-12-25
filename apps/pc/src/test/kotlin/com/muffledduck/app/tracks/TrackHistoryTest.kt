@@ -27,12 +27,12 @@ class TrackHistoryTest {
     fun aMixedSeriesOnThreeTracksComesBackOneByOne() {
         val (a, b, c) = listOf(track(1), track(2), track(3))
         val steps = listOf(
-            Step(listOf(a), 2, null),
-            Step(listOf(a, b), 3, null),
-            Step(listOf(a, b, c), 1, FrameRange(0, 100)),
-            Step(listOf(a.copy(numFrames = 100), b, c), 2, null),
-            Step(listOf(a.copy(numFrames = 100), b.copy(start = 5), c), 3, null),
-            Step(listOf(a.copy(numFrames = 100), b.copy(start = 5), c.copy(muted = true)), 3, null),
+            Step(listOf(a), 2, null, sounds = emptyList()),
+            Step(listOf(a, b), 3, null, sounds = emptyList()),
+            Step(listOf(a, b, c), 1, FrameRange(0, 100), sounds = emptyList()),
+            Step(listOf(a.copy(numFrames = 100), b, c), 2, null, sounds = emptyList()),
+            Step(listOf(a.copy(numFrames = 100), b.copy(start = 5), c), 3, null, sounds = emptyList()),
+            Step(listOf(a.copy(numFrames = 100), b.copy(start = 5), c.copy(muted = true)), 3, null, sounds = emptyList()),
         )
         steps.forEach { history.push(it) }
         for (step in steps.reversed()) {
@@ -44,21 +44,21 @@ class TrackHistoryTest {
 
     @Test
     fun aHeldButtonJoinsTheLastStepOfTheSameTrack() {
-        val first = Step(listOf(track(1)), 1, null, held = true)
+        val first = Step(listOf(track(1)), 1, null, held = true, sounds = emptyList())
         history.push(first)
-        history.push(Step(listOf(track(1).copy(start = 1)), 1, null, held = true), goesOn = true)
-        history.push(Step(listOf(track(1).copy(start = 2)), 1, null, held = true), goesOn = true)
+        history.push(Step(listOf(track(1).copy(start = 1)), 1, null, held = true, sounds = emptyList()), goesOn = true)
+        history.push(Step(listOf(track(1).copy(start = 2)), 1, null, held = true, sounds = emptyList()), goesOn = true)
         assertSame(first, history.pop())
         assertTrue(history.isEmpty)
     }
 
     @Test
     fun aHeldButtonJoinsNoStepOfAnotherTrackNorOneThatWasNotHeld() {
-        history.push(Step(emptyList(), 1, null, held = true), goesOn = true)
-        history.push(Step(emptyList(), 2, null, held = true), goesOn = true)
-        history.push(Step(emptyList(), 2, null))
-        history.push(Step(emptyList(), 2, null, held = true), goesOn = true)
-        history.push(Step(emptyList(), 2, null, held = true))
+        history.push(Step(emptyList(), 1, null, held = true, sounds = emptyList()), goesOn = true)
+        history.push(Step(emptyList(), 2, null, held = true, sounds = emptyList()), goesOn = true)
+        history.push(Step(emptyList(), 2, null, sounds = emptyList()))
+        history.push(Step(emptyList(), 2, null, held = true, sounds = emptyList()), goesOn = true)
+        history.push(Step(emptyList(), 2, null, held = true, sounds = emptyList()))
         var steps = 0
         while (history.pop() != null) {
             steps++
@@ -68,8 +68,8 @@ class TrackHistoryTest {
 
     @Test
     fun theFilesOfEveryStepAreUsedTheRemovedOnesToo() {
-        history.push(Step(listOf(track(1), track(2)), 2, null))
-        history.push(Step(listOf(track(1), track(3)), 3, null))
+        history.push(Step(listOf(track(1), track(2)), 2, null, sounds = emptyList()))
+        history.push(Step(listOf(track(1), track(3)), 3, null, sounds = emptyList()))
         assertEquals(setOf(File("s1.wav"), File("s2.wav"), File("s3.wav")), history.files)
         history.pop()
         assertEquals(setOf(File("s1.wav"), File("s2.wav")), history.files)
@@ -84,7 +84,7 @@ class TrackHistoryTest {
     fun movedChangesTheFilesOfTheTracksAndTheSoundsOfEveryStep() {
         val old = track(1)
         val other = track(2)
-        history.push(Step(listOf(old), 1, null))
+        history.push(Step(listOf(old), 1, null, sounds = emptyList()))
         history.push(Step(listOf(old, other), 2, FrameRange(0, 9), held = true, sounds = listOf(old.recording)))
         val copy = recording("p/s1.wav")
         history.moved(mapOf(old.recording.file to copy), listOf(copy))
@@ -103,8 +103,8 @@ class TrackHistoryTest {
     fun movedToTheFirstStepAcrossTwoSavesAndAReplace() {
         val a = track(1)
         val b = track(2)
-        history.push(Step(emptyList(), 1, null))
-        history.push(Step(listOf(a), 2, null))
+        history.push(Step(emptyList(), 1, null, sounds = emptyList()))
+        history.push(Step(listOf(a), 2, null, sounds = emptyList()))
         // The first save: both recordings are copied.
         val a1 = recording("p/a.wav")
         val b1 = recording("p/b.wav")
@@ -131,7 +131,7 @@ class TrackHistoryTest {
 
     @Test
     fun afterAMoveTheFormerFilesAreNoLongerUsed() {
-        history.push(Step(listOf(track(1)), 1, null))
+        history.push(Step(listOf(track(1)), 1, null, sounds = emptyList()))
         history.moved(mapOf(File("s1.wav") to recording("p/s1.wav")), emptyList())
         assertEquals(setOf(File("p/s1.wav")), history.files)
     }

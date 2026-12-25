@@ -33,9 +33,21 @@ internal class ProjectWork(private val projects: File?) {
         val muted: Boolean,
     )
 
+    /** What the last [request] was made of, until [afterSave]. */
+    private class Pending(val request: SaveRequest, val tracks: List<Track>, val of: Int?, val written: ProjectSound?)
+
+    /** What the tracks and the preview are after a save. [files]: the copies, by the files that they are copies of. */
+    class Moved(val tracks: List<Track>, val files: Map<File, Recording>)
+
     /** Which window saves, and how many changes it had: for the safety copy. */
     private var work = UUID.randomUUID().toString()
     private var revision = 0L
+
+    /** What the last safety copy or save holds, without its revision. */
+    private var written: ProjectDocument? = null
+
+    private var pending: Pending? = null
+    private var continued = false
 
     /** The tracks of the last save; null: none is known. */
     private var savedTracks: List<Written>? = null
@@ -50,10 +62,6 @@ internal class ProjectWork(private val projects: File?) {
     var sounds: List<Recording> = emptyList()
         private set
 
-    /** The copies that the last save made of sounds that were not the project's: for [TrackHistory.moved]. */
-    var added: List<Recording> = emptyList()
-        private set
-
     /** The projects to tidy at closing. */
     val touched: Set<String> get() = tidy
 
@@ -62,6 +70,7 @@ internal class ProjectWork(private val projects: File?) {
      * name: the [sounds] of a damaged project.
      */
     fun opened(name: String?, sounds: List<Recording>, saved: ProjectDocument? = null) {
+        check(!continued) { "opened comes before resumed" }
         this.name = name
         this.sounds = sounds
         savedTracks = saved?.tracks?.map { written(sounds[it.sound].file, it.edits, it.start, it.levelDb, it.muted) }
@@ -72,8 +81,10 @@ internal class ProjectWork(private val projects: File?) {
      * [opened] if its project can still be read; the tracks are then compared with that.
      */
     fun resumed(waiting: ProjectDocument, all: List<Recording>) {
+        continued = true
         work = waiting.work
         revision = waiting.revision
+        written = waiting.copy(revision = 0)
         // A recording that is in no project folder is not a sound of the project yet.
         sounds = all.filter { projectOf(it.file) != null }
         name?.let { tidy.add(it) }
@@ -99,13 +110,21 @@ internal class ProjectWork(private val projects: File?) {
         return RecordingNames.firstFree(RecordingNames.clean(wanted), taken)
     }
 
-    /** One more change: a safety copy made before is out of date after the next save. */
-    fun changed() {
-        revision++
+    /**
+     * The safety copy: the sounds of the project, used or not, and the others of the tracks, where they are. Its
+     * revision is one more if it holds something else than the last one, or than the last save: so what differs from
+     * a save is never taken for saved.
+     */
+    fun unsavedDocument(tracks: List<Track>): ProjectDocument {
+        val content = content(tracks)
+        if (content != written) {
+            revision++
+            written = content
+        }
+        return content.copy(revision = revision)
     }
 
-    /** The safety copy: the sounds of the project, used or not, and the others of the tracks, where they are. */
-    fun unsavedDocument(tracks: List<Track>): ProjectDocument {
+    private fun content(tracks: List<Track>): ProjectDocument {
         val all = (sounds + tracks.map { it.recording }).distinctBy { it.file }
         val indexes = all.withIndex().associate { it.value.file to it.index }
         val refs = all.map { sound ->
@@ -113,7 +132,7 @@ internal class ProjectWork(private val projects: File?) {
             SoundRef(shownName(sound.name), sound.file.name, place)
         }
         val saved = tracks.map { saved(it, indexes.getValue(it.recording.file)) }
-        return ProjectDocument(work, revision, 0, refs, saved, project = name)
+        return ProjectDocument(work, 0, 0, refs, saved, project = name)
     }
 
     /**
@@ -138,9 +157,8 @@ internal class ProjectWork(private val projects: File?) {
         val replaced = changed?.recording?.file?.takeIf { replace }
         require(tracks.none { it.id != of && it.recording.file == replaced }) { "another track uses the sound" }
 
-        // A sound that is replaced and was not yet the project's is not copied at all.
-        val others = tracks.filterNot { replaced != null && it.id == of }.map { it.recording }
-        val all = (sounds + others).distinctBy { it.file }
+        // A sound that is replaced gives way to the written one, and is not copied if it was not the project's.
+        val all = (sounds + tracks.map { it.recording }).distinctBy { it.file }
         val entries = all.map { sound ->
             val kept = !isNew && sound.file.parentFile == projects?.let { File(it, target) }
             if (written != null && sound.file == replaced) {
@@ -167,22 +185,40 @@ internal class ProjectWork(private val projects: File?) {
         val work = work
         val revision = revision
         val project = this.name
-        return SaveRequest(target, isNew, entries) { refs ->
+        val request = SaveRequest(target, isNew, entries) { refs ->
             ProjectDocument(work, revision, 0, refs, saved, project = project)
         }
+        pending = Pending(request, tracks, of, written)
+        return request
     }
 
     /**
-     * After the save of [request], made of [tracks]. The work is now that project's. Gives the copies by the files that
-     * they are copies of: what the tracks, the steps of Undo and the preview are to use from now on. A sound that the
-     * save worked out is no copy: it is in [SaveOutcome.Saved.sounds], at its place in the request.
+     * All that follows the save of [request], the last one made, in one call. The work is now that project's. [step] is
+     * the step of *Save this sound*, with the tracks and [sounds] as they were, and null for another save: it is
+     * pushed, and then every step of [history] is moved to the copies. Gives the tracks as they are now, the
+     * worked-out sound given to its track, and the copies for the preview.
      */
-    fun saved(request: SaveRequest, outcome: SaveOutcome.Saved, tracks: List<Track>): Map<File, Recording> {
+    fun afterSave(
+        request: SaveRequest,
+        outcome: SaveOutcome.Saved,
+        history: TrackHistory,
+        step: Step? = null,
+    ): Moved {
+        val made = pending
+        require(made != null && made.request === request) { "not the request that was saved" }
+        require((step == null) == (made.written == null)) { "a step for Save this sound, and only for it" }
+        require(step == null || step.tracks == made.tracks && step.sounds == sounds) { "a step as it was before" }
+        pending = null
+
         val former = sounds.map { it.file }.toSet()
-        val copies = request.sounds.zip(outcome.sounds)
+        val files = request.sounds.zip(outcome.sounds)
             .filter { (sent, _) -> sent.make == Make.Copy }
             .associate { (sent, got) -> sent.recording.file to got }
-        added = tracks.map { it.recording.file }.distinct().filterNot { it in former }.mapNotNull { copies[it] }
+        // Only what was not a sound of the project: a step keeps its own of the others.
+        val added = made.tracks.map { it.recording.file }.distinct().filterNot { it in former }.mapNotNull { files[it] }
+        step?.let { history.push(it) }
+        history.moved(files, added)
+
         val document = request.document(outcome.sounds.map { SoundRef(it.name, it.file.name) })
         savedTracks = document.tracks.map {
             written(outcome.sounds[it.sound].file, it.edits, it.start, it.levelDb, it.muted)
@@ -190,7 +226,17 @@ internal class ProjectWork(private val projects: File?) {
         name = request.name
         tidy.add(request.name)
         sounds = outcome.sounds
-        return copies
+        val tracks = made.tracks.map { track ->
+            if (made.written != null && track.id == made.of) {
+                val new = outcome.sounds[request.sounds.indexOf(made.written)]
+                val frames = document.tracks[made.tracks.indexOf(track)].recordedFrames
+                track.copy(recording = new, recordedFrames = frames, edits = emptyList(), numFrames = frames)
+            } else {
+                files[track.recording.file]?.let { track.copy(recording = it) } ?: track
+            }
+        }
+        written = content(tracks)
+        return Moved(tracks, files)
     }
 
     private fun written(file: File, edits: List<Edit>, start: Long, levelDb: Int, muted: Boolean): Written =

@@ -53,7 +53,6 @@ class ProjectWorkTest {
         fun change(next: List<Track>) {
             history.push(Step(tracks, tracks.firstOrNull()?.id ?: 0, null, sounds = work.sounds))
             tracks = next
-            work.changed()
         }
 
         fun add(vararg recordings: Recording) = change(tracks + recordings.map { track(it) })
@@ -72,12 +71,8 @@ class ProjectWorkTest {
             val step = history.pop() ?: return false
             tracks = step.tracks
             work.restore(step.sounds)
-            work.changed()
             return true
         }
-
-        private fun moved(files: Map<File, Recording>) =
-            tracks.map { track -> files[track.recording.file]?.let { track.copy(recording = it) } ?: track }
 
         private fun send(request: SaveRequest): SaveOutcome.Saved {
             val outcome = store.save(request) {}
@@ -89,9 +84,7 @@ class ProjectWorkTest {
         fun save(name: String? = null): SaveRequest {
             val request = work.request(name, name != null && name != work.name, tracks)
             val outcome = send(request)
-            val files = work.saved(request, outcome, tracks)
-            history.moved(files, work.added)
-            tracks = moved(files)
+            tracks = work.afterSave(request, outcome, history).tracks
             assertSaved()
             return request
         }
@@ -112,22 +105,11 @@ class ProjectWorkTest {
 
         fun saveSound(index: Int, replace: Boolean, copyName: String = "copy"): SaveRequest {
             val track = tracks[index]
-            val frames = checkNotNull(lengthAfter(track.recordedFrames, track.edits))
             val written = written(index, replace, copyName)
-            val soundsBefore = work.sounds
             val request = work.request(null, false, tracks, written, of = track.id, replace = replace)
             val outcome = send(request)
-            val files = work.saved(request, outcome, tracks)
-            history.push(Step(tracks, track.id, null, sounds = soundsBefore))
-            history.moved(files, work.added)
-            val new = outcome.sounds[request.sounds.indexOf(written)]
-            tracks = moved(files).map {
-                if (it.id == track.id) {
-                    it.copy(recording = new, recordedFrames = frames, edits = emptyList(), numFrames = frames)
-                } else {
-                    it
-                }
-            }
+            val step = Step(tracks, track.id, null, sounds = work.sounds)
+            tracks = work.afterSave(request, outcome, history, step).tracks
             assertSaved()
             return request
         }
@@ -217,15 +199,16 @@ class ProjectWorkTest {
         assertEquals(listOf(guitar, sax), first.sounds.map { it.recording })
         assertEquals(listOf(Make.Copy, Make.Copy), first.sounds.map { it.make })
         val outcome = window.store.save(first) {} as SaveOutcome.Saved
-        val files = window.work.saved(first, outcome, window.tracks)
-        assertEquals(mapOf(guitar.file to outcome.sounds[0], sax.file to outcome.sounds[1]), files)
+        val moved = window.work.afterSave(first, outcome, window.history)
+        assertEquals(mapOf(guitar.file to outcome.sounds[0], sax.file to outcome.sounds[1]), moved.files)
+        assertEquals(outcome.sounds, moved.tracks.map { it.recording })
         assertEquals(outcome.sounds, window.work.sounds)
-        assertEquals(outcome.sounds, window.work.added)
+        assertEquals("the step before the save", outcome.sounds, window.history.pop()?.sounds)
         assertEquals("Jam", window.work.name)
         assertEquals(setOf("Jam"), window.work.touched)
 
         // A later save keeps what is there, and copies what is new.
-        val tracks = window.tracks.map { it.copy(recording = files.getValue(it.recording.file)) }
+        val tracks = moved.tracks
         val drums = recording("drums")
         val all = tracks + window.track(drums)
         val later = window.work.request(null, false, all)
@@ -233,8 +216,8 @@ class ProjectWorkTest {
         assertEquals("Jam", later.name)
         assertEquals(listOf(Make.Keep, Make.Keep, Make.Copy), later.sounds.map { it.make })
         val again = window.store.save(later) {} as SaveOutcome.Saved
-        assertEquals(mapOf(drums.file to again.sounds[2]), window.work.saved(later, again, all))
-        assertEquals(listOf(again.sounds[2]), window.work.added)
+        val more = window.work.afterSave(later, again, window.history)
+        assertEquals(mapOf(drums.file to again.sounds[2]), more.files)
     }
 
     @Test
@@ -264,8 +247,14 @@ class ProjectWorkTest {
         val written = window.written(0, replace = true)
         val request = window.work.request(null, false, window.tracks, written, of = window.tracks[0].id, replace = true)
         val outcome = window.store.save(request) {} as SaveOutcome.Saved
-        assertEquals(emptyMap<File, Recording>(), window.work.saved(request, outcome, window.tracks))
-        assertEquals(emptyList<Recording>(), window.work.added)
+        val step = Step(window.tracks, window.tracks[0].id, null, sounds = window.work.sounds)
+        val moved = window.work.afterSave(request, outcome, window.history, step)
+        assertEquals(emptyMap<File, Recording>(), moved.files)
+        val track = moved.tracks.single()
+        assertEquals(outcome.sounds.single(), track.recording)
+        assertEquals(emptyList<Edit>(), track.edits)
+        assertEquals(listOf(40_000L, 40_000L), listOf(track.recordedFrames, track.numFrames))
+        assertEquals("pushed, with the former sound", window.tracks, window.history.pop()?.tracks)
     }
 
     @Test
@@ -454,6 +443,10 @@ class ProjectWorkTest {
         assertEquals("the unused sound too", listOf("guitar", "sax"), window.work.sounds.map { it.name })
         assertEquals(setOf("Jam", "Other"), window.work.touched)
         assertEquals(jam, world.snapshot(world.folder("Jam")))
+        window.undo()
+        window.undo()
+        assertEquals("before the Replace", 1, window.tracks[0].edits.size)
+        assertEquals("not its replacement", listOf("guitar", "sax"), window.work.sounds.map { it.name })
         while (window.undo()) {
             if (window.tracks.isNotEmpty()) {
                 window.save()
@@ -483,19 +476,92 @@ class ProjectWorkTest {
     }
 
     @Test
-    fun eachChangeIsOneMoreRevisionAndASaveMakesTheSafetyCopyOutOfDate() {
+    fun aSafetyCopyThatDiffersHasOneMoreRevision() {
+        val window = Window()
+        window.add(recording("guitar"))
+        val first = window.work.unsavedDocument(window.tracks)
+        assertEquals(first, window.work.unsavedDocument(window.tracks))
+        window.alter(0) { it.copy(start = 1) }
+        val second = window.work.unsavedDocument(window.tracks)
+        assertEquals(first.work, second.work)
+        assertEquals(first.revision + 1, second.revision)
+        window.undo()
+        assertEquals(first.revision + 2, window.work.unsavedDocument(window.tracks).revision)
+        assertTrue(ProjectWork(world.projects).unsavedDocument(window.tracks).work != first.work)
+    }
+
+    @Test
+    fun whatDiffersFromTheLastSaveIsNeverOutOfDate() {
         val window = Window()
         window.add(recording("guitar"))
         val before = window.work.unsavedDocument(window.tracks)
-        window.work.changed()
-        val after = window.work.unsavedDocument(window.tracks)
-        assertEquals(before.work, after.work)
-        assertEquals(before.revision + 1, after.revision)
         window.save("Jam")
-        assertTrue(window.store.isOutdated(after))
+        assertTrue(window.store.isOutdated(before))
+        assertTrue("as saved", window.store.isOutdated(window.work.unsavedDocument(window.tracks)))
         window.trim(0)
         assertFalse(window.store.isOutdated(window.work.unsavedDocument(window.tracks)))
-        assertTrue(ProjectWork(world.projects).unsavedDocument(window.tracks).work != after.work)
+        // Also if the change that was saved was never given to the safety copy.
+        window.alter(0) { it.copy(start = 2) }
+        window.save()
+        window.undo()
+        assertFalse(window.store.isOutdated(window.work.unsavedDocument(window.tracks)))
+        // Nor a sound that only has another name.
+        window.save()
+        val renamed = window.tracks.map { it.copy(recording = it.recording.copy(name = "other")) }
+        assertTrue(window.store.isOutdated(window.work.unsavedDocument(window.tracks)))
+        window.work.restore(window.work.sounds.map { it.copy(name = "other") })
+        assertFalse(window.store.isOutdated(window.work.unsavedDocument(renamed)))
+    }
+
+    @Test
+    fun afterSaveTakesTheRequestThatWasSavedAndItsStepAsItWas() {
+        val window = Window()
+        window.add(recording("guitar"))
+        val first = window.work.request("Jam", true, window.tracks)
+        val outcome = window.store.save(first) {} as SaveOutcome.Saved
+        fun refused(call: () -> Unit) {
+            assertThrows(IllegalArgumentException::class.java) { call() }
+        }
+        val other = window.work.request("Jam", true, window.tracks)
+        refused { window.work.afterSave(first, outcome, window.history) }
+        val step = Step(window.tracks, window.tracks[0].id, null, sounds = window.work.sounds)
+        refused { window.work.afterSave(other, outcome, window.history, step) }
+        window.work.afterSave(other, outcome, window.history)
+        refused { window.work.afterSave(other, outcome, window.history) }
+
+        window.tracks = window.tracks.map { it.copy(recording = outcome.sounds[0]) }
+        window.trim(0)
+        val of = window.tracks[0].id
+        val written = window.written(0, replace = true)
+        val request = window.work.request(null, false, window.tracks, written, of = of, replace = true)
+        val worked = window.store.save(request) {} as SaveOutcome.Saved
+        val sounds = window.work.sounds
+        refused { window.work.afterSave(request, worked, window.history) }
+        refused { window.work.afterSave(request, worked, window.history, Step(window.tracks, of, null, sounds = emptyList())) }
+        refused { window.work.afterSave(request, worked, window.history, Step(emptyList(), of, null, sounds = sounds)) }
+        window.work.afterSave(request, worked, window.history, Step(window.tracks, of, null, sounds = sounds))
+    }
+
+    @Test
+    fun namesThatDifferOnlyByCaseAreTheSameFile() {
+        val window = Window()
+        window.add(recording("guitar"))
+        window.save("Jam")
+        val opened = window.store.open("Jam") as OpenedProject.Read
+        val work = ProjectWork(world.projects)
+        work.opened("Jam", opened.sounds, opened.document)
+        val other = Recording("guitar", inProject("Jam", "Guitar.WAV"), 1, 1)
+        assertFalse(work.isUnsaved(window.tracks.map { it.copy(recording = other) }))
+    }
+
+    @Test
+    fun aContinuedWindowIsNotOpenedAgain() {
+        val window = Window()
+        window.add(recording("guitar"))
+        window.save("Jam")
+        val work = resumed(window, project = true)
+        val opened = window.store.open("Jam") as OpenedProject.Read
+        assertThrows(IllegalStateException::class.java) { work.opened("Jam", opened.sounds, opened.document) }
     }
 
     @Test
@@ -546,7 +612,9 @@ class ProjectWorkTest {
         val files = window.store.files(waiting)
         work.resumed(waiting, waiting.sounds.mapIndexed { i, it -> Recording(it.name, files[i], 1, 1) })
         assertEquals(waiting.work, work.unsavedDocument(window.tracks).work)
-        assertEquals(waiting.revision, work.unsavedDocument(window.tracks).revision)
+        // Without its project, the safety copy no longer names one: it differs.
+        val more = if (project) 0 else 1
+        assertEquals(waiting.revision + more, work.unsavedDocument(window.tracks).revision)
         return work
     }
 
@@ -668,6 +736,12 @@ class ProjectWorkTest {
                         assertTrue("gone: $file", file.isFile)
                     }
                     window.assertUnsavedIsAsTheFileSays()
+                    if (random.nextBoolean() && window.tracks.isNotEmpty()) {
+                        val safety = window.work.unsavedDocument(window.tracks)
+                        if (window.work.isUnsaved(window.tracks)) {
+                            assertFalse("unsaved work out of date", window.store.isOutdated(safety))
+                        }
+                    }
                 }
             } catch (e: Throwable) {
                 throw AssertionError("run $run after $done", e)

@@ -10,7 +10,7 @@ import java.io.File
  */
 internal class Step(
     var tracks: List<Track>, val trackId: Int, val selection: FrameRange?, val held: Boolean = false,
-    var sounds: List<Recording> = emptyList(),
+    var sounds: List<Recording>,
 )
 
 /** The steps of the window, the last one first out. Holds no peaks. */

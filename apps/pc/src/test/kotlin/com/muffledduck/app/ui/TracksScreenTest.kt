@@ -1256,7 +1256,13 @@ class TracksProjectScreenTest {
     }
 
     @Test
-    fun aLongSaveSaysHowFarItIs() = onTheWindow { ui ->
+    fun aLongSaveSaysHowFarItIs() {
+        for ((width, height) in listOf(1000 to 640, 360 to 640)) {
+            longSave(width, height)
+        }
+    }
+
+    private fun longSave(width: Int, height: Int) = onTheWindow(width, height) { ui ->
         with(ui) {
             click("tracks_save")
             // Larger than a save that shows nothing, without being written.
@@ -1267,7 +1273,7 @@ class TracksProjectScreenTest {
                 waitForIdle()
                 text("tracks_info", "Saving… 40 %")
                 text("tracks_save", "Saving…")
-                picture("save_percent_1000x640")
+                picture("save_percent_${width}x$height")
                 seen = true
                 throw IOException("enough")
             }
@@ -1291,6 +1297,21 @@ class TracksProjectScreenTest {
             click("tracks_save")
             click("save_confirm")
             text("tracks_info", "Saved in guitar_E2.")
+        }
+    }
+
+    @Test
+    fun aSoundTooLoudForItsFileIsRefusedAndKeepsItsEdits() = onTheWindow { ui ->
+        with(ui) {
+            saved(ui)
+            fade(ui)
+            app.tracking.turnedDownDb = 2f
+            click("tracks_more")
+            click("more_save_sound")
+            click("sound_confirm")
+            text("tracks_info", "This sound is too loud to be saved with its edits. Use Export.")
+            assertEquals(1, current.edits.size)
+            enabled("tracks_save", "tracks_more")
         }
     }
 
@@ -1702,6 +1723,11 @@ class TracksProjectScreenTest {
                 click("tracks_back")
                 picture("leave_first_$size")
                 click("question_cancel")
+                disk.onCopy = { throw IOException("No space left on device") }
+                click("tracks_save")
+                click("save_confirm")
+                picture("failed_$size")
+                disk.onCopy = null
                 click("tracks_save")
                 picture("name_$size")
                 engine.held = true
@@ -1710,6 +1736,10 @@ class TracksProjectScreenTest {
                 engine.release()
                 waitForIdle()
                 picture("saved_$size")
+                tracks.leave()
+                tracks.openProject("guitar_E2")
+                waitForIdle()
+                picture("opened_$size")
                 tracks.choose(state.tracks[1].id)
                 fade(ui)
                 picture("changes_$size")

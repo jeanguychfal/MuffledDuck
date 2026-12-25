@@ -217,6 +217,7 @@ class TracksController(
             }
             Answer.DontSave -> leave?.let { closeAndGoOn(it.then) }
             Answer.Save -> leave?.let { project.saveThen(it.then) }
+            Answer.Continue, Answer.Discard, Answer.OpenSounds -> Unit
             Answer.Add -> {
                 if ((question as? Question.OpenAnother)?.canAdd == true && !s.busy) {
                     _state.value = s.copy(question = null)
@@ -246,6 +247,14 @@ class TracksController(
     fun saveNamed(name: String) = project.saveNamed(name)
 
     fun cancelNaming() = project.cancelNaming()
+
+    fun continueWork() {}
+
+    fun discardWork() {}
+
+    fun saveSound(replace: Boolean, copyName: String) {}
+
+    fun proposedCopyName(): String = ""
 
     fun openPicker() {
         if (ready()?.canAdd != true) {

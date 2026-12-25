@@ -15,6 +15,7 @@ import com.muffledduck.app.tracks.NativeTrackEngine
 import com.muffledduck.app.tracks.TICKS_PER_SECOND
 import com.muffledduck.app.tracks.Track
 import com.muffledduck.app.tracks.TracksController
+import com.muffledduck.app.tracks.TracksProblem
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -164,6 +165,121 @@ class NativeProjectsTest {
         println("8 tracks of 2 minutes: saved in $saveMs ms, opened in $openMs ms")
         assertTrue("save: $saveMs ms", saveMs < 3_000)
         assertTrue("open: $openMs ms", openMs < 3_000)
+    }
+
+    /** The samples of a 24-bit mono WAV. */
+    private fun samples(wav: ByteArray): IntArray {
+        val bytes = ByteBuffer.wrap(wav).order(ByteOrder.LITTLE_ENDIAN)
+        var at = 12
+        while (String(wav, at, 4) != "data") {
+            at += 8 + bytes.getInt(at + 4) + bytes.getInt(at + 4) % 2
+        }
+        val first = at + 8
+        return IntArray(bytes.getInt(at + 4) / 3) {
+            val i = first + 3 * it
+            (wav[i].toInt() and 0xFF) or ((wav[i + 1].toInt() and 0xFF) shl 8) or (wav[i + 2].toInt() shl 16)
+        }
+    }
+
+    private fun saveFirst(name: String) {
+        tracks.save()
+        run()
+        tracks.saveNamed(name)
+        run()
+    }
+
+    private fun saveSound(replace: Boolean) {
+        tracks.saveSound(replace, tracks.proposedCopyName())
+        run()
+        assertNull(tracks.state.value.problem)
+        assertTrue(tracks.state.value.current!!.edits.isEmpty())
+    }
+
+    /** AC17: at 0 dB and at the rate of the mix, the export is the same, sample for sample. */
+    @Test
+    fun aSoundSavedWithItsEditsAt0DbAndTheMixsRateExportsTheSameSamples() {
+        recording("guitar", 48_000, 3 * 48_000, 3_000_000)
+        recording("sax", 48_000, 2 * 48_000, 5_000_000)
+        start()
+        add(listOf("guitar", "sax"))
+        saveFirst("Jam")
+        val (first, second) = tracks.state.value.tracks
+        edit(first, EditKind.Trim, 4_800, 120_000)
+        edit(first, EditKind.FadeIn, 0, 9_600)
+        edit(second, EditKind.Cut, 22_050, 44_100)
+        edit(second, EditKind.FadeOut, 30_000, 70_000)
+        tracks.moveTo(second.id, TICKS_PER_SECOND / 2L + 7)
+        run()
+        val before = export("before")
+
+        tracks.choose(first.id)
+        saveSound(replace = true)
+        assertArrayEquals(before, export("replaced"))
+        tracks.choose(second.id)
+        saveSound(replace = false)
+        assertArrayEquals(before, export("copied"))
+    }
+
+    /** AC17: with a level or a conversion, 4 steps of 24 bits at most, and the same length. */
+    @Test
+    fun aSoundSavedWithItsEditsAndALevelOrAnotherRateExportsWithin4Steps() {
+        recording("guitar", 48_000, 3 * 48_000, 3_000_000)
+        recording("sax", 44_100, 2 * 44_100, 5_000_000)
+        start()
+        add(listOf("guitar", "sax"))
+        saveFirst("Jam")
+        val (first, second) = tracks.state.value.tracks
+        edit(first, EditKind.FadeOut, 40_000, 100_000)
+        edit(second, EditKind.Cut, 22_050, 44_100)
+        edit(second, EditKind.FadeIn, 0, 4_410)
+        tracks.setLevel(first.id, -5)
+        tracks.setLevel(second.id, 6)
+        tracks.moveTo(second.id, TICKS_PER_SECOND / 3L + 11)
+        run()
+        val before = samples(export("before"))
+
+        for ((number, track) in listOf(first, second).withIndex()) {
+            tracks.choose(track.id)
+            saveSound(replace = true)
+            val after = samples(export("after $number"))
+            assertEquals(before.size, after.size)
+            val most = before.indices.maxOf { kotlin.math.abs(before[it] - after[it]) }
+            println("save this sound ${number + 1}: $most steps of 24 bits")
+            assertTrue("$most steps", most <= 4)
+        }
+    }
+
+    @Test
+    fun aFloatSoundAboveTheMaximumIsRefusedAndNothingChanges() {
+        floatRecording("loud", 48_000, 48_000, 1.5f)
+        start()
+        add(listOf("loud"))
+        saveFirst("Jam")
+        val track = tracks.state.value.tracks.single()
+        edit(track, EditKind.FadeIn, 0, 9_600)
+        val files = File(projects, "Jam").list()!!.sorted()
+        val project = File(projects, "Jam/project.muffledduck").readBytes()
+
+        tracks.saveSound(true, "")
+        run()
+
+        assertEquals(TracksProblem.TooLoud, tracks.state.value.problem)
+        assertEquals(1, tracks.state.value.current!!.edits.size)
+        assertEquals(files, File(projects, "Jam").list()!!.sorted())
+        assertArrayEquals(project, File(projects, "Jam/project.muffledduck").readBytes())
+    }
+
+    /** A mono 32-bit float WAV that holds [level] throughout. */
+    private fun floatRecording(name: String, sampleRate: Int, frames: Int, level: Float) {
+        val data = frames * 4
+        val bytes = ByteBuffer.allocate(44 + data).order(ByteOrder.LITTLE_ENDIAN)
+        bytes.put("RIFF".toByteArray()).putInt(36 + data)
+        bytes.put("WAVE".toByteArray())
+        bytes.put("fmt ".toByteArray()).putInt(16).putShort(3).putShort(1).putInt(sampleRate)
+        bytes.putInt(sampleRate * 4).putShort(4).putShort(32)
+        bytes.put("data".toByteArray()).putInt(data)
+        repeat(frames) { bytes.putFloat(level) }
+        File(folder, "$name.wav").writeBytes(bytes.array())
     }
 
     /** A mono 24-bit WAV of [frames] frames, all different enough that two copies cannot be mistaken. */

@@ -77,6 +77,8 @@ internal fun Questions(tracks: TracksController, state: TracksState) {
                 when (question) {
                     is Question.Leave -> phrase(Phrases.tracksLeaveQuestion)
                     is Question.OpenAnother -> phrase(Phrases.tracksOpenQuestion, question.recording.name)
+                    is Question.WorkWaits -> phrase(Phrases.unsavedWaitsQuestion, question.name)
+                    is Question.Damaged -> phrase(Phrases.projectDamaged, question.name)
                 },
                 modifier = Modifier.verticalScroll(rememberScrollState()),
             )
@@ -93,6 +95,15 @@ internal fun Questions(tracks: TracksController, state: TracksState) {
                         button(phrase(Phrases.tracksQuestionAdd), "question_add", add, Answer.Add)
                         button(phrase(Phrases.tracksQuestionCloseThem), "question_close", true, Answer.Close)
                         button(phrase(Phrases.dialogCancel), "question_cancel", true, Answer.Cancel)
+                    }
+                    is Question.WorkWaits -> {
+                        button(phrase(Phrases.unsavedContinue), "question_continue", true, Answer.Continue)
+                        button(phrase(Phrases.unsavedDiscard), "question_discard", true, Answer.Discard)
+                        button(phrase(Phrases.dialogCancel), "question_cancel", true, Answer.Cancel)
+                    }
+                    is Question.Damaged -> {
+                        button(phrase(Phrases.dialogCancel), "question_cancel", true, Answer.Cancel)
+                        button(phrase(Phrases.projectOpenSounds), "question_sounds", true, Answer.OpenSounds)
                     }
                 }
             }

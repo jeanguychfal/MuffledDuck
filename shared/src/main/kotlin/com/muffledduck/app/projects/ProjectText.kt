@@ -53,8 +53,11 @@ object ProjectText {
     /** The lines before the first section, and each sound, track and leftover. */
     private const val MAX_SECTIONS = 1 + MAX_SOUNDS + MAX_TRACKS + MAX_LEFTOVERS
 
-    /** The first line, 4 keys and "project", the sounds, the tracks with their edits, the leftovers and "end". */
-    private const val MAX_LINES = 1 + 5 + MAX_SOUNDS * 4 + MAX_TRACKS * (8 + MAX_EDITS) + MAX_LEFTOVERS * 4 + 1
+    /**
+     * The first line, 4 keys, the sounds, the tracks with their edits, the leftovers and "end", of a project file: a
+     * safety copy needs fewer.
+     */
+    private const val MAX_LINES = 1 + 4 + MAX_SOUNDS * 5 + MAX_TRACKS * (8 + MAX_EDITS) + MAX_LEFTOVERS * 4 + 1
     private const val MAX_SCALE = 20_000L
     private const val LONGEST_SECONDS = 31 * 60L
     private val rates = 8_000L..192_000L
@@ -67,11 +70,17 @@ object ProjectText {
         EditKind.FadeOut to "fadeout",
     )
 
-    /** [Place.Own] and no [ProjectDocument.project] for a project file; a place for each sound of a safety copy. */
+    /**
+     * [Place.Own] and no [ProjectDocument.project] for a project file; a place for each sound of a safety copy, and no
+     * [SoundRef.made].
+     */
     fun write(document: ProjectDocument, kind: TextKind): ByteArray {
         val unsaved = kind == TextKind.Unsaved
         require(unsaved || document.project == null) { "a project file does not name a project" }
         require(document.sounds.all { (it.place == Place.Own) != unsaved }) { "a sound in the wrong place" }
+        require(document.sounds.all { it.made == null || (!unsaved && it.made.file == it.file) }) {
+            "what was made is of another file"
+        }
         val text = StringBuilder()
         text.line(if (unsaved) UNSAVED else PROJECT)
         text.value("version", VERSION)
@@ -83,6 +92,7 @@ object ProjectText {
             text.line(SOUND)
             text.value("name", sound.name)
             text.value("file", sound.file)
+            sound.made?.let { text.made(it) }
             when (val place = sound.place) {
                 Place.Own -> {}
                 Place.Recordings -> text.value("in", RECORDINGS)
@@ -170,10 +180,14 @@ object ProjectText {
         for (file in files) {
             line(LEFTOVER)
             value("file", file.file)
-            value("bytes", file.bytes)
-            // The format has no sign here.
-            value("modified", file.modifiedMs.coerceAtLeast(0))
+            made(file)
         }
+    }
+
+    private fun StringBuilder.made(file: OwnedFile) {
+        value("bytes", file.bytes)
+        // The format has no sign here.
+        value("modified", file.modifiedMs.coerceAtLeast(0))
     }
 
     private class Damage(val why: String) : Exception(why)
@@ -305,9 +319,10 @@ object ProjectText {
         val unsaved = kind == TextKind.Unsaved
         val top = setOf("version", "work", "revision", "saved")
         val sound = setOf("name", "file")
+        val made = setOf("bytes", "modified")
         val known = mapOf(
             null to if (unsaved) top + "project" else top,
-            SOUND to if (unsaved) sound + "in" else sound,
+            SOUND to if (unsaved) sound + "in" else sound + made,
             TRACK to setOf("sound", "rate", "frames", "scale", "start", "level", "muted", "edit"),
             LEFTOVER to setOf("file", "bytes", "modified"),
         )
@@ -331,7 +346,13 @@ object ProjectText {
         } else {
             Place.Own
         }
-        return SoundRef(section.text("name"), section.file(made = place == Place.Own), place)
+        val file = section.file(made = place == Place.Own)
+        val made = if (!unsaved && (section.all("bytes").isNotEmpty() || section.all("modified").isNotEmpty())) {
+            owned(section, file)
+        } else {
+            null
+        }
+        return SoundRef(section.text("name"), file, place, made)
     }
 
     private fun track(section: Section, sounds: Int): SavedTrack {
@@ -382,10 +403,11 @@ object ProjectText {
     private fun owned(sections: List<Section>): List<OwnedFile> {
         val found = sections.filter { it.name == LEFTOVER }
         check(found.size <= MAX_LEFTOVERS) { "${found.size} leftovers" }
-        return found.map {
-            OwnedFile(it.file(made = true), it.number("bytes", 0L..MAX_NUMBER), it.number("modified", 0L..MAX_NUMBER))
-        }
+        return found.map { owned(it, it.file(made = true)) }
     }
+
+    private fun owned(section: Section, file: String): OwnedFile =
+        OwnedFile(file, section.number("bytes", 0L..MAX_NUMBER), section.number("modified", 0L..MAX_NUMBER))
 
     /** No two files of one folder are equal ignoring case, as Java compares names. */
     private fun checkDifferent(files: List<Pair<Place, String>>) {

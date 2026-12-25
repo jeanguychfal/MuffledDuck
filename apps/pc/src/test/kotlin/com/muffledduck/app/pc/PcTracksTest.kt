@@ -16,6 +16,7 @@ import com.muffledduck.app.record.RecordingSharer
 import com.muffledduck.app.record.TakePhase
 import com.muffledduck.app.tracks.NativePitchEngine
 import com.muffledduck.app.tracks.NativeTrackEngine
+import com.muffledduck.app.tracks.NoteFix
 import com.muffledduck.app.tracks.TICKS_PER_SECOND
 import com.muffledduck.app.tracks.TracksController
 import com.muffledduck.app.tracks.TracksProblem
@@ -717,6 +718,106 @@ class PcTracksTest {
         assertTrue(lines.toString(), lines.none { "été" in it || temporary.root.path in it })
     }
 
+    /** Part 2: each command on a chosen note while the sound plays. */
+    @Test
+    fun aCommandOnNotesWhilePlayingIsHeardFromTheSamePosition() {
+        val folder = folder()
+        melody(File(folder, "mélodie.wav"), 1)
+        Run(folder).use { app ->
+            app.start()
+            app.open("mélodie")
+            app.onMain { app.tracks.openAutotune(440f) }
+            app.waitFor("the autotune") { app.tracks.state.value.current?.autotune != null }
+            // The second note alone, which is then all that is heard.
+            app.onMain { app.tracks.select(noteAlone(1)) }
+            app.play()
+            app.onMain { app.clips.seekMs(app.clips.played, 200) }
+            val position = app.state().current!!.start + ms(NOTE_FRAMES * 1000L / RATE + 200)
+            app.waitFor("the cursor with the sound") { app.tracks.cursor.value == position }
+            assertEquals(60.0, heardNote(app.preview, 60.0), 0.05)
+
+            fun heardAfter(command: () -> Unit, midi: Double) {
+                val plays = app.clips.plays
+                app.onMain(command)
+                app.waitFor("the sound again") {
+                    app.clips.plays == plays + 1 && app.record.playback.state.value.playing
+                }
+                assertEquals("the line", position, app.cursor())
+                assertEquals("the sound", 200L, app.onMain { app.clips.positionMs(app.clips.played) })
+                assertTrue(app.state().playing)
+                assertEquals(midi, heardNote(app.preview, midi), 0.05)
+            }
+            heardAfter({ app.tracks.moveNotes(2) }, 62.0)
+            heardAfter({ app.tracks.originalNotes() }, PLAYED[1])
+            heardAfter({ app.tracks.automaticNotes() }, 60.0)
+        }
+    }
+
+    @Test
+    fun notesCorrectedByHandStayThroughACutAndAreExportedUntilAutomatic() {
+        val folder = folder()
+        val source = File(folder, "mélodie.wav")
+        melody(source, 1)
+        val original = source.readBytes()
+        Run(folder).use { app ->
+            app.start()
+            app.open("mélodie")
+            app.onMain { app.tracks.openAutotune(440f) }
+            app.waitFor("the autotune") { app.tracks.state.value.current?.autotune != null }
+            val automatic = app.recording(app.export()).file.readBytes()
+
+            // The second note two semitones up, the third left as played, the two others automatic.
+            app.onMain {
+                app.tracks.select(noteAlone(1))
+                app.tracks.moveNotes(2)
+                app.tracks.select(noteAlone(2))
+                app.tracks.originalNotes()
+                app.tracks.removeSelection()
+                app.tracks.tap(0)
+            }
+            val places = listOf(57.0, 62.0, PLAYED[2], 64.0)
+            app.play()
+            val heard = app.preview.readBytes()
+            val corrected = samplesOf(app.preview)
+            app.onMain { app.tracks.pause() }
+            places.forEachIndexed { i, midi -> assertEquals("note $i", 0.0, centsFrom(corrected, i, midi), 5.0) }
+            assertArrayEquals(heard, app.recording(app.export()).file.readBytes())
+
+            // The first note is cut away: what is left keeps its corrections.
+            app.onMain { app.tracks.closeAutotune() }
+            app.edit(EditKind.Cut, FrameRange(0, NOTE_FRAMES.toLong()))
+            app.onMain {
+                app.tracks.removeSelection()
+                app.tracks.tap(app.tracks.state.value.current!!.start)
+            }
+            app.play()
+            val shorter = samplesOf(app.preview)
+            app.onMain { app.tracks.pause() }
+            places.drop(1).forEachIndexed { i, midi ->
+                assertEquals("note ${i + 1} after the cut", 0.0, centsFrom(shorter, i, midi), 5.0)
+            }
+            app.onMain { app.tracks.undo() }
+            app.waitFor("the undo") { app.tracks.state.value.current?.edits?.isEmpty() == true }
+
+            val both = FrameRange(NOTE_FRAMES.toLong(), 3L * NOTE_FRAMES)
+            app.onMain {
+                app.tracks.openAutotune(440f)
+                app.tracks.select(both)
+                app.tracks.automaticNotes()
+            }
+            assertEquals(emptyList<NoteFix>(), app.state().current!!.autotune!!.fixes)
+            app.onMain { app.tracks.removeSelection() }
+            assertArrayEquals(automatic, app.recording(app.export()).file.readBytes())
+
+            // Undo brings the corrections back, and chooses their notes again.
+            app.onMain { app.tracks.undo() }
+            app.waitFor("the undo of Automatic") { app.tracks.state.value.current?.autotune?.fixes?.size == 2 }
+            assertEquals(both, app.state().selection)
+        }
+        assertArrayEquals(original, source.readBytes())
+        assertTrue(lines.toString(), lines.none { "mélodie" in it || temporary.root.path in it })
+    }
+
     /** AC17, with a native search that is running. */
     @Test
     fun doneAndATakeGiveARunningSearchUpAndTheNextOneFindsTheNotes() {
@@ -976,6 +1077,13 @@ class PcTracksTest {
 
         assertEquals(PLAYED.size, record.tracks.state.value.pitchMaps.values.single().notes.size)
     }
+
+    /** The note [index] of [melody] with the silence that follows it: it alone is chosen. */
+    private fun noteAlone(index: Int): FrameRange =
+        FrameRange(index.toLong() * NOTE_FRAMES, (index + 1L) * NOTE_FRAMES)
+
+    /** The MIDI number heard in [preview], which holds one note of [melody] and is near [midi]. */
+    private fun heardNote(preview: File, midi: Double): Double = midi + centsFrom(samplesOf(preview), 0, midi) / 100
 
     /**
      * How far, in cents, the note [index] of [melody] is from [midi] in [samples]: by the lag at which the middle of

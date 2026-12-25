@@ -64,7 +64,8 @@ class NoteBarsTest {
     @Test
     fun aNoteIsAutomaticByHandOrOriginal() {
         val bars = bars(Autotune(fixes = listOf(fix(0, 65), fix(1, null))))
-        assertEquals(listOf(BarKind.ByHand, BarKind.Original, BarKind.Automatic, BarKind.Automatic), bars.map { it.kind })
+        val kinds = listOf(BarKind.ByHand, BarKind.Original, BarKind.Automatic, BarKind.Automatic)
+        assertEquals(kinds, bars.map { it.kind })
         assertPitches(listOf(65.0, 62.0, 64.0, 67.0), bars.heard())
     }
 

@@ -22,7 +22,13 @@ internal enum class BarKind { Automatic, ByHand, Original }
  * A note, or what is left of it: [range] is in frames of the edited sound. [played] and [heard] are MIDI numbers in the
  * tuning of the track. [note] is its index in the map.
  */
-internal data class NoteBar(val note: Int, val range: FrameRange, val played: Double, val heard: Double, val kind: BarKind)
+internal data class NoteBar(
+    val note: Int,
+    val range: FrameRange,
+    val played: Double,
+    val heard: Double,
+    val kind: BarKind,
+)
 
 /** The notes drawn as bars, and what a move by hand does to the autotune (ADR 0014). Pure functions. */
 internal object NoteBars {

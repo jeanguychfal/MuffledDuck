@@ -93,4 +93,14 @@ data class TracksState(
     val canExport: Boolean get() = ready && tracks.any { !it.muted }
 
     val canAdd: Boolean get() = ready && tracks.size < MAX_TRACKS
+
+    /** The large view shows the notes of the current track. */
+    val notesShown: Boolean
+        get() {
+            val track = current ?: return false
+            return autotuneOpen && track.autotune != null && pitchMaps.of(track)?.notes?.isNotEmpty() == true
+        }
+
+    /** The notes shown can be moved: the switch is on. */
+    val notesCanChange: Boolean get() = notesShown && current?.autotune?.on == true && ready
 }

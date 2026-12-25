@@ -99,6 +99,67 @@ class TracksStateTest {
         assertNull(state.copy(currentId = null).clarity)
     }
 
+    /** The panel open on a track with its autotune and its notes. */
+    private fun withNotes(autotune: Autotune? = Autotune(), map: PitchMap = pitchMap(recordedFrames = 48_000)) =
+        state.copy(
+            tracks = listOf(track(1), track(2).copy(autotune = autotune)),
+            pitchMaps = mapOf(File("s2.wav") to map),
+            autotuneOpen = true,
+        )
+
+    /** Shown, can change. */
+    private fun notes(state: TracksState) = listOf(state.notesShown, state.notesCanChange)
+
+    private val absent = listOf(false, false)
+    private val dimmed = listOf(true, false)
+
+    @Test
+    fun theNotesAreShownAndCanChangeWithTheSwitchOn() {
+        assertEquals(listOf(true, true), notes(withNotes()))
+        assertEquals("no selection", listOf(true, true), notes(withNotes().copy(selection = null)))
+        assertEquals(listOf(true, true), notes(withNotes().copy(playing = true)))
+        val few = pitchMap(recordedFrames = 48_000, soundSeconds = 10.0, clearSeconds = 1.0)
+        assertEquals("few clear notes", listOf(true, true), notes(withNotes(map = few)))
+    }
+
+    @Test
+    fun withTheSwitchOffTheNotesAreShownButCannotChange() {
+        assertEquals(dimmed, notes(withNotes(Autotune(on = false))))
+    }
+
+    @Test
+    fun withoutAnAutotuneAClearNoteOrTheSearchDoneTheNotesAreNotShown() {
+        assertEquals("no autotune yet", absent, notes(withNotes(autotune = null)))
+        val noNote = pitchMap(recordedFrames = 48_000, midis = emptyList())
+        assertEquals("no clear note", absent, notes(withNotes(map = noNote)))
+        val finding = withNotes(autotune = null).copy(pitchMaps = emptyMap(), finding = 40)
+        assertEquals("finding the notes", absent, notes(finding))
+        // The file has another length than when it was searched: it is searched again.
+        assertEquals("of what the file held before", absent, notes(withNotes(map = pitchMap(recordedFrames = 47_999))))
+        assertEquals("not searched", absent, notes(withNotes().copy(pitchMaps = emptyMap())))
+    }
+
+    @Test
+    fun theNotesAreThoseOfTheCurrentTrackWhileThePanelIsOpen() {
+        assertEquals(absent, notes(withNotes().copy(autotuneOpen = false)))
+        assertEquals("a track without autotune", absent, notes(withNotes().copy(currentId = 1)))
+        assertEquals(absent, notes(withNotes().copy(currentId = null)))
+    }
+
+    @Test
+    fun theNotesCannotChangeWhileNothingCan() {
+        val off = listOf(
+            withNotes().copy(busy = true),
+            withNotes().copy(opening = true),
+            withNotes().copy(exporting = true),
+            withNotes().copy(blocked = true),
+            withNotes().copy(question = Question.Leave),
+        )
+        for (other in off) {
+            assertEquals(dimmed, notes(other))
+        }
+    }
+
     @Test
     fun atEightTracksNoneCanBeAdded() {
         assertEquals(false, state.copy(tracks = List(MAX_TRACKS) { track(it) }).canAdd)

@@ -194,7 +194,7 @@ private fun noteColors(): NoteColors {
  * The notes of the current track as bars, on the time line of the large view (design 007): each at the height of the
  * pitch heard, with a thin line at the pitch played. Full: automatic; with a dot: placed by hand; hollow: left as
  * played. [onMove] moves the chosen notes by semitones; [onDragged] tells how far they are being dragged, then null.
- * [onBars] is called each time the bars are worked out.
+ * [onBars] is called each time the bars are worked out, [onDraw] each time the notes are drawn.
  */
 @Composable
 internal fun TrackNotes(
@@ -208,6 +208,7 @@ internal fun TrackNotes(
     onDragged: (Int?) -> Unit,
     modifier: Modifier = Modifier,
     onBars: () -> Unit = {},
+    onDraw: () -> Unit = {},
 ) {
     val track = state.current
     val map = track?.let { state.pitchMaps.of(it) }
@@ -276,6 +277,7 @@ internal fun TrackNotes(
             if (track != null && map != null) {
                 Spacer(
                     Modifier.fillMaxSize().drawBehind {
+                        onDraw()
                         val geometry = NoteGeometry(state.view, track, shownRows, size.width, size.height, this)
                         drawRows(geometry, track.autotune?.key, colors, measurer)
                         drawChosen(geometry, state.selection, colors.chosen)

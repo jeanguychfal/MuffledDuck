@@ -3,7 +3,10 @@ package com.muffledduck.app.ui
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -104,6 +107,10 @@ class TrackNotesTest {
     private val moves = mutableListOf<Int>()
     private val dragged = mutableStateListOf<Int?>()
     private var bars = 0
+    private var draws = 0
+
+    /** False: the view is removed. */
+    private var there by mutableStateOf(true)
 
     /** From now on, the touch is taken away from the drawing. */
     private var takes = false
@@ -146,10 +153,12 @@ class TrackNotesTest {
                     }
                 }
                 Surface(Modifier.fillMaxSize().then(taking)) {
-                    TrackNotes(
-                        window.state, window.cursor, window::tap, window::select, window::removeSelection,
-                        window::show, moves::add, { dragged.add(it) }, onBars = { bars++ },
-                    )
+                    if (there) {
+                        TrackNotes(
+                            window.state, window.cursor, window::tap, window::select, window::removeSelection,
+                            window::show, moves::add, { dragged.add(it) }, onBars = { bars++ }, onDraw = { draws++ },
+                        )
+                    }
                 }
             }
         }
@@ -861,6 +870,227 @@ class TrackNotesTest {
         }
     }
 
+    // Drawing: what shows in every case
+
+    /** The darkest and the brightest of the two pixels at [y] in the column of [frame]. */
+    private fun PixelMap.around(frame: Long, y: Float): Pair<Float, Float> {
+        val found = (-1..0).map { this[x(frame).roundToInt(), y.roundToInt() + it].luminance() }
+        return found.min() to found.max()
+    }
+
+    @Test
+    fun overAFilledBarTheLineHasTheColorOfTheDot() {
+        // In tune, so that the line is in the middle of each bar: automatic, placed by hand, left as played.
+        show(
+            Autotune(fixes = listOf(NoteFix(168_000, 64), NoteFix(264_000, null))),
+            map = mapOfNotes(Sung(48_000, 95_520, 60.0), Sung(144_000, 191_520, 64.0), Sung(240_000, 287_520, 67.0)),
+        )
+        onTheNotes {
+            val image = pixels()
+            assertTrue("dark over a full bar", image.around(72_000, y(60.0)).first < barColor.luminance() - 0.15f)
+            assertTrue("dark over a bar with a dot", image.around(150_000, y(64.0)).first < barColor.luminance() - 0.15f)
+            assertTrue("light in a hollow bar", image.around(264_000, y(67.0)).second > 0.2f)
+        }
+    }
+
+    @Test
+    fun aBarNarrowerThanTheDotStillShowsItsKind() {
+        // 30 ms each, 3 px: automatic, placed by hand, left as played.
+        show(
+            Autotune(fixes = listOf(NoteFix(144_720, 64), NoteFix(240_720, null))),
+            map = mapOfNotes(Sung(48_000, 49_440, 64.0), Sung(144_000, 145_440, 64.0), Sung(240_000, 241_440, 64.0)),
+        )
+        onTheNotes {
+            val image = pixels()
+            val rows = 61..68
+            val half = row(rows) * 0.35f
+            fun filled(frame: Long, below: Float) =
+                close(image[x(frame).roundToInt() + 1, (y(64.0, rows) + below).roundToInt()], barColor)
+            val inside = row(rows) * 0.15f
+            assertTrue("full", filled(48_000, inside) && filled(48_000, -inside))
+            assertTrue("full too", filled(144_000, inside) && filled(144_000, -inside))
+            assertTrue("hollow", !filled(240_000, inside) && !filled(240_000, -inside))
+            assertTrue("with its edges", filled(240_000, half - 1f) && filled(240_000, 1f - half))
+            val dot = -half - 4f
+            assertTrue("a dot above", filled(144_000, dot))
+            assertTrue("no dot", !filled(48_000, dot) && !filled(240_000, dot))
+        }
+    }
+
+    @Test
+    fun theCursorDoesNotRedrawTheNotes() {
+        show()
+        onTheNotes {
+            pixels()
+            val before = draws
+            assertTrue(before > 0)
+            window.cursor.value = ticks(120_000)
+            val image = pixels()
+            assertTrue("the cursor is drawn", close(image[x(120_000).roundToInt(), 2], lineColor))
+            assertEquals(before, draws)
+            window.select(rangeOf(1))
+            pixels()
+            assertTrue("a selection does", draws > before)
+        }
+    }
+
+    // A drag and what happens beside it
+
+    /** A finger on the note [note], gone [semitones] rows up, still down. */
+    private fun DesktopComposeUiTest.hold(semitones: Float = 2f, note: Int = 1) {
+        val from = on(note)
+        val by = rows(semitones)
+        touch {
+            down(from)
+            moveTo(from + by)
+        }
+    }
+
+    /** The drag is over at once: nothing is shown as moved, and nothing moves at the release. */
+    private fun DesktopComposeUiTest.assertGivenUp() {
+        assertNull("told at once", dragged.last())
+        touch { up() }
+        assertEquals(emptyList<Int>(), moves)
+    }
+
+    @Test
+    fun aDragIsGivenUpWhenTheSelectionIsRemovedBesideIt() {
+        show()
+        onTheNotes {
+            hold()
+            window.removeSelection()
+            waitForIdle()
+            assertGivenUp()
+            assertNull(window.state.selection)
+        }
+    }
+
+    @Test
+    fun aDragIsGivenUpWhenTheSelectionChangesBesideIt() {
+        show()
+        window.select(rangeOf(1))
+        onTheNotes {
+            hold()
+            window.select(rangeOf(2))
+            waitForIdle()
+            assertGivenUp()
+            assertEquals(rangeOf(2), window.state.selection)
+        }
+    }
+
+    @Test
+    fun aDragIsGivenUpWhenTheTrackChanges() {
+        show()
+        onTheNotes {
+            val before = pixels().middle(barColor, 150_000)
+            hold()
+            // As an undo does.
+            window.change(1) { it.copy(autotune = Autotune(strength = 100)) }
+            waitForIdle()
+            assertEquals("drawn where it is", before, pixels().middle(chosenColor, 150_000), 1f)
+            assertGivenUp()
+        }
+    }
+
+    @Test
+    fun aDragIsGivenUpWhenAnotherTrackBecomesTheCurrentOne() {
+        show()
+        val other = track(2, "other").copy(autotune = Autotune())
+        window.state = window.state.copy(
+            tracks = window.state.tracks + other,
+            pitchMaps = window.state.pitchMaps + (other.recording.file to mapOfNotes(*THREE_NOTES)),
+        )
+        onTheNotes {
+            val before = pixels().middle(barColor, 150_000)
+            hold()
+            window.choose(2)
+            waitForIdle()
+            assertEquals("the other track is as it is", before, pixels().middle(barColor, 150_000), 1f)
+            assertGivenUp()
+        }
+    }
+
+    @Test
+    fun aSidewaysDragIsGivenUpWhenTheSelectionIsRemovedBesideIt() {
+        show()
+        onTheNotes {
+            val y = y(58.0)
+            touch {
+                down(Offset(x(96_000), y))
+                moveTo(Offset(x(192_000), y))
+            }
+            window.removeSelection()
+            waitForIdle()
+            touch {
+                moveTo(Offset(x(240_000), y))
+                up()
+            }
+            assertNull(window.state.selection)
+        }
+    }
+
+    @Test
+    fun aDragEndsWhenTheViewIsRemoved() {
+        show()
+        onTheNotes {
+            hold()
+            there = false
+            waitForIdle()
+            assertNull(dragged.last())
+            assertEquals(emptyList<Int>(), moves)
+        }
+    }
+
+    @Test
+    fun theTwoBarsOfACutNoteAreDraggedTogether() {
+        show(edits = listOf(Edit(EditKind.Cut, FrameRange(60_000, 72_000))))
+        window.change(1) { it.copy(numFrames = 468_000) }
+        onTheNotes {
+            val from = Offset(x(54_000), y(60.0))
+            val by = rows(2f)
+            touch {
+                down(from)
+                moveTo(from + by)
+            }
+            val image = pixels()
+            assertEquals("the bar under the finger", y(62.0), image.middle(chosenColor, 55_000), 1f)
+            assertEquals("the other one", y(62.0), image.middle(chosenColor, 70_000), 1f)
+            touch { up() }
+            assertEquals(listOf(2), moves)
+        }
+    }
+
+    @Test
+    fun aDragBackToWhereItStartedMovesNothing() {
+        show()
+        onTheNotes {
+            val from = on(1)
+            hold()
+            val back = Offset(0f, -slop)
+            touch { moveTo(from + back) }
+            assertEquals(y(64.0), pixels().middle(chosenColor, 150_000), 1f)
+            touch { up() }
+            assertEquals(listOf<Int?>(2, 0, null), dragged.toList())
+            assertEquals(emptyList<Int>(), moves)
+        }
+    }
+
+    @Test
+    fun aNoteDraggedPastTheLastRowStaysDrawnOnIt() {
+        show()
+        onTheNotes {
+            hold(5f, note = 2)
+            assertEquals("the top row", y(69.0), pixels().middle(chosenColor, 250_000), 1f)
+            touch { up() }
+            window.state = window.state.copy(selection = null)
+            waitForIdle()
+            hold(-5f, note = 0)
+            assertEquals("the bottom row", y(58.0), pixels().middle(chosenColor, 54_000), 1f)
+            touch { up() }
+            assertEquals(listOf(5, -5), moves)
+        }
+    }
+
     // Spoken labels
 
     private fun DesktopComposeUiTest.node(): SemanticsNode = onNodeWithTag("notes").fetchSemanticsNode()
@@ -883,7 +1113,7 @@ class TrackNotesTest {
     fun aNoteIsChosenWithoutTouchingTheDrawing() {
         show()
         onTheNotes {
-            assertEquals("Waveform, 0:10.00 long", node().config[SemanticsProperties.ContentDescription].single())
+            assertEquals("Notes, 0:10.00 long", node().config[SemanticsProperties.ContentDescription].single())
             assertEquals("no note at 0", false, "Choose the note here" in actionNames())
             moveCursor(3.5f)
             act("Choose the note here")

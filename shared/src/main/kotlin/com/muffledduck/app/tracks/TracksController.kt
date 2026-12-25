@@ -44,6 +44,8 @@ class TracksController(
     private val names: () -> List<String>,
     private val cancelImport: () -> Unit,
     private val onSaved: (List<Recording>) -> Unit,
+    /** The files of the projects; null: there are none. */
+    private val projects: ProjectFiles? = null,
 ) {
     /** What was read of a recording; no shape: it cannot be read. */
     private class Reading(val recording: Recording, val shape: SoundShape?)
@@ -138,7 +140,7 @@ class TracksController(
         if (s.tracks.isEmpty() || (!s.busy && nothingToLose())) {
             close()
         } else {
-            _state.value = s.copy(question = Question.Leave)
+            _state.value = s.copy(question = Question.Leave())
         }
     }
 
@@ -152,6 +154,7 @@ class TracksController(
                 close()
                 other?.let { open(it) }
             }
+            Answer.Save, Answer.DontSave -> Unit
             Answer.Add -> {
                 if ((question as? Question.OpenAnother)?.canAdd == true && !s.busy) {
                     _state.value = s.copy(question = null)
@@ -160,6 +163,16 @@ class TracksController(
             }
         }
     }
+
+    fun openProject(name: String) {}
+
+    fun save() {}
+
+    fun saveAs() {}
+
+    fun saveNamed(name: String) {}
+
+    fun cancelNaming() {}
 
     fun openPicker() {
         if (ready()?.canAdd != true) {

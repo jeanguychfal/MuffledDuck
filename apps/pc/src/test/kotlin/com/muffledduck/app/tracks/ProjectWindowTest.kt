@@ -1,0 +1,1170 @@
+package com.muffledduck.app.tracks
+
+import com.muffledduck.app.audio.AudioController
+import com.muffledduck.app.createRecordController
+import com.muffledduck.app.edit.EditKind
+import com.muffledduck.app.edit.FrameRange
+import com.muffledduck.app.fakes.FakeCallMonitor
+import com.muffledduck.app.fakes.FakeDisk
+import com.muffledduck.app.fakes.FakeFilePlayer
+import com.muffledduck.app.fakes.FakeImportEngine
+import com.muffledduck.app.fakes.FakeRecorderEngine
+import com.muffledduck.app.fakes.FakeRecordingSharer
+import com.muffledduck.app.fakes.FakeToneEngine
+import com.muffledduck.app.fakes.FakeTrackEngine
+import com.muffledduck.app.fakes.FakeTunerEngine
+import com.muffledduck.app.projects.Disk
+import com.muffledduck.app.projects.OwnedFile
+import com.muffledduck.app.projects.ProjectText
+import com.muffledduck.app.projects.ProjectsProblem
+import com.muffledduck.app.projects.ReadText
+import com.muffledduck.app.projects.SystemDisk
+import com.muffledduck.app.projects.TextKind
+import com.muffledduck.app.record.RecordController
+import com.muffledduck.app.record.Recording
+import com.muffledduck.app.record.TakePhase
+import java.io.File
+import java.io.IOException
+import java.io.RandomAccessFile
+import java.nio.file.Files
+import java.util.concurrent.AbstractExecutorService
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+
+private const val GUITAR = "guitar_E2"
+private const val SAX = "sax solo"
+private const val DRUMS = "drums"
+private const val RATE = 48_000L
+private const val SECOND = TICKS_PER_SECOND.toLong()
+
+/**
+ * The window and its projects (ADR 0015): save, open, leave and the safety copy, with the real store on real files and
+ * fake engines. The audio-control thread is a test dispatcher; the safety copy's thread runs at once.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+class ProjectWindowTest {
+    @get:Rule
+    val temporary = TemporaryFolder()
+
+    /** A safety copy that is written where it is asked. */
+    private class Direct : AbstractExecutorService() {
+        override fun execute(command: Runnable) = command.run()
+
+        override fun shutdown() {}
+
+        override fun shutdownNow(): List<Runnable> = emptyList()
+
+        override fun isShutdown() = false
+
+        override fun isTerminated() = false
+
+        override fun awaitTermination(timeout: Long, unit: TimeUnit) = true
+    }
+
+    /** The real disk, with what a test makes fail or large. */
+    private class Faults(private val real: Disk = SystemDisk()) : Disk {
+        val operations = mutableListOf<String>()
+        var failing: (String) -> Boolean = { false }
+
+        /** A copy that only takes the length of its source, in two pieces. */
+        var sparseCopies = false
+
+        private fun step(operation: String) {
+            operations.add(operation)
+            if (failing(operation)) {
+                throw IOException("No space left on device")
+            }
+        }
+
+        override fun makeFolder(folder: File) = step("makeFolder ${folder.name}").also { real.makeFolder(folder) }
+
+        override fun copy(from: File, to: File, onBytes: (Long) -> Unit) {
+            step("copy ${from.name} ${to.name}")
+            if (sparseCopies) {
+                RandomAccessFile(to, "rw").use { it.setLength(from.length()) }
+                onBytes(from.length() / 2)
+                onBytes(from.length() - from.length() / 2)
+            } else {
+                real.copy(from, to, onBytes)
+            }
+        }
+
+        override fun write(file: File, bytes: ByteArray) = step("write ${file.name}").also { real.write(file, bytes) }
+
+        override fun sync(file: File) = step("sync ${file.name}").also { real.sync(file) }
+
+        override fun syncFolder(folder: File) =
+            step("syncFolder ${folder.name}").also { real.syncFolder(folder) }
+
+        override fun replace(from: File, to: File) =
+            step("replace ${from.name} ${to.name}").also { real.replace(from, to) }
+
+        override fun rename(from: File, to: File) =
+            step("rename ${from.name} ${to.name}").also { real.rename(from, to) }
+
+        override fun delete(file: File) = step("delete ${file.name}").also { real.delete(file) }
+    }
+
+    private val engine = FakeTrackEngine()
+    private val recorder = FakeRecorderEngine()
+    private val player = FakeFilePlayer()
+    private val importing = FakeImportEngine()
+    private val dispatcher = StandardTestDispatcher()
+    private val scope = TestScope(dispatcher)
+    private val audio = AudioController(FakeTunerEngine(), FakeToneEngine(), scope, autoPoll = false)
+    private val disk = Faults()
+    private val lines = mutableListOf<String>()
+
+    private val posted = mutableListOf<() -> Unit>()
+    private var holdPosts = false
+
+    /** The percentages the window showed. */
+    private val percentages = mutableListOf<Int?>()
+
+    private lateinit var folder: File
+    private lateinit var projects: File
+    private lateinit var safety: File
+    private lateinit var preview: File
+    private lateinit var record: RecordController
+    private lateinit var tracks: TracksController
+    private lateinit var guitar: Recording
+    private lateinit var sax: Recording
+    private lateinit var drums: Recording
+
+    private val state: TracksState get() = tracks.state.value
+    private val current: Track get() = checkNotNull(state.current) { "no track" }
+
+    @Before
+    fun setUp() {
+        folder = temporary.newFolder("recordings")
+        projects = File(folder, "Projects")
+        safety = File(temporary.newFolder("files"), "unsaved.muffledduck")
+        preview = File(temporary.newFolder("cache"), "preview.wav")
+        listOf(GUITAR, SAX, DRUMS).forEachIndexed { age, name ->
+            val file = File(folder, "$name.wav")
+            FakeRecorderEngine.writeWav(file, 10_000)
+            assertTrue(file.setLastModified(1_700_000_000_000L - age * 100_000L))
+        }
+        start()
+    }
+
+    /** A new start of the app, on the same files. */
+    private fun start() {
+        record = createRecordController(
+            audio, recorder, folder, FakeCallMonitor(), player, FakeRecordingSharer(), scope, dispatcher,
+            postToMain = { work ->
+                if (holdPosts) {
+                    posted.add(work)
+                } else {
+                    work()
+                    percentages.add(record.tracks.state.value.savingPercent)
+                }
+            },
+            log = lines::add, previewFile = preview, importEngine = importing,
+            importCopies = temporary.newFolder(), importDispatcher = dispatcher, trackEngine = engine,
+            projectsFolder = projects, safetyFile = safety, safetyThread = Direct(), disk = disk,
+        )
+        tracks = record.tracks
+        player.durationMs = 60_000
+        audio.setForeground(true)
+        record.start()
+        run()
+        guitar = recording(GUITAR)
+        sax = recording(SAX)
+        drums = recording(DRUMS)
+        lines.clear()
+    }
+
+    private fun run() = scope.runCurrent()
+
+    private fun pass(ms: Long) {
+        scope.advanceTimeBy(ms)
+        run()
+    }
+
+    private fun recording(name: String): Recording = record.recordings.value!!.single { it.name == name }
+
+    private fun open(recording: Recording = guitar) {
+        tracks.open(recording)
+        run()
+    }
+
+    private fun add(vararg recordings: Recording) {
+        tracks.openPicker()
+        recordings.forEach { tracks.toggle(it) }
+        tracks.addPicked()
+        run()
+    }
+
+    private fun change(db: Int = -3) {
+        tracks.setLevel(current.id, db)
+        run()
+    }
+
+    private fun leave() {
+        tracks.leave()
+        run()
+    }
+
+    private fun answer(answer: Answer) {
+        tracks.answer(answer)
+        run()
+    }
+
+    private fun save() {
+        tracks.save()
+        run()
+    }
+
+    private fun saveAs(name: String) {
+        tracks.saveAs()
+        run()
+        tracks.saveNamed(name)
+        run()
+    }
+
+    /** The first save of the window, under [name]. */
+    private fun saveFirst(name: String = "Jam") {
+        save()
+        tracks.saveNamed(name)
+        run()
+    }
+
+    private fun openProject(name: String = "Jam") {
+        tracks.openProject(name)
+        run()
+    }
+
+    private fun deliverPosts() {
+        holdPosts = false
+        while (posted.isNotEmpty()) {
+            posted.removeAt(0).invoke()
+        }
+        run()
+    }
+
+    private fun projectFile(name: String = "Jam") = File(File(projects, name), "project.muffledduck")
+
+    private fun document(name: String = "Jam") =
+        (ProjectText.read(projectFile(name).readBytes(), TextKind.Project) as ReadText.Read).document
+
+    private fun copyDocument() =
+        (ProjectText.read(safety.readBytes(), TextKind.Unsaved) as ReadText.Read).document
+
+    private fun projectFiles(name: String = "Jam") = File(projects, name).list()!!.sorted()
+
+    private fun names() = record.projects.state.value.projects.orEmpty().map { it.name }
+
+    private fun assertClosed() {
+        assertTrue(state.tracks.isEmpty())
+        assertNull(state.question)
+        assertNull(state.naming)
+    }
+
+    /** A project "Jam" of the guitar and the sax, and the window closed. */
+    private fun savedJam() {
+        open()
+        add(sax)
+        saveFirst()
+        leave()
+        assertClosed()
+    }
+
+    // The first save
+
+    @Test
+    fun aRecordingOpenedExportedAndClosedMakesNoProjectAndAsksNothing() {
+        open()
+        tracks.export("cut", false)
+        run()
+        leave()
+        assertClosed()
+        assertFalse(projects.exists())
+        assertFalse(safety.exists())
+    }
+
+    @Test
+    fun theFirstSaveAsksTheNameAndCopiesTheSounds() {
+        open()
+        add(sax)
+        assertTrue(state.canSave)
+        assertFalse(state.canSaveAs)
+        save()
+        val naming = checkNotNull(state.naming)
+        assertEquals(GUITAR, naming.proposed)
+        assertEquals(2, naming.soundCount)
+        assertEquals(guitar.sizeBytes + sax.sizeBytes, naming.bytes)
+        assertNull(naming.then)
+        assertFalse("the dialog is open", state.ready)
+
+        tracks.saveNamed("Jam")
+        assertTrue(state.saving)
+        assertFalse(state.ready)
+        run()
+
+        assertFalse(state.saving)
+        assertNull(state.naming)
+        assertEquals("Jam", state.project)
+        assertEquals("Jam", state.savedAs)
+        assertNull(state.problem)
+        assertFalse(state.unsaved)
+        assertFalse(state.canSave)
+        assertTrue(state.canSaveAs)
+        assertEquals(listOf(GUITAR, SAX), state.projectSounds.map { it.name })
+        assertEquals(state.projectSounds, state.tracks.map { it.recording })
+        assertTrue(state.tracks.all { it.recording.file.parentFile == File(projects, "Jam") })
+        assertArrayEquals(guitar.file.readBytes(), state.tracks[0].recording.file.readBytes())
+        assertEquals(listOf("Jam"), names())
+        assertFalse("nothing left to lose", safety.exists())
+    }
+
+    @Test
+    fun aNameThatIsUsedReservedForbiddenOrKeptByTheUsersFilesIsRefused() {
+        savedJam()
+        File(projects, "Mine").mkdirs()
+        File(projects, "Mine/notes.txt").writeText("mine")
+        File(projects, "Empty").mkdirs()
+        open(drums)
+        save()
+        val naming = checkNotNull(state.naming)
+        assertTrue("$naming", naming.taken.containsAll(listOf("Jam", "Mine")))
+        assertFalse("an empty folder is used", "Empty" in naming.taken)
+        for (name in listOf("", "  ", "a/b", "nul", "jam", "MINE")) {
+            tracks.saveNamed(name)
+            run()
+            assertNotNull(name, state.naming)
+            assertFalse(name, state.saving)
+        }
+        assertEquals(listOf("Jam"), names())
+        tracks.saveNamed("Empty")
+        run()
+        assertEquals("Empty", state.project)
+    }
+
+    @Test
+    fun theProposedNameIsTheFirstTracksAndFreeAmongTheFolders() {
+        open()
+        saveFirst(GUITAR)
+        leave()
+        open()
+        save()
+        assertEquals("$GUITAR (2)", state.naming!!.proposed)
+    }
+
+    @Test
+    fun aCancelledNameLeavesEverything() {
+        open()
+        change()
+        save()
+        tracks.cancelNaming()
+        run()
+        assertNull(state.naming)
+        assertEquals(1, state.tracks.size)
+        assertNull(state.project)
+        assertFalse(projects.exists())
+        assertEquals(-3, current.levelDb)
+    }
+
+    @Test
+    fun aFolderMadeMeanwhileMakesTheSaveFail() {
+        open()
+        change()
+        save()
+        File(projects, "Jam").mkdirs()
+        File(projects, "Jam/notes.txt").writeText("mine")
+        tracks.saveNamed("Jam")
+        run()
+        assertEquals(TracksProblem.NotSaved, state.problem)
+        assertNull(state.project)
+        assertEquals(listOf("notes.txt"), projectFiles())
+        assertTrue(safety.exists())
+    }
+
+    // Two taps
+
+    @Test
+    fun twoTapsMakeOneSave() {
+        open()
+        tracks.save()
+        tracks.save()
+        tracks.saveAs()
+        run()
+        tracks.saveNamed("Jam")
+        tracks.saveNamed("Jam 2")
+        tracks.save()
+        run()
+        change()
+        tracks.save()
+        tracks.save()
+        run()
+        assertEquals(listOf("Jam"), names())
+        assertEquals(2, disk.operations.count { it == "write save.muffledduck" })
+    }
+
+    // Undo and the project's sounds
+
+    @Test
+    fun undoKeepsTheSoundsOfTheProject() {
+        savedJam()
+        openProject()
+        tracks.remove(state.tracks[1].id)
+        save()
+        leave()
+        openProject()
+        assertEquals("unused, and kept", listOf(GUITAR, SAX), state.projectSounds.map { it.name })
+
+        change()
+        tracks.undo()
+        run()
+        assertEquals(listOf(GUITAR, SAX), state.projectSounds.map { it.name })
+        change(-6)
+        save()
+        leave()
+
+        assertEquals(listOf("$GUITAR.wav", "project.muffledduck", "$SAX.wav"), projectFiles())
+        assertEquals(listOf(GUITAR, SAX), document().sounds.map { it.name })
+        assertEquals(emptyList<OwnedFile>(), document().leftovers)
+    }
+
+    @Test
+    fun undoGoesBackToTheFirstStepAfterASaveAndTheChangesShow() {
+        open()
+        add(sax)
+        change()
+        saveFirst()
+        assertFalse(state.unsaved)
+        tracks.undo()
+        run()
+        assertEquals(0, current.levelDb)
+        assertTrue(state.unsaved)
+        tracks.undo()
+        run()
+        assertEquals(1, state.tracks.size)
+        assertEquals(File(projects, "Jam"), current.recording.file.parentFile)
+        assertFalse(state.canUndo)
+    }
+
+    @Test
+    fun saveIsPossibleExactlyWhenTheTracksDifferFromTheLastSave() {
+        savedJam()
+        openProject()
+        assertFalse(state.canSave)
+        change()
+        assertTrue(state.canSave)
+        tracks.undo()
+        run()
+        assertFalse(state.canSave)
+        tracks.setMuted(current.id, true)
+        run()
+        assertTrue(state.canSave)
+        save()
+        assertFalse(state.canSave)
+        assertTrue(document().tracks[0].muted)
+    }
+
+    // Recordings (AC5)
+
+    @Test
+    fun afterASaveTheRecordingsOfTheTracksAreFreeAndARemovedOneStaysLocked() {
+        open()
+        add(sax, drums)
+        tracks.remove(state.tracks[2].id)
+        assertEquals(setOf(guitar.file, sax.file, drums.file), tracks.used.value)
+        saveFirst()
+        assertTrue(drums.file in tracks.used.value)
+        assertFalse(guitar.file in tracks.used.value)
+        assertFalse(sax.file in tracks.used.value)
+        record.delete(guitar)
+        record.delete(drums)
+        run()
+        assertFalse(guitar.file.exists())
+        assertTrue(drums.file.exists())
+        tracks.play()
+        run()
+        assertTrue(state.playing)
+        assertNull(state.problem)
+    }
+
+    // Save fails
+
+    @Test
+    fun aSaveThatFailsLeavesTheWindowTheLastSaveAndTheSafetyCopy() {
+        savedJam()
+        val before = projectFile().readBytes()
+        openProject()
+        change()
+        pass(1_000)
+        val tracksBefore = state.tracks
+        disk.failing = { it == "replace project.muffledduck.saving project.muffledduck" }
+        save()
+        assertEquals(TracksProblem.NotSaved, state.problem)
+        assertFalse(state.saving)
+        assertNull(state.savedAs)
+        assertEquals(tracksBefore, state.tracks)
+        assertTrue(state.unsaved)
+        assertArrayEquals(before, projectFile().readBytes())
+        assertEquals(-3, copyDocument().tracks[0].levelDb)
+        assertEquals(listOf("Jam"), names())
+        disk.failing = { false }
+        save()
+        assertNull(state.problem)
+        assertFalse(safety.exists())
+    }
+
+    @Test
+    fun aFailedFirstSaveShowsNoProjectAndTheListIsReadAgain() {
+        open()
+        change()
+        disk.failing = { it.startsWith("copy ") }
+        saveFirst()
+        assertEquals(TracksProblem.NotSaved, state.problem)
+        assertNull(state.project)
+        assertEquals(guitar, current.recording)
+        assertEquals(emptyList<String>(), names())
+        assertTrue(safety.exists())
+    }
+
+    @Test
+    fun aSoundThatFailsWhileItIsCopiedIsNamed() {
+        open()
+        add(sax)
+        sax.file.delete()
+        sax.file.mkdirs()
+        saveFirst()
+        assertEquals(TracksProblem.SoundGone(SAX), state.problem)
+        assertNull(state.project)
+    }
+
+    @Test
+    fun aMissingSoundIsSavedAroundAndNamed() {
+        open()
+        add(sax)
+        sax.file.delete()
+        saveFirst()
+        assertEquals("Jam", state.savedAs)
+        assertEquals(TracksProblem.SoundGone(SAX), state.problem)
+        assertEquals(2, document().tracks.size)
+    }
+
+    // The questions (AC10)
+
+    @Test
+    fun withoutAProjectAndSomethingToLoseSaveDontSaveOrCancel() {
+        open()
+        change()
+        leave()
+        assertEquals(Question.Leave(null, Target.Close), state.question)
+        answer(Answer.Cancel)
+        assertNull(state.question)
+        assertEquals(1, state.tracks.size)
+
+        leave()
+        answer(Answer.DontSave)
+        assertClosed()
+        assertFalse(safety.exists())
+        assertFalse(projects.exists())
+    }
+
+    @Test
+    fun saveInTheQuestionAsksTheNameThenCloses() {
+        open()
+        change()
+        leave()
+        answer(Answer.Save)
+        assertNull(state.question)
+        assertEquals(Target.Close, state.naming!!.then)
+        tracks.cancelNaming()
+        run()
+        assertEquals("a cancelled name leaves the window", 1, state.tracks.size)
+        assertNull(state.naming)
+
+        leave()
+        answer(Answer.Save)
+        tracks.saveNamed("Jam")
+        run()
+        assertClosed()
+        assertEquals(listOf("Jam"), names())
+        assertFalse(safety.exists())
+    }
+
+    @Test
+    fun saveInTheQuestionThatFailsLeavesTheWindow() {
+        open()
+        change()
+        leave()
+        answer(Answer.Save)
+        disk.failing = { it.startsWith("copy ") }
+        tracks.saveNamed("Jam")
+        run()
+        assertEquals(TracksProblem.NotSaved, state.problem)
+        assertEquals(1, state.tracks.size)
+        assertNull(state.question)
+        assertEquals(-3, current.levelDb)
+        assertTrue(safety.exists())
+
+        disk.failing = { false }
+        save()
+        tracks.saveNamed("Jam")
+        run()
+        assertEquals("what was to come is dropped", 1, state.tracks.size)
+    }
+
+    @Test
+    fun aProjectWithoutChangesClosesAtOnceAndEditAsksToAddOrClose() {
+        savedJam()
+        openProject()
+        leave()
+        assertClosed()
+
+        openProject()
+        open(drums)
+        assertEquals(Question.OpenAnother(drums, canAdd = true), state.question)
+        answer(Answer.Close)
+        assertNull(state.question)
+        assertNull(state.project)
+        assertEquals(listOf(DRUMS), state.tracks.map { it.recording.name })
+    }
+
+    @Test
+    fun aProjectWithChangesAsksToSaveThem() {
+        savedJam()
+        openProject()
+        change()
+        leave()
+        assertEquals(Question.Leave("Jam", Target.Close), state.question)
+        answer(Answer.Cancel)
+        assertEquals(2, state.tracks.size)
+
+        leave()
+        answer(Answer.DontSave)
+        assertClosed()
+        assertEquals(0, document().tracks[0].levelDb)
+        assertFalse(safety.exists())
+
+        openProject()
+        change()
+        leave()
+        answer(Answer.Save)
+        assertNull("the project has a name", state.naming)
+        assertClosed()
+        assertEquals(-3, document().tracks[0].levelDb)
+    }
+
+    @Test
+    fun removingTheLastTrackOfAChangedProjectIsLeaving() {
+        open()
+        saveFirst()
+        change()
+        tracks.remove(current.id)
+        assertEquals(Question.Leave("Jam", Target.Close), state.question)
+        assertEquals(1, state.tracks.size)
+    }
+
+    @Test
+    fun closeThemAsksWhenSomethingWouldBeLostAndThenOpens() {
+        savedJam()
+        openProject()
+        change()
+        open(drums)
+        answer(Answer.Close)
+        assertEquals(Question.Leave("Jam", Target.Sound(drums)), state.question)
+        answer(Answer.Cancel)
+        assertEquals("Jam", state.project)
+        assertEquals(2, state.tracks.size)
+
+        open(drums)
+        answer(Answer.Close)
+        answer(Answer.Save)
+        assertEquals(listOf(DRUMS), state.tracks.map { it.recording.name })
+        assertNull(state.project)
+        assertEquals(-3, document().tracks[0].levelDb)
+
+        change()
+        open(guitar)
+        answer(Answer.Close)
+        answer(Answer.DontSave)
+        assertEquals(listOf(GUITAR), state.tracks.map { it.recording.name })
+    }
+
+    @Test
+    fun closeThemWithoutAProjectSavesUnderAProposedNameThenOpens() {
+        open()
+        change()
+        open(sax)
+        answer(Answer.Close)
+        assertEquals(Question.Leave(null, Target.Sound(sax)), state.question)
+        answer(Answer.Save)
+        assertEquals(Target.Sound(sax), state.naming!!.then)
+        tracks.saveNamed("Jam")
+        run()
+        assertEquals(listOf(SAX), state.tracks.map { it.recording.name })
+        assertEquals(listOf("Jam"), names())
+    }
+
+    @Test
+    fun anotherProjectAsksFirstWhenSomethingWouldBeLost() {
+        savedJam()
+        open(drums)
+        change()
+        openProject()
+        assertEquals(Question.Leave(null, Target.Project("Jam")), state.question)
+        answer(Answer.DontSave)
+        assertEquals("Jam", state.project)
+        assertEquals(2, state.tracks.size)
+    }
+
+    @Test
+    fun aTakeDropsTheQuestionTheNameAndWhatWasToCome() {
+        open()
+        change()
+        leave()
+        record.record()
+        assertNull(state.question)
+        record.stop()
+        run()
+        assertEquals(1, state.tracks.size)
+
+        leave()
+        tracks.answer(Answer.Save)
+        record.record()
+        run()
+        assertNull("asked before the take, answered during it", state.naming)
+        record.stop()
+        run()
+        assertNull(state.naming)
+
+        save()
+        record.record()
+        assertNull(state.naming)
+        record.stop()
+        run()
+        assertEquals(1, state.tracks.size)
+        assertNull(state.project)
+    }
+
+    // What a save uses
+
+    @Test
+    fun duringASaveNothingElseHappensAndRecordWaitsBehindIt() {
+        open()
+        add(sax)
+        change()
+        save()
+        tracks.saveNamed("Jam")
+        assertTrue(state.saving)
+        assertFalse(record.canEdit())
+        val shown = state.copy()
+
+        leave()
+        record.edit(drums)
+        tracks.open(drums)
+        tracks.openProject("x")
+        tracks.openPicker()
+        tracks.export("Mix", false)
+        tracks.save()
+        tracks.saveAs()
+        tracks.remove(current.id)
+        tracks.undo()
+        tracks.setMuted(current.id, true)
+        record.delete(guitar)
+        record.rename(sax, "other")
+        assertEquals(shown, state)
+
+        record.record()
+        assertEquals(TakePhase.Starting, record.state.value.phase)
+        run()
+
+        assertEquals("Jam", state.project)
+        assertTrue(guitar.file.exists())
+        assertTrue(sax.file.exists())
+        assertEquals(2, document().tracks.size)
+        assertEquals(1, recorder.starts)
+        record.stop()
+        run()
+    }
+
+    @Test
+    fun anImportThatEndsDuringASaveOnlyAppearsInTheList() {
+        open()
+        save()
+        tracks.saveNamed("Jam")
+        tracks.imported(drums)
+        run()
+        assertEquals(1, state.tracks.size)
+        assertEquals("Jam", state.project)
+    }
+
+    @Test
+    fun aLongSaveShowsHowFarItIs() {
+        RandomAccessFile(guitar.file, "rw").use { it.setLength(400_000_000) }
+        disk.sparseCopies = true
+        start()
+        open()
+        saveFirst()
+        assertEquals("Jam", state.project)
+        assertTrue("$percentages", percentages.containsAll(listOf(0, 50, 100)))
+        assertNull(state.savingPercent)
+    }
+
+    // The safety copy
+
+    @Test
+    fun theSafetyCopyFollowsEachChangeWithinASecond() {
+        open()
+        add(sax)
+        assertFalse("not yet", safety.exists())
+        pass(1_000)
+        assertEquals(2, copyDocument().tracks.size)
+        change()
+        pass(999)
+        assertEquals(0, copyDocument().tracks[1].levelDb)
+        pass(1)
+        assertEquals(-3, copyDocument().tracks[1].levelDb)
+        assertNull(copyDocument().project)
+        tracks.undo()
+        run()
+        pass(1_000)
+        assertEquals(0, copyDocument().tracks[1].levelDb)
+        tracks.undo()
+        run()
+        assertFalse("nothing left to lose", safety.exists())
+    }
+
+    @Test
+    fun theSafetyCopyNamesTheProjectAndTheAppInTheBackgroundWritesItAtOnce() {
+        savedJam()
+        openProject()
+        pass(1_000)
+        assertFalse(safety.exists())
+        change()
+        record.setForeground(false)
+        assertEquals("Jam", copyDocument().project)
+        assertTrue(record.awaitSafetyCopy(1_000))
+        tracks.undo()
+        run()
+        assertFalse(safety.exists())
+    }
+
+    @Test
+    fun exportedSinceTheLastChangeIsNothingToLose() {
+        open()
+        change()
+        pass(1_000)
+        assertTrue(safety.exists())
+        tracks.export("cut", false)
+        run()
+        assertFalse(safety.exists())
+    }
+
+    @Test
+    fun aSaveOfAChangeNotWrittenYetWritesTheCopyBeforeItBegins() {
+        savedJam()
+        openProject()
+        change()
+        disk.failing = { it.startsWith("write save") }
+        save()
+        assertEquals(-3, copyDocument().tracks[0].levelDb)
+    }
+
+    // A waiting copy at the start (06 answers it)
+
+    @Test
+    fun aWaitingCopyIsLeftAsItIsByAWindowAndItsProjectIsNotTidied() {
+        savedJam()
+        openProject()
+        change()
+        pass(1_000)
+        val waiting = safety.readBytes()
+        // A leftover of the project that the copy names, as a Replace would leave it.
+        val leftover = File(File(projects, "Jam"), "old.wav").apply { writeText("made by the app") }
+        val written = document().copy(leftovers = listOf(OwnedFile("old.wav", leftover.length(), leftover.lastModified())))
+        projectFile().writeBytes(ProjectText.write(written, TextKind.Project))
+
+        start()
+        assertEquals("Jam", record.projects.state.value.waiting?.name)
+        assertEquals(2, record.projects.state.value.waiting?.tracks)
+        assertTrue(leftover.exists())
+        openProject()
+        change(-6)
+        pass(2_000)
+        record.setForeground(false)
+        assertArrayEquals(waiting, safety.readBytes())
+        save()
+        leave()
+        assertArrayEquals(waiting, safety.readBytes())
+        assertTrue("not while the copy waits", leftover.exists())
+        open(drums)
+        leave()
+        assertArrayEquals(waiting, safety.readBytes())
+    }
+
+    @Test
+    fun aCopyThatASaveHasAlreadyIsDeletedAtTheStart() {
+        open()
+        change()
+        pass(1_000)
+        val old = safety.readBytes()
+        saveFirst()
+        safety.writeBytes(old)
+        start()
+        assertFalse(safety.exists())
+        assertNull(record.projects.state.value.waiting)
+    }
+
+    @Test
+    fun theStartRecoversTheProjectsAndListsThem() {
+        savedJam()
+        File(File(projects, "Jam"), "new-1.wav.saving").writeText("cut")
+        File(File(projects, "Jam"), "save.muffledduck").writeBytes(ProjectText.writeJournal(emptyList()))
+        start()
+        assertEquals(listOf("Jam"), names())
+        assertEquals(listOf("$GUITAR.wav", "project.muffledduck", "$SAX.wav"), projectFiles())
+    }
+
+    // Closing tidies
+
+    @Test
+    fun closingTheWindowDeletesTheLeftoversOfTheProjectOnceTheCopyIsGone() {
+        savedJam()
+        val leftover = File(File(projects, "Jam"), "old.wav").apply { writeText("made by the app") }
+        val written = document().copy(leftovers = listOf(OwnedFile("old.wav", leftover.length(), leftover.lastModified())))
+        projectFile().writeBytes(ProjectText.write(written, TextKind.Project))
+        openProject()
+        change()
+        save()
+        assertTrue("Undo may need it", leftover.exists())
+
+        change(-6)
+        pass(1_000)
+        disk.failing = { it.endsWith(" unsaved.muffledduck") }
+        leave()
+        answer(Answer.DontSave)
+        assertTrue("the copy is not gone", leftover.exists())
+
+        disk.failing = { false }
+        openProject()
+        change()
+        save()
+        leave()
+        assertFalse(leftover.exists())
+        assertEquals(listOf("Jam"), names())
+    }
+
+    // Save as
+
+    @Test
+    fun saveAsMakesAProjectWithItsOwnCopiesAndLeavesTheFirst() {
+        savedJam()
+        val first = projectFile().readBytes()
+        openProject()
+        change()
+        saveAs("Jam bis")
+        assertEquals("Jam bis", state.project)
+        assertArrayEquals(first, projectFile().readBytes())
+        assertTrue(state.tracks.all { it.recording.file.parentFile == File(projects, "Jam bis") })
+        assertEquals(listOf("Jam", "Jam bis"), names().sorted())
+        assertFalse(safety.exists())
+    }
+
+    // Opening
+
+    @Test
+    fun aProjectOpensAsItWasSaved() {
+        open()
+        add(sax)
+        tracks.select(FrameRange(RATE, 3 * RATE))
+        tracks.apply(EditKind.FadeIn)
+        run()
+        change(-6)
+        tracks.moveTo(current.id, 2 * SECOND)
+        tracks.setMuted(state.tracks[0].id, true)
+        saveFirst()
+        val saved = state.tracks
+        leave()
+
+        tracks.openProject("Jam")
+        assertTrue(state.opening)
+        run()
+
+        assertFalse(state.opening)
+        assertEquals("Jam", state.project)
+        assertEquals(saved.map { it.copy(id = 0) }, state.tracks.map { it.copy(id = 0) })
+        assertEquals(state.tracks[0].id, state.currentId)
+        assertEquals(0L, tracks.cursor.value)
+        assertEquals(FrameRange(0, state.whole), state.view)
+        assertFalse(state.canUndo)
+        assertFalse(state.unsaved)
+        assertTrue(state.cannotOpen.isEmpty())
+        assertEquals(2, state.shapes.size)
+    }
+
+    @Test
+    fun aSoundThatIsMissingOpensFlatIsKeptAndComesBack() {
+        savedJam()
+        val file = File(File(projects, "Jam"), "$SAX.wav")
+        val bytes = file.readBytes()
+        val modified = file.lastModified()
+        file.delete()
+
+        openProject()
+
+        assertEquals(listOf(SAX), state.cannotOpen)
+        val sound = state.tracks[1]
+        assertEquals(10 * RATE, sound.numFrames)
+        assertTrue(state.shapes.getValue(sound.id).all { it == 0f })
+        tracks.play()
+        run()
+        assertEquals(TracksProblem.SoundGone(SAX), state.problem)
+        assertFalse(state.playing)
+        tracks.export("Mix", false)
+        run()
+        assertEquals(TracksProblem.SoundGone(SAX), state.problem)
+        assertFalse(File(folder, "Mix.wav").exists())
+
+        change()
+        save()
+        assertEquals("Jam", state.savedAs)
+        assertEquals(TracksProblem.SoundGone(SAX), state.problem)
+        assertEquals(2, document().tracks.size)
+        leave()
+
+        file.writeBytes(bytes)
+        file.setLastModified(modified)
+        openProject()
+        assertTrue(state.cannotOpen.isEmpty())
+    }
+
+    @Test
+    fun aSoundOfAnotherLengthOrRateIsNeitherPlayedNorExported() {
+        savedJam()
+        val file = File(File(projects, "Jam"), "$SAX.wav")
+        engine.formats[file] = FakeTrackEngine.Format(48_000, 5 * RATE)
+        openProject()
+        assertEquals(listOf(SAX), state.cannotOpen)
+        assertEquals(10 * RATE, state.tracks[1].numFrames)
+        tracks.choose(state.tracks[1].id)
+        tracks.setOnly(true)
+        tracks.play()
+        run()
+        assertEquals(TracksProblem.SoundGone(SAX), state.problem)
+        assertNull(player.file)
+
+        leave()
+        engine.formats[file] = FakeTrackEngine.Format(44_100, 10 * RATE)
+        openProject()
+        assertEquals(listOf(SAX), state.cannotOpen)
+    }
+
+    @Test
+    fun aLinkIsNeverOpened() {
+        savedJam()
+        val file = File(File(projects, "Jam"), "$SAX.wav")
+        val elsewhere = File(temporary.root, "elsewhere.wav")
+        FakeRecorderEngine.writeWav(elsewhere, 10_000)
+        file.delete()
+        assumeTrue(runCatching { Files.createSymbolicLink(file.toPath(), elsewhere.toPath()) }.isSuccess)
+        openProject()
+        assertEquals(listOf(SAX), state.cannotOpen)
+        engine.reads.clear()
+        change()
+        tracks.choose(state.tracks[1].id)
+        tracks.select(FrameRange(0, RATE))
+        tracks.apply(EditKind.FadeIn)
+        run()
+        tracks.undo()
+        run()
+        tracks.openPicker()
+        tracks.toggle(state.projectSounds[1])
+        tracks.addPicked()
+        run()
+        assertTrue("${engine.reads}", engine.reads.none { it.file == file })
+    }
+
+    @Test
+    fun aProjectThatIsGoneNewerOrDamagedSaysSoAndTheListIsReadAgain() {
+        savedJam()
+        projectFile().writeText("MuffledDuck project\nversion=99\nend\n")
+        openProject()
+        assertEquals(TracksProblem.ProjectNewer("Jam"), state.problem)
+        assertFalse(state.opening)
+        assertTrue(state.tracks.isEmpty())
+        assertNull(record.projects.state.value.projects!!.single().tracks)
+
+        File(projects, "Jam").deleteRecursively()
+        openProject()
+        assertEquals(listOf("Jam"), state.cannotOpen)
+        assertEquals(emptyList<String>(), names())
+    }
+
+    @Test
+    fun whatArrivesAfterTheWindowIsClosedChangesNothing() {
+        savedJam()
+        holdPosts = true
+        tracks.openProject("Jam")
+        run()
+        tracks.leave()
+        deliverPosts()
+        assertClosed()
+        assertNull(state.project)
+
+        open()
+        change()
+        holdPosts = true
+        tracks.save()
+        run()
+        tracks.leave()
+        tracks.answer(Answer.DontSave)
+        tracks.open(drums)
+        deliverPosts()
+        assertNull("the facts of the closed window", state.naming)
+        assertEquals(listOf(DRUMS), state.tracks.map { it.recording.name })
+        assertFalse(state.busy)
+    }
+
+    @Test
+    fun theListCannotChangeWhileAWindowIsOpen() {
+        savedJam()
+        openProject()
+        record.projects.delete(record.projects.state.value.projects!!.single())
+        run()
+        assertTrue(projectFile().exists())
+        leave()
+        record.projects.rename(record.projects.state.value.projects!!.single(), "Blues")
+        run()
+        assertEquals(listOf("Blues"), names())
+        assertNull(record.projects.state.value.problem)
+        assertFalse(record.projects.state.value.problem == ProjectsProblem.NotChanged)
+    }
+
+    @Test
+    fun noLineOfTheLogHoldsANameOrAPath() {
+        savedJam()
+        File(File(projects, "Jam"), "$SAX.wav").delete()
+        openProject()
+        tracks.play()
+        change()
+        disk.failing = { it.startsWith("write ") }
+        save()
+        disk.failing = { false }
+        save()
+        assertTrue(lines.isNotEmpty())
+        for (line in lines) {
+            assertFalse(line, listOf(GUITAR, SAX, "Jam", temporary.root.path).any { it in line })
+        }
+    }
+}

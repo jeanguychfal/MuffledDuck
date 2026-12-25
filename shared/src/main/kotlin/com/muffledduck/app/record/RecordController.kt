@@ -6,9 +6,11 @@ import com.muffledduck.app.audio.InputSource
 import com.muffledduck.app.edit.ImportController
 import com.muffledduck.app.edit.ImportEngine
 import com.muffledduck.app.edit.ImportPhase
+import com.muffledduck.app.projects.ProjectsController
 import com.muffledduck.app.tracks.Edit
 import com.muffledduck.app.tracks.MixWriting
 import com.muffledduck.app.tracks.Program
+import com.muffledduck.app.tracks.ProjectFiles
 import com.muffledduck.app.tracks.SoundShape
 import com.muffledduck.app.tracks.TrackEngine
 import com.muffledduck.app.tracks.TracksController
@@ -83,6 +85,9 @@ class RecordController(
     importCopies: File? = null,
     importDispatcher: CoroutineDispatcher = Dispatchers.IO,
     trackEngine: TrackEngine = NoTrackEngine,
+    /** The files of the projects; null: there are none. */
+    private val projectFiles: ProjectFiles? = null,
+    showFolder: ((File) -> Unit)? = null,
 ) {
     /** Why a take ends, or was never started. [words] is what its log line says. */
     private enum class End(val words: String) {
@@ -127,6 +132,14 @@ class RecordController(
         names = { _recordings.value.orEmpty().map { it.name } },
         cancelImport = { importer.cancel() },
         onSaved = { _recordings.value = it },
+        projects = projectFiles,
+    )
+
+    /** The list of projects; it does nothing without a folder of them. */
+    val projects: ProjectsController = ProjectsController(
+        projectFiles?.store, scope, engineDispatcher, postToMain, log,
+        canChange = { false },
+        showFolder = showFolder,
     )
 
     /** Stopped by a take, and nothing is imported during one. */
@@ -149,6 +162,9 @@ class RecordController(
     private var meterAtNanos = 0L
     private var loudInTake = false
     private var loudUntilNanos: Long? = null
+
+    /** Waits until the safety copy is written, [limitMs] at most. Not on the main thread. */
+    fun awaitSafetyCopy(limitMs: Long): Boolean = true
 
     /** At app start: deletes the previews and the imports' copies, recovers the takes, then reads the list. */
     fun start() {

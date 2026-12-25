@@ -47,7 +47,7 @@ class TracksStateTest {
             state.copy(opening = true),
             state.copy(exporting = true),
             state.copy(blocked = true),
-            state.copy(question = Question.Leave),
+            state.copy(question = Question.Leave()),
         )
         for (other in off) {
             assertEquals(false, other.ready)

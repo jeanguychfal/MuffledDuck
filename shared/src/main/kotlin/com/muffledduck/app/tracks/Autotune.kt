@@ -3,6 +3,9 @@ package com.muffledduck.app.tracks
 /** A major or natural minor key, in concert pitch. [tonic] is 0 for C to 11 for B. */
 data class MusicalKey(val tonic: Int, val minor: Boolean)
 
+/** The corrections by hand that one autotune can hold: more would pass the size of a project file (ADR 0015). */
+internal const val MAX_FIXES = 16_000
+
 /** A note placed by hand on [midi], or left as played (null). [frame] is of the recording, within the note. */
 data class NoteFix(val frame: Long, val midi: Int?)
 

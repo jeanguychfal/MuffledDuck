@@ -2,10 +2,16 @@ package com.muffledduck.app.projects
 
 import com.muffledduck.app.edit.EditKind
 import com.muffledduck.app.edit.FrameRange
+import com.muffledduck.app.settings.Settings
+import com.muffledduck.app.tracks.Autotune
 import com.muffledduck.app.tracks.Edit
+import com.muffledduck.app.tracks.MAX_FIXES
+import com.muffledduck.app.tracks.MusicalKey
+import com.muffledduck.app.tracks.NoteFix
 import com.muffledduck.app.tracks.TimeLine
 import java.nio.ByteBuffer
 import java.nio.charset.CharacterCodingException
+import kotlin.math.roundToLong
 
 enum class TextKind { Project, Unsaved }
 
@@ -22,14 +28,17 @@ sealed interface ReadText {
 
 /**
  * The text of the project file, of the safety copy and of the journal of a save (ADR 0015): lines of "key=value" in
- * UTF-8, in sections, ended by "end". What is read is untrusted. Pure, any thread.
+ * UTF-8, in sections, ended by "end". What is read is untrusted. Pure, any thread. A file is of version 2 only if a
+ * track has an autotune.
  *
  * Writing checks nothing: a document past a limit is written, and read as damaged.
  */
 object ProjectText {
     const val MAX_BYTES = 4_000_000
 
-    private const val VERSION = 1L
+    /** A file without autotune is of [PLAIN], which a version of the app without autotune reads. */
+    private const val PLAIN = 1L
+    private const val TUNED = 2L
     private const val PROJECT = "MuffledDuck project"
     private const val UNSAVED = "MuffledDuck unsaved work"
     private const val JOURNAL = "MuffledDuck journal"
@@ -53,11 +62,20 @@ object ProjectText {
     /** The lines before the first section, and each sound, track and leftover. */
     private const val MAX_SECTIONS = 1 + MAX_SOUNDS + MAX_TRACKS + MAX_LEFTOVERS
 
+    private const val TRACK_LINES = 8 + MAX_EDITS
+    /** autotune, strength, a4, key and the fixes, of a track of a file of version [TUNED]. */
+    private const val AUTOTUNE_LINES = 4 + MAX_FIXES
+
     /**
      * The first line, 4 keys, the sounds, the tracks with their edits, the leftovers and "end", of a project file: a
      * safety copy needs fewer.
      */
-    private const val MAX_LINES = 1 + 4 + MAX_SOUNDS * 5 + MAX_TRACKS * (8 + MAX_EDITS) + MAX_LEFTOVERS * 4 + 1
+    private const val MAX_LINES = 1 + 4 + MAX_SOUNDS * 5 + MAX_TRACKS * TRACK_LINES + MAX_LEFTOVERS * 4 + 1
+    private const val MAX_TUNED_LINES = MAX_LINES + MAX_TRACKS * AUTOTUNE_LINES
+    private const val ORIGINAL = "original"
+    private const val MAJOR = "major"
+    private const val MINOR = "minor"
+    private val a4Thousandths = (Settings.MIN_A4_HZ * 1000).toLong()..(Settings.MAX_A4_HZ * 1000).toLong()
     private const val MAX_SCALE = 20_000L
     private const val LONGEST_SECONDS = 31 * 60L
     private val rates = 8_000L..192_000L
@@ -83,7 +101,7 @@ object ProjectText {
         }
         val text = StringBuilder()
         text.line(if (unsaved) UNSAVED else PROJECT)
-        text.value("version", VERSION)
+        text.value("version", if (document.tracks.any { it.autotune != null }) TUNED else PLAIN)
         text.value("work", document.work)
         text.value("revision", document.revision)
         text.value("saved", document.savedAtMs)
@@ -111,6 +129,7 @@ object ProjectText {
             for (edit in track.edits) {
                 text.value("edit", "${kinds.getValue(edit.kind)} ${edit.range.first} ${edit.range.end}")
             }
+            track.autotune?.let { text.autotune(it) }
         }
         text.files(document.leftovers)
         text.line(END)
@@ -119,11 +138,13 @@ object ProjectText {
 
     fun read(bytes: ByteArray, kind: TextKind): ReadText =
         try {
-            val sections = sections(bytes, if (kind == TextKind.Unsaved) UNSAVED else PROJECT)
-            if (sections == null) {
+            val content = sections(bytes, if (kind == TextKind.Unsaved) UNSAVED else PROJECT, TUNED)
+            if (content == null) {
                 ReadText.Newer
             } else {
-                ReadText.Read(document(sections, kind), ignored(sections, kind))
+                val (version, sections) = content
+                val tuned = version >= TUNED
+                ReadText.Read(document(sections, kind, tuned), ignored(sections, kind, tuned))
             }
         } catch (e: Damage) {
             ReadText.Damaged(e.why)
@@ -133,7 +154,7 @@ object ProjectText {
     fun writeJournal(files: List<OwnedFile>): ByteArray {
         val text = StringBuilder()
         text.line(JOURNAL)
-        text.value("version", VERSION)
+        text.value("version", PLAIN)
         text.files(files)
         text.line(END)
         return text.toString().encodeToByteArray()
@@ -142,7 +163,7 @@ object ProjectText {
     /** Null: not a whole journal, so no file is known to be the app's. */
     fun readJournal(bytes: ByteArray): List<OwnedFile>? =
         try {
-            sections(bytes, JOURNAL)?.let { sections ->
+            sections(bytes, JOURNAL, PLAIN)?.let { (_, sections) ->
                 val files = owned(sections)
                 checkDifferent(files.map { Place.Own to it.file })
                 files
@@ -175,6 +196,21 @@ object ProjectText {
         return (character.isHighSurrogate() && text.getOrNull(at + 1)?.isLowSurrogate() != true) ||
             (character.isLowSurrogate() && text.getOrNull(at - 1)?.isHighSurrogate() != true)
     }
+
+    private fun StringBuilder.autotune(autotune: Autotune) {
+        value("autotune", if (autotune.on) "on" else "off")
+        autotune.key?.let { value("key", "${it.tonic} ${if (it.minor) MINOR else MAJOR}") }
+        value("strength", autotune.strength)
+        value("a4", thousandths(autotune.a4Hz))
+        for (fix in autotune.fixes) {
+            value("fix", "${fix.frame} ${fix.midi ?: ORIGINAL}")
+        }
+    }
+
+    private fun thousandths(a4Hz: Float): Long = (a4Hz * 1000.0).roundToLong()
+
+    /** [autotune] as a file holds it: what is read back is equal to it. */
+    fun held(autotune: Autotune): Autotune = autotune.copy(a4Hz = thousandths(autotune.a4Hz) / 1000f)
 
     private fun StringBuilder.files(files: List<OwnedFile>) {
         for (file in files) {
@@ -257,7 +293,7 @@ object ProjectText {
     }
 
     /** Null: a newer version, of which nothing else is looked at. */
-    private fun sections(bytes: ByteArray, header: String): List<Section>? {
+    private fun sections(bytes: ByteArray, header: String, newest: Long): Pair<Long, List<Section>>? {
         check(bytes.size <= MAX_BYTES) { "more than $MAX_BYTES bytes" }
         val text = try {
             Charsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString()
@@ -272,10 +308,11 @@ object ProjectText {
         val versions = preamble.filter { it.startsWith("version=") }.take(2).toList()
         check(versions.size == 1) { "not one version" }
         val version = number("version", versions[0].substringAfter('='), 1L..MAX_NUMBER)
-        if (version > VERSION) {
+        if (version > newest) {
             return null
         }
-        check(content.count { it == '\n' } <= MAX_LINES) { "more than $MAX_LINES lines" }
+        val most = if (version >= TUNED) MAX_TUNED_LINES else MAX_LINES
+        check(content.count { it == '\n' } <= most) { "more than $most lines" }
         val lines = content.split('\n').map { it.removeSuffix("\r") }
         // After the split, a file that ends its last line has one empty string more.
         check(lines.size >= 3 && lines.last().isEmpty() && lines[lines.size - 2] == END) { "no end" }
@@ -290,10 +327,10 @@ object ProjectText {
                 sections.last().add(line.substring(0, equals), line.substring(equals + 1))
             }
         }
-        return sections
+        return version to sections
     }
 
-    private fun document(sections: List<Section>, kind: TextKind): ProjectDocument {
+    private fun document(sections: List<Section>, kind: TextKind, tuned: Boolean): ProjectDocument {
         val unsaved = kind == TextKind.Unsaved
         val top = sections.first()
         val soundSections = sections.filter { it.name == SOUND }
@@ -301,7 +338,7 @@ object ProjectText {
         val sounds = soundSections.map { sound(it, unsaved) }
         val trackSections = sections.filter { it.name == TRACK }
         check(trackSections.size in 1..MAX_TRACKS) { "${trackSections.size} tracks" }
-        val tracks = trackSections.map { track(it, sounds.size) }
+        val tracks = trackSections.map { track(it, sounds.size, tuned) }
         val leftovers = owned(sections)
         checkDifferent(sounds.map { it.place to it.file } + leftovers.map { Place.Own to it.file })
         return ProjectDocument(
@@ -316,7 +353,7 @@ object ProjectText {
     }
 
     /** The unknown lines of the known sections, and the unknown sections. */
-    private fun ignored(sections: List<Section>, kind: TextKind): Int {
+    private fun ignored(sections: List<Section>, kind: TextKind, tuned: Boolean): Int {
         val unsaved = kind == TextKind.Unsaved
         val top = setOf("version", "work", "revision", "saved")
         val sound = setOf("name", "file")
@@ -324,7 +361,8 @@ object ProjectText {
         val known = mapOf(
             null to if (unsaved) top + "project" else top,
             SOUND to if (unsaved) sound + "in" else sound + made,
-            TRACK to setOf("sound", "rate", "frames", "scale", "start", "level", "muted", "edit"),
+            TRACK to setOf("sound", "rate", "frames", "scale", "start", "level", "muted", "edit") +
+                if (tuned) setOf("autotune", "key", "strength", "a4", "fix") else emptySet(),
             LEFTOVER to setOf("file", "bytes", "modified"),
         )
         return sections.sumOf { section -> known[section.name]?.let { section.others(it) } ?: 1 }
@@ -356,7 +394,7 @@ object ProjectText {
         return SoundRef(section.text("name"), file, place, made)
     }
 
-    private fun track(section: Section, sounds: Int): SavedTrack {
+    private fun track(section: Section, sounds: Int, tuned: Boolean): SavedTrack {
         val rate = section.number("rate", rates)
         val frames = section.number("frames", 1L..LONGEST_SECONDS * rate)
         val muted = section.one("muted")
@@ -378,7 +416,44 @@ object ProjectText {
             start = section.number("start", 0L..TimeLine.LONGEST),
             levelDb = section.number("level", levels).toInt(),
             muted = muted == "yes",
+            autotune = if (tuned) autotune(section, frames) else null,
         )
+    }
+
+    /** Null: the track never had one. A fix is in the recording of [frames] frames. */
+    private fun autotune(section: Section, frames: Long): Autotune? {
+        val on = section.optional("autotune")
+        val fixes = section.all("fix")
+        if (on == null) {
+            check(fixes.isEmpty() && listOf("key", "strength", "a4").all { section.all(it).isEmpty() }) {
+                "an autotune without its switch"
+            }
+            return null
+        }
+        check(on == "on" || on == "off") { "autotune is neither on nor off" }
+        check(fixes.size <= MAX_FIXES) { "${fixes.size} fixes" }
+        return Autotune(
+            on = on == "on",
+            key = section.optional("key")?.let { key(it) },
+            strength = section.number("strength", 0L..100L).toInt(),
+            a4Hz = section.number("a4", a4Thousandths) / 1000f,
+            fixes = fixes.map { fix(it, frames) },
+        )
+    }
+
+    /** "tonic major|minor". */
+    private fun key(line: String): MusicalKey {
+        val words = line.split(' ')
+        check(words.size == 2 && (words[1] == MAJOR || words[1] == MINOR)) { "not a key" }
+        return MusicalKey(number("the tonic", words[0], 0L..11L).toInt(), words[1] == MINOR)
+    }
+
+    /** "frame midi|original". */
+    private fun fix(line: String, frames: Long): NoteFix {
+        val words = line.split(' ')
+        check(words.size == 2) { "a fix is not two words" }
+        val midi = if (words[1] == ORIGINAL) null else number("the note of a fix", words[1], 0L..127L).toInt()
+        return NoteFix(number("the frame of a fix", words[0], 0L..frames), midi)
     }
 
     /** "kind first end", within a sound of [length] frames. */

@@ -2,7 +2,11 @@ package com.muffledduck.app.projects
 
 import com.muffledduck.app.edit.EditKind
 import com.muffledduck.app.edit.FrameRange
+import com.muffledduck.app.tracks.Autotune
 import com.muffledduck.app.tracks.Edit
+import com.muffledduck.app.tracks.MAX_FIXES
+import com.muffledduck.app.tracks.MusicalKey
+import com.muffledduck.app.tracks.NoteFix
 import com.muffledduck.app.tracks.TICKS_PER_SECOND
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -183,11 +187,95 @@ class ProjectTextTest {
         assertEquals(document(text), document(ProjectText.write(document(text), TextKind.Project).decodeToString()))
     }
 
+    private val tuned = Autotune(
+        on = false, key = MusicalKey(11, minor = true), strength = 85, a4Hz = 441.5f,
+        fixes = listOf(NoteFix(500, 62), NoteFix(90_000, null), NoteFix(0, 0)),
+    )
+
+    /** [document] with [autotune] on its second track. */
+    private fun with(autotune: Autotune): ProjectDocument =
+        document.copy(tracks = listOf(document.tracks[0], document.tracks[1].copy(autotune = autotune)))
+
+    private val tunedText: String get() = written(with(tuned))
+
+    @Test
+    fun anAutotuneIsWrittenAndReadInAFileOfVersion2() {
+        assertTrue(tunedText.startsWith("MuffledDuck project\nversion=2\n"))
+        assertTrue(
+            tunedText.contains(
+                "edit=fadein 0 22050\nautotune=off\nkey=11 minor\nstrength=85\na4=441500\n" +
+                    "fix=500 62\nfix=90000 original\nfix=0 0\n",
+            ),
+        )
+        assertEquals(with(tuned), document(tunedText))
+        val plain = with(Autotune(key = MusicalKey(0, minor = false)))
+        assertEquals(plain, document(written(plain)))
+        assertEquals(with(Autotune()), document(written(with(Autotune()))))
+        val copy = unsaved.copy(tracks = with(tuned).tracks)
+        assertEquals(copy, document(ProjectText.write(copy, TextKind.Unsaved).decodeToString(), TextKind.Unsaved))
+    }
+
+    @Test
+    fun aFileWithoutAutotuneStaysOfVersion1() {
+        assertEquals(example, written(document(example)))
+        val copy = ProjectText.write(unsaved, TextKind.Unsaved).decodeToString()
+        assertTrue(copy.startsWith("MuffledDuck unsaved work\nversion=1\n"))
+    }
+
+    @Test
+    fun aFileOfVersion1HasNoAutotune() {
+        val text = tunedText.replace("version=2\n", "version=1\n")
+        val read = read(text) as ReadText.Read
+        assertEquals(document, read.document)
+        assertEquals(7, read.ignored)
+    }
+
+    @Test
+    fun theValuesOfAnAutotuneHaveLimits() {
+        val text = tunedText
+        for (line in listOf("autotune=off", "strength=85", "a4=441500")) {
+            assertDamaged(with(line, "", text))
+            assertDamaged(with(line, "$line\n$line", text))
+        }
+        assertRead(with("key=11 minor", "", text))
+        assertDamaged(with("key=11 minor", "key=11 minor\nkey=1 major", text))
+        for ((line, others) in mapOf(
+            "autotune=off" to listOf("autotune=yes", "autotune="),
+            "strength=85" to listOf("strength=-1", "strength=101", "strength=x"),
+            "a4=441500" to listOf("a4=429999", "a4=450001", "a4=NaN", "a4=-440000"),
+            "key=11 minor" to listOf("key=12 minor", "key=-1 major", "key=3", "key=3 dorian", "key=3 major x"),
+            "fix=500 62" to listOf(
+                "fix=-1 62", "fix=1543501 62", "fix=500 128", "fix=500 -1", "fix=500", "fix=500 62 1",
+                "fix=500 x", "fix=999999999999999999999 1",
+            ),
+        )) {
+            for (other in others) {
+                assertDamaged(with(line, other, text))
+            }
+        }
+        // Without an autotune, its other lines mean nothing that can be trusted.
+        assertDamaged(with("autotune=off", "", with("strength=85", "", with("a4=441500", "", text))))
+    }
+
+    @Test
+    fun theFixesOfATrackAreLimited() {
+        val most = with(Autotune(fixes = List(MAX_FIXES) { NoteFix(it.toLong(), 60) }))
+        assertEquals(most, document(written(most)))
+        assertDamaged(written(with(Autotune(fixes = List(MAX_FIXES + 1) { NoteFix(it.toLong(), 60) }))))
+        // 8 tracks with all their fixes still are within the size of a file.
+        val full = document.copy(
+            tracks = List(8) {
+                document.tracks[1].copy(autotune = Autotune(fixes = List(MAX_FIXES) { NoteFix(1_500_000, 127) }))
+            },
+        )
+        assertEquals(full, document(written(full)))
+    }
+
     @Test
     fun aNewerVersionIsToldApart() {
-        assertEquals(ReadText.Newer, read(with("version=1", "version=2")))
+        assertEquals(ReadText.Newer, read(with("version=1", "version=3")))
         // What a newer version holds is not judged.
-        assertEquals(ReadText.Newer, read("MuffledDuck project\nversion=2\nsomething\n[new]\nend\n"))
+        assertEquals(ReadText.Newer, read("MuffledDuck project\nversion=3\nsomething\n[new]\nend\n"))
         assertEquals(ReadText.Newer, read("MuffledDuck unsaved work\nversion=7\nend\n", TextKind.Unsaved))
         assertDamaged(with("version=1", "version=0"))
         assertDamaged(with("version=1", "version=1.5"))
@@ -529,7 +617,7 @@ class ProjectTextTest {
         }
         assertDamaged(with("version=1", "version=1\n" + "a=\n".repeat(1_000_000)))
         // A newer version may hold more.
-        assertEquals(ReadText.Newer, read("MuffledDuck project\nversion=2\n" + "a=\n".repeat(100_000) + "end\n"))
+        assertEquals(ReadText.Newer, read("MuffledDuck project\nversion=3\n" + "a=\n".repeat(100_000) + "end\n"))
     }
 
     @Test

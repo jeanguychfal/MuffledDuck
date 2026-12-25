@@ -1372,8 +1372,13 @@ class EditTabProjectsTest {
     // Sizes
 
     private fun DesktopComposeUiTest.target(tag: String) {
-        val bounds = onNodeWithTag(tag).getBoundsInRoot()
-        assertTrue("$tag $bounds", bounds.right - bounds.left >= 47.9.dp && bounds.bottom - bounds.top >= 47.9.dp)
+        // The whole of the layout, where Material leaves the room around a lower button that takes the touch too. At
+        // density 1, a pixel is a dp.
+        val layout = onNodeWithTag(tag).fetchSemanticsNode().layoutInfo
+        if (layout.width < 48 || layout.height < 48) {
+            println("TARGET $tag ${layout.width} x ${layout.height}")
+        }
+        assertTrue(tag, layout.width >= 48 && layout.height >= 48)
     }
 
     private val long = "A very long name of a project that goes on and on 2026"

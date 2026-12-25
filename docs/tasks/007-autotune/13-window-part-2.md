@@ -38,6 +38,19 @@ From the reviews of 007-12:
   selection is not one of its own. Test, in the window, a long sideways drag with many steps, and a drag of a note to its release.
 - Design (6909dec): the name between **−** and **+** is read aloud each time it changes.
 
+**From the first review and the designer (f158ead), before the merge.** `S/ui/tracks/{TrackNotes,TrackWaveform}.kt`, `S/ui/Phrases.kt`
+and `PT/ui/TrackNotesTest.kt` may also change, for these points only:
+
+- A drag on a note not yet chosen moves it by a wrong amount when choosing it makes the second line shorter: the large view goes up
+  under the finger. The way of the finger is counted where it is on the screen, not in the view, and what one semitone is does not
+  change during the drag. Tests in the window, seen failing first: a note not chosen dragged by one semitone up, and down, with text
+  at 1.5 in portrait and in landscape; the same after an export whose message takes two lines. The same check for a selection
+  dragged sideways, on the notes and on the waveform
+- The hint "Switched off: the original is heard." whenever the switch is off
+- The bars are worked out once for the view and the panel, or at least not again each time a selection appears
+- Tests in the window: the second line after a drag given up, and after a change of track during a drag; **Undo** that removes the
+  autotune while the panel is open
+
 ## Done when
 
 - [ ] Criteria: AC23, AC25, AC30 to AC32.

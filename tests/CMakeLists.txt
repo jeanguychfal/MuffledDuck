@@ -72,6 +72,10 @@ md_add_module_tests(tempo
   SOURCES TempoSourceTest.cpp
   LINK muffledduck::tempo)
 
+md_add_module_tests(beat
+  SOURCES BeatsTest.cpp MatchTest.cpp RisesTest.cpp
+  LINK muffledduck::beat)
+
 md_add_module_tests(engine
   SOURCES AnalysisEngineTest.cpp MiniaudioOutputTest.cpp OfflineAnalysisTest.cpp SpscRingBufferTest.cpp
     TakeRecorderTest.cpp TripleBufferTest.cpp

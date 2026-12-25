@@ -143,8 +143,35 @@ TEST(PeriodMarks, PutsAPhraseOnEachSideOfAGap) {
     const PeriodMarks found = findMarks(muffledduck::test::synthVoice(notes, 44100.0, 1.4), 44100);
     expectWellFormed(found);
     ASSERT_EQ(found.phrases.size(), 2u);
-    EXPECT_LT(found.marks[found.phrases[0].endMark - 1], 0.65 * 44100);  // the decaying end of the first note
+    EXPECT_LT(found.marks[found.phrases[0].endMark - 1], 0.63 * 44100);  // the decaying end of the first note
     EXPECT_GT(found.marks[found.phrases[1].firstMark], 0.65 * 44100);
+}
+
+/// The ringing of a formant after a note has a period up to 10 times shorter: it must not be joined to the note.
+TEST(PeriodMarks, KeepThePeriodOfTheNoteAtItsEnd) {
+    constexpr std::uint32_t kRate = 48000;
+    for (const double silence : {0.080, 0.150}) {
+        for (int key = 38; key <= 82; key += 4) {
+            std::vector<MelodyNote> notes;
+            for (int i = 0; i < 5 && key + i <= 82; ++i) {
+                const double start = 0.1 + (0.4 + silence) * i;
+                notes.push_back({start, start + 0.4, static_cast<double>(key + i)});
+            }
+            const PeriodMarks found = findMarks(muffledduck::test::synthVoice(notes, kRate, 3.0), kRate);
+            expectWellFormed(found);
+            ASSERT_EQ(found.phrases.size(), notes.size()) << key << ", " << silence;
+            for (std::size_t i = 0; i < notes.size(); ++i) {
+                const double period = kRate / muffledduck::test::midiToHz(notes[i].midi);
+                const std::uint32_t end = found.phrases[i].endMark;
+                ASSERT_GT(end - found.phrases[i].firstMark, 5u);
+                for (std::uint32_t mark = end - 5; mark < end; ++mark) {
+                    const double distance = found.marks[mark] - found.marks[mark - 1];
+                    EXPECT_LE(std::max(distance / period, period / distance), 1.4)
+                        << "note " << notes[i].midi << ", " << silence << " s of silence, mark " << end - mark;
+                }
+            }
+        }
+    }
 }
 
 TEST(PeriodMarks, FindsNoMarkInSilenceOrWhiteNoise) {

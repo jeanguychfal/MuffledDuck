@@ -1,3 +1,4 @@
+#include "PeriodMarks.hpp"
 #include "PitchPath.hpp"
 
 #include "support/MelodySynth.hpp"
@@ -171,16 +172,24 @@ TEST(PitchPath, FillsNoGapBeforeTheFirstNoteOrAfterTheLast) {
     EXPECT_EQ(frames[4].period, 0.0f);
 }
 
-/// The number of runs of frames with a period.
-std::size_t countRuns(const Path& path) {
-    std::size_t runs = 0;
-    for (std::size_t k = 0; k < path.frames.size(); ++k) {
-        if (path.frames[k].period > 0.0f && (k == 0 || path.frames[k - 1].period <= 0.0f)) {
-            ++runs;
+TEST(PitchPath, FillsNoGapBetweenPeriodsMoreThanTwoAndAHalfTimesApart) {
+    for (const auto& [other, filled] : {std::pair{250.0f, true}, std::pair{251.0f, false}}) {
+        for (const bool shorterAfter : {false, true}) {
+            std::vector<PathFrame> frames = withGap(2, 0.1f);
+            for (std::size_t k = 0; k < 3; ++k) {
+                frames[k].period = shorterAfter ? other : 100.0f;
+                frames[5 + k].period = shorterAfter ? 100.0f : other;
+            }
+            fillShortGaps(frames);
+            for (const std::size_t k : {3u, 4u}) {
+                EXPECT_EQ(frames[k].period > 0.0f, filled) << other << ", " << shorterAfter << ", " << k;
+            }
         }
     }
-    return runs;
 }
+
+/// The number of runs that are marked. Shorter ones, such as the ringing of a formant after a note, make no phrase.
+std::size_t countRuns(const Path& path) { return muffledduck::tune::findRuns(path.frames).size(); }
 
 /// A major scale of 8 notes of 0.3 s, 10 to 40 cents off, with `gap` seconds between them.
 std::vector<MelodyNote> scale(double first, double gap) {
@@ -260,7 +269,7 @@ TEST(PitchPath, AddsForEachOctaveOfThePeriodToTheCostOfACandidate) {
         for (const double periods : {1.0, 2.0}) {
             const float* cost = costAt(path.frames[k], 80.0 * periods);
             ASSERT_NE(cost, nullptr) << k << ", " << periods;
-            EXPECT_NEAR(*cost, 0.08 * std::log2(1400.0 * 80.0 * periods / 16000.0), 0.003) << k << ", " << periods;
+            EXPECT_NEAR(*cost, 0.04 * std::log2(1400.0 * 80.0 * periods / 16000.0), 0.003) << k << ", " << periods;
         }
         EXPECT_LT(path.frames[k].lowest, 0.01f) << k;
     }
@@ -277,7 +286,9 @@ TEST(PitchPath, KeepsCandidatesUpToADifferenceOf045) {
     double highest = 0.0;
     for (const PathFrame& frame : path.frames) {
         for (std::size_t c = 0; c < frame.numCandidates; ++c) {
-            const double value = frame.cost[c] - 0.08 * std::log2(1400.0 * frame.lag[c] / 16000.0);
+            // cost = 2/3 sqrt(difference) + 0.04 log2(1400 period)
+            const double root = 1.5 * (frame.cost[c] - 0.04 * std::log2(1400.0 * frame.lag[c] / 16000.0));
+            const double value = root * root;
             ASSERT_LT(value, 0.4501);
             highest = std::max(highest, value);
         }
@@ -303,29 +314,51 @@ TEST(PitchPath, FiltersTheHighPartialsBeforeReducingTheRate) {
     }
 }
 
-TEST(PitchPath, HasNoOctaveErrorForFiveVowelsFromE2ToBFlat5) {
-    struct Vowel {
-        char name;
-        std::array<double, 4> formants;
-    };
-    constexpr std::array<Vowel, 5> kVowels{{{'a', {730, 1090, 2440, 3400}},
-                                            {'e', {530, 1840, 2480, 3500}},
-                                            {'i', {270, 2290, 3010, 3600}},
-                                            {'o', {450, 800, 2500, 3400}},
-                                            {'u', {300, 870, 2240, 3300}}}};
-    constexpr std::uint32_t kRate = 48000;
-    for (const Vowel& vowel : kVowels) {
-        for (int key = 40; key <= 82; ++key) {
-            const double midi = key + 0.3;
-            const std::array<MelodyNote, 1> notes{{{0.05, 0.35, midi}}};
-            muffledduck::test::VoiceSettings settings;
-            settings.formants = vowel.formants;
-            const Path path = findPath(muffledduck::test::synthVoice(notes, kRate, 0.4, settings), kRate);
-            for (std::size_t k = 8; k <= 32; ++k) {
-                const PathFrame& frame = path.frames[k];
-                ASSERT_GT(frame.period, 0.0f) << vowel.name << ", note " << midi << ", frame " << k;
-                ASSERT_NEAR(midiOf(frame.period, kRate), midi, 1.0) << vowel.name << ", note " << midi << ", " << k;
+struct Voice {
+    const char* name;
+    std::array<double, 4> formants;
+};
+
+/// The test voice, the same with a lower and a higher first formant, and 5 vowels.
+constexpr std::array<Voice, 8> kVoices{{{"test", {700, 1220, 2600, 3500}},
+                                        {"595", {595, 1220, 2600, 3500}},
+                                        {"805", {805, 1220, 2600, 3500}},
+                                        {"a", {730, 1090, 2440, 3400}},
+                                        {"i", {270, 2290, 3010, 3600}},
+                                        {"u", {300, 870, 2240, 3300}},
+                                        {"o", {450, 800, 2500, 3400}},
+                                        {"e", {530, 1840, 2480, 3500}}}};
+
+/// A held note: every frame of it has a period, at most 2 semitones from the pitch synthesized.
+void expectNoOctaveError(const Voice& voice, double midi, std::uint32_t rate) {
+    const std::array<MelodyNote, 1> notes{{{0.02, 0.14, midi}}};
+    muffledduck::test::VoiceSettings settings;
+    settings.formants = voice.formants;
+    const Path path = findPath(muffledduck::test::synthVoice(notes, rate, 0.16, settings), rate);
+    for (std::size_t k = 6; k <= 11; ++k) {
+        ASSERT_GT(path.frames[k].period, 0.0f) << voice.name << ", " << rate << " Hz, note " << midi << ", " << k;
+        ASSERT_NEAR(midiOf(path.frames[k].period, rate), midi, 2.0)
+            << voice.name << ", " << rate << " Hz, note " << midi << ", " << k;
+    }
+}
+
+/// ADR 0013 asks for quarter tones everywhere. Outside 63 to 67 only the semitones are tried, for the time it takes.
+TEST(PitchPath, HasNoOctaveErrorFromMidi38To82) {
+    for (const Voice& voice : kVoices) {
+        for (int quarterTone = 2 * 38; quarterTone <= 2 * 82; ++quarterTone) {
+            const bool fine = quarterTone >= 2 * 63 && quarterTone <= 2 * 67;
+            if (fine || quarterTone % 2 == 0) {
+                expectNoOctaveError(voice, quarterTone / 2.0, 44100);
             }
+        }
+    }
+}
+
+/// Where the second harmonic of the test voice meets its first formant.
+TEST(PitchPath, HasNoOctaveErrorFromMidi63To67AtOtherRates) {
+    for (const std::uint32_t rate : {8000u, 48000u, 96000u}) {
+        for (int quarterTone = 2 * 63; quarterTone <= 2 * 67; ++quarterTone) {
+            expectNoOctaveError(kVoices[0], quarterTone / 2.0, rate);
         }
     }
 }

@@ -31,7 +31,8 @@ struct PathFrame {
 /// Fills PathFrame::period with the cheapest path through the candidates (ADR 0013, step 2).
 void choosePath(std::span<PathFrame> frames);
 
-/// Gives a period to a gap of 1 to 6 frames of "no note" whose frames all have `lowest` under 0.7 (end of step 2).
+/// Gives a period to a gap of 1 to 6 frames of "no note" whose frames all have `lowest` under 0.7, between periods
+/// at most 2.5 times apart (end of step 2).
 void fillShortGaps(std::span<PathFrame> frames) noexcept;
 
 /// The periods a sound may have at each frame, then the best path through them (ADR 0013, steps 1 and 2).

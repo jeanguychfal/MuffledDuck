@@ -18,8 +18,10 @@ import com.muffledduck.app.edit.ImportPhase
 import com.muffledduck.app.edit.PartlyRead
 import com.muffledduck.app.fakes.FakePickedSound
 import com.muffledduck.app.tracks.MAX_TRACKS
+import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** The picker of Add a track, over the window. */
@@ -238,6 +240,151 @@ class TrackPickerTest {
             record.start()
             waitForIdle()
             onNodeWithText("No recordings yet.").assertIsDisplayed()
+        }
+    }
+}
+
+/** The picker where there are projects (AC21). */
+@OptIn(ExperimentalTestApi::class)
+class TrackPickerProjectTest {
+    private val names = listOf("guitar_E2", "sax solo", "drums", "voice")
+
+    /** A window saved as the project Jam, with guitar_E2 and sax solo, sax solo then removed from the tracks. */
+    private fun onAProject(
+        windowWidth: Int = 360,
+        windowHeight: Int = 640,
+        fontScale: Float = 1f,
+        block: TracksApp.(DesktopComposeUiTest) -> Unit,
+    ) {
+        val window = TracksApp(withProjects = true)
+        window.fontScale = fontScale
+        window.run(windowWidth, windowHeight, names = names, open = listOf("guitar_E2", "sax solo")) {
+            with(window) {
+                tracks.save()
+                waitForIdle()
+                tracks.saveNamed("Jam")
+                waitForIdle()
+                assertEquals("Jam", state.project)
+                tracks.remove(state.tracks[1].id)
+                waitForIdle()
+            }
+            window.block(this)
+        }
+    }
+
+    private fun DesktopComposeUiTest.top(tag: String) = onNodeWithTag(tag).getBoundsInRoot().top
+
+    @Test
+    fun theSoundsOfTheProjectAreAboveTheRecordingsAndBothAreAdded() = onAProject { ui ->
+        with(ui) {
+            click("tracks_add")
+            text("picker_in_project", "In this project")
+            text("picker_recordings", "Recordings")
+            assertTrue(top("picker_in_project") < top("pick_project_guitar_E2"))
+            assertTrue(top("pick_project_guitar_E2") < top("pick_project_sax solo"))
+            assertTrue(top("pick_project_sax solo") < top("picker_recordings"))
+            assertTrue(top("picker_recordings") < top("pick_guitar_E2"))
+            onNodeWithTag("pick_project_sax solo").assertContentDescriptionEquals("Select sax solo, 0:10 long")
+            click("pick_project_sax solo")
+            onNodeWithTag("pick_project_sax solo").assertIsOn()
+            onNodeWithTag("pick_sax solo").assertIsOff()
+            click("pick_drums")
+            text("picker_add", "Add 2")
+            picture("picker_project_360x640")
+            click("picker_add")
+            assertEquals(listOf("guitar_E2", "sax solo", "drums"), state.tracks.map { it.recording.name })
+            // The project's sound, not the recording: it is not copied again.
+            assertEquals(File(app.projects, "Jam"), state.tracks[1].recording.file.parentFile)
+        }
+    }
+
+    @Test
+    fun aSoundOfTheProjectThatCannotBeReadSaysSoAndCannotBeAdded() = onAProject { ui ->
+        with(ui) {
+            tracks.leave()
+            waitForIdle()
+            click("question_dont_save")
+            File(File(app.projects, "Jam"), "sax solo.wav").delete()
+            tracks.openProject("Jam")
+            waitForIdle()
+            click("tracks_add")
+            onNodeWithTag("pick_project_sax solo").assertIsNotEnabled()
+            text("pick_note_sax solo", "sax solo cannot be opened.")
+            picture("picker_missing_360x640")
+        }
+    }
+
+    @Test
+    fun theSoundsOfADamagedProjectAreUnderItsName() {
+        val window = TracksApp(withProjects = true)
+        window.run(360, 640, names = names, open = listOf("guitar_E2")) {
+            with(window) {
+                tracks.save()
+                waitForIdle()
+                tracks.saveNamed("Jam")
+                tracks.leave()
+                File(File(app.projects, "Jam"), "project.muffledduck").writeText("broken")
+                tracks.openProject("Jam")
+                waitForIdle()
+                click("question_sounds")
+                click("tracks_add")
+                text("picker_in_project", "In Jam")
+                text("picker_recordings", "Recordings")
+                onNodeWithTag("pick_project_guitar_E2").assertIsDisplayed()
+                picture("picker_damaged_360x640")
+            }
+        }
+    }
+
+    @Test
+    fun beforeTheFirstSaveThereAreNoHeadings() {
+        val window = TracksApp(withProjects = true)
+        window.run(360, 640, names = names) {
+            with(window) {
+                click("tracks_add")
+                gone("picker_in_project", "picker_recordings", "pick_project_guitar_E2")
+                onNodeWithTag("pick_guitar_E2").assertIsDisplayed()
+            }
+        }
+    }
+
+    @Test
+    fun whatIsImportedIsSeenUnderTheRecordings() = onAProject { ui ->
+        with(ui) {
+            click("tracks_add")
+            record.importer.start(FakePickedSound("song.mp3"))
+            waitForIdle()
+            tracks.imported(recording("song"))
+            waitForIdle()
+            onNodeWithTag("pick_song").assertIsDisplayed()
+            onNodeWithTag("pick_song").assertIsOn()
+        }
+    }
+
+    @Test
+    fun itIsReachedWithLargeTextInBothDirections() {
+        for ((width, height) in listOf(360 to 640, 640 to 360)) {
+            onAProject(width, height, fontScale = 2f) { ui ->
+                with(ui) {
+                    click("tracks_add")
+                    picture("large_picker_${width}x$height")
+                    onNodeWithTag("picker_cancel").assertIsDisplayed()
+                    onNodeWithTag("picker_add").assertIsDisplayed()
+                }
+            }
+        }
+    }
+
+    @Test
+    fun picturesInLandscapeAndInAWideWindow() {
+        for ((width, height) in listOf(640 to 360, 1200 to 700)) {
+            onAProject(width, height) { ui ->
+                with(ui) {
+                    click("tracks_add")
+                    click("pick_project_sax solo")
+                    picture("picker_project_${width}x$height")
+                }
+            }
         }
     }
 }

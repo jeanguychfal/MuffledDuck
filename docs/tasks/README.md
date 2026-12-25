@@ -70,4 +70,4 @@ Kept by the Production Manager. Status: `Waiting` · `Todo` · `Ready` · `In pr
 | [007-11](007-autotune/11-commands.md) | 007-autotune | Commands of part 2 | 007-10 | Merged | [PR 83](https://github.com/jeanguychfal/MuffledDuck/pull/83) |
 | [007-12](007-autotune/12-note-view.md) | 007-autotune | Large view with notes | 007-10 | Merged | [PR 84](https://github.com/jeanguychfal/MuffledDuck/pull/84) |
 | [007-13](007-autotune/13-window-part-2.md) | 007-autotune | The window with notes | 007-11, 007-12 | Merged | [PR 86](https://github.com/jeanguychfal/MuffledDuck/pull/86) |
-| [007-14](007-autotune/14-part-2-complete.md) | 007-autotune | Part 2 complete in both apps | 007-13 | In review | |
+| [007-14](007-autotune/14-part-2-complete.md) | 007-autotune | Part 2 complete in both apps | 007-13 | Merged | [PR 88](https://github.com/jeanguychfal/MuffledDuck/pull/88) |

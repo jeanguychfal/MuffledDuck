@@ -1,7 +1,6 @@
 package com.muffledduck.app.tracks
 
 import com.muffledduck.app.projects.OpenedProject
-import com.muffledduck.app.projects.Place
 import com.muffledduck.app.projects.ProjectDocument
 import com.muffledduck.app.projects.ProjectEntry
 import com.muffledduck.app.projects.ProjectStore
@@ -74,11 +73,11 @@ class ProjectFiles internal constructor(
     /** Main thread. Gets each list read after a save or a tidy. Set by RecordController. */
     internal var onList: (List<ProjectEntry>) -> Unit = {}
 
-    /** Main thread. The names that the waiting work needs, as its project or for a sound. */
-    internal fun neededNames(): List<String> {
-        val document = waiting ?: return emptyList()
-        return document.sounds.mapNotNull { (it.place as? Place.Project)?.name } + listOfNotNull(document.project)
-    }
+    /**
+     * Main thread for the names of a dialog, audio-control for [tidy]; [waiting] is volatile for it. The projects that
+     * the waiting work names, as its own or for a sound.
+     */
+    internal fun neededNames(): List<String> = waiting?.namedProjects().orEmpty()
 
     /** Main thread. Writes now what waits to be written. */
     internal fun flush() {

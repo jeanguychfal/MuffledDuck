@@ -936,6 +936,108 @@ class ProjectWindowTest {
         assertFalse(File(projects, "jam").exists())
     }
 
+    /** It is not offered, and this run has no business with it before it has work of its own to keep. */
+    @Test
+    fun aCopyOfANewerVersionIsLeftUntilAChangeReplacesIt() {
+        open()
+        change()
+        pass(1_000)
+        val newer = safety.readText().replace("version=1", "version=2")
+        safety.writeText(newer)
+
+        start()
+        assertNull(record.projects.state.value.waiting)
+        open()
+        leave()
+        assertEquals(newer, safety.readText())
+        open()
+        change()
+        tracks.undo()
+        run()
+        pass(2_000)
+        assertEquals("undone before it was written", newer, safety.readText())
+
+        change(-6)
+        pass(1_000)
+        assertEquals(-6, copyDocument().tracks[0].levelDb)
+        leave()
+        answer(Answer.DontSave)
+        assertFalse(safety.exists())
+    }
+
+    // The name is asked
+
+    @Test
+    fun aTakeThatArrivesWhileTheNamesAreReadOpensNoDialog() {
+        open()
+        tracks.save()
+        record.record()
+        run()
+        assertNull(state.naming)
+        record.stop()
+        run()
+        assertNull(state.naming)
+        assertFalse("${state}", state.busy)
+    }
+
+    @Test
+    fun aQuestionThatArrivesWhileTheNamesAreReadStaysAlone() {
+        open()
+        change()
+        tracks.save()
+        tracks.leave()
+        run()
+        assertEquals(Question.Leave(null, Target.Close), state.question)
+        assertNull(state.naming)
+        answer(Answer.Cancel)
+        assertTrue(state.ready)
+    }
+
+    @Test
+    fun anotherSoundOpenedOverTheDialogOfTheNameClosesIt() {
+        open()
+        save()
+        tracks.open(sax)
+        assertNull(state.naming)
+        tracks.saveNamed("Jam")
+        run()
+        assertEquals(sax.file, current.recording.file)
+        assertNull(state.project)
+        assertFalse(projects.exists())
+    }
+
+    // Undo and a sound that did not open
+
+    @Test
+    fun undoSaysNothingOfASoundThatTheStepDoesNotChange() {
+        savedJam()
+        File(File(projects, "Jam"), "$SAX.wav").delete()
+        openProject()
+        val flat = state.shapes.getValue(state.tracks[1].id)
+
+        change()
+        tracks.undo()
+        run()
+        assertNull(state.problem)
+        assertEquals(0, current.levelDb)
+
+        tracks.select(FrameRange(0, RATE / 10))
+        tracks.apply(EditKind.FadeIn)
+        run()
+        tracks.undo()
+        run()
+        assertNull(state.problem)
+        assertTrue(flat === state.shapes.getValue(state.tracks[1].id))
+
+        // The step that brings it back does concern it.
+        tracks.remove(state.tracks[1].id)
+        run()
+        tracks.undo()
+        run()
+        assertEquals(TracksProblem.SoundGone(SAX), state.problem)
+        assertEquals(2, state.tracks.size)
+    }
+
     @Test
     fun duringATakeNothingIsSavedOrOpened() {
         savedJam()

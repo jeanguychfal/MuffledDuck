@@ -248,7 +248,7 @@ class TracksController(
     fun saveNamed(name: String) {
         val s = _state.value
         val naming = s.naming ?: return
-        if (s.blocked || s.saving || FileNames.problem(name, naming.taken) != null) {
+        if (s.blocked || s.saving || s.busy || s.opening || FileNames.problem(name, naming.taken) != null) {
             return
         }
         write(RecordingNames.clean(name), isNew = true, naming.then)
@@ -465,7 +465,11 @@ class TracksController(
         pause()
         val step = history.pop() ?: return
         // The shapes that are not there, or are of other edits.
-        val missing = step.tracks.filter { shapeEdits[it.id] != it.edits }
+        // A sound that did not open is flat already: only a step that changes its sound, or brings it back, reads it.
+        val missing = step.tracks.filter { track ->
+            shapeEdits[track.id] != track.edits &&
+                (track.recording.file !in unopened || s.tracks.none { it.id == track.id && it.edits == track.edits })
+        }
         if (missing.isEmpty()) {
             undone(step, emptyMap())
             return
@@ -893,7 +897,7 @@ class TracksController(
     private fun readFirst(recording: Recording) {
         pause()
         reading = listOf(recording.file)
-        _state.value = cleared(_state.value).copy(opening = true, question = null)
+        _state.value = cleared(_state.value).copy(opening = true, question = null, naming = null)
         updateUsed()
         val mine = ++number
         scope.launch(engineDispatcher) {

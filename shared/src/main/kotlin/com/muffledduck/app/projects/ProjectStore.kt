@@ -78,9 +78,7 @@ class ProjectStore(
      * leftovers of the projects that [waiting], the safety copy, does not name.
      */
     fun recover(waiting: ProjectDocument?) {
-        val named = waiting?.let { document ->
-            document.sounds.mapNotNull { (it.place as? Place.Project)?.name } + listOfNotNull(document.project)
-        }.orEmpty().map(::folded).toSet()
+        val named = waiting?.namedProjects().orEmpty().map(::folded).toSet()
         var undone = 0
         var deleted = 0
         var tidied = 0

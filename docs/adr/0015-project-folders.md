@@ -205,7 +205,7 @@ All on `audio-control`. `Disk` does each operation, so a test can stop at each o
 - **When it goes:** when nothing is left to lose. A crash between a save and that would offer saved work again. So the project file has the `work` and `revision` of the window: **if a project has the same `work` and the same `revision` or a higher one, the safety copy is out of date**, and is deleted at the start. This also covers a first save, whose project it does not know.
 - **At the start**, on `audio-control`, in this order: recover the takes, read the safety copy, recover the projects, list both, and only then show the lists. So nothing it needs can be touched before it is known. Until it is answered, `used` has its recordings, and `locked` its projects.
 - **Continue** gives the window the same data, `work` and `revision` as before (the next safety copy can be one revision above, if its project is gone). If its project is gone, damaged or newer, the work opens without a project, its sounds read where they are, or flat. A damaged safety copy is deleted, with a log line.
-- **A safety copy of a newer version, or one that could not be read,** is not offered, and the next change replaces it.
+- **A safety copy of a newer version, or one that could not be read,** is not offered, and the next change replaces it. Until a writing of this run has replaced it, "nothing to lose" neither deletes nor empties it.
 - **A writing that fails** is tried again at the next change, `flush` or `awaitWritten`.
 
 ### Save this sound

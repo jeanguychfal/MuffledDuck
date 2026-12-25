@@ -54,6 +54,12 @@ class SafetyCopy(
      */
     private var cleared = 0L
 
+    /**
+     * The start left a file that it could not offer, of a newer version or not readable: nothing deletes or empties it
+     * before a writing of this run has taken its place.
+     */
+    private var left = false
+
     /** Main thread. The second that runs before a writing. */
     private var waiting: Job? = null
 
@@ -75,6 +81,7 @@ class SafetyCopy(
             }
         } catch (e: IOException) {
             log("safety copy not read: ${described(e)}")
+            leave()
             return null
         }
         return when (read) {
@@ -86,6 +93,7 @@ class SafetyCopy(
             }
             ReadText.Newer -> {
                 log("safety copy of a newer version: left")
+                leave()
                 null
             }
             is ReadText.Damaged -> {
@@ -167,7 +175,7 @@ class SafetyCopy(
             }
             document = latest
             change = changes
-            discard = givenUp > cleared
+            discard = givenUp > cleared && !left
         }
         // First, so that what was given up goes even if the work that came after cannot be written.
         var done = !discard || delete().also { if (it) clearedUpTo(change) }
@@ -177,6 +185,10 @@ class SafetyCopy(
         if (done) {
             synchronized(lock) { onDisk = change }
         }
+    }
+
+    private fun leave() {
+        synchronized(lock) { left = true }
     }
 
     private fun clearedUpTo(change: Long) {
@@ -199,6 +211,7 @@ class SafetyCopy(
             disk.makeFolder(folder)
             disk.write(temporary, bytes)
             disk.replace(temporary, file)
+            synchronized(lock) { left = false }
             clearedUpTo(change)
             disk.sync(file)
             disk.syncFolder(folder)

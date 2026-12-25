@@ -2132,6 +2132,17 @@ class ProjectWindowTest {
     }
 
     @Test
+    fun theMessageGoesWhenTheListDoesSomethingElse() {
+        jamWithoutTheSax()
+        tracks.leave()
+        tracks.answer(Answer.Save)
+        run()
+        assertSaidMissing()
+        tracks.clearMessage()
+        assertNothingSaid()
+    }
+
+    @Test
     fun saveThenCloseStillSaysWhatIsMissing() {
         jamWithoutTheSax()
         leave()

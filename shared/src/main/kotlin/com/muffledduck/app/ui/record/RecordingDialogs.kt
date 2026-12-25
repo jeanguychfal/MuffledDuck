@@ -26,20 +26,30 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import com.muffledduck.app.record.NameProblem
 import com.muffledduck.app.record.RecordingNames
+import com.muffledduck.app.ui.Phrase
 import com.muffledduck.app.ui.Phrases
 import com.muffledduck.app.ui.phrase
 
 /**
- * Asks for another name for the recording [name]. [others] are the names of the other recordings. The typed text is
- * kept across a rotation, also when it changes the layout.
+ * Asks for another name for [name], a recording or a project. [others] are the names that it cannot take. The typed
+ * text is kept across a rotation, also when it changes the layout. [problemOf] checks a name, [used] is what is said
+ * of a taken one, and [stateKey] tells the dialogs of the two apart.
  */
 @Composable
-internal fun RenameDialog(name: String, others: List<String>, onSave: (String) -> Unit, onDismiss: () -> Unit) {
+internal fun RenameDialog(
+    name: String,
+    others: List<String>,
+    onSave: (String) -> Unit,
+    onDismiss: () -> Unit,
+    problemOf: (String, Collection<String>) -> NameProblem? = RecordingNames::problem,
+    used: Phrase = Phrases.nameUsed,
+    stateKey: String = "rename_text",
+) {
     // A key of its own: portrait and landscape call the list from different places.
-    var typed by rememberSaveable(stateSaver = TextFieldValue.Saver, key = "rename_text") {
+    var typed by rememberSaveable(stateSaver = TextFieldValue.Saver, key = stateKey) {
         mutableStateOf(TextFieldValue(name, TextRange(0, name.length)))
     }
-    val problem = RecordingNames.problem(typed.text, others)
+    val problem = problemOf(typed.text, others)
     val focus = remember { FocusRequester() }
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -59,7 +69,7 @@ internal fun RenameDialog(name: String, others: List<String>, onSave: (String) -
                 )
                 val message = when (problem) {
                     NameProblem.Forbidden -> Phrases.nameForbidden
-                    NameProblem.AlreadyUsed -> Phrases.nameUsed
+                    NameProblem.AlreadyUsed -> used
                     NameProblem.Reserved -> Phrases.nameReserved
                     NameProblem.Empty, null -> null
                 }
@@ -108,17 +118,26 @@ internal fun limited(before: TextFieldValue, after: TextFieldValue): TextFieldVa
 /** Asks before the recording [name] is deleted: there is no way back. */
 @Composable
 internal fun DeleteDialog(name: String, onDelete: () -> Unit, onDismiss: () -> Unit) {
+    ConfirmDialog("delete", phrase(Phrases.deleteQuestion, name), Phrases.recordingDelete, onDelete, onDismiss)
+}
+
+/**
+ * Asks before something is lost: [question], then Cancel and [action]. [tag] begins the test tags. A long question,
+ * one that names many sounds, scrolls.
+ */
+@Composable
+internal fun ConfirmDialog(tag: String, question: String, action: Phrase, onConfirm: () -> Unit, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        modifier = Modifier.testTag("delete_dialog"),
-        text = { Text(phrase(Phrases.deleteQuestion, name)) },
+        modifier = Modifier.testTag("${tag}_dialog"),
+        text = { Text(question, Modifier.verticalScroll(rememberScrollState()).testTag("${tag}_text")) },
         confirmButton = {
-            TextButton(onClick = onDelete, modifier = Modifier.testTag("delete_confirm")) {
-                Text(phrase(Phrases.recordingDelete))
+            TextButton(onClick = onConfirm, modifier = Modifier.testTag("${tag}_confirm")) {
+                Text(phrase(action))
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss, modifier = Modifier.testTag("delete_cancel")) {
+            TextButton(onClick = onDismiss, modifier = Modifier.testTag("${tag}_cancel")) {
                 Text(phrase(Phrases.dialogCancel))
             }
         },

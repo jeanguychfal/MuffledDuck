@@ -106,7 +106,9 @@ class NativeAutotuneTest {
         assertEquals(4.0, map.clearSeconds, 0.2)
         assertEquals(5.5, map.soundSeconds, 0.2)
 
-        val apart = search(recording("apart", RATE, voice(scale(joined = false), RATE, 4.9)))
+        val apart = search(recording("apart", 44_100, voice(scale(joined = false), 44_100, 4.9)))
+        assertEquals(44_100, apart.sampleRate)
+        assertEquals((4.9 * 44_100).toInt().toLong(), apart.recordedFrames)
         assertEquals(List(8) { false }, apart.notes.map { it.joined })
     }
 
@@ -304,6 +306,20 @@ class NativeAutotuneTest {
         }
     }
 
+    /** Joined notes are moved as one phrase, with a passage from one to the next. */
+    @Test
+    fun whetherNotesAreJoinedReachesTheMixer() {
+        val sound = recording("source", RATE, voice(scale(joined = true), RATE, 4.3))
+        val (track, maps) = tuned(sound, Autotune())
+        val map = maps.getValue(sound.file)
+        val apart = PitchMap(
+            map.sampleRate, map.recordedFrames, map.marks, map.pitches, map.notes.map { it.copy(joined = false) },
+            map.clearSeconds, map.soundSeconds,
+        )
+
+        assertFalse(bytes(track, maps).contentEquals(bytes(track, mapOf(sound.file to apart))))
+    }
+
     @Test
     fun theSearchGoesByStepsAndGivesItsMapToNoteSearch() {
         val sound = recording("source", RATE, voice(scale(joined = true), RATE, 4.3))
@@ -367,7 +383,8 @@ class NativeAutotuneTest {
         assumeTrue(runCatching { RandomAccessFile(sound.file, "rw").use { it.setLength(100) } }.isSuccess)
 
         var step: Int? = 0
-        while (step != null && step < 1_000) {
+        var steps = 0
+        while (step != null && step < 1_000 && steps++ < 100) {
             step = search.step()
         }
 
@@ -476,8 +493,9 @@ class NativeAutotuneTest {
         val search = pitch.open(recording.file, rateOf(recording.file), recording.numFrames())!!
         var step: Int? = 0
         var before = 0
+        var steps = 0
         while (step != null && step < 1_000) {
-            assertTrue("$before, then $step", step >= before)
+            assertTrue("$before, then $step", step >= before && steps++ < 1_000)
             before = step
             step = search.step()
         }

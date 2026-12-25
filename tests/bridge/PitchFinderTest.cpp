@@ -232,6 +232,17 @@ TEST_F(PitchFinderTest, RefusesAFileThatIsMissingChangedOrNotASound) {
     }
 }
 
+TEST_F(PitchFinderTest, AFailedSearchStaysFailedEvenWhenTheFileIsThenThere) {
+    const std::vector<float> samples = melody();
+    PitchFinder finder(file("late.wav"), kRate, samples.size());
+    ASSERT_THROW(static_cast<void>(finder.step()), io::WavError);
+    const std::filesystem::path path = write("late.wav", floatWav(samples, kRate));
+
+    EXPECT_THROW(static_cast<void>(finder.step()), io::WavError);
+
+    EXPECT_FALSE(isOpen(path));
+}
+
 TEST_F(PitchFinderTest, RefusesARateThatTheSearchCannotUse) {
     const std::filesystem::path path = write("a.wav", floatWav(std::vector<float>(4000, 0.1f), 4000));
     PitchFinder finder(path, 4000, 4000);

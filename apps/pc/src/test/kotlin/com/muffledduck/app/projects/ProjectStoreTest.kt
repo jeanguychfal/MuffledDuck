@@ -1025,6 +1025,38 @@ class ProjectStoreTest {
     // The start of the app
 
     @Test
+    fun aLinkToAnotherProjectDoesNotGetRoundTheWaitingWork() {
+        saveJam("guitar")
+        world.save(store, world.request("Jam", listOf(world.write("guitar", "edited")), isNew = false))
+        world.link(world.folder("Zed"), world.folder("Jam"))
+        val before = world.snapshot(world.folder("Jam"))
+        store.recover(ProjectDocument("w", 1, 0, emptyList(), emptyList(), project = "Jam"))
+        store.tidy("Zed")
+        assertEquals(before, world.snapshot(world.folder("Jam")))
+    }
+
+    @Test
+    fun theStartAndTidyDeleteNothingThroughALinkedFolder() {
+        saveJam("guitar")
+        world.save(store, world.request("Jam", listOf(world.write("guitar", "edited")), isNew = false))
+        val outside = File(temporary.root, "moved")
+        assertTrue(world.folder("Jam").renameTo(outside))
+        world.link(world.folder("Jam"), outside)
+        File(outside, "new-1.wav.saving").writeText("half")
+        fun unchanged() {
+            val before = world.snapshot(outside)
+            store.recover(null)
+            store.tidy("Jam")
+            assertEquals(before, world.snapshot(outside))
+        }
+        unchanged()
+        File(outside, journal).writeBytes(ProjectText.writeJournal(emptyList()))
+        unchanged()
+        assertTrue(File(outside, project).renameTo(File(outside, ProjectWorld.DELETING)))
+        unchanged()
+    }
+
+    @Test
     fun theStartTidiesAllButWhatWaitingWorkNames() {
         for (name in listOf("Jam", "Blues", "Third")) {
             world.save(store, world.request(name, listOf(world.copy("guitar"))))

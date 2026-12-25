@@ -84,7 +84,8 @@ class ProjectStore(
         var undone = 0
         var deleted = 0
         var tidied = 0
-        for (project in folders()) {
+        // A link can lead anywhere, to another project too: nothing is deleted through one.
+        for (project in folders().filter { isFolder(it) }) {
             try {
                 if (!exists(File(project, PROJECT)) && exists(File(project, DELETING))) {
                     finishDelete(project, asked = false)
@@ -596,6 +597,9 @@ class ProjectStore(
     }
 
     private fun tidyFolder(project: File): Boolean {
+        if (!isFolder(project)) {
+            return false
+        }
         val document = (read(File(project, PROJECT)) as? ReadText.Read)?.document ?: return false
         if (document.leftovers.isEmpty()) {
             return false

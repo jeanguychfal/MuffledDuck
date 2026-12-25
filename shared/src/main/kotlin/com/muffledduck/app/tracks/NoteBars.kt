@@ -1,0 +1,127 @@
+package com.muffledduck.app.tracks
+
+import com.muffledduck.app.edit.FrameRange
+import kotlin.math.ceil
+import kotlin.math.floor
+import kotlin.math.roundToInt
+import kotlin.math.roundToLong
+
+/** A note moved by hand stays this many semitones from what was played. */
+private const val FARTHEST_BY_HAND = 5
+private const val FEWEST_ROWS = 8
+
+/** Of rows without a bar: every note was cut away. Around C4. */
+private val NO_BAR_ROWS = 57..64
+
+/** In semitones. A move is a Float: a note in tune may be that far off its row. */
+private const val ROUNDING = 1e-4
+
+internal enum class BarKind { Automatic, ByHand, Original }
+
+/**
+ * A note, or what is left of it: [range] is in frames of the edited sound. [played] and [heard] are MIDI numbers in the
+ * tuning of the track. [note] is its index in the map.
+ */
+internal data class NoteBar(
+    val note: Int,
+    val range: FrameRange,
+    val played: Double,
+    val heard: Double,
+    val kind: BarKind,
+)
+
+/** The notes drawn as bars, and what a move by hand does to the autotune (ADR 0014). Pure functions. */
+internal object NoteBars {
+    /** In order of time. With the switch off, what is heard is what was played. */
+    fun of(track: Track, map: PitchMap): List<NoteBar> {
+        val autotune = track.autotune ?: Autotune(on = false)
+        // In frames of the recording.
+        val notes = map.notes.mapIndexed { index, note ->
+            val fix = NoteRules.fixOf(note, map, autotune.fixes)
+            val played = NoteRules.played(note, autotune.a4Hz)
+            NoteBar(
+                index,
+                // The frames that a fix of the note can have.
+                FrameRange(map.marks[note.firstMark].roundToLong(), map.marks[note.endMark - 1].roundToLong() + 1),
+                played,
+                if (autotune.on) played + NoteRules.move(note, map, autotune).semitones else played,
+                when {
+                    fix == null -> BarKind.Automatic
+                    fix.midi == null -> BarKind.Original
+                    else -> BarKind.ByHand
+                },
+            )
+        }
+        return EditedTime.pieces(track.recordedFrames, track.edits).flatMap { piece ->
+            notes.mapNotNull {
+                val first = maxOf(it.range.first, piece.recorded)
+                val end = minOf(it.range.end, piece.recorded + piece.length)
+                val shift = piece.first - piece.recorded
+                if (end > first) it.copy(range = FrameRange(first + shift, end + shift)) else null
+            }
+        }
+    }
+
+    /** The notes with a bar whose middle is in [selection]. */
+    fun chosen(bars: List<NoteBar>, selection: FrameRange?): Set<Int> {
+        if (selection == null) {
+            return emptySet()
+        }
+        return bars.filter { (it.range.first + it.range.end) / 2 in selection.first until selection.end }
+            .mapTo(mutableSetOf()) { it.note }
+    }
+
+    /** The MIDI numbers of the rows that show the [bars] in [view], in frames of the edited sound. */
+    fun rows(bars: List<NoteBar>, view: FrameRange): IntRange {
+        val shown = bars.filter { it.range.first < view.end && it.range.end > view.first }.ifEmpty { bars }
+        if (shown.isEmpty()) {
+            return NO_BAR_ROWS
+        }
+        var lowest = floor(shown.minOf { minOf(it.heard, it.played) } + ROUNDING).toInt() - 2
+        var highest = ceil(shown.maxOf { maxOf(it.heard, it.played) } - ROUNDING).toInt() + 2
+        var above = true
+        while (highest - lowest + 1 < FEWEST_ROWS) {
+            if (above) {
+                highest++
+            } else {
+                lowest--
+            }
+            above = !above
+        }
+        return lowest..highest
+    }
+
+    /**
+     * The autotune of [track] with [notes] placed by hand [by] semitones from where each is, or less: the first one to
+     * reach its limit stops them all. Null: nothing changes.
+     */
+    fun moved(notes: Set<Int>, by: Int, track: Track, map: PitchMap): Autotune? {
+        val autotune = track.autotune ?: return null
+        var semitones = by
+        val from = notes.sorted().associateWith { index ->
+            val note = map.notes[index]
+            val played = NoteRules.played(note, autotune.a4Hz)
+            val fix = NoteRules.fixOf(note, map, autotune.fixes)
+            val midi = if (fix == null) NoteRules.target(played, autotune.key) else fix.midi ?: played.roundToInt()
+            val nearest = played.roundToInt()
+            // A note already past its limit, since another A4, goes no further.
+            semitones = semitones.coerceIn(
+                minOf(0, nearest - FARTHEST_BY_HAND - midi),
+                maxOf(0, nearest + FARTHEST_BY_HAND - midi),
+            )
+            midi
+        }
+        if (from.isEmpty() || semitones == 0) {
+            return null
+        }
+        val others = autotune.fixes.filterNot { fix ->
+            from.keys.any { NoteRules.fixOf(map.notes[it], map, listOf(fix)) != null }
+        }
+        val placed = from.map { (index, midi) ->
+            val note = map.notes[index]
+            val middle = (map.marks[note.firstMark] + map.marks[note.endMark - 1]) / 2
+            NoteFix(middle.roundToLong(), midi + semitones)
+        }
+        return autotune.copy(fixes = others + placed)
+    }
+}

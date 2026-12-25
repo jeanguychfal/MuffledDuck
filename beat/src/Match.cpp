@@ -6,6 +6,7 @@
 #include <cmath>
 #include <complex>
 #include <numbers>
+#include <utility>
 #include <vector>
 
 namespace muffledduck::beat {
@@ -22,12 +23,14 @@ constexpr double kSameAnswer = 0.01;
 
 // Step 3.
 constexpr double kLongestStep = 0.6;
+constexpr double kShortestHalved = 0.3;  ///< For what is between the beats.
 constexpr float kStrongBetween = 0.8f;
 constexpr std::size_t kFirstBeats = 17;
 
 // Step 4.
 constexpr int kRounds = 12;
-constexpr double kNarrowest = 0.01;  ///< Seconds: of the weights.
+constexpr double kNarrowest = 0.01;   ///< Seconds: of the weights.
+constexpr double kKeptTempo = 0.001;  ///< 0.1%: a track that has this tempo already keeps its step.
 
 // Steps 5 and 6.
 constexpr double kTogether = 0.1;
@@ -128,11 +131,13 @@ private:
 
 /// Step 3: half a step is the most that the place moves.
 [[nodiscard]] double stepOf(const Grid& reference, const Grid& track, double referencePeriod, double trackPeriod) {
-    double step = std::min(referencePeriod, trackPeriod);
+    const double shorter = std::min(referencePeriod, trackPeriod);
+    double step = shorter;
     while (step > kLongestStep) {
         step /= 2.0;
     }
-    if (std::max(reference.between, track.between) > kStrongBetween) {
+    // Only if that halved nothing.
+    if (step == shorter && step > kShortestHalved && std::max(reference.between, track.between) > kStrongBetween) {
         step /= 2.0;
     }
     return step;
@@ -151,38 +156,94 @@ private:
     return std::round(median(near) - std::arg(phase) / (2.0 * std::numbers::pi)) * unit;
 }
 
-/// Step 4: the line from the sound times of the track to the times of the reference, less weight to those far off.
-[[nodiscard]] std::optional<Line> fit(const std::vector<double>& times, const std::vector<double>& wanted, double tempo,
-                                      double start) {
-    Line line{1.0 / tempo, start};
-    std::vector<double> weights(times.size(), 1.0);
-    for (int round = 0; round < kRounds; ++round) {
-        const std::optional<Line> fitted = fitLine(times, wanted, weights);
-        if (!fitted.has_value() || fitted->slope <= 0.0) {
-            return std::nullopt;
-        }
-        line = *fitted;
-        std::vector<double> errors;
-        for (std::size_t i = 0; i < times.size(); ++i) {
-            errors.push_back(std::fabs(wanted[i] - (line.slope * times[i] + line.at0)));
-        }
-        const double width = std::max(kNarrowest, 1.5 * median(errors));
-        for (std::size_t i = 0; i < times.size(); ++i) {
-            const double x = errors[i] / width;
-            weights[i] = 1.0 / ((1.0 + x * x) * (1.0 + x * x));
+struct Fit {
+    Line line;                   ///< From the sound times of the track to the time line.
+    double middle = 0;           ///< The weighted mean sound time of the beats: the place is right there.
+    std::vector<double> wanted;  ///< Where the reference has each beat.
+};
+
+/// Step 4 for a count: `shift` + the count of each beat of the track, in beats of the reference. The line from the
+/// sound times of the track to the times of the reference, less weight to those far off.
+class Fitter {
+public:
+    Fitter(const ReferenceBeats& reference, const Grid& track, double count, double tempo, double start)
+        : m_reference(reference), m_first{1.0 / tempo, start} {
+        for (const Beat& beat : track.beats) {
+            m_times.push_back(beat.time);
+            m_counts.push_back(beat.count * count);
         }
     }
 
-    // The tempo rounded to 0.01%, then the place kept right in the middle.
-    double total = 0.0;
-    double middle = 0.0;
-    for (std::size_t i = 0; i < times.size(); ++i) {
-        total += weights[i];
-        middle += weights[i] * times[i];
+    [[nodiscard]] std::optional<Fit> at(double shift) const {
+        Fit fit;
+        for (const double count : m_counts) {
+            fit.wanted.push_back(m_reference.timeOf(shift + count));
+        }
+        Line line = m_first;
+        std::vector<double> weights(m_times.size(), 1.0);
+        for (int round = 0; round < kRounds; ++round) {
+            const std::optional<Line> fitted = fitLine(m_times, fit.wanted, weights);
+            if (!fitted.has_value() || fitted->slope <= 0.0) {
+                return std::nullopt;
+            }
+            line = *fitted;
+            std::vector<double> errors;
+            for (std::size_t i = 0; i < m_times.size(); ++i) {
+                errors.push_back(std::fabs(fit.wanted[i] - (line.slope * m_times[i] + line.at0)));
+            }
+            const double width = std::max(kNarrowest, 1.5 * median(errors));
+            for (std::size_t i = 0; i < m_times.size(); ++i) {
+                const double x = errors[i] / width;
+                weights[i] = 1.0 / ((1.0 + x * x) * (1.0 + x * x));
+            }
+        }
+
+        // The tempo rounded to 0.01%, then the place kept right in the middle.
+        double total = 0.0;
+        for (std::size_t i = 0; i < m_times.size(); ++i) {
+            total += weights[i];
+            fit.middle += weights[i] * m_times[i];
+        }
+        fit.middle /= total;
+        const double hundredths = std::round(kAsRecorded / line.slope);
+        if (hundredths <= 0.0) {
+            return std::nullopt;
+        }
+        const double slope = kAsRecorded / hundredths;
+        fit.line = {slope, line.slope * fit.middle + line.at0 - slope * fit.middle};
+        return fit;
     }
-    middle /= total;
-    const double slope = 1.0 / (std::round(kAsRecorded / line.slope) / kAsRecorded);
-    return Line{slope, line.slope * middle + line.at0 - slope * middle};
+
+private:
+    const ReferenceBeats& m_reference;
+    Line m_first;  ///< Where the fit begins.
+    std::vector<double> m_times;
+    std::vector<double> m_counts;
+};
+
+/// Step 4 for a track that has the tempo found already: the count whose place is nearest to the one it has, step by
+/// step from `shift`. The first beats of a drifting track can be over half a step from its fit.
+void keepStep(const Fitter& fitter, const Placed& track, double unit, double& shift, Fit& best) {
+    const double speed = track.tempo / kAsRecorded;
+    if (std::fabs(1.0 / best.line.slope / speed - 1.0) > kKeptTempo) {
+        return;
+    }
+    const auto away = [&track, speed](const Fit& fit) {
+        return std::fabs(fit.line.at0 + fit.line.slope * fit.middle - (track.start + fit.middle / speed));
+    };
+    const double chosen = shift;
+    double least = away(best);
+    for (const double step : {unit, -unit}) {
+        for (double next = chosen + step;; next += step) {
+            std::optional<Fit> fit = fitter.at(next);
+            if (!fit.has_value() || away(*fit) >= least) {
+                break;
+            }
+            least = away(*fit);
+            shift = next;
+            best = std::move(*fit);
+        }
+    }
 }
 
 /// Step 5. Empty: not sure; otherwise the largest distance, averaged over 9 beats.
@@ -238,46 +299,42 @@ std::optional<Matched> match(const Placed& reference, const Placed& track) {
     const double anchorAt = track.start + anchorTime / oldSpeed;
     const double start = anchorAt - anchorTime / tempo;
 
-    std::vector<double> times;
     std::vector<double> offsets;  ///< Beats of the reference, less the count of the track.
     for (const Beat& beat : grid.beats) {
-        times.push_back(beat.time);
         offsets.push_back(theirs.countAt(start + beat.time / tempo) - beat.count * chosen->count);
     }
     const double unit = step / theirs.period();
     double shift = nearestStep(offsets, anchor, unit);
 
-    // Steps 3 and 4, again with whole steps more while the track would start before 0:00.
-    std::optional<Line> line;
-    std::vector<double> wanted(times.size());
-    for (;;) {
-        for (std::size_t i = 0; i < times.size(); ++i) {
-            wanted[i] = theirs.timeOf(shift + grid.beats[i].count * chosen->count);
-        }
-        line = fit(times, wanted, tempo, start);
-        if (!line.has_value()) {
+    const Fitter fitter(theirs, grid, chosen->count, tempo, start);
+    std::optional<Fit> fit = fitter.at(shift);
+    if (!fit.has_value()) {
+        return std::nullopt;
+    }
+    keepStep(fitter, track, unit, shift, *fit);
+    // Before 0:00: one step more, until it is not.
+    while (fit->line.at0 < -kSamePlace) {
+        shift += unit;
+        fit = fitter.at(shift);
+        if (!fit.has_value()) {
             return std::nullopt;
         }
-        if (line->at0 >= -kSamePlace) {
-            break;
-        }
-        shift += unit * std::max(1.0, std::floor(-line->at0 / step));
     }
-    line->at0 = std::max(0.0, line->at0);
+    const Line line{fit->line.slope, std::max(0.0, fit->line.at0)};
 
     std::vector<double> errors;
-    for (std::size_t i = 0; i < times.size(); ++i) {
-        errors.push_back(wanted[i] - (line->slope * times[i] + line->at0));
+    for (std::size_t i = 0; i < grid.beats.size(); ++i) {
+        errors.push_back(fit->wanted[i] - (line.slope * grid.beats[i].time + line.at0));
     }
     const std::optional<double> apart = apartOf(errors);
-    const double hundredths = std::round(kAsRecorded / line->slope);
+    const double hundredths = std::round(kAsRecorded / line.slope);
     if (!apart.has_value() || hundredths < kSlowest || hundredths > kFastest) {
         return std::nullopt;
     }
 
     Matched matched;
     matched.tempo = static_cast<std::uint32_t>(hundredths);
-    matched.start = line->at0;
+    matched.start = line.at0;
     matched.apart = *apart;
     matched.referenceGrid = chosen->referenceGrid;
     matched.trackGrid = chosen->trackGrid;

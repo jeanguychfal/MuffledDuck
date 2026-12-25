@@ -124,6 +124,41 @@ TEST(BeatsTest, EightBeatsAreFoundAndSevenAreNot) {
     }
 }
 
+// Ten clear beats, but with too long a silence between them they are under half of the beats of the path.
+TEST(BeatsTest, ClearBeatsMustBeHalfOfThoseTheyAreAmong) {
+    const auto twoGroups = [](int missing) {
+        std::vector<double> times = regular(5, 0.5, 0.5);
+        for (const double time : regular(5, 0.5 + (5 + missing) * 0.5, 0.5)) {
+            times.push_back(time);
+        }
+        return pulses(times.back() + 1.0, times);
+    };
+
+    EXPECT_FALSE(findBeats(twoGroups(6)).grids.empty());
+    EXPECT_TRUE(findBeats(twoGroups(14)).grids.empty());
+}
+
+// A strum: the sound rises before its loudest moment, and the beat is where the rise begins, 50 ms before it at most.
+TEST(BeatsTest, ABeatIsWhereItsRisePassesAQuarter) {
+    for (const int before : {0, 6, 14}) {
+        std::vector<float> rises = pulses(16.0, regular(24, 1.0, 0.5));
+        for (const double time : regular(24, 1.0, 0.5)) {
+            const std::size_t peak = static_cast<std::size_t>(std::llround(time * kRisesPerSecond));
+            for (int i = 1; i <= before; ++i) {
+                rises[peak - static_cast<std::size_t>(i)] = 3.0f;
+            }
+        }
+
+        const Beats beats = findBeats(rises);
+
+        ASSERT_FALSE(beats.grids.empty()) << before;
+        const double early = 1.0 - beats.grids.front().beats.front().time;
+        const double expected = std::min(before / 200.0, 0.05);
+        EXPECT_GE(early, expected) << before;
+        EXPECT_LE(early, expected + 0.015) << before;
+    }
+}
+
 TEST(BeatsTest, NothingGivesNoBeat) {
     EXPECT_TRUE(findBeats({}).grids.empty());
     EXPECT_TRUE(findBeats(std::vector<float>(30, 5.0f)).grids.empty());

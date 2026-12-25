@@ -358,6 +358,115 @@ TEST(MatchTest, ASecondMatchChangesNothing) {
     }
 }
 
+/// A second and a third Match keep what the first found. Returns the first. Empty: not sure.
+std::optional<Matched> expectStays(const Placed& reference, const Beats& track, std::uint32_t tempo, double start) {
+    const std::optional<Matched> first = match(reference, {track, tempo, start});
+    std::optional<Matched> before = first;
+    for (int again = 0; again < 2 && before.has_value(); ++again) {
+        const std::optional<Matched> next = match(reference, {track, before->tempo, before->start});
+        EXPECT_TRUE(next.has_value());
+        if (next.has_value()) {
+            EXPECT_EQ(next->tempo, before->tempo);
+            EXPECT_EQ(next->start, before->start);
+        }
+        before = next;
+    }
+    return first;
+}
+
+// The case of the review: each Match moved this track by one more beat.
+TEST(MatchTest, ADriftingTrackStaysWhereItWasMatched) {
+    constexpr double kAverage = 0.400105;
+    std::vector<double> times = drifting(60.0, 0.4);
+    times.resize(150);
+    ASSERT_NEAR((times.back() - times.front()) / 149.0, kAverage, 1e-6);
+    const Beats reference = of(regular(0.3, kAverage, 190));
+    const Beats track = of(gridAt(times, kAverage, false));
+
+    const std::optional<Matched> matched = expectStays({reference, 10000, 2.0}, track, 10000, 1.80);
+
+    ASSERT_TRUE(matched.has_value());
+    // Moved by one beat on purpose, it stays on that beat.
+    const std::optional<Matched> moved =
+        match({reference, 10000, 2.0}, {track, matched->tempo, matched->start + kAverage});
+    ASSERT_TRUE(moved.has_value());
+    EXPECT_EQ(moved->tempo, matched->tempo);
+    EXPECT_EQ(moved->start, matched->start + kAverage);
+}
+
+TEST(MatchTest, RandomDriftingPairsStayWhereTheyWereMatched) {
+    std::mt19937 random(7);
+    const auto uniform = [&random](double low, double high) {
+        return std::uniform_real_distribution<double>(low, high)(random);
+    };
+    // Beats whose speed changes evenly by `drift` over all of them.
+    const auto beats = [](double period, double drift, int count) {
+        std::vector<double> times;
+        double at = 0.3;
+        for (int i = 0; i < count; ++i) {
+            times.push_back(at);
+            at += period / (1.0 - drift / 2.0 + drift * i / count);
+        }
+        return times;
+    };
+    int matched = 0;
+    for (int pair = 0; pair < 1000; ++pair) {
+        const double period = uniform(0.3, 0.9);
+        const int count = static_cast<int>(uniform(30.0, 60.0) / period);
+        const std::vector<double> theirs = beats(period, uniform(-0.04, 0.04), count + 30);
+        const double own = period * uniform(0.9, 1.1);
+        const std::vector<double> times = beats(own, uniform(-0.04, 0.04), count);
+        const Beats reference = of(gridAt(theirs, (theirs.back() - theirs.front()) / (count + 29), false));
+        const Beats track = of(gridAt(times, (times.back() - times.front()) / (count - 1), false));
+        SCOPED_TRACE(pair);
+
+        const std::optional<Matched> first =
+            expectStays({reference, 10000, 2.0}, track, 10000, 2.0 + uniform(-0.2, 0.2) * period);
+
+        matched += first.has_value() ? 1 : 0;
+        ASSERT_FALSE(HasFailure());
+    }
+    EXPECT_GT(matched, 700);
+}
+
+TEST(MatchTest, AStepLongerThanSixTenthsIsHalved) {
+    Grid reference = regular(0.3, 1.0, 60);
+    const Grid track = regular(0.3, 1.0, 50);
+
+    // 0.3 s away is nearest to halfway between the beats.
+    const std::optional<Matched> halved = match({of(reference), 10000, 1.0}, {of(track), 10000, 1.3});
+    ASSERT_TRUE(halved.has_value());
+    EXPECT_NEAR(halved->start, 1.5, 0.002);
+
+    // Halved already, it is not halved again for what is between the beats.
+    reference.between = 0.9f;
+    const std::optional<Matched> once = match({of(reference), 10000, 1.0}, {of(track), 10000, 1.15});
+    ASSERT_TRUE(once.has_value());
+    EXPECT_NEAR(once->start, 1.0, 0.002);
+}
+
+TEST(MatchTest, AShortStepIsNotHalved) {
+    Grid reference = regular(0.3, 0.28, 100);
+    reference.between = 0.9f;
+    const Grid track = regular(0.3, 0.28, 80);
+
+    const std::optional<Matched> matched = match({of(reference), 10000, 1.0}, {of(track), 10000, 1.11});
+
+    ASSERT_TRUE(matched.has_value());
+    EXPECT_NEAR(matched->start, 1.0, 0.002);
+}
+
+// A grid whose beats do not agree with its period: the fit follows the beats, out of the limits of a tempo.
+TEST(MatchTest, AFitOutside70To150IsNoMatch) {
+    const Beats reference = of(regular(0.3, 0.5, 100));
+    for (const double spacing : {0.3, 0.8}) {
+        Grid track = regular(0.3, spacing, 60);
+        track.period = 0.5;
+
+        EXPECT_FALSE(match({reference, 10000, 0.0}, {of(track), 10000, 0.0}).has_value()) << spacing;
+    }
+}
+
 TEST(MatchTest, AlmostRightIsLeftAlone) {
     const Beats reference = of(regular(0.3, 0.5, 100));
     const Beats track = of(regular(0.3, 0.48, 80));

@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <numbers>
 #include <stdexcept>
 #include <utility>
 #include <vector>
@@ -58,6 +59,23 @@ TEST(RisesTest, AClickIsAtItsTime) {
             EXPECT_GT(values[static_cast<std::size_t>(largest)], 4.0f) << rate;
         }
     }
+}
+
+// A tone that glides up into band after band is no new sound: each band is compared with its neighbours too.
+TEST(RisesTest, AGlidingToneDoesNotRise) {
+    constexpr std::uint32_t kRate = 16000;
+    std::vector<float> samples(kRate * 6);
+    double phase = 0.0;
+    for (std::size_t i = 0; i < samples.size(); ++i) {
+        const double hz = 500.0 * std::pow(4.0, static_cast<double>(i) / static_cast<double>(samples.size()));
+        phase += 2.0 * std::numbers::pi * hz / kRate;
+        samples[i] = static_cast<float>(0.5 * std::sin(phase));
+    }
+
+    const std::vector<float> values = valuesOf(std::move(samples), kRate);
+
+    // After the start of the tone.
+    EXPECT_LT(*std::max_element(values.begin() + 100, values.end() - 10), 1.0f);
 }
 
 TEST(RisesTest, SilenceIsZero) {

@@ -17,6 +17,7 @@
 #include <exception>
 #include <iostream>
 #include <memory>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -59,10 +60,14 @@ private:
 
 [[nodiscard]] Options parse(Arguments& args) {
     Options options;
-    options.start = args.number("--start").value_or(0.0);
+    const std::optional<double> start = args.number("--start");
+    options.start = start.value_or(0.0);
     const std::vector<std::string> files = args.positionals();
     if (files.size() != 2 && files.size() != 3) {
         throw UsageError("match needs one or two WAV files and a folder");
+    }
+    if (start.has_value() && files.size() == 2) {
+        throw UsageError("--start needs two takes");
     }
     if (!std::isfinite(options.start) || std::fabs(options.start) > 3600.0) {
         throw UsageError("--start must be a number of seconds, an hour at most");

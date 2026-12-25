@@ -62,7 +62,7 @@ internal fun KeyDialog(
     instrument: Instrument,
     onOk: (MusicalKey?) -> Unit,
     onDismiss: () -> Unit,
-    saveKey: String = "key_dialog",
+    saveKey: String,
 ) {
     // With all 12 notes, the note and the mode are kept: they are shown disabled.
     var all by rememberSaveable(key = "${saveKey}_all") { mutableStateOf(key == null) }

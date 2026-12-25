@@ -30,12 +30,20 @@ class SaveRequest(
     val name: String,
     val isNew: Boolean,
     val sounds: List<ProjectSound>,
+    /**
+     * Of a save into a project that is there: the time of its last save as the window has it, by which the project is
+     * known. With another one in the file nothing is written. Null: not asked.
+     */
+    val savedAtMs: Long? = null,
     val document: (List<SoundRef>) -> ProjectDocument,
 )
 
 sealed interface SaveOutcome {
-    /** [sounds] are those of [SaveRequest.sounds], now in the project. [missing] are the names of those not there. */
-    class Saved(val sounds: List<Recording>, val missing: List<String>) : SaveOutcome
+    /**
+     * [sounds] are those of [SaveRequest.sounds], now in the project. [missing] are the names of those not there.
+     * [savedAtMs]: the time that the project file has now.
+     */
+    class Saved(val sounds: List<Recording>, val missing: List<String>, val savedAtMs: Long) : SaveOutcome
     class SoundGone(val name: String) : SaveOutcome
     data object TooLoud : SaveOutcome
     data object NotSaved : SaveOutcome

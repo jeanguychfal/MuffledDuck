@@ -220,7 +220,9 @@ class ProjectFiles internal constructor(
         attempt("continue", ProjectOpening.Failed()) { resumed(work, engine, wanted) }
 
     private fun resumed(work: ProjectDocument, engine: TrackEngine, wanted: () -> Boolean): ProjectOpening? {
-        val project = work.project?.let { store.open(it) } as? OpenedProject.Read
+        // Its folder may hold another project of the same name by now: the time of the last save tells.
+        val project = (work.project?.let { store.open(it) } as? OpenedProject.Read)
+            ?.takeIf { it.document.savedAtMs == work.savedAtMs }
         val known = project?.sounds.orEmpty().associateBy { it.file }
         val files = store.files(work)
         val sounds = work.sounds.mapIndexed { index, ref ->

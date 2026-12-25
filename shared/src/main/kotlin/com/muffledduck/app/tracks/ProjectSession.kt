@@ -437,7 +437,13 @@ internal class ProjectSession(
         )
         window.saved(next, moved.files, rewritten = step?.trackId)
         protect()
-        then?.let(window::closeAndGoOn)
+        if (then != null) {
+            window.closeAndGoOn(then)
+            // The window that would have said it is gone: a missing sound is still to be said, until the next action.
+            if (next.problem != null) {
+                window.state = window.state.copy(savedAs = next.savedAs, problem = next.problem)
+            }
+        }
     }
 
     private fun opened(name: String, opened: ProjectOpening) {
@@ -471,6 +477,9 @@ internal class ProjectSession(
             blocked = window.state.blocked,
             cannotOpen = opened.cannotOpen,
             hasProjects = true,
+            // What a save before this opening said.
+            savedAs = window.state.savedAs,
+            problem = window.state.problem,
         )
         // Closes the window that there was, and with it its work: what follows is the new one's.
         window.show(next, opened.unopened)

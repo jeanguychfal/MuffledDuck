@@ -774,7 +774,9 @@ class TracksController(
             updateUsed()
             return
         }
-        val blocked = _state.value.blocked
+        // What a save before this opening said.
+        val said = _state.value
+        val blocked = said.blocked
         if (_state.value.tracks.isNotEmpty()) {
             close()
         }
@@ -788,6 +790,8 @@ class TracksController(
             view = FrameRange(0, Placing.whole(listOf(track))),
             blocked = blocked,
             hasProjects = projects != null,
+            savedAs = said.savedAs,
+            problem = said.problem,
         )
         updateUsed()
         project.protect()

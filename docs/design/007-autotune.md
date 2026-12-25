@@ -195,8 +195,10 @@ While Autotune is open, **the notes replace the waveform in the large view**, wi
 
 - One row for each semitone, named at the left; if rows are too low for every name, only some have one. Rows outside the key are darker.
 - Each note is a bar **at the height of the pitch that is heard**: on a row from 50% up, between two rows below. A thin line shows the pitch that was played, so the distance between them is the correction.
+  Over a full bar, the line has the color of the dot, to stay visible.
 - **Full bar:** automatic. **Bar with a dot:** placed by hand. **Hollow bar:** left as the original. Never by color alone.
-- The rows fit the notes in view, with two more on each side, and at least 8 rows. **Zooming in on a phrase makes them taller.** They do not change during a gesture.
+- The rows fit the notes in view, with two more on each side, and at least 8 rows. **Zooming in on a phrase makes them taller.** They do not change during a gesture: a note
+  dragged past the last row stays drawn on it until the release, and the second line gives its real place.
 
 **Choosing and correcting**
 
@@ -222,7 +224,7 @@ While Autotune is open, **the notes replace the waveform in the large view**, wi
 ### Spoken labels
 
 Autotune of *name* (the button and the switch) · Key, C major, change · Strength 50%, Natural · Lane: "*name*, starts at…, autotune". Part 2: One semitone lower, One semitone higher (**−** **+**) · an action **Choose the note here** on the large view, for the note at the cursor. So a note can be corrected without
-dragging.
+dragging. With the notes shown, the large view is "Notes, 0:38 long" instead of "Waveform, 0:38 long". The name between **−** and **+** is read aloud each time it changes.
 
 ## New texts
 

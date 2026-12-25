@@ -336,6 +336,166 @@ class NativeAutotuneTest {
         assertFalse(bytes(track, maps).contentEquals(bytes(track, mapOf(sound.file to apart))))
     }
 
+    /** AC24: what a command leaves without a correction by hand is, sample for sample, the sound of part 1. */
+    @Test
+    fun withoutACorrectionByHandTheSoundIsThatOfTheAutomaticCorrection() {
+        val sound = recording("source", RATE, voice(scale(joined = true), RATE, 4.3))
+        for (strength in listOf(25, 80)) {
+            val (track, maps) = tuned(sound, Autotune(key = MusicalKey(7, false), strength = strength))
+            val map = maps.getValue(sound.file)
+            val automatic = bytes(track, maps)
+
+            val moved = track.copy(autotune = NoteBars.moved(setOf(1, 2), 2, track, map))
+            val original = moved.copy(autotune = NoteBars.original(setOf(4), moved, map))
+            assertFalse(automatic.contentEquals(bytes(moved, maps)))
+            assertFalse(bytes(moved, maps).contentEquals(bytes(original, maps)))
+            val back = original.copy(autotune = NoteBars.automatic(setOf(1, 2, 4), original, map))
+
+            assertEquals(track, back)
+            assertArrayEquals(automatic, bytes(back, maps))
+            // A fix that is in no note.
+            val elsewhere = track.copy(autotune = track.autotune!!.copy(fixes = listOf(NoteFix(1, 70))))
+            assertArrayEquals(automatic, bytes(elsewhere, maps))
+        }
+    }
+
+    /** AC27. */
+    @Test
+    fun aNoteMovedByHandIsInTuneAtAnyStrengthAndTheOthersKeepTheirPitch() {
+        val notes = scale(joined = true)
+        // Played 58.85 and 64.35: from the notes 59 and 64 to 62 and 62.
+        val places = mapOf(2 to 62, 5 to 62)
+        for ((name, synth) in SOUNDS) {
+            val sound = recording(name, RATE, synth(notes, RATE, 4.3))
+            val map = search(sound)
+            val maps = mapOf(sound.file to map)
+            for (strength in listOf(0, 25, 50, 75, 100)) {
+                val track = track(sound).copy(autotune = Autotune(strength = strength))
+                val up = track.copy(autotune = NoteBars.moved(setOf(2), 3, track, map))
+                val moved = up.copy(autotune = NoteBars.moved(setOf(5), -2, up, map))
+                val before = export(track, maps)
+
+                val out = export(moved, maps)
+
+                notes.forEachIndexed { i, note ->
+                    val from = note.start + 0.06
+                    val to = note.end - 0.06
+                    val place = places[i]
+                    val say = "$name at $strength %, note $i"
+                    if (place != null) {
+                        assertEquals(say, 0.0, centsOff(out, RATE, place.toDouble(), from, to), 5.0)
+                    } else {
+                        val target = note.midi.roundToInt()
+                        val heard = note.midi + min(1.0, strength / 50.0) * (target - note.midi)
+                        val kept = centsOff(before, RATE, heard, from, to)
+                        assertEquals(say, kept, centsOff(out, RATE, heard, from, to), 2.0)
+                    }
+                }
+            }
+        }
+    }
+
+    /** AC28. */
+    @Test
+    fun originalGivesTheNoteItsPitchBack() {
+        val notes = scale(joined = true)
+        for ((name, synth) in SOUNDS) {
+            val sound = recording(name, RATE, synth(notes, RATE, 4.3))
+            val recorded = samplesOf(sound.file)
+            for (strength in listOf(50, 100)) {
+                val (track, maps) = tuned(sound, Autotune(strength = strength))
+                val map = maps.getValue(sound.file)
+                // 40 cents off the nearest note, and 35.
+                val original = track.copy(autotune = NoteBars.original(setOf(3, 5), track, map))
+
+                val out = export(original, maps)
+
+                for (i in listOf(3, 5)) {
+                    val from = notes[i].start + 0.06
+                    val to = notes[i].end - 0.06
+                    val played = centsOff(recorded, RATE, notes[i].midi, from, to)
+                    assertEquals("$name, note $i", played, centsOff(out, RATE, notes[i].midi, from, to), 2.0)
+                }
+            }
+        }
+    }
+
+    /** AC29. */
+    @Test
+    fun aNewKeyOrStrengthDoesNotMoveCorrectionsAndTheyStayOnTheirSoundAfterTrimAndCut() {
+        val notes = scale(joined = true)
+        val sound = recording("source", RATE, voice(notes, RATE, 4.3))
+        val (track, maps) = tuned(sound, Autotune())
+        val map = maps.getValue(sound.file)
+        val up = track.copy(autotune = NoteBars.moved(setOf(2), 3, track, map))
+        val corrected = up.copy(autotune = NoteBars.original(setOf(5), up, map))
+        val recorded = samplesOf(sound.file)
+        // Trimmed to 4_000 frames on, then a cut within the second note and one within the fifth.
+        val edits = listOf(
+            Edit(EditKind.Trim, FrameRange(4_000, 200_000)),
+            Edit(EditKind.Cut, FrameRange(34_000, 42_000)),
+            Edit(EditKind.Cut, FrameRange(98_000, 104_000)),
+        )
+        // Where 2 to 3 and 5 are then, in seconds of the recording less what was taken before them.
+        val before = (4_000 + 8_000).toDouble() / RATE
+        val after = (4_000 + 8_000 + 6_000).toDouble() / RATE
+        for (autotune in listOf(
+            corrected.autotune!!,
+            corrected.autotune!!.copy(key = MusicalKey(0, false)),
+            corrected.autotune!!.copy(strength = 100),
+            corrected.autotune!!.copy(key = MusicalKey(6, true), strength = 0),
+        )) {
+            var edited = corrected.copy(autotune = autotune)
+            val whole = export(edited, maps)
+            edits.forEach { edited = edited(edited, it) }
+            val out = export(edited, maps)
+            val say = "${autotune.key}, ${autotune.strength} %"
+            for ((samples, taken) in listOf(whole to listOf(0.0, 0.0), out to listOf(before, after))) {
+                val third = notes[2]
+                val hand = centsOff(samples, RATE, 62.0, third.start + 0.06 - taken[0], third.end - 0.06 - taken[0])
+                assertEquals("$say, by hand", 0.0, hand, 5.0)
+                val sixth = notes[5]
+                val from = sixth.start + 0.06
+                val to = sixth.end - 0.06
+                val played = centsOff(recorded, RATE, sixth.midi, from, to)
+                val left = centsOff(samples, RATE, sixth.midi, from - taken[1], to - taken[1])
+                assertEquals("$say, original", played, left, 2.0)
+            }
+        }
+    }
+
+    /** AC29: the bars are drawn where EditedTime says the recording goes, which is where the library puts it. */
+    @Test
+    fun afterATrimAndACutTheSamplesAreThoseOfThePieces() {
+        // Noise: a sample is found nowhere else.
+        val random = Random(5)
+        val samples = FloatArray(2 * RATE) { (0.2 * random.nextGaussian()).toFloat() }
+        val sound = recording("noise", RATE, samples)
+        val recorded = samplesOf(sound.file)
+        var track = track(sound)
+        for (edit in listOf(
+            Edit(EditKind.Trim, FrameRange(5_000, 90_000)),
+            Edit(EditKind.Cut, FrameRange(20_000, 31_000)),
+            Edit(EditKind.Cut, FrameRange(50_000, 50_000 + track.minFrames)),
+        )) {
+            track = edited(track, edit)
+        }
+
+        val out = export(track, emptyMap())
+        val pieces = EditedTime.pieces(track.recordedFrames, track.edits)
+
+        assertEquals(3, pieces.size)
+        assertEquals(pieces.sumOf { it.length }, out.size.toLong())
+        // The library blends 5 ms on each side of the joint of a cut, and fades as long the two ends of a trim.
+        val blended = RATE / 200
+        for (piece in pieces) {
+            val wrong = (blended until piece.length - blended).count {
+                out[(piece.first + it).toInt()] != recorded[(piece.recorded + it).toInt()]
+            }
+            assertEquals("$piece", 0, wrong)
+        }
+    }
+
     @Test
     fun theSearchGoesByStepsAndGivesItsMapToNoteSearch() {
         val sound = recording("source", RATE, voice(scale(joined = true), RATE, 4.3))

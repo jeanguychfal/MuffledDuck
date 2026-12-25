@@ -31,6 +31,18 @@ Write the tests first. The ADR has the formulas, the signatures and the threshol
 **From the review of 007-10:** `NoteBars.of` takes up to 51 ms for 2000 notes with 2000 fixes on a computer. Keep the bars
 (`remember`, with the track and the map as keys); never compute them at each redraw or step of a drag.
 
+**From the first review and the designer (6909dec), before the merge.** `S/tracks/NoteBars.kt` and `PT/tracks/NoteBarsTest.kt` may
+also change, for the last point only:
+
+- No compiler warning (`TrackNotes.kt`, `touchable` already implies a track)
+- The cursor has a layer of its own (`graphicsLayer`): it does not redraw the notes
+- A drag is given up if the track, or a selection not made by the drag itself, changes before the release; its preview goes at once
+- Design: the spoken name "Notes, 0:38 long"; a note dragged past the last row stays drawn on it; over a full bar, the line of
+  the pitch played has the color of the dot
+- A bar narrower than the dot still shows its kind
+- Tests: the view removed, and the track changed, during a drag; a note cut in two dragged; a drag back to where it started
+- What the architect decides in ADR 0014 on the code shared with `TrackWaveform.kt` and on the limits of a move
+
 ## Done when
 
 - [ ] Criteria: AC23, AC25, AC26, AC31.

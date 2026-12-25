@@ -33,6 +33,9 @@ Write the tests first. The ADR has the formulas, the signatures and the threshol
 - `docs/TESTING_ON_PC.md`: "the screen stays on" cannot be seen in a search of a few seconds: use a long recording or drop it.
 - `docs/ARCHITECTURE.md`: closing the PC window ends the process; it does not give the search up.
 
+**From the review of 007-11:** a command on notes while the sound plays: check the position of the playback too (whole app, real
+library). AC24 and AC29 with the real library: add the tenor sax and the guitar.
+
 ## Done when
 
 - [ ] Criteria: Prepares AC33.

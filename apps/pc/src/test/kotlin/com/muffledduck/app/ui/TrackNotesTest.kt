@@ -12,6 +12,9 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toAwtImage
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.DesktopComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.MouseButton
@@ -22,6 +25,7 @@ import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performMouseInput
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.runDesktopComposeUiTest
 import androidx.compose.ui.unit.dp
@@ -809,6 +813,87 @@ class TrackNotesTest {
                 scroll(-1f)
             }
             assertEquals(FrameRange(ticks(24_000), ticks(408_000)), window.state.view)
+        }
+    }
+
+    // Spoken labels
+
+    private fun DesktopComposeUiTest.node(): SemanticsNode = onNodeWithTag("notes").fetchSemanticsNode()
+
+    private fun DesktopComposeUiTest.actionNames(): List<String> =
+        node().config[SemanticsActions.CustomActions].map { it.label }
+
+    private fun DesktopComposeUiTest.act(name: String) {
+        val action = node().config[SemanticsActions.CustomActions].single { it.label == name }
+        runOnUiThread { action.action() }
+        waitForIdle()
+    }
+
+    private fun DesktopComposeUiTest.moveCursor(seconds: Float) {
+        onNodeWithTag("notes").performSemanticsAction(SemanticsActions.SetProgress) { it(seconds) }
+        waitForIdle()
+    }
+
+    @Test
+    fun aNoteIsChosenWithoutTouchingTheDrawing() {
+        show()
+        onTheNotes {
+            assertEquals("Waveform, 0:10.00 long", node().config[SemanticsProperties.ContentDescription].single())
+            assertEquals("no note at 0", false, "Choose the note here" in actionNames())
+            moveCursor(3.5f)
+            act("Choose the note here")
+            assertEquals(rangeOf(1), window.state.selection)
+            assertEquals(ticks(144_000), window.cursor.value)
+            assertEquals(
+                "Position 0:03.00. Selected 0:03.00 to 0:03.99",
+                node().config[SemanticsProperties.StateDescription],
+            )
+            act("Remove the selection")
+            assertNull(window.state.selection)
+        }
+    }
+
+    @Test
+    fun theNoteAtTheCursorIsTheOneChosenAtBothItsEnds() {
+        show()
+        onTheNotes {
+            for ((frame, note) in listOf(48_000L to 0, end(0) - 1 to 0, 144_000L to 1, end(2) - 1 to 2)) {
+                window.cursor.value = ticks(frame)
+                waitForIdle()
+                act("Choose the note here")
+                assertEquals(rangeOf(note), window.state.selection)
+            }
+            for (frame in listOf(47_999L, end(0), 120_000L, end(2))) {
+                window.cursor.value = ticks(frame)
+                waitForIdle()
+                assertEquals("at $frame", false, "Choose the note here" in actionNames())
+            }
+        }
+    }
+
+    @Test
+    fun withTheSwitchOffNoNoteCanBeChosenByTheScreenReaderEither() {
+        show(Autotune(on = false))
+        onTheNotes {
+            moveCursor(3.5f)
+            assertEquals(
+                listOf("Start the selection here", "End the selection here", "Remove the selection"),
+                actionNames(),
+            )
+            act("Start the selection here")
+            assertEquals(FrameRange(168_000, TRACK_FRAMES), window.state.selection)
+            act("End the selection here")
+        }
+    }
+
+    @Test
+    fun theSpokenNodeIsDisabledWhileATakeRuns() {
+        show()
+        window.state = window.state.copy(blocked = true)
+        onTheNotes {
+            assertTrue(SemanticsProperties.Disabled in node().config)
+            moveCursor(3.5f)
+            assertEquals(emptyList<String>(), window.calls)
         }
     }
 

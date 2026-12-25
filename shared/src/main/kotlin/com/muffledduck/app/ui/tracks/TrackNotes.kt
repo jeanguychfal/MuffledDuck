@@ -38,6 +38,15 @@ import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.isPrimaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
@@ -58,10 +67,13 @@ import com.muffledduck.app.tracks.NoteBar
 import com.muffledduck.app.tracks.NoteBars
 import com.muffledduck.app.tracks.NoteRules
 import com.muffledduck.app.tracks.PitchMap
+import com.muffledduck.app.tracks.TICKS_PER_SECOND
 import com.muffledduck.app.tracks.TimeLine
 import com.muffledduck.app.tracks.Track
 import com.muffledduck.app.tracks.TracksState
 import com.muffledduck.app.tracks.of
+import com.muffledduck.app.ui.Phrases
+import com.muffledduck.app.ui.phrase
 import com.muffledduck.app.ui.tuner.dimColor
 import kotlin.math.abs
 import kotlin.math.ceil
@@ -281,6 +293,7 @@ internal fun TrackNotes(
                 // A layer of its own: it moves while playing.
                 Spacer(Modifier.fillMaxSize().drawBehind { drawCursor(state.view, at.value, cursorColor) })
             }
+            SpokenNotes(state, cursor, bars, actions)
         }
     }
 }
@@ -388,6 +401,82 @@ private fun DrawScope.drawPlayed(geometry: NoteGeometry, shown: ShownBar, map: P
     }
     drawPath(path, color, style = Stroke(PLAYED_LINE.toPx()))
 }
+
+/**
+ * What the screen reader has in place of the drawing: the slider of the cursor with the actions of the waveform, and
+ * one that chooses the note at the cursor. A node of its own, as on the waveform: only it follows the cursor.
+ */
+@Composable
+private fun SpokenNotes(
+    state: TracksState,
+    cursor: StateFlow<Long>,
+    bars: List<ShownBar>,
+    actions: State<Actions>,
+) {
+    val ticks by cursor.collectAsState()
+    val track = state.current
+    val touchable = state.ready && track != null
+    val label = phrase(Phrases.waveformLabel, TimeLine.text(track?.let { it.end - it.start } ?: 0))
+    val selection = state.selection
+    val description = if (track == null || selection == null) {
+        phrase(Phrases.waveformPosition, TimeLine.text(ticks))
+    } else {
+        phrase(
+            Phrases.waveformPositionSelected, TimeLine.text(ticks),
+            TimeLine.text(track.ticksOf(selection.first)), TimeLine.text(track.ticksOf(selection.end)),
+        )
+    }
+    val startHere = phrase(Phrases.selectionStartHere)
+    val endHere = phrase(Phrases.selectionEndHere)
+    val remove = phrase(Phrases.selectionRemove)
+    val choose = phrase(Phrases.autotuneChooseHere)
+    val here = if (track != null && state.notesCanChange) {
+        val frame = track.frameOf(ticks)
+        bars.firstOrNull { frame >= it.bar.range.first && frame < it.bar.range.end }?.bar
+    } else {
+        null
+    }
+    fun action(name: String, act: (Track) -> Unit) = CustomAccessibilityAction(name) {
+        if (touchable && track != null) {
+            act(track)
+        }
+        touchable
+    }
+    Spacer(
+        Modifier.fillMaxSize().testTag("notes").semantics {
+            contentDescription = label
+            if (!touchable) {
+                disabled()
+            }
+            stateDescription = description
+            // In seconds.
+            progressBarRangeInfo = ProgressBarRangeInfo(seconds(ticks), 0f..seconds(state.whole))
+            setProgress { wanted ->
+                if (touchable) {
+                    val to = (wanted.toDouble() * TICKS_PER_SECOND).roundToLong().coerceIn(0, state.whole)
+                    actions.value.tap(to)
+                }
+                touchable
+            }
+            customActions = listOfNotNull(
+                here?.let { bar -> action(choose) { actions.value.select(noteRange(bar, it)) } },
+                action(startHere) {
+                    actions.value.select(
+                        Selections.startHere(state.selection, it.frameOf(cursor.value), it.numFrames, it.minFrames),
+                    )
+                },
+                action(endHere) {
+                    actions.value.select(
+                        Selections.endHere(state.selection, it.frameOf(cursor.value), it.numFrames, it.minFrames),
+                    )
+                },
+                action(remove) { actions.value.removeSelection() },
+            )
+        },
+    )
+}
+
+private fun seconds(ticks: Long): Float = (ticks.toDouble() / TICKS_PER_SECOND).toFloat()
 
 private class NoteActions(
     val move: (Int) -> Unit,

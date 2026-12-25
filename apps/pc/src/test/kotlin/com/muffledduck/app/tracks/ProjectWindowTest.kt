@@ -2111,6 +2111,54 @@ class ProjectWindowTest {
         assertSaves()
     }
 
+    // "Saved in Jam." stays only with the message of the same save
+
+    private fun savedAndStillSaid() {
+        open()
+        add(sax)
+        saveFirst()
+        assertEquals("Jam", state.savedAs)
+    }
+
+    @Test
+    fun aRefusedPlayIsNotSaidBesideTheSave() {
+        savedAndStillSaid()
+        player.focusGranted = false
+        tracks.play()
+        run()
+        assertEquals(TracksProblem.CannotPlay, state.problem)
+        assertNull(state.savedAs)
+    }
+
+    @Test
+    fun aFailedEditIsNotSaidBesideTheSave() {
+        open()
+        add(sax)
+        tracks.select(FrameRange(0, 2 * RATE))
+        saveFirst()
+        assertEquals("Jam", state.savedAs)
+        assertTrue(current.recording.file.delete())
+        tracks.apply(EditKind.FadeIn)
+        run()
+        assertEquals(TracksProblem.SoundGone(SAX), state.problem)
+        assertNull(state.savedAs)
+    }
+
+    @Test
+    fun aSoundThatWasNeverOpenedRefusesToPlayWithoutTheMessageOfTheSave() {
+        jamWithoutTheSax()
+        leave()
+        answer(Answer.DontSave)
+        openProject()
+        change()
+        save()
+        assertSaidMissing()
+        tracks.play()
+        run()
+        assertEquals(TracksProblem.SoundGone(SAX), state.problem)
+        assertNull(state.savedAs)
+    }
+
     // The message of a save with a missing sound, kept over what the question asked
 
     /** "Jam" open and changed, the file of the sax gone. */

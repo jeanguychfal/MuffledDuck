@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.toAwtImage
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -29,11 +30,13 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.runDesktopComposeUiTest
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -44,16 +47,24 @@ import com.muffledduck.app.fakes.FakeRecorderEngine
 import com.muffledduck.app.fakes.FakeRecordingSharer
 import com.muffledduck.app.pc.KeepStateAcrossLayouts
 import com.muffledduck.app.projects.Disk
+import com.muffledduck.app.projects.Place
+import com.muffledduck.app.projects.ProjectDocument
+import com.muffledduck.app.projects.ProjectText
+import com.muffledduck.app.projects.SavedTrack
+import com.muffledduck.app.projects.SoundRef
 import com.muffledduck.app.projects.SystemDisk
+import com.muffledduck.app.projects.TextKind
 import com.muffledduck.app.record.Recording
 import com.muffledduck.app.settings.Settings
 import com.muffledduck.app.settings.ThemeMode
+import com.muffledduck.app.tracks.Question
 import com.muffledduck.app.tracks.TICKS_PER_SECOND
 import com.muffledduck.app.tracks.TimeLine
 import com.muffledduck.app.tracks.Track
 import com.muffledduck.app.tracks.TracksState
 import com.muffledduck.app.ui.edit.EditTool
 import com.muffledduck.app.ui.edit.LocalPickSound
+import com.muffledduck.app.ui.tracks.Questions
 import com.muffledduck.app.ui.tracks.TracksScreen
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -1547,7 +1558,7 @@ class TracksProjectScreenTest {
             fade(ui)
             soundDialog(ui)
             onNodeWithTag("sound_name").performTextReplacement("guitar_E2")
-            text("sound_problem", "Another recording has this name.")
+            text("sound_problem", "Another sound has this name.")
             disabled("sound_confirm")
             click("sound_replace")
             onNodeWithTag("sound_replace").assertIsSelected()
@@ -1616,6 +1627,187 @@ class TracksProjectScreenTest {
             click("record_strip_stop")
             gone("export_dialog", "more_export")
         }
+    }
+
+    // The project's line (AC9)
+
+    @Test
+    fun theLineOfALongProjectNameIsOneLineAndKeepsThatItHasChanges() =
+        onTheWindow(360, 640, names = listOf("guitar_E2", "sax solo", long), open = listOf("guitar_E2")) { ui ->
+            with(ui) {
+                while (state.tracks.size < 8) {
+                    tracks.openPicker()
+                    tracks.toggle(recording("sax solo"))
+                    tracks.addPicked()
+                }
+                saved(ui)
+                fun height(tag: String) = bounds(tag).bottom - bounds(tag).top
+                fun width(tag: String) = bounds(tag).right - bounds(tag).left
+                // "Saved in" goes with the next selection, which leaves the project's line.
+                fun settle() {
+                    tracks.select(FrameRange(RATE, 5 * RATE))
+                    tracks.removeSelection()
+                    waitForIdle()
+                }
+                settle()
+                fade(ui)
+                val line = height("tracks_info")
+                val changes = width("tracks_info_changes")
+                tracks.saveAs()
+                waitForIdle()
+                tracks.saveNamed(long)
+                waitForIdle()
+                settle()
+                text("tracks_info", long)
+                assertEquals("without changes", line, height("tracks_info"))
+                assertTrue("${height("waveform")}", height("waveform") >= 140.dp)
+                fade(ui)
+                // The whole name is what is read.
+                text("tracks_info", "$long · changes not saved")
+                assertEquals("one line", line, height("tracks_info"))
+                assertEquals("on that line", bounds("tracks_info").top, bounds("tracks_info_changes").top)
+                assertEquals("whole", changes, width("tracks_info_changes"))
+                assertEquals("whole", line, height("tracks_info_changes"))
+                assertTrue(bounds("tracks_info_changes").right <= bounds("tracks").right)
+                assertTrue("${height("waveform")}", height("waveform") >= 140.dp)
+                picture("long_line_8_tracks_360x640")
+            }
+        }
+
+    @Test
+    fun withLargeTextThatItHasChangesGoesUnderTheNameOnlyWhereTheyDoNotFit() {
+        for ((width, height) in listOf(360 to 640, 640 to 360, 1200 to 700)) {
+            for (scale in listOf(1.5f, 2f)) {
+                onTheWindow(width, height, names = listOf("guitar_E2", long), fontScale = scale) { ui ->
+                    with(ui) {
+                        saved(ui, long)
+                        fade(ui)
+                        val name = bounds("tracks_info")
+                        val changes = bounds("tracks_info_changes")
+                        val window = bounds("tracks")
+                        assertTrue("$changes in $window at x$scale", changes.right <= window.right)
+                        if (width == 1200) {
+                            assertEquals("beside, x$scale", name.top, changes.top)
+                        }
+                        if (width == 640 && scale == 2f) {
+                            assertTrue("under: $name, $changes", changes.top >= name.bottom)
+                        }
+                        picture("long_line_${width}x${height}_x${(scale * 100).toInt()}")
+                    }
+                }
+            }
+        }
+    }
+
+    // Back and Escape, which close and change nothing
+
+    private fun DesktopComposeUiTest.escape(tag: String) {
+        onNodeWithTag(tag).performKeyInput { pressKey(Key.Escape) }
+        waitForIdle()
+    }
+
+    @Test
+    fun escapeClosesTheMenuAndTheDialogsAndChangesNothing() = onTheWindow(open = listOf("guitar_E2", "sax solo")) { ui ->
+        with(ui) {
+            click("tracks_more")
+            var before = state
+            escape("more_export")
+            gone("more_export")
+            assertEquals(before, state)
+            click("tracks_save")
+            onNodeWithTag("save_name").performTextReplacement("Evening")
+            escape("save_name")
+            gone("save_dialog")
+            assertEquals(before, state)
+            saved(ui)
+            fade(ui)
+            soundDialog(ui)
+            before = state
+            escape("sound_name")
+            gone("sound_dialog")
+            assertEquals(before, state)
+        }
+    }
+
+    @Test
+    fun escapeAnswersCancelToTheQuestionsOfLeavingAndOfAnotherSound() =
+        onTheWindow(open = listOf("guitar_E2", "sax solo")) { ui ->
+            with(ui) {
+                val before = state
+                click("tracks_back")
+                escape("question_leave")
+                gone("question_leave")
+                assertEquals(before, state)
+                tracks.open(recording("drums"))
+                waitForIdle()
+                escape("question_open")
+                gone("question_open")
+                assertEquals(before, state)
+            }
+        }
+
+    @Test
+    fun escapeAnswersCancelToTheQuestionOfADamagedProject() = onTheWindow { ui ->
+        with(ui) {
+            saved(ui)
+            tracks.leave()
+            File(File(app.projects, "Jam"), "project.muffledduck").writeText("broken")
+            tracks.openProject("Jam")
+            waitForIdle()
+            onNodeWithTag("question_sounds").assertExists()
+            escape("question_open")
+            gone("question_open")
+            assertTrue(state.tracks.isEmpty())
+        }
+    }
+
+    @Test
+    fun escapeAnswersCancelToTheQuestionOfWaitingWork() {
+        val window = TracksApp(withProjects = true)
+        val sound = SoundRef("sax solo", "sax solo.wav", Place.Recordings)
+        val track = SavedTrack(0, 48_000, 480_000, 0, emptyList(), 0, 0, false)
+        val work = ProjectDocument("w", 1, 0, listOf(sound), listOf(track))
+        window.app.safety.writeBytes(ProjectText.write(work, TextKind.Unsaved))
+        window.run(1000, 640, open = emptyList()) {
+            with(window) {
+                tracks.open(recording("guitar_E2"))
+                waitForIdle()
+                onNodeWithTag("question_continue").assertExists()
+                escape("question_open")
+                gone("question_open")
+                assertTrue(state.tracks.isEmpty())
+                assertTrue(app.safety.length() > 0)
+            }
+        }
+    }
+
+    // What waits in the question of leaving
+
+    @Test
+    fun saveOfTheQuestionWaitsWhileSomethingIsWorkedOut() = onTheWindow(open = listOf("guitar_E2", "sax solo")) { ui ->
+        with(ui) {
+            tracks.select(FrameRange(RATE, 5 * RATE))
+            engine.held = true
+            tracks.apply(EditKind.FadeIn)
+            tracks.leave()
+            waitForIdle()
+            assertTrue(state.busy)
+            disabled("question_save")
+            enabled("question_dont_save", "question_cancel")
+            engine.release()
+            waitForIdle()
+            enabled("question_save")
+        }
+    }
+
+    /** No command of the controller asks to leave while something opens: the question is drawn by itself. */
+    @Test
+    fun saveOfTheQuestionWaitsWhileSomethingIsOpened() = runDesktopComposeUiTest {
+        val tracks = TracksApp(withProjects = true).tracks
+        val state = TracksState(question = Question.Leave(), opening = true, hasProjects = true)
+        setContent { Questions(tracks, state) }
+        onNodeWithTag("question_save").assertIsNotEnabled()
+        onNodeWithTag("question_dont_save").assertIsEnabled()
     }
 
     // Long names, small windows
@@ -1701,7 +1893,12 @@ class TracksProjectScreenTest {
             val window = TracksApp()
             window.fontScale = 2f
             window.run(width, height, open = listOf("guitar_E2", "sax solo")) {
-                with(window) { picture("today_large_window_${width}x$height") }
+                with(window) {
+                    picture("today_large_window_${width}x$height")
+                    onNodeWithTag("tracks_start_plus").performScrollTo()
+                    println("today's + at ${width}x$height: ${onNodeWithTag("tracks_start_plus").getBoundsInRoot()}")
+                    picture("today_large_start_${width}x$height")
+                }
             }
         }
     }

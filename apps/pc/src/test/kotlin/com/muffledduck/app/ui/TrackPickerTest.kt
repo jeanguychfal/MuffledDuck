@@ -284,7 +284,8 @@ class TrackPickerProjectTest {
             assertTrue(top("pick_project_guitar_E2") < top("pick_project_sax solo"))
             assertTrue(top("pick_project_sax solo") < top("picker_recordings"))
             assertTrue(top("picker_recordings") < top("pick_guitar_E2"))
-            onNodeWithTag("pick_project_sax solo").assertContentDescriptionEquals("Select sax solo, 0:10 long")
+            onNodeWithTag("pick_project_sax solo").assertContentDescriptionEquals("Select sax solo, 0:10 long. In this project")
+            onNodeWithTag("pick_sax solo").assertContentDescriptionEquals("Select sax solo, 0:10 long")
             click("pick_project_sax solo")
             onNodeWithTag("pick_project_sax solo").assertIsOn()
             onNodeWithTag("pick_sax solo").assertIsOff()
@@ -309,6 +310,7 @@ class TrackPickerProjectTest {
             waitForIdle()
             click("tracks_add")
             onNodeWithTag("pick_project_sax solo").assertIsNotEnabled()
+            onNodeWithTag("pick_project_sax solo").assertContentDescriptionEquals("sax solo. In this project")
             text("pick_note_sax solo", "sax solo cannot be opened.")
             picture("picker_missing_360x640")
         }
@@ -330,7 +332,8 @@ class TrackPickerProjectTest {
                 click("tracks_add")
                 text("picker_in_project", "In Jam")
                 text("picker_recordings", "Recordings")
-                onNodeWithTag("pick_project_guitar_E2").assertIsDisplayed()
+                onNodeWithTag("pick_project_guitar_E2")
+                    .assertContentDescriptionEquals("Select guitar_E2, 0:10 long. In Jam")
                 picture("picker_damaged_360x640")
             }
         }

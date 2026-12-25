@@ -164,19 +164,24 @@ editing is not good enough today.
 |---|---|---|
 | 1 | Copy a sound | Take one sound, or a selected part of it, and repeat it several times without adding and placing it by hand each time |
 | 2 | Even out the volumes | A track holds loud and quiet sounds. From the waveform, bring them to the same volume: one by one, or all at once |
-| 3 | Adjust the wave | "Eventually": change the shape of the sound directly on the waveform. Later than 1 and 2 |
+| 3 | Change the tempo of a track | Two tracks do not always have the same tempo: slow one down a bit, or make it faster, so that they match |
+| 4 | Adjust the wave | "Eventually": change the shape of the sound directly on the waveform. Later than the others |
 
 As for the other edits: heard at once in the mix, covered by **Undo**, and recordings are never changed.
 
 To settle with the PO before or during the design:
 
 - **Copies:** one after the other on the same track, or each on a track of its own? Today a track holds one sound, and there are 8 tracks at most.
+- **Tempo:** the PM assumes that the pitch stays the same, so that the tracks stay in tune. Set by hand (a percentage, or a length), or also matched to
+  another track by the app? Finding the tempo of a recording is a separate piece of work.
 - **Adjust the wave:** a volume line dragged on the waveform, or redrawing the wave itself? The first is close to part 2.
 
 For the designer and the architect:
 
 - Today the level is one value for the whole track, and the waveform does not show it. Design 005 left out levels that change over time, copy and
   paste, and splitting a track; design 003 left out volume changes and normalizing. This feature reopens those points.
+- A new tempo changes the length of a track, so the places of its edits, copies and corrected notes too. 007 already moves pitch without changing the
+  length: see what of it can be used here.
 - The new edits must be kept by projects (006) and work with autotune (007). 006 is not in `main` yet and changes the same window: the design can start
   before, the development starts from a `main` that has 006.
 

@@ -294,7 +294,8 @@ class BeatLinesTest {
             tracks.match()
             waitFor("matched") { state.match?.said != null }
             waitForIdle()
-            val to = 8.0 - secondsOf(this, 4.0)
+            // Its own line of 8.5 s is 4 dp further: it does not stick to it either.
+            val to = 8.5 - secondsOf(this, 4.0)
             drag(this, 6.6, to + 0.1)
             assertEquals(tempo(6.5, to), current.tempo.toDouble(), 10.0)
         }

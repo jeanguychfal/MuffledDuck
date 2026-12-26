@@ -1,6 +1,7 @@
 #include "muffledduck/bridge/TrackSound.hpp"
 
 #include "muffledduck/bridge/ILog.hpp"
+#include "muffledduck/edit/LoudnessMeter.hpp"
 #include "muffledduck/edit/Peaks.hpp"
 #include "muffledduck/io/WavAppender.hpp"
 #include "muffledduck/io/WavReader.hpp"
@@ -23,7 +24,9 @@
 #include <vector>
 
 using namespace muffledduck;
+using bridge::readLoudness;
 using bridge::readTrack;
+using bridge::TrackLoudness;
 using bridge::TrackShape;
 using edit::Edit;
 using edit::EditKind;
@@ -276,4 +279,72 @@ TEST_F(TrackSoundTest, NoPeakIsInfiniteOrNotANumberWhateverAFloatFileHolds) {
     for (const float peak : readTrack(file("a.wav"), faded).peaks) {
         EXPECT_TRUE(std::isfinite(peak)) << peak;
     }
+}
+
+TEST_F(TrackSoundTest, ReadsTheLoudnessOfTheEditedSoundAndItsRateAndLeavesItsFileAsItWas) {
+    writeSound(file("a.wav"), signal(2 * 44100 + 123), 44100);
+    const std::uintmax_t size = std::filesystem::file_size(file("a.wav"));
+    const std::vector<Edit> edits = {
+        {EditKind::Repeat, {0, 44100}, 1, 50000},
+        {EditKind::Volume, {4410, 60000}, 0, 0, {{{4410, 8820}, -30.0f}, {{40000, 60000}, 18.0f}}},
+    };
+    std::unique_ptr<core::ISampleSource> expected =
+        edit::editedSound(std::make_unique<io::WavReader>(file("a.wav")), 44100, edits);
+
+    const TrackLoudness loudness = readLoudness(file("a.wav"), edits);
+
+    EXPECT_EQ(loudness.sampleRate, 44100U);
+    EXPECT_EQ(loudness.powers.size(), (expected->numFrames() + 440U) / 441U);
+    EXPECT_TRUE(loudness.powers == edit::loudnessOf(*expected, 44100));
+    EXPECT_FALSE(loudness.powers == readLoudness(file("a.wav"), {}).powers);
+    EXPECT_EQ(std::filesystem::file_size(file("a.wav")), size);
+    expected.reset();  // It has the file open itself.
+    EXPECT_FALSE(isOpen(file("a.wav")));
+    EXPECT_TRUE(std::filesystem::remove(file("a.wav")));
+}
+
+/// Put under the edits, as for readTrack: a sample that is not a number would otherwise spoil all that the filters
+/// give after it.
+TEST_F(TrackSoundTest, ASampleThatIsNotANumberIsSilenceForTheLoudness) {
+    std::vector<float> samples(kRate, 0.25f);
+    std::vector<float> silenced = samples;
+    for (const std::size_t at : {std::size_t{100}, std::size_t{20000}}) {
+        samples[at] = std::numeric_limits<float>::quiet_NaN();
+        silenced[at] = 0.0f;
+    }
+    samples[300] = std::numeric_limits<float>::infinity();
+    silenced[300] = 0.0f;
+    writeFloatSound(file("a.wav"), samples);
+    writeFloatSound(file("silenced.wav"), silenced);
+    const std::vector<Edit> faded = {{EditKind::FadeOut, {0, kRate}}};
+
+    for (const std::vector<Edit>& edits : {std::vector<Edit>{}, faded}) {
+        const std::vector<float> powers = readLoudness(file("a.wav"), edits).powers;
+
+        ASSERT_EQ(powers.size(), 100U);
+        for (const float power : powers) {
+            ASSERT_TRUE(std::isfinite(power));
+        }
+        EXPECT_TRUE(powers == readLoudness(file("silenced.wav"), edits).powers);
+    }
+}
+
+TEST_F(TrackSoundTest, RefusesTheLoudnessOfWhatCannotBeReadAsReadTrackDoes) {
+    writeSound(file("secret empty.wav"), {});
+    writeSilence(file("secret long.wav"), 8000, 1861 * 8000);
+    writeSilence(file("secret slow.wav"), 7999, 7999);
+    writeSilence(file("secret fast.wav"), 192001, 1000);
+    std::ofstream(file("secret damaged.wav")) << "not a sound";
+
+    for (const char* name : {"secret empty.wav", "secret long.wav", "secret slow.wav", "secret fast.wav"}) {
+        EXPECT_THROW(static_cast<void>(readLoudness(file(name), {})), std::invalid_argument) << name;
+    }
+    for (const char* name : {"secret damaged.wav", "secret missing.wav"}) {
+        EXPECT_THROW(static_cast<void>(readLoudness(file(name), {})), std::exception) << name;
+    }
+    writeSound(file("a.wav"), signal(kRate));
+    const std::vector<Edit> refused = {{EditKind::Volume, {0, kRate}, 0, 0, {{{0, kRate}, 19.0f}}}};
+    EXPECT_THROW(static_cast<void>(readLoudness(file("a.wav"), refused)), std::invalid_argument);
+    EXPECT_THROW(static_cast<void>(readTrack(file("a.wav"), refused)), std::invalid_argument);
+    EXPECT_FALSE(isOpen(file("a.wav")));
 }

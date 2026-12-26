@@ -658,6 +658,28 @@ class SoundFinderTest {
     }
 
     @Test
+    fun underMinus75ThereIsNoVolume() {
+        // As the tail that the filters leave after a sound.
+        for (db in listOf(-75.1, -139.0, -442.0)) {
+            assertNull("$db", volume(blocks { add(100, db) }, 0, 100))
+        }
+        assertEquals(-74.9f, volume(blocks { add(100, -74.9) }, 0, 100)!!, 0.001f)
+        // A short range counts as its energy over 400 ms.
+        assertNull(volume(blocks { add(10, -70.0) }, 0, 10))
+    }
+
+    @Test
+    fun anEnergyBeyondAnyNumberHasNoVolume() {
+        for (power in listOf(Float.POSITIVE_INFINITY, Float.NaN)) {
+            for (at in listOf(0, 99)) {
+                val powers = FloatArray(100) { if (it == at) power else 1f }
+                assertNull("$power at $at", volume(Loudness(RATE, powers), 0, 100))
+            }
+            assertNull("$power", volume(Loudness(RATE, FloatArray(10) { power }), 0, 10))
+        }
+    }
+
+    @Test
     fun theSharedVolumeIsTheMedian() {
         assertNull(SoundFinder.shared(emptyList()))
         assertEquals(-20f, SoundFinder.shared(listOf(-20f))!!, 0f)

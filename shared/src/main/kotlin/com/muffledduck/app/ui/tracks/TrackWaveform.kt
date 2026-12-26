@@ -233,8 +233,10 @@ private fun DrawScope.drawVolumes(state: TracksState, track: Track, scale: Float
     val line = BORDER.toPx()
     volume.sounds.zip(volume.volumes) { sound, at ->
         across(track.ticksAt(sound.first), track.ticksAt(sound.end)) { left, right ->
-            val y = heightOf(at)
-            drawLine(color, Offset(left, y), Offset(right, y), line)
+            if (at > NO_VOLUME) {
+                val y = heightOf(at)
+                drawLine(color, Offset(left, y), Offset(right, y), line)
+            }
             val bottom = size.height - line / 2
             val up = bottom - MARK.toPx()
             drawLine(color, Offset(left, bottom), Offset(right, bottom), line)

@@ -6,17 +6,16 @@ import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.unit.dp
 import com.muffledduck.app.edit.WaveformGeometry
 import com.muffledduck.app.tracks.Gain
+import com.muffledduck.app.tracks.HIGHEST_CHANGE_DB
+import com.muffledduck.app.tracks.LOWEST_CHANGE_DB
 import com.muffledduck.app.tracks.Shapes
 import com.muffledduck.app.tracks.TracksState
 import com.muffledduck.app.tracks.ticksAt
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-/**
- * What one change of volume goes from and to, in dB, as VolumeTool keeps it. To be replaced by its own limits once
- * they can be read (review of task 008-11).
- */
-internal val CHANGE_DB = -30..18
+/** In dB, in [com.muffledduck.app.tracks.VolumeState.volumes]: a sound with no volume. It is never shown. */
+internal const val NO_VOLUME = -200f
 
 /** A drag of so much up or down is one dB (design 008). */
 private val DB_STEP = 6.dp
@@ -34,12 +33,13 @@ internal fun previewed(state: TracksState, by: Int?): TracksState {
         return state
     }
     val peaks = state.shapes[track.id] ?: return state
-    val more = by.coerceIn(CHANGE_DB.first - volume.changedBy, CHANGE_DB.last - volume.changedBy)
+    val more = by.coerceIn(LOWEST_CHANGE_DB - volume.changedBy, HIGHEST_CHANGE_DB - volume.changedBy)
     if (more == 0) {
         return state
     }
     val volumes = volume.sounds.zip(volume.volumes) { sound, at ->
-        if (sound.first >= selection.first && sound.end <= selection.end) at + more else at
+        val inside = sound.first >= selection.first && sound.end <= selection.end
+        if (inside && at > NO_VOLUME) at + more else at
     }
     return state.copy(
         shapes = state.shapes + (track.id to Shapes.louder(peaks, listOf(Gain(selection, more * 100)))),

@@ -20,9 +20,15 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import com.muffledduck.app.edit.EditKind
 import com.muffledduck.app.edit.FrameRange
+import com.muffledduck.app.record.Recording
+import com.muffledduck.app.tracks.Track
+import com.muffledduck.app.tracks.TracksState
+import com.muffledduck.app.tracks.VolumeState
+import com.muffledduck.app.ui.tracks.previewed
 import com.muffledduck.app.tracks.Shapes
 import com.muffledduck.app.tracks.TICKS_PER_SECOND
 import com.muffledduck.app.tracks.Tool
+import java.io.File
 import kotlin.math.abs
 import kotlin.math.pow
 import org.junit.Assert.assertEquals
@@ -332,6 +338,18 @@ class VolumePanelTest {
             disabled("volume_even_out_all")
             enabled("volume_done")
         }
+    }
+
+    @Test
+    fun aPreviewLeavesASoundWithNoVolumeWithoutOne() {
+        val sounds = listOf(FrameRange(0, RATE), FrameRange(2 * RATE, 3 * RATE))
+        val volume = VolumeState(false, sounds, listOf(-200f, -10f), -10f, 0, 0)
+        val track = Track(1, Recording("s", File("s.wav"), 1, 1000), 48_000, 4 * RATE, 2_400, 1f)
+        val state = TracksState(
+            tracks = listOf(track), currentId = 1, shapes = mapOf(1 to FloatArray(3_000)),
+            selection = FrameRange(0, 3 * RATE), volume = volume,
+        )
+        assertEquals(listOf(-200f, -7f), previewed(state, 3).volume!!.volumes)
     }
 
     // Without dragging, with spoken labels alone (AC24)

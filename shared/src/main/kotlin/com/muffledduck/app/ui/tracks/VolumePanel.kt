@@ -23,6 +23,8 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.muffledduck.app.tracks.HIGHEST_CHANGE_DB
+import com.muffledduck.app.tracks.LOWEST_CHANGE_DB
 import com.muffledduck.app.tracks.TracksController
 import com.muffledduck.app.tracks.TracksState
 import com.muffledduck.app.tracks.VolumeState
@@ -96,7 +98,7 @@ private fun Change(tracks: TracksController, state: TracksState, volume: VolumeS
     val value = volumeValue(volume.changedBy)
     val label = phrase(Phrases.volumeOfPart, value)
     Row(verticalAlignment = Alignment.CenterVertically) {
-        val softer = state.canChangeVolume && volume.changedBy > CHANGE_DB.first
+        val softer = state.canChangeVolume && volume.changedBy > LOWEST_CHANGE_DB
         StepButton(Phrases.volumeSofterButton, "volume_minus", plus = false, softer) {
             tracks.changeVolume(-1)
         }
@@ -108,7 +110,7 @@ private fun Change(tracks: TracksController, state: TracksState, volume: VolumeS
             },
             textAlign = TextAlign.Center,
         )
-        val louder = state.canChangeVolume && volume.changedBy < CHANGE_DB.last
+        val louder = state.canChangeVolume && volume.changedBy < HIGHEST_CHANGE_DB
         StepButton(Phrases.volumeLouderButton, "volume_plus", plus = true, louder) {
             tracks.changeVolume(1)
         }
@@ -166,6 +168,10 @@ private fun Pauses() {
  * selection is from the shared volume, else how many sounds there are.
  */
 internal fun volumeText(state: TracksState, volume: VolumeState): String {
+    // A search that a take gave up is made after it: nothing is said of sounds that are not known.
+    if (volume.givenUp) {
+        return phrase(Phrases.stopToEdit)
+    }
     if (volume.notAllTheWay > 0) {
         return if (volume.notAllTheWay == 1) {
             phrase(Phrases.volumeOneNotAll)

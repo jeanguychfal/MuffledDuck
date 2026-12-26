@@ -213,6 +213,23 @@ class NativeVolumeTest {
         assertEquals("$found", 3, found.size)
     }
 
+    /** ADR 0017: in room noise, a take trimmed close to its phrases keeps the softer one. */
+    @Test
+    fun aTakeTrimmedCloseToItsPhrasesKeepsBoth() {
+        val random = Random(45)
+        val outside = RATE / 10
+        val phrases = FloatArray(outside) + tone(RATE, 440.0, level(-12), RATE) + FloatArray(RATE / 2) +
+            tone(RATE, 440.0, level(-27), RATE) + FloatArray(outside)
+        // White noise, 45 dB under a sine of full scale.
+        val noise = level(-45) / 2.0.pow(0.5)
+        val samples = FloatArray(phrases.size) { phrases[it] + (noise * random.nextGaussian()).toFloat() }
+        val sound = recording("trimmed", RATE, samples)
+
+        val found = SoundFinder.sounds(loudness(sound.file), samples.size.toLong())
+
+        assertEquals("$found", 2, found.size)
+    }
+
     /** AC22. */
     @Test
     fun silenceAndQuietNoiseHaveNoSoundAndLoudNoiseIsOne() {

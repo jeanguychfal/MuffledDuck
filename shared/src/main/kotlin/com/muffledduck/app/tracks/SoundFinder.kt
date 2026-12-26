@@ -23,11 +23,14 @@ private const val OVER_THE_NOISE = 10.0
 private const val UNDER_THE_LEVEL = 35.0
 private const val NEAREST_THE_LEVEL = 10.0
 
-// A stretch of 0.2 s can be noise if its two halves are this near, and a sound of its piece is this far above it.
+// A stretch of 0.2 s can be noise if its two halves are this near, and its piece is this much louder on one side.
 private const val STEADY = 1.5
 private const val SOUND_OVER_NOISE = 20.0
 
-// Quiet with a sound on one side only is noise if the other side has some this near its level.
+// What is this much above it on the other side too is a sound: the stretch is a pause between two.
+private const val OTHER_SIDE_OVER_NOISE = 10.0
+
+// Quiet with a sound on one side only is noise if quiet with a sound on the other side only is this near its level.
 private const val ONE_LEVEL = 3.0
 
 /**
@@ -125,8 +128,9 @@ internal object SoundFinder {
 
     /**
      * In dB. Null: nothing can be told to be the noise. A piece is a longest stretch without exact silence, or near
-     * it, and the noise is in one: a steady 0.2 s, either between two sounds of the piece, or with quiet of one level
-     * before and after its sounds. The end of a fade has a sound on one side only, and no quiet of its level.
+     * it, and the noise is in one: a steady 0.2 s with a sound of the piece far above it on one side, and either a
+     * sound on the other side too, or quiet of one level before and after its sounds. The end of a fade has a sound on
+     * one side only, and no quiet of its level.
      */
     private fun noise(powers: FloatArray, smoothed: DoubleArray): Double? {
         val silence = power(SILENCE)
@@ -163,6 +167,7 @@ internal object SoundFinder {
         val half = NOISE_WINDOW / 2
         val steady = ratio(STEADY)
         val over = ratio(SOUND_OVER_NOISE)
+        val otherOver = ratio(OTHER_SIDE_OVER_NOISE)
         for (from in first..end - NOISE_WINDOW) {
             if (from > first) {
                 loudestBefore = maxOf(loudestBefore, smoothed[from - 1])
@@ -173,13 +178,16 @@ internal object SoundFinder {
                 continue
             }
             val level = (start + rest) / NOISE_WINDOW
-            val before = loudestBefore >= level * over
-            val after = loudestFrom[from + NOISE_WINDOW - first] >= level * over
-            if (before && after) {
+            // None at the edge of the piece: 0.
+            val after = loudestFrom[from + NOISE_WINDOW - first]
+            if (maxOf(loudestBefore, after) < level * over) {
+                continue
+            }
+            if (minOf(loudestBefore, after) >= level * otherOver) {
                 between = minOf(between, level)
-            } else if (after) {
+            } else if (after > loudestBefore) {
                 soundAfterOnly = minOf(soundAfterOnly, level)
-            } else if (before) {
+            } else {
                 soundBeforeOnly = minOf(soundBeforeOnly, level)
             }
         }

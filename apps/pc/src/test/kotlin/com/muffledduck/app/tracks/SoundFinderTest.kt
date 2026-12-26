@@ -317,21 +317,140 @@ class SoundFinderTest {
         }
     }
 
-    /** 1 s at -12 dB, [pause], and the last sound at [last]: a pause of -40 dB is told by both sounds around it. */
-    private fun around(pause: Int, first: Double, last: Double) = sounds(
-        blocks {
-            add(100, first)
-            add(pause, -40.0)
-            add(100, last)
-        },
-    )
+    // The tables of ADR 0017 that compare the limits of the sounds.
+
+    /** 1 s at -12 dB. */
+    private fun Blocks.loud() = add(100, -12.0)
+
+    /** 0.6 s at [db]. */
+    private fun Blocks.pause(db: Double) = add(60, db)
+
+    /** 0.5 s of exact silence. */
+    private fun Blocks.silent() = add(50)
+
+    private fun found(build: Blocks.() -> Unit) = sounds(blocks(build))
 
     @Test
-    fun aPauseIsNoiseWhenASound20dBOverItIsBeforeItAndAfterIt() {
-        assertEquals(2, around(60, -12.0, -19.9).size)
-        assertEquals(1, around(60, -12.0, -20.1).size)
-        assertEquals(2, around(60, -19.9, -12.0).size)
-        assertEquals(1, around(60, -20.1, -12.0).size)
+    fun theOtherSideOfAPauseIs10dBOverIt() {
+        fun after(soft: Double) = found {
+            loud()
+            pause(-40.0)
+            add(100, soft)
+        }
+        fun before(soft: Double) = found {
+            add(100, soft)
+            pause(-40.0)
+            loud()
+        }
+        assertEquals(listOf(range(0, 260)), after(-30.1))
+        assertEquals(listOf(range(0, 103), range(159, 260)), after(-29.9))
+        assertEquals(listOf(range(0, 260)), before(-30.1))
+        assertEquals(listOf(range(0, 101), range(157, 260)), before(-29.9))
+    }
+
+    @Test
+    fun oneSideOfAPauseIs20dBOverIt() {
+        fun before(first: Double) = found {
+            add(100, first)
+            pause(-40.0)
+            add(100, -25.0)
+            silent()
+            loud()
+        }
+        fun after(last: Double) = found {
+            loud()
+            silent()
+            add(100, -25.0)
+            pause(-40.0)
+            add(100, last)
+        }
+        assertEquals(listOf(range(0, 263), range(307, 410)), before(-20.1))
+        assertEquals(listOf(range(0, 103), range(157, 263), range(307, 410)), before(-19.9))
+        assertEquals(listOf(range(0, 103), range(147, 410)), after(-20.1))
+        assertEquals(listOf(range(0, 103), range(147, 253), range(307, 410)), after(-19.9))
+    }
+
+    @Test
+    fun theSmallestPauseBetweenTwoSoundsOfAPieceIsTheNoise() {
+        fun found(first: Double, second: Double) = found {
+            loud()
+            pause(first)
+            loud()
+            pause(second)
+            loud()
+            silent()
+            add(100, -29.0)
+        }
+        val four = listOf(range(0, 103), range(157, 263), range(317, 423), range(468, 570))
+        assertEquals(four, found(-36.0, -42.0))
+        assertEquals(four, found(-42.0, -36.0))
+    }
+
+    @Test
+    fun theSmallestQuietBeforeTheSoundsOfAPieceCounts() {
+        fun found(first: Double, second: Double) = found {
+            pause(first)
+            pause(second)
+            loud()
+            pause(-42.0)
+        }
+        assertEquals(listOf(range(117, 223)), found(-36.0, -42.0))
+        assertEquals(listOf(range(117, 223)), found(-42.0, -36.0))
+    }
+
+    @Test
+    fun theSmallestQuietAfterTheSoundsOfAPieceCounts() {
+        fun found(first: Double, second: Double) = found {
+            pause(-42.0)
+            loud()
+            pause(first)
+            pause(second)
+        }
+        assertEquals(listOf(range(57, 163)), found(-42.0, -36.0))
+        assertEquals(listOf(range(57, 163)), found(-36.0, -42.0))
+    }
+
+    @Test
+    fun ofTheQuietOnTheTwoSidesTheQuieterIsTheNoise() {
+        val found = found {
+            pause(-41.0)
+            loud()
+            pause(-39.0)
+            silent()
+            add(100, -30.0)
+        }
+        assertEquals(listOf(range(57, 163), range(269, 370)), found)
+    }
+
+    @Test
+    fun theSmallestNoiseOfAllThePiecesCounts() {
+        val found = found {
+            loud()
+            pause(-36.0)
+            loud()
+            silent()
+            loud()
+            pause(-42.0)
+            loud()
+            silent()
+            add(100, -29.0)
+        }
+        assertEquals(
+            listOf(range(0, 103), range(157, 263), range(307, 413), range(467, 573), range(618, 720)),
+            found,
+        )
+    }
+
+    @Test
+    fun aTakeTrimmedCloseKeepsItsSofterPhrase() {
+        val found = found {
+            add(10, -45.0)
+            loud()
+            add(50, -45.0)
+            add(100, -27.0)
+            add(10, -45.0)
+        }
+        assertEquals(2, found.size)
     }
 
     @Test

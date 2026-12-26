@@ -18,21 +18,24 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.dp
 import com.muffledduck.app.edit.EditKind
 import com.muffledduck.app.edit.FrameRange
 import com.muffledduck.app.record.Recording
 import com.muffledduck.app.tracks.Track
 import com.muffledduck.app.tracks.TracksState
 import com.muffledduck.app.tracks.VolumeState
-import com.muffledduck.app.ui.tracks.previewed
 import com.muffledduck.app.ui.tracks.volumeText
 import com.muffledduck.app.tracks.Shapes
 import com.muffledduck.app.tracks.TICKS_PER_SECOND
 import com.muffledduck.app.tracks.Tool
+import com.muffledduck.app.tracks.ticksAt
 import java.io.File
 import kotlin.math.abs
 import kotlin.math.pow
 import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.rules.Timeout
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -55,6 +58,10 @@ private val THREE = listOf(-10.0, -16.0, -22.0)
 /** The window with the panel of the Volume tool and what is drawn and dragged on the waveform (design 008, part 2). */
 @OptIn(ExperimentalTestApi::class)
 class VolumePanelTest {
+    /** A test of the screen can wait for ever: it fails instead, with where it waited. */
+    @get:Rule
+    val deadline: Timeout = Timeout.seconds(60)
+
     private fun onTheWindow(
         windowWidth: Int = 1000,
         windowHeight: Int = 640,
@@ -247,7 +254,7 @@ class VolumePanelTest {
             text("tracks_info", line)
             disabled("volume_even_out_all")
             enabled("volume_done")
-            tracks.select(FrameRange(7 * RATE, 8 * RATE))
+            tracks.select(FrameRange(RATE, 2 * RATE))
             waitForIdle()
             tapOn(this, "volume_plus")
             assertEquals(listOf(100), gains)
@@ -258,7 +265,7 @@ class VolumePanelTest {
     }
 
     @Test
-    fun withoutASoundItSaysSoAndAPartIsChangedByHand() = handOnlyWorks(emptyList(), NO_SOUND)
+    fun withoutASoundItSaysSoAndAPartIsChangedByHand() = handOnlyWorks(listOf(-60.0), NO_SOUND)
 
     @Test
     fun withOneSoundItSaysSoAndAPartIsChangedByHand() = handOnlyWorks(listOf(-10.0), ONE_SOUND)
@@ -326,18 +333,6 @@ class VolumePanelTest {
         }
     }
 
-    @Test
-    fun aPreviewLeavesASoundWithNoVolumeWithoutOne() {
-        val sounds = listOf(FrameRange(0, RATE), FrameRange(2 * RATE, 3 * RATE))
-        val volume = VolumeState(false, sounds, listOf(-200f, -10f), -10f, 0, 0)
-        val track = Track(1, Recording("s", File("s.wav"), 1, 1000), 48_000, 4 * RATE, 2_400, 1f)
-        val state = TracksState(
-            tracks = listOf(track), currentId = 1, shapes = mapOf(1 to FloatArray(3_000)),
-            selection = FrameRange(0, 3 * RATE), volume = volume,
-        )
-        assertEquals(listOf(-200f, -7f), previewed(state, 3).volume!!.volumes)
-    }
-
     /** The second line of a tool that has no sounds to tell of. */
     private fun textWithoutSounds(unreadable: Boolean, givenUp: Boolean): String {
         val volume = VolumeState(false, emptyList(), emptyList(), null, 0, 0, unreadable, givenUp)
@@ -353,6 +348,151 @@ class VolumePanelTest {
     @Test
     fun aSearchGivenUpIsNotSaidToHaveFoundNoSound() {
         assertEquals("Stop recording to edit.", textWithoutSounds(unreadable = false, givenUp = true))
+    }
+
+    @Test
+    fun aSilentPartCanBeNeitherChangedNorEvenedOut() = onTheWindow { ui ->
+        with(ui) {
+            volumeFromTools(this)
+            tracks.select(FrameRange(7 * RATE, 8 * RATE))
+            waitForIdle()
+            disabled("volume_minus", "volume_plus", "volume_even_out")
+            enabled("tracks_unselect", "volume_done")
+            text("tracks_info", "3 sounds. Tap one, or even out all.")
+            drag({ Offset(across(15 * SECOND / 2, state.view), height / 2f) }, Offset(0f, -60f))
+            assertEquals(emptyList<Int>(), gains)
+        }
+    }
+
+    @Test
+    fun whatCouldNotGoAllTheWayIsNoLongerSaidOnceADragStarts() = onTheWindow(sounds = listOf(-10.0, -10.0, -40.0)) {
+        with(it) {
+            volumeFromTools(this)
+            choose(this, 2)
+            tapOn(this, "volume_even_out")
+            text("tracks_info", "1 sound could not be brought all the way.")
+            drag(inTheThird(), Offset(0f, -30f), then = {})
+            text("tracks_info", "7 dB softer than the shared volume")
+            onNodeWithTag("waveform").performTouchInput { up() }
+        }
+    }
+
+    @Test
+    fun theWaveformFollowsTheDrag() = onTheWindow { ui ->
+        with(ui) {
+            val plain = image("waveform")
+            val color = plain[plain.across(8 * SECOND, state.view).toInt(), plain.height / 2]
+            volumeFromTools(this)
+            choose(this, 2)
+            fun tall() = image("waveform").let { it.tall(it.across(23 * SECOND / 4, state.view).toInt(), color) }
+            val before = tall()
+            drag(inTheThird(), Offset(0f, -60f), then = {})
+            val during = tall()
+            assertTrue("the soft sound grows under the finger: $before $during", during > before * 3 / 2)
+            onNodeWithTag("waveform").performTouchInput { up() }
+            waitForIdle()
+            assertEquals("and is as shown at the release", during, tall())
+        }
+    }
+
+    /** In the middle of the third sound, from 5 s to 6 s. */
+    private fun TracksApp.inTheThird(): TouchInjectionScope.() -> Offset =
+        { Offset(across(11 * SECOND / 2, state.view), height / 2f) }
+
+    // What a drag must not do
+
+    @Test
+    fun aTapInsideTheSelectionIsStillATap() = onTheWindow { ui ->
+        with(ui) {
+            volumeFromTools(this)
+            tracks.select(FrameRange(RATE, 6 * RATE))
+            waitForIdle()
+            onNodeWithTag("waveform").performTouchInput {
+                down(Offset(across(7 * SECOND / 2, state.view), height / 2f))
+                up()
+            }
+            waitForIdle()
+            assertEquals(sounds[1], state.selection)
+        }
+    }
+
+    @Test
+    fun anUpwardDragThatStartsOnAGripMovesTheGripAndNotTheVolume() = onTheWindow { ui ->
+        with(ui) {
+            volumeFromTools(this)
+            choose(this, 1)
+            val part = checkNotNull(state.selection)
+            val end = current.ticksAt(part.end)
+            // The grip is the half disc at the bottom, outside the selection; its inner edge is in it.
+            drag({ Offset(across(end, state.view), height - 16.dp.toPx()) }, Offset(40f, -100f))
+            assertEquals(emptyList<Int>(), gains)
+            assertEquals(part.first, state.selection?.first)
+            assertTrue(checkNotNull(state.selection).end > part.end)
+        }
+    }
+
+    @Test
+    fun closingTheToolDuringADragChangesNothing() = onTheWindow { ui ->
+        with(ui) {
+            volumeFromTools(this)
+            choose(this, 1)
+            drag(inTheSecond(), Offset(0f, -60f), then = {})
+            tracks.closeTool()
+            waitForIdle()
+            onNodeWithTag("waveform").performTouchInput { up() }
+            waitForIdle()
+            assertEquals(emptyList<Int>(), gains)
+        }
+    }
+
+    @Test
+    fun aRotationDuringADragChangesNothing() = onTheWindow { ui ->
+        with(ui) {
+            volumeFromTools(this)
+            choose(this, 1)
+            drag(inTheSecond(), Offset(0f, -60f), then = {})
+            width = 360
+            waitForIdle()
+            assertEquals(emptyList<Int>(), gains)
+            text("volume_value", "0 dB")
+        }
+    }
+
+    // A take during the search (AC22)
+
+    @Test
+    fun aTakeDuringTheSearchNeverSaysThatNoSoundWasFound() = onTheWindow { ui ->
+        with(ui) {
+            engine.held = true
+            volumeFromTools(this)
+            record.record()
+            waitForIdle()
+            text("tracks_info", "Stop recording to edit.")
+            disabled("volume_even_out_all")
+            enabled("volume_done")
+            engine.release()
+            waitForIdle()
+            text("tracks_info", "Stop recording to edit.")
+        }
+    }
+
+    // A sound out of view (AC24)
+
+    @Test
+    fun aSoundChosenWithAnActionIsBroughtIntoView() = onTheWindow { ui ->
+        with(ui) {
+            volumeFromTools(this)
+            tracks.show(FrameRange(0, 2 * SECOND))
+            waitForIdle()
+            act("Choose the next sound")
+            act("Choose the next sound")
+            val part = checkNotNull(state.selection)
+            assertEquals(sounds[1], part)
+            assertTrue(state.view.first <= current.ticksAt(part.first))
+            assertTrue(state.view.end >= current.ticksAt(part.end))
+            act("Choose the sound before")
+            assertTrue(state.view.first <= current.ticksAt(checkNotNull(state.selection).first))
+        }
     }
 
     // Without dragging, with spoken labels alone (AC24)

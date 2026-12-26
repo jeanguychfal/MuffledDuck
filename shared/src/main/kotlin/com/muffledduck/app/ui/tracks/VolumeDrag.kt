@@ -5,11 +5,8 @@ import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.unit.dp
 import com.muffledduck.app.edit.WaveformGeometry
-import com.muffledduck.app.tracks.Gain
-import com.muffledduck.app.tracks.HIGHEST_CHANGE_DB
-import com.muffledduck.app.tracks.LOWEST_CHANGE_DB
-import com.muffledduck.app.tracks.Shapes
 import com.muffledduck.app.tracks.TracksState
+import com.muffledduck.app.tracks.VolumePreview
 import com.muffledduck.app.tracks.ticksAt
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -20,33 +17,13 @@ internal const val NO_VOLUME = -200f
 /** A drag of so much up or down is one dB (design 008). */
 private val DB_STEP = 6.dp
 
-/**
- * [state] as it looks while a finger has moved the volume of the selection by [by] dB: the shape of the track, the
- * number between − and +, and the volumes of the selection and of the sounds inside it, as far as one change goes. The
- * controller knows nothing of it until the release. [state] itself without a drag.
- */
-internal fun previewed(state: TracksState, by: Int?): TracksState {
-    val volume = state.volume
+/** [state] as it looks while a finger moves the volume, with what [preview] says the release will give. */
+internal fun previewed(state: TracksState, preview: VolumePreview?): TracksState {
     val track = state.current
-    val selection = state.selection
-    if (by == null || volume == null || track == null || selection == null) {
+    if (preview == null || track == null || state.volume == null) {
         return state
     }
-    val peaks = state.shapes[track.id] ?: return state
-    val more = by.coerceIn(LOWEST_CHANGE_DB - volume.changedBy, HIGHEST_CHANGE_DB - volume.changedBy)
-    if (more == 0) {
-        return state
-    }
-    val volumes = volume.sounds.zip(volume.volumes) { sound, at ->
-        val inside = sound.first >= selection.first && sound.end <= selection.end
-        if (inside && at > NO_VOLUME) at + more else at
-    }
-    return state.copy(
-        shapes = state.shapes + (track.id to Shapes.louder(peaks, listOf(Gain(selection, more * 100)))),
-        volume = volume.copy(
-            volumes = volumes, changedBy = volume.changedBy + more, selected = volume.selected?.plus(more),
-        ),
-    )
+    return state.copy(shapes = state.shapes + (track.id to preview.shape), volume = preview.volume)
 }
 
 /** Whether a finger that goes down at [x] on the large view of [width] px is inside the selection. */

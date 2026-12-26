@@ -103,7 +103,9 @@ internal fun TracksScreen(context: ToolContext, landscape: Boolean) {
     // By how many dB the volume under the finger is being dragged; the window alone knows.
     var draggedDb by remember { mutableStateOf<Int?>(null) }
     // What is shown: the preview of that drag, over what the controller knows.
-    val state = remember(controlled, draggedDb) { previewed(controlled, draggedDb) }
+    val state = remember(controlled, draggedDb) {
+        previewed(controlled, draggedDb?.let(tracks::previewVolume))
+    }
     // Where the track that is being dragged is shown.
     var dragged by remember { mutableStateOf<Long?>(null) }
     // By how many semitones the notes under the finger are being dragged.

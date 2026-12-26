@@ -142,7 +142,8 @@ internal fun TrackWaveform(
                 .gestures(current, cursor, actions) { down, start, track, at ->
                     val grip = gripAt(start, down.position)
                     val drag = Drag(start, track, at, down, grip)
-                    if (grip == null && start.canChangeVolume && isInSelection(start, down.position.x)) {
+                    val silent = start.volume?.silent == true
+                    if (grip == null && !silent && start.canChangeVolume && isInSelection(start, down.position.x)) {
                         VolumeDrag(drag, down, { previewVolume.value(it) }, { changeVolume.value(it) })
                     } else {
                         drag
@@ -273,7 +274,10 @@ private fun soundActions(
     val track = state.current ?: return emptyList()
     fun action(name: String, find: (Long) -> FrameRange?) = CustomAccessibilityAction(name) {
         if (state.ready) {
-            find(state.selection?.first ?: track.frameAt(cursor.value))?.let { actions.value.select(it) }
+            find(state.selection?.first ?: track.frameAt(cursor.value))?.let { sound ->
+                actions.value.select(sound)
+                bring(state, track, sound, actions.value)
+            }
         }
         state.ready
     }
@@ -284,6 +288,16 @@ private fun soundActions(
         },
         action(before) { from -> volume.sounds.lastOrNull { it.first < from } },
     )
+}
+
+/** Moves the view so that [sound] is in it: in the middle, or from its start if it is longer than the view. */
+private fun bring(state: TracksState, track: Track, sound: FrameRange, actions: Actions) {
+    val first = track.ticksAt(sound.first)
+    val end = track.ticksAt(sound.end)
+    if (first < state.view.first || end > state.view.end) {
+        val middle = (first + end - (state.view.end - state.view.first)) / 2
+        actions.show(Viewport.moveTo(state.view, minOf(first, middle), state.whole))
+    }
 }
 
 /** A dotted line where each copy of the open Repeat tool starts. */

@@ -29,7 +29,8 @@ private const val NOTHING = -200f
  * [changedBy]: the dB of minus, plus and drag since the part was selected. [notAllTheWay]: the sounds that the last
  * Even out could not bring to [shared]. [unreadable]: the file cannot be read, so nothing can be changed.
  * [givenUp]: a take stopped the search, which is made after it: the sounds are not known yet. [selected]: the volume of
- * the selection as one sound; null without a selection or a shared volume, or for a part with no volume.
+ * the selection as one sound; null without a selection or a shared volume, or for a part with no volume. [silent]: the
+ * selection has no volume and none of it has been changed, so there is nothing to change.
  */
 data class VolumeState(
     val finding: Boolean,
@@ -41,7 +42,11 @@ data class VolumeState(
     val unreadable: Boolean = false,
     val givenUp: Boolean = false,
     val selected: Float? = null,
+    val silent: Boolean = false,
 )
+
+/** What a release of a drag would make of the current track: its [shape], and the [volume] of the tool. */
+class VolumePreview(val shape: FloatArray, val volume: VolumeState)
 
 /**
  * Finds the sounds of the current track and changes their volume, or that of the selection (ADR 0017, "The tool"). The
@@ -130,19 +135,51 @@ internal class VolumeTool(
 
     /** [db] more on the selection, as far as one change goes; at 0 dB its edit goes, with its step. */
     fun change(db: Int) {
-        val (_, track, s) = usable() ?: return
-        val range = s.selection ?: return
-        val mine = own ?: Own(VolumeUse(track.id, range, ++uses), track.edits, s.shapes.getValue(track.id), 0)
+        val change = wanted(db) ?: return
+        val mine = change.own
+        uses = mine.use.number
+        mine.db = change.total
+        own = mine
+        put(change.track, mine.edits, mine.peaks, change.gains, mine.use, notAllTheWay = 0)
+    }
+
+    /**
+     * What [change] of [db] would give, worked out the same way; only the sounds that the selection touches are
+     * measured again. Nothing is changed. Null: it would change nothing.
+     */
+    fun preview(db: Int): VolumePreview? {
+        val change = wanted(db) ?: return null
+        val open = opening ?: return null
+        val shown = window.state.volume ?: return null
+        val part = change.own.use.range
+        val after = SoundFinder.changed(now(open, change.track.copy(edits = change.own.edits)), change.gains)
+        val volumes = shown.sounds.zip(shown.volumes) { sound, at ->
+            if (sound.first < part.end && sound.end > part.first) SoundFinder.volume(after, sound) ?: NOTHING else at
+        }
+        val shape = if (change.gains.isEmpty()) change.own.peaks else Shapes.louder(change.own.peaks, change.gains)
+        val selected = if (open.shared != null) SoundFinder.volume(after, part) else null
+        return VolumePreview(
+            shape,
+            shown.copy(volumes = volumes, changedBy = change.total, notAllTheWay = 0, selected = selected),
+        )
+    }
+
+    /** A change of the selection: [own] as it is before it, and [total], its dB after it, with their [gains]. */
+    private class Change(val track: Track, val own: Own, val total: Int, val gains: List<Gain>)
+
+    /** What [db] more on the selection comes to; null: nothing. */
+    private fun wanted(db: Int): Change? {
+        val (_, track, s) = usable() ?: return null
+        val range = s.selection ?: return null
+        val mine = own ?: Own(VolumeUse(track.id, range, uses + 1), track.edits, s.shapes.getValue(track.id), 0)
         // Bounded before it is added: any number can be asked.
         val total = (mine.db + db.coerceIn(LOWEST_CHANGE_DB - HIGHEST_CHANGE_DB, HIGHEST_CHANGE_DB - LOWEST_CHANGE_DB))
             .coerceIn(LOWEST_CHANGE_DB, HIGHEST_CHANGE_DB)
         if (total == mine.db || (total != 0 && !fits(mine.edits, 1))) {
-            return
+            return null
         }
-        mine.db = total
-        own = mine
         val gains = if (total == 0) emptyList() else listOf(Gain(range, total * PER_DB))
-        put(track, mine.edits, mine.peaks, gains, mine.use, notAllTheWay = 0)
+        return Change(track, mine, total, gains)
     }
 
     /**
@@ -254,10 +291,11 @@ internal class VolumeTool(
             VolumeState(finding, emptyList(), emptyList(), null, 0, 0, unreadable, givenUp)
         } else {
             val loudness = now(open, track)
-            val selected = s.selection?.takeIf { open.shared != null }?.let { SoundFinder.volume(loudness, it) }
+            val part = s.selection?.let { SoundFinder.volume(loudness, it) }
             VolumeState(
                 false, open.sounds, volumes(loudness, open.sounds), open.shared, own?.db ?: 0, notAllTheWay,
-                selected = selected,
+                selected = part.takeIf { open.shared != null },
+                silent = s.selection != null && part == null && own == null,
             )
         }
         window.show(s.copy(tool = Tool.Volume, volume = volume))

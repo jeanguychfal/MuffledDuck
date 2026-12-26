@@ -98,7 +98,7 @@ private fun Change(tracks: TracksController, state: TracksState, volume: VolumeS
     val value = volumeValue(volume.changedBy)
     val label = phrase(Phrases.volumeOfPart, value)
     Row(verticalAlignment = Alignment.CenterVertically) {
-        val softer = state.canChangeVolume && volume.changedBy > LOWEST_CHANGE_DB
+        val softer = state.canChangeVolume && !volume.silent && volume.changedBy > LOWEST_CHANGE_DB
         StepButton(Phrases.volumeSofterButton, "volume_minus", plus = false, softer) {
             tracks.changeVolume(-1)
         }
@@ -110,7 +110,7 @@ private fun Change(tracks: TracksController, state: TracksState, volume: VolumeS
             },
             textAlign = TextAlign.Center,
         )
-        val louder = state.canChangeVolume && volume.changedBy < HIGHEST_CHANGE_DB
+        val louder = state.canChangeVolume && !volume.silent && volume.changedBy < HIGHEST_CHANGE_DB
         StepButton(Phrases.volumeLouderButton, "volume_plus", plus = true, louder) {
             tracks.changeVolume(1)
         }
@@ -124,7 +124,7 @@ private fun volumeValue(db: Int): String =
 private fun EvenOut(tracks: TracksController, state: TracksState) {
     val label = phrase(Phrases.volumeEvenOutPart)
     VolumeControl(
-        Phrases.volumeEvenOut, "volume_even_out", state.canEvenOut, tracks::evenOut,
+        Phrases.volumeEvenOut, "volume_even_out", state.canEvenOut && state.volume?.silent != true, tracks::evenOut,
         Modifier.semantics { contentDescription = label },
     )
 }

@@ -192,6 +192,41 @@ class TempoPanelTest {
         }
     }
 
+    // The release can come at any moment of the 100 ms between two steps: nothing more may step after it.
+    @Test
+    fun nothingStepsAfterTheReleaseOfAHeldButton() = onTheWindow { ui ->
+        with(ui) {
+            tracks.openTempo()
+            waitForIdle()
+            val late = mutableListOf<String>()
+            for (offset in 0L until 104L step 8) {
+                val before = current.tempo
+                mainClock.autoAdvance = false
+                onNodeWithTag("tempo_plus").performMouseInput {
+                    moveTo(center)
+                    press()
+                }
+                passes(800)
+                mainClock.advanceTimeBy(offset, ignoreFrameDuration = true)
+                val atTheRelease = current.tempo
+                onNodeWithTag("tempo_plus").performMouseInput { release() }
+                passes(300)
+                mainClock.autoAdvance = true
+                waitForIdle()
+                assertTrue("the button repeated", atTheRelease > before + 10)
+                val after = current.tempo
+                click("tracks_undo")
+                if (after != atTheRelease || current.tempo != before) {
+                    late.add("at $offset ms: $atTheRelease became $after, undo gave ${current.tempo} for $before")
+                    tracks.setTempo(before)
+                    waitForIdle()
+                }
+            }
+            println(late.joinToString("\n"))
+            assertEquals(emptyList<String>(), late)
+        }
+    }
+
     @Test
     fun minusAndPlusStopAtTheLimits() = onTheWindow { ui ->
         with(ui) {

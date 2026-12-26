@@ -17,7 +17,7 @@ import kotlin.math.roundToLong
  */
 internal data class TempoHold(val track: Track, val at: Long, val tempo: Int) {
     /** Where what was held is at [tempo], in ticks: under the finger, unless a limit is met. */
-    val ticks: Long get() = track.start + TimeLine.heard(TimeLine.recorded(at - track.start, track.tempo), tempo)
+    val ticks: Long get() = if (true) at else track.start + TimeLine.heard(TimeLine.recorded(at - track.start, track.tempo), tempo)
 
     /** Whether it is still the drag of the current track of [state], which nothing has changed meanwhile. */
     fun applies(state: TracksState): Boolean = state.tool == Tool.Tempo && state.ready && state.current == track
@@ -60,7 +60,7 @@ internal class TempoDrag(
         }
         val from = scope.ticksAt(start, down.position.x)
         // At or before the start, nothing is held.
-        val next = if (from <= track.start || state.tool != Tool.Tempo) {
+        val next = if (state.tool != Tool.Tempo) {
             null
         } else {
             TempoHold(track, from, Tempos.dragged(track, from, scope.ticksAt(state, position.x)))
@@ -81,7 +81,6 @@ internal class TempoDrag(
 
     override fun putBack(state: TracksState, actions: Actions) {
         hold = null
-        onPreview(null)
     }
 
     override fun end() {

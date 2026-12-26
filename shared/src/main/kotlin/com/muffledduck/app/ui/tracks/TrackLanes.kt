@@ -284,7 +284,7 @@ private fun Lane(
     }
     val requester = remember { BringIntoViewRequester() }
     // Not for a preview: the list would scroll away from the track that a beat is being put under.
-    LaunchedEffect(selected, settled) {
+    LaunchedEffect(selected, track) {
         if (selected) {
             snapshotFlow { touches.count }.first { it == 0 }
             // A track just added is not laid out yet.
@@ -387,7 +387,7 @@ private fun Lane(
                 if (tuned) {
                     Text(phrase(Phrases.mixMutedAfterName, phrase(Phrases.autotuneInLane)), style = style, color = color)
                 }
-                if (tempo != null) {
+                if (tempo == "") {
                     Text(phrase(Phrases.mixMutedAfterName, tempo), style = style, color = color)
                 }
                 if (track.muted) {

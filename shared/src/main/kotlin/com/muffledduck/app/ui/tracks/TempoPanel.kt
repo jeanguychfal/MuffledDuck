@@ -148,7 +148,7 @@ private fun TempoSlider(tracks: TracksController, state: TracksState, track: Tra
     Slider(
         value = track.tempo.toFloat() / PERCENT,
         onValueChange = {
-            tracks.setTempo(it.roundToInt() * PERCENT, use.goesOn)
+            tracks.setTempo(it.roundToInt() * PERCENT, false)
             use.goesOn = true
         },
         onValueChangeFinished = { use.goesOn = false },

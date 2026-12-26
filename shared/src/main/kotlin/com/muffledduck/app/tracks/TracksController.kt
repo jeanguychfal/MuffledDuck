@@ -28,7 +28,7 @@ private const val HIGHEST_DB = 12
  * [scope] is a main-thread scope. Outcomes for a window closed meanwhile are recognized by a number and ignored.
  * With [projects], the window can be saved as a project and a project opened (ADR 0015): the safety copy follows each
  * change, and closing asks when something would be lost. While it saves, nothing else is accepted. [ProjectSession]
- * holds that part. One tool is open at a time; Repeat and Volume have each a class of its own, which sees the
+ * holds that part. One tool is open at a time; Repeat, Volume and Tempo have each a class of its own, which sees the
  * window as a [ToolWindow] (ADR 0016). A command that the open tool does not go with closes it first, then does its work.
  * A take blocks the window ([setBlocked]): it keeps everything. [previewFile] holds what is heard; null: only a
  * recording itself can be played. [pitchEngine] finds the notes of a recording on [workDispatcher], once for each
@@ -117,6 +117,12 @@ class TracksController(
                 _state.value = s.copy(
                     playing = false, problem = problem ?: s.problem, savedAs = s.savedAs.takeIf { problem == null },
                 )
+            }
+
+            override fun onPreparing(percent: Int?) {
+                if (_state.value.preparing != percent) {
+                    _state.value = _state.value.copy(preparing = percent)
+                }
             }
 
             override fun onTurnedDown(db: Int) {
@@ -209,6 +215,8 @@ class TracksController(
     private val repeatTool = RepeatTool(toolWindow)
 
     private val volumeTool = VolumeTool(toolWindow, engine, scope, engineDispatcher, postToMain, log)
+
+    private val tempoTool = TempoTool(toolWindow)
 
     private val project =
         ProjectSession(projects, window, engine, history, scope, engineDispatcher, postToMain, log)
@@ -468,7 +476,7 @@ class TracksController(
 
     /** [range], in frames of the current track, is already within the rules of Selections. */
     fun select(range: FrameRange) {
-        val s = ready() ?: return
+        val s = ready()?.takeUnless { it.tool == Tool.Tempo } ?: return
         val track = s.current ?: return
         if (range.first < 0 || range.end > track.numFrames || range.end - range.first < track.minFrames) {
             return
@@ -723,6 +731,38 @@ class TracksController(
         volumeTool.open()
     }
 
+    /** Opens the Tempo tool on the current track, without a selection. See [TracksState.canTempo]. */
+    fun openTempo() {
+        if (ready()?.canTempo != true) {
+            return
+        }
+        endToolForEdit()
+        _state.value = cleared(_state.value)
+        tempoTool.open()
+        // Without the selection, the whole sound is heard.
+        playChanged()
+    }
+
+    /**
+     * The tempo of the current track, with the Tempo tool: a typed value, the end of a drag, the slider. [goesOn]: the
+     * slider is still held, and this joins the step of its first value. See [TempoTool.set].
+     */
+    fun setTempo(tempo: Int, goesOn: Boolean = false) {
+        val s = ready() ?: return
+        val id = s.currentId ?: return
+        if (!goesOn) {
+            press++
+        }
+        tempoTool.set(tempo, TempoUse(id, press))
+    }
+
+    /** Minus and plus, with the Tempo tool: [by] hundredths of a percent more. [goesOn]: as in [nudge]. */
+    fun changeTempo(by: Int, goesOn: Boolean) {
+        val tempo = ready()?.current?.tempo ?: return
+        // Bounded before it is added: any number can be asked.
+        setTempo(tempo + by.coerceIn(-FASTEST_TEMPO, FASTEST_TEMPO), goesOn)
+    }
+
     /** [db] more on the selection, with the Volume tool: minus, plus, and the end of a drag. */
     fun changeVolume(db: Int) {
         if (ready()?.tool == Tool.Volume) {
@@ -757,7 +797,8 @@ class TracksController(
             }
             Tool.Autotune -> closeAutotune()
             Tool.Volume -> volumeTool.close()
-            Tool.Tempo, null -> Unit
+            Tool.Tempo -> tempoTool.close()
+            null -> Unit
         }
     }
 
@@ -926,10 +967,13 @@ class TracksController(
         publish(next.copy(shapes = shapes, selection = selection, view = view))
     }
 
-    /** For a command that neither Repeat nor Volume goes with: an edit, an autotune, a track added or removed. */
+    /** For a command that no tool goes with: an edit, an autotune, a track added or removed. */
     private fun endToolForEdit() {
         endRepeat()
         endVolume()
+        if (_state.value.tool == Tool.Tempo) {
+            tempoTool.close()
+        }
     }
 
     private fun endVolume() {
@@ -1068,7 +1112,7 @@ class TracksController(
     private fun tune(change: (Autotune) -> Autotune) {
         val id = _state.value.currentId ?: return
         if (ready() != null) {
-            endVolume()
+            endToolForEdit()
         }
         alter(id) { track -> track.autotune?.let { track.copy(autotune = change(it)) } ?: track }
     }
@@ -1357,7 +1401,9 @@ class TracksController(
         } == true
         var view = if (anEdit) viewOf(s, whole) else Viewport.moveTo(s.view, s.view.first, whole)
         view = showing(view, current, whole)
-        step.selection?.let {
+        // With the Tempo tool there is no selection, also not that of a step.
+        val selection = step.selection.takeUnless { s.tool == Tool.Tempo }
+        selection?.let {
             _cursor.value = timeOf(current, it.first)
             view = Viewport.showing(view, _cursor.value, whole)
         }
@@ -1367,7 +1413,7 @@ class TracksController(
                 tracks = step.tracks,
                 projectSounds = project.sounds,
                 currentId = current.id,
-                selection = step.selection,
+                selection = selection,
                 shapes = peaks,
                 view = view,
                 undoable = !history.isEmpty,
@@ -1384,9 +1430,10 @@ class TracksController(
     private fun follow(ticks: Long) {
         val s = _state.value
         val leaves = s.playing && _cursor.value in s.view.first..s.view.end
-        _cursor.value = ticks
+        // The sound still heard can be longer than the time line became.
+        _cursor.value = ticks.coerceIn(0, s.whole)
         if (leaves) {
-            val view = Viewport.following(s.view, ticks, s.whole)
+            val view = Viewport.following(s.view, _cursor.value, s.whole)
             if (view != s.view) {
                 _state.value = s.copy(view = view)
             }

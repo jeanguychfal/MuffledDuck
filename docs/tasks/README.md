@@ -94,7 +94,7 @@ Kept by the Production Manager. Status: `Waiting` · `Todo` · `Ready` · `In pr
 | [008-08](008-sound-tools/08-volume-layer.md) | 008-sound-tools | The Volume edit and the loudness of a sound | 008-01 | Merged | `task/008-sound-tools-08` |
 | [008-09](008-sound-tools/09-volume-data.md) | 008-sound-tools | Volume as data, the sound finder, project file version 4 | 008-05 | Merged | `task/008-sound-tools-09` |
 | [008-10](008-sound-tools/10-volume-bridge.md) | 008-sound-tools | Volume with the real library | 008-08, 008-09 | Ready | `task/008-sound-tools-10` |
-| [008-11](008-sound-tools/11-volume-tool.md) | 008-sound-tools | The Volume tool | 008-09 | Ready | `task/008-sound-tools-11` |
+| [008-11](008-sound-tools/11-volume-tool.md) | 008-sound-tools | The Volume tool | 008-09 | In progress | `task/008-sound-tools-11` |
 | [008-12](008-sound-tools/12-volume-window.md) | 008-sound-tools | The window: Volume | 008-11 | Waiting | `task/008-sound-tools-12` |
 | [008-20](008-sound-tools/20-save-turned-down.md) | 008-sound-tools | Save this sound turned down when it is too loud | 008-10, 008-12 | Waiting | `task/008-sound-tools-20` |
 | [008-13](008-sound-tools/13-volume-both-apps.md) | 008-sound-tools | Volume complete in both apps | 008-20 | Waiting | `task/008-sound-tools-13` |
@@ -105,7 +105,7 @@ Kept by the Production Manager. Status: `Waiting` · `Todo` · `Ready` · `In pr
 | [008-21](008-sound-tools/21-splice-search.md) | 008-sound-tools | Splices prepared before play | 008-16, 008-17 | Waiting | `task/008-sound-tools-21` |
 | [008-19](008-sound-tools/19-tempo-both-apps.md) | 008-sound-tools | Tempo complete in both apps | 008-16, 008-18, 008-21 | Waiting | `task/008-sound-tools-19` |
 | [008-22](../adr/0016-sound-tools.md#tasks) | 008-sound-tools | Plans on 4 threads, only if eight tracks need more than 20 s | 008-19 | Waiting | |
-| [008-24](008-sound-tools/24-beat-bridge.md) | 008-sound-tools | The beats with the real library | 008-23 | In progress | `task/008-sound-tools-24` |
+| [008-24](008-sound-tools/24-beat-bridge.md) | 008-sound-tools | The beats with the real library | 008-23 | In review | `task/008-sound-tools-24` |
 | [008-25](008-sound-tools/25-match-tool.md) | 008-sound-tools | The Match tool | 008-24 | Waiting | `task/008-sound-tools-25` |
 | [008-26](008-sound-tools/26-match-window.md) | 008-sound-tools | The window: Match | 008-25 | Waiting | `task/008-sound-tools-26` |
 | [008-27](008-sound-tools/27-beat-lines.md) | 008-sound-tools | The window: beat lines | 008-26 | Waiting | `task/008-sound-tools-27` |

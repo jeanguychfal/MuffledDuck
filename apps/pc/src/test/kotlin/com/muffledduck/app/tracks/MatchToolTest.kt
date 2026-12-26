@@ -556,6 +556,11 @@ class MatchToolTest {
         setTempo(sax, 9_000)
         tracks.closeTool()
         engine.plannings.clear()
+        // A track that is not searched yet.
+        tracks.openPicker()
+        tracks.toggle(recording(DRUMS))
+        tracks.addPicked()
+        run()
         worker.held = true
         openTempo()
         pass(1_000)
@@ -1052,6 +1057,11 @@ class MatchToolTest {
         tracks.setReference(sax)
         tap()
         assertEquals(TracksProblem.SoundGone(SAX), state.problem)
+        assertEquals(
+            "nothing is said of its beat",
+            MatchSaid.Done(emptyList(), null, emptyList(), emptyList(), emptyList()),
+            match.said,
+        )
         assertEquals(sax, match.reference)
         assertEquals(10_000, track(drums).tempo)
         assertTrue(beats.matches.isEmpty())

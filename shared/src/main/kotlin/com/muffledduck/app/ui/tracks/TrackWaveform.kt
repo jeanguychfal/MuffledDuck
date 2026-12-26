@@ -119,10 +119,12 @@ internal fun TrackWaveform(
     held: Long? = null,
     onTempoDrag: (TempoHold?) -> Unit = {},
     onTempoChange: (Int) -> Unit = {},
+    onHoldView: (Boolean) -> Unit = {},
 ) {
     val current = rememberUpdatedState(real)
     val previewTempo = rememberUpdatedState(onTempoDrag)
     val changeTempo = rememberUpdatedState(onTempoChange)
+    val holdView = rememberUpdatedState(onHoldView)
     val previewVolume = rememberUpdatedState(onVolumeDrag)
     val changeVolume = rememberUpdatedState(onVolumeChange)
     val actions = rememberUpdatedState(Actions(onTap, onSelect, onRemoveSelection, onShow))
@@ -149,13 +151,17 @@ internal fun TrackWaveform(
         Box(
             Modifier.fillMaxWidth().weight(1f)
                 .gestures(current, cursor, actions) { down, start, track, at ->
+                    val hold: (Boolean) -> Unit = { holdView.value(it) }
                     if (start.tool == Tool.Tempo) {
-                        return@gestures TempoDrag(start, track, down, { previewTempo.value(it) }, { changeTempo.value(it) })
+                        val tempo = TempoDrag(start, track, down, { previewTempo.value(it) }, { changeTempo.value(it) })
+                        return@gestures HoldingView(tempo, hold)
                     }
                     val grip = gripAt(start, down.position)
                     val drag = Drag(start, track, at, down, grip)
                     if (grip == null && start.canChangeVolume && isInSelection(start, down.position.x)) {
-                        VolumeDrag(drag, down, { previewVolume.value(it) }, { changeVolume.value(it) })
+                        HoldingView(VolumeDrag(drag, down, { previewVolume.value(it) }, { changeVolume.value(it) }), hold)
+                    } else if (start.tool == Tool.Volume) {
+                        HoldingView(drag, hold)
                     } else {
                         drag
                     }
@@ -189,6 +195,18 @@ internal fun TrackWaveform(
             }
             Spoken(state, cursor, actions, first = soundActions(state, cursor, actions))
         }
+    }
+}
+
+/** [drag], during which the view is held still: [onHold] with true from the finger going down to its end. */
+private class HoldingView(private val drag: FingerDrag, private val onHold: (Boolean) -> Unit) : FingerDrag by drag {
+    init {
+        onHold(true)
+    }
+
+    override fun end() {
+        drag.end()
+        onHold(false)
     }
 }
 

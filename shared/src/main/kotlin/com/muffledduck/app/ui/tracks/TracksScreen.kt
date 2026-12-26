@@ -685,6 +685,7 @@ private fun LargeView(
             held = held,
             onTempoDrag = onTempo,
             onTempoChange = { tracks.setTempo(it) },
+            onHoldView = tracks::holdView,
         )
     }
 }

@@ -524,6 +524,61 @@ class TempoPanelTest {
         }
     }
 
+    // Playing, the view turns its pages; not under a finger that drags, or the release would give another tempo.
+    @Test
+    fun theViewTurnsNoPageUnderAFingerThatDragsTheTempo() = onTwoTracks(seconds = 8) { ui ->
+        with(ui) {
+            playFromThreeSeconds(this)
+            drag(this, 6, 7, then = {})
+            onNodeWithTag("tempo_value").assertTextEquals("80%")
+            playOnBySixSeconds(this)
+            assertEquals(FrameRange(0, 8 * SECOND), state.view)
+            onNodeWithTag("waveform").performTouchInput { up() }
+            waitForIdle()
+            assertEquals("what was previewed", 8_000, current.tempo)
+            assertEquals("it follows again", 8 * SECOND, state.view.first)
+        }
+    }
+
+    @Test
+    fun theViewTurnsNoPageUnderAFingerThatDragsWithTheVolumeTool() = onTwoTracks(seconds = 8) { ui ->
+        with(ui) {
+            tracks.closeTool()
+            tracks.openVolume()
+            // From 3 s to 11.5 s of the time line: all of it plays.
+            tracks.select(FrameRange(48_000, 456_000))
+            waitForIdle()
+            assertEquals(Tool.Volume, state.tool)
+            playFromThreeSeconds(this)
+            onNodeWithTag("waveform").performTouchInput {
+                down(Offset(positionIn(this, 5), centerY))
+                moveBy(Offset(0f, -50f))
+                moveBy(Offset(0f, -50f))
+            }
+            playOnBySixSeconds(this)
+            assertEquals(FrameRange(0, 8 * SECOND), state.view)
+            onNodeWithTag("waveform").performTouchInput { up() }
+            waitForIdle()
+            assertEquals("it follows again", 8 * SECOND, state.view.first)
+        }
+    }
+
+    private fun TracksApp.playFromThreeSeconds(ui: DesktopComposeUiTest) = with(ui) {
+        // With the Volume tool the selection has put the cursor there.
+        if (state.tool != Tool.Volume) {
+            tracks.tap(3 * SECOND)
+        }
+        tracks.play()
+        waitFor("the sound plays") { state.playing && app.player.playing }
+    }
+
+    /** The cursor goes on to 9 s, beyond a view of 8 s. The player reports its place in real time. */
+    private fun TracksApp.playOnBySixSeconds(ui: DesktopComposeUiTest) = with(ui) {
+        app.player.positionMs += 6_000
+        waitFor("the cursor follows the sound") { tracks.cursor.value >= 9 * SECOND }
+        waitForIdle()
+    }
+
     @Test
     fun aDragToTheStartOfTheTrackGivesTheFastest() = onTwoTracks { ui ->
         with(ui) {

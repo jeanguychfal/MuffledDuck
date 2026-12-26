@@ -485,6 +485,29 @@ class TracksTest {
         assertEquals(2L * TICKS_PER_SECOND, tracks.cursor.value)
     }
 
+    /** 008, AC37. The screen tests of the PC cannot take a touch away. */
+    @Test
+    fun aCancelledDragOfTheTempoSetsNothingAndAFinishedOneDoes() {
+        show()
+        ui { tracks.openTempo() }
+        touch {
+            down(at(5 * RATE))
+            moveTo(at(8 * RATE))
+        }
+        compose.onNodeWithTag("tempo_value").assertTextEquals("70%")
+        touch { cancel() }
+        compose.onNodeWithTag("tempo_value").assertTextEquals("100%")
+        assertEquals(10_000, state.current!!.tempo)
+        assertFalse(state.undoable)
+        touch {
+            down(at(5 * RATE))
+            moveTo(at(4 * RATE))
+            up()
+        }
+        assertEquals(12_500.0, state.current!!.tempo.toDouble(), 100.0)
+        assertNull(state.selection)
+    }
+
     @Test
     fun aCancelledTouchOnTheNavigatorLeavesTheView() {
         show()

@@ -10,6 +10,7 @@ import com.muffledduck.app.fakes.FakeFilePlayer
 import com.muffledduck.app.fakes.FakeRecordingSharer
 import com.muffledduck.app.fakes.FakeToneEngine
 import com.muffledduck.app.fakes.FakeTunerEngine
+import com.muffledduck.app.tracks.Shapes
 import com.muffledduck.app.tracks.NativePitchEngine
 import com.muffledduck.app.record.Recording
 import com.muffledduck.app.tracks.MusicalKey
@@ -433,6 +434,32 @@ class NativeProjectsTest {
         assertEquals(-5, tracks.state.value.current!!.levelDb)
         assertEquals(1, tracks.state.value.current!!.edits.size)
         assertArrayEquals(before, export("undone"))
+    }
+
+    @Test
+    fun theWaveformAfterASaveTurnedDownIsThatOfTheProjectOpenedAgain() {
+        floatRecording("loud", 48_000, 48_000, 3.0f)
+        start()
+        add(listOf("loud"))
+        saveFirst("Jam")
+        edit(tracks.state.value.tracks.single(), EditKind.FadeIn, 0, 9_600)
+        tracks.saveSound(true, "")
+        scope.runCurrent()
+        assertNull(tracks.state.value.problem)
+        assertEquals(10, tracks.state.value.raisedByDb)
+        fun shown(): Pair<FloatArray, Float> = tracks.state.value.let {
+            val shape = it.shapes.getValue(it.current!!.id)
+            shape to Shapes.scale(it.current!!, shape)
+        }
+        val (shape, scale) = shown()
+
+        start()
+        tracks.openProject("Jam")
+        scope.runCurrent()
+        val (again, scaleAgain) = shown()
+        assertArrayEquals(again, shape, 0f)
+        // The project file has the scale to a thousandth.
+        assertEquals(scaleAgain, scale, 0.001f)
     }
 
     /** A mono 32-bit float WAV that holds [level] throughout. */

@@ -13,6 +13,7 @@ import com.muffledduck.app.record.Recording
 import com.muffledduck.app.record.RecordingNames
 import java.io.File
 import java.util.Locale
+import kotlin.math.pow
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -397,13 +398,19 @@ internal class ProjectSession(
                     }
                 }
             }
+            // A sound that was turned down is lower than the shape in memory: its own is read.
+            val lowered = written?.takeIf { raised > 0 }?.let { sound ->
+                (result.outcome as? SaveOutcome.Saved)?.let { saved ->
+                    engine.read(saved.sounds[request.sounds.indexOf(sound)].file, emptyList())?.peaks
+                }
+            }
             // The message names the sound that the user knows, not the copy that was to be.
             val outcome = worked?.takeIf { gone }?.let { SaveOutcome.SoundGone(it.track.recording.name) }
                 ?: result.outcome
             postToMain {
                 result.projects?.let(files.onList)
                 if (mine == window.number) {
-                    saved(request, outcome, step, raised)
+                    saved(request, outcome, step, raised, lowered)
                 }
             }
         }
@@ -443,7 +450,13 @@ internal class ProjectSession(
             Written.NotWritten, Written.Abandoned -> Made.NotWritten
         }
 
-    private fun saved(request: SaveRequest, outcome: SaveOutcome, step: Step?, raisedByDb: Int) {
+    private fun saved(
+        request: SaveRequest,
+        outcome: SaveOutcome,
+        step: Step?,
+        raisedByDb: Int,
+        lowered: FloatArray?,
+    ) {
         val then = after
         after = null
         val s = window.state.copy(saving = false, savingPercent = null)
@@ -475,7 +488,8 @@ internal class ProjectSession(
         val followed = moved.files.mapNotNull { (from, to) -> s.pitchMaps[from]?.let { to.file to it } }
         val rewritten = step?.let { made -> moved.tracks.first { it.id == made.trackId }.recording.file }
         val maps = s.pitchMaps + followed
-        val written = step?.let { builtIn(next, it) } ?: next
+        val built = step?.let { builtIn(next, it) } ?: next
+        val written = if (step != null && raisedByDb > 0) turnedDown(built, step.trackId, raisedByDb, lowered) else built
         window.saved(
             written.copy(pitchMaps = rewritten?.let { maps - it } ?: maps), moved.files, rewritten = step?.trackId,
         )
@@ -487,6 +501,17 @@ internal class ProjectSession(
                 window.state = window.state.copy(savedAs = next.savedAs, problem = next.problem)
             }
         }
+    }
+
+    /**
+     * [next] with the shape of the track [id], whose sound was written [db] lower: that [read] of the file, or if it
+     * could not be read, the one in memory made as much lower.
+     */
+    private fun turnedDown(next: TracksState, id: Int, db: Int, read: FloatArray?): TracksState {
+        val factor = 10f.pow(-db / 20f)
+        val peaks = read ?: next.shapes[id]?.let { former -> FloatArray(former.size) { former[it] * factor } }
+            ?: return next
+        return next.copy(shapes = next.shapes + (id to peaks))
     }
 
     /**

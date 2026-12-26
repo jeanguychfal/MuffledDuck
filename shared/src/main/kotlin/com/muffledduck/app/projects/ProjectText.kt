@@ -5,6 +5,7 @@ import com.muffledduck.app.edit.FrameRange
 import com.muffledduck.app.settings.Settings
 import com.muffledduck.app.tracks.Autotune
 import com.muffledduck.app.tracks.Edit
+import com.muffledduck.app.tracks.FASTEST_TEMPO
 import com.muffledduck.app.tracks.Gain
 import com.muffledduck.app.tracks.MAX_COPIES
 import com.muffledduck.app.tracks.MAX_EDITS
@@ -12,6 +13,8 @@ import com.muffledduck.app.tracks.MAX_FIXES
 import com.muffledduck.app.tracks.MAX_GAINS
 import com.muffledduck.app.tracks.MusicalKey
 import com.muffledduck.app.tracks.NoteFix
+import com.muffledduck.app.tracks.SAME_TEMPO
+import com.muffledduck.app.tracks.SLOWEST_TEMPO
 import com.muffledduck.app.tracks.TimeLine
 import java.nio.ByteBuffer
 import java.nio.charset.CharacterCodingException
@@ -33,7 +36,8 @@ sealed interface ReadText {
 /**
  * The text of the project file, of the safety copy and of the journal of a save (ADR 0015): lines of "key=value" in
  * UTF-8, in sections, ended by "end". What is read is untrusted. Pure, any thread. A file is of the lowest version
- * that holds what is in it (ADR 0016): 4 with a Volume, else 3 with a Repeat, else 2 with an autotune, else 1.
+ * that holds what is in it (ADR 0016): 5 with a tempo, else 4 with a Volume, else 3 with a Repeat, else 2 with an
+ * autotune, else 1.
  *
  * Writing checks nothing: a document past a limit is written, and read as damaged.
  */
@@ -42,11 +46,12 @@ object ProjectText {
     const val MAX_BYTES = 8_000_000
     private const val EARLIER_MAX_BYTES = 4_000_000
 
-    /** A file without autotune, Repeat nor Volume is of [PLAIN], which a version of the app without them reads. */
+    /** A file without autotune, Repeat, Volume nor tempo is of [PLAIN], which a version of the app without them reads. */
     private const val PLAIN = 1L
     private const val TUNED = 2L
     private const val REPEATED = 3L
     private const val VOLUMES = 4L
+    private const val STRETCHED = 5L
     private const val PROJECT = "MuffledDuck project"
     private const val UNSAVED = "MuffledDuck unsaved work"
     private const val JOURNAL = "MuffledDuck journal"
@@ -79,6 +84,8 @@ object ProjectText {
      */
     private const val MAX_LINES = 1 + 4 + MAX_SOUNDS * 5 + MAX_TRACKS * TRACK_LINES + MAX_LEFTOVERS * 4 + 1
     private const val MAX_TUNED_LINES = MAX_LINES + MAX_TRACKS * AUTOTUNE_LINES
+    /** With the tempo of each track. */
+    private const val MAX_STRETCHED_LINES = MAX_TUNED_LINES + MAX_TRACKS
     private const val ORIGINAL = "original"
     private const val MAJOR = "major"
     private const val MINOR = "minor"
@@ -87,6 +94,7 @@ object ProjectText {
     private const val LONGEST_SECONDS = 31 * 60L
     private val rates = 8_000L..192_000L
     private val levels = -30L..12L
+    private val tempos = SLOWEST_TEMPO.toLong()..FASTEST_TEMPO.toLong()
     private val gainLimits = -3000L..1800L
 
     private val kinds = mapOf(
@@ -139,6 +147,9 @@ object ProjectText {
             for (edit in track.edits) {
                 text.edit(edit)
             }
+            if (track.tempo != SAME_TEMPO) {
+                text.value("tempo", track.tempo)
+            }
             track.autotune?.let { text.autotune(it) }
         }
         text.files(document.leftovers)
@@ -148,13 +159,12 @@ object ProjectText {
 
     fun read(bytes: ByteArray, kind: TextKind): ReadText =
         try {
-            val content = sections(bytes, if (kind == TextKind.Unsaved) UNSAVED else PROJECT, VOLUMES)
+            val content = sections(bytes, if (kind == TextKind.Unsaved) UNSAVED else PROJECT, STRETCHED)
             if (content == null) {
                 ReadText.Newer
             } else {
                 val (version, sections) = content
-                val tuned = version >= TUNED
-                ReadText.Read(document(sections, kind, version), ignored(sections, kind, tuned))
+                ReadText.Read(document(sections, kind, version), ignored(sections, kind, version))
             }
         } catch (e: Damage) {
             ReadText.Damaged(e.why)
@@ -208,6 +218,7 @@ object ProjectText {
     }
 
     private fun version(document: ProjectDocument): Long = when {
+        document.tracks.any { it.tempo != SAME_TEMPO } -> STRETCHED
         document.has(EditKind.Volume) -> VOLUMES
         document.has(EditKind.Repeat) -> REPEATED
         document.tracks.any { it.autotune != null } -> TUNED
@@ -346,7 +357,11 @@ object ProjectText {
             return null
         }
         check(version >= VOLUMES || bytes.size <= EARLIER_MAX_BYTES) { "more than $EARLIER_MAX_BYTES bytes" }
-        val most = if (version >= TUNED) MAX_TUNED_LINES else MAX_LINES
+        val most = when {
+            version >= STRETCHED -> MAX_STRETCHED_LINES
+            version >= TUNED -> MAX_TUNED_LINES
+            else -> MAX_LINES
+        }
         check(content.count { it == '\n' } <= most) { "more than $most lines" }
         val lines = content.split('\n').map { it.removeSuffix("\r") }
         // After the split, a file that ends its last line has one empty string more.
@@ -388,7 +403,7 @@ object ProjectText {
     }
 
     /** The unknown lines of the known sections, and the unknown sections. */
-    private fun ignored(sections: List<Section>, kind: TextKind, tuned: Boolean): Int {
+    private fun ignored(sections: List<Section>, kind: TextKind, version: Long): Int {
         val unsaved = kind == TextKind.Unsaved
         val top = setOf("version", "work", "revision", "saved")
         val sound = setOf("name", "file")
@@ -397,7 +412,8 @@ object ProjectText {
             null to if (unsaved) top + "project" else top,
             SOUND to if (unsaved) sound + "in" else sound + made,
             TRACK to setOf("sound", "rate", "frames", "scale", "start", "level", "muted", "edit") +
-                if (tuned) setOf("autotune", "key", "strength", "a4", "fix") else emptySet(),
+                (if (version >= TUNED) setOf("autotune", "key", "strength", "a4", "fix") else emptySet()) +
+                if (version >= STRETCHED) setOf("tempo") else emptySet(),
             LEFTOVER to setOf("file", "bytes", "modified"),
         )
         return sections.sumOf { section -> known[section.name]?.let { section.others(it) } ?: 1 }
@@ -446,6 +462,8 @@ object ProjectText {
             check(gains <= MAX_GAINS) { "more than $MAX_GAINS gains" }
             edit
         }
+        val tempo = if (version >= STRETCHED) tempo(section) else SAME_TEMPO
+        check(TimeLine.heard(length, tempo) <= LONGEST_SECONDS * rate) { "the tempo makes the sound too long" }
         return SavedTrack(
             sound = section.number("sound", 1L..sounds).toInt() - 1,
             sampleRate = rate.toInt(),
@@ -456,7 +474,16 @@ object ProjectText {
             levelDb = section.number("level", levels).toInt(),
             muted = muted == "yes",
             autotune = if (version >= TUNED) autotune(section, frames) else null,
+            tempo = tempo,
         )
+    }
+
+    /** Without the line, that of the recording, which is never written. */
+    private fun tempo(section: Section): Int {
+        val written = section.optional("tempo") ?: return SAME_TEMPO
+        val tempo = number("tempo", written, tempos).toInt()
+        check(tempo != SAME_TEMPO) { "a tempo of 100%" }
+        return tempo
     }
 
     /** Null: the track never had one. A fix is in the recording of [frames] frames. */

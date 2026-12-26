@@ -33,6 +33,7 @@ internal class ProjectWork(private val projects: File?) {
         val levelDb: Int,
         val muted: Boolean,
         val autotune: Autotune?,
+        val tempo: Int,
     )
 
     /** What the last [request] was made of, until [afterSave]. */
@@ -189,9 +190,9 @@ internal class ProjectWork(private val projects: File?) {
         val saved = tracks.map { track ->
             if (written != null && track.id == of) {
                 val frames = requireNotNull(lengthAfter(track.recordedFrames, track.edits)) { "an edit is out" }
-                // What of its autotune is not in the written sound: see NoteRules.kept.
-                saved(track.copy(autotune = kept), entries.indexOf(written))
-                    .copy(recordedFrames = frames, edits = emptyList())
+                // The written sound has the tempo too. What of its autotune is not in it: see NoteRules.kept.
+                saved(track.copy(autotune = kept, tempo = SAME_TEMPO), entries.indexOf(written))
+                    .copy(recordedFrames = TimeLine.heard(frames, track.tempo), edits = emptyList())
             } else {
                 saved(track, indexes.getValue(track.recording.file))
             }
@@ -245,7 +246,7 @@ internal class ProjectWork(private val projects: File?) {
                 val saved = document.tracks[made.tracks.indexOf(track)]
                 track.copy(
                     recording = new, recordedFrames = saved.recordedFrames, edits = emptyList(),
-                    numFrames = saved.recordedFrames, autotune = saved.autotune,
+                    numFrames = saved.recordedFrames, autotune = saved.autotune, tempo = saved.tempo,
                 )
             } else {
                 files[track.recording.file]?.let { track.copy(recording = it) } ?: track
@@ -258,6 +259,7 @@ internal class ProjectWork(private val projects: File?) {
     private fun written(file: File, track: SavedTrack): Written =
         Written(
             file.path.lowercase(Locale.ROOT), track.edits, track.start, track.levelDb, track.muted, track.autotune,
+            track.tempo,
         )
 
     private fun saved(track: Track, sound: Int): SavedTrack =
@@ -265,6 +267,7 @@ internal class ProjectWork(private val projects: File?) {
             sound, track.sampleRate, track.recordedFrames,
             (track.scale * 1000).roundToInt().coerceIn(1, LARGEST_SCALE),
             track.edits, track.start, track.levelDb, track.muted, track.autotune?.let(ProjectText::held),
+            track.tempo,
         )
 
     /** The name of the project whose folder has [file]; null: it is in none. */

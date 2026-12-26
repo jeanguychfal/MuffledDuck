@@ -210,15 +210,15 @@ data class TracksState(
     val canSaveAs: Boolean get() = ready && project != null && picked == null
 
     /**
-     * *Save this sound*: the window has a project, and the current track has edits or an autotune that changes its
-     * sound. Not with an autotune that is on and whose notes are not found: the sound would be written without it.
+     * *Save this sound*: the window has a project, and the current track has edits, a tempo or an autotune that
+     * changes its sound. Not with an autotune that is on and whose notes are not found: the sound would be written without it.
      */
     val canSaveSound: Boolean
         get() {
             val track = current ?: return false
             val map = pitchMaps.of(track)
             return ready && project != null && picked == null && !(track.autotune?.on == true && map == null) &&
-                (track.edits.isNotEmpty() || NoteRules.tuning(track.autotune, map) != null)
+                (track.edits.isNotEmpty() || track.tempo != SAME_TEMPO || NoteRules.tuning(track.autotune, map) != null)
         }
 
     /** Another track uses the sound of the current one: it cannot be replaced. */

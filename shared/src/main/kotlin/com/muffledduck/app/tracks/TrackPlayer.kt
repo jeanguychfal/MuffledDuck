@@ -58,8 +58,8 @@ internal fun writeProgram(
 /** The name of the recording of a part, as shown. */
 internal fun MixPart.soundName(): String = name
 
-/** The frames of the edited sound of a part, at its file's rate. */
-private fun MixPart.editedFrames(): Long = lengthAfter(recordedFrames, edits) ?: 0
+/** The frames of a part as heard, after its edits and its tempo, at its file's rate. */
+private fun MixPart.heardFrames(): Long = TimeLine.heard(lengthAfter(recordedFrames, edits) ?: 0, tempo)
 
 /** Where the range of the program starts, in ticks. */
 internal fun Program.startTicks(): Long = TimeLine.ticks(first, sampleRate)
@@ -67,7 +67,7 @@ internal fun Program.startTicks(): Long = TimeLine.ticks(first, sampleRate)
 /** Where the range ends, in ticks: at the end of the last part at the latest. */
 internal fun Program.endTicks(): Long {
     // A converted length is rounded to the nearest frame, as mix::ResampledSource does.
-    val last = parts.maxOf { it.startFrame + (it.editedFrames() * sampleRate + it.sampleRate / 2) / it.sampleRate }
+    val last = parts.maxOf { it.startFrame + (it.heardFrames() * sampleRate + it.sampleRate / 2) / it.sampleRate }
     return TimeLine.ticks(minOf(end, last), sampleRate)
 }
 
@@ -246,7 +246,8 @@ internal class TrackPlayer(
         }
         closePlayer()
         val alone = wanted.parts.singleOrNull()
-        val untouched = alone != null && alone.edits.isEmpty() && alone.levelDb == 0 && alone.tuning == null
+        val untouched = alone != null && alone.edits.isEmpty() && alone.levelDb == 0 && alone.tuning == null &&
+            alone.tempo == SAME_TEMPO
         if (alone != null && untouched && wanted.end == Long.MAX_VALUE) {
             val durationMs = alone.recordedFrames * 1000 / alone.sampleRate
             listener.onTurnedDown(0)

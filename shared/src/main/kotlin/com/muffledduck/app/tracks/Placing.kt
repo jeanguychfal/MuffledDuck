@@ -21,6 +21,18 @@ internal object Placing {
     }
 
     /**
+     * [wanted] as a tempo of [track]: within the limits, and no slower than that at which it ends at
+     * [TimeLine.LONGEST], with the start that it has.
+     */
+    fun tempo(track: Track, wanted: Int): Int {
+        val room = TimeLine.LONGEST - track.start
+        val recorded = TimeLine.ticks(track.numFrames, track.sampleRate)
+        // TimeLine.heard(recorded, tempo) <= room exactly from here on.
+        val slowest = recorded * 2 * SAME_TEMPO / (2 * room + 1) + 1
+        return wanted.coerceIn(slowest.coerceIn(SLOWEST_TEMPO.toLong(), FASTEST_TEMPO.toLong()).toInt(), FASTEST_TEMPO)
+    }
+
+    /**
      * [track] with one edit more, which leaves [numFrames]. What is kept does not move: the start moves by the frames
      * removed before it.
      */

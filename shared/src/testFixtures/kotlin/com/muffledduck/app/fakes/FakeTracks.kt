@@ -2,12 +2,17 @@ package com.muffledduck.app.fakes
 
 import com.muffledduck.app.edit.EditKind
 import com.muffledduck.app.tracks.Edit
+import com.muffledduck.app.tracks.FASTEST_TEMPO
 import com.muffledduck.app.tracks.Loudness
 import com.muffledduck.app.tracks.MAX_COPIES
 import com.muffledduck.app.tracks.MAX_GAINS
+import com.muffledduck.app.tracks.MixPart
 import com.muffledduck.app.tracks.MixStep
 import com.muffledduck.app.tracks.MixWriting
+import com.muffledduck.app.tracks.Planning
 import com.muffledduck.app.tracks.Program
+import com.muffledduck.app.tracks.SAME_TEMPO
+import com.muffledduck.app.tracks.SLOWEST_TEMPO
 import com.muffledduck.app.tracks.SoundShape
 import com.muffledduck.app.tracks.TrackEngine
 import java.io.File
@@ -15,11 +20,16 @@ import java.io.File
 /** edit::kMaxEditedSeconds: no edit leaves more. */
 private const val LONGEST_SECONDS = 1860L
 
+/** tempo::kSlowest to tempo::kFastest. */
+private val tempos = SLOWEST_TEMPO..FASTEST_TEMPO
+
 /**
  * A TrackEngine without native code: no sound is read, only the lengths of the edits are worked out. As the real one,
  * it holds nothing for a file between two calls, cannot read a file that is gone, and refuses the edits that
- * edit::EditSession refuses. A writing reports a sound that is gone, has changed or has a refused edit. It takes [steps] steps, the last one Done; the file is a fake WAV of
- * [FakeRecorderEngine], which holds its length in milliseconds, and holds "partial" until then.
+ * edit::EditSession refuses, and a tempo outside 70 to 150%. A writing reports a sound that is gone, has changed or
+ * has a refused edit. It takes [steps] steps, the last one Done; the file is a fake WAV of [FakeRecorderEngine], which
+ * holds its length in milliseconds, at the tempos of its sounds, and holds "partial" until then. A planning takes
+ * [planSteps] steps.
  */
 class FakeTrackEngine(
     var sampleRate: Int = 48_000,
@@ -42,6 +52,9 @@ class FakeTrackEngine(
     var writeSucceeds = true
     var steps = 1
     var turnedDownDb = 0f
+    var planSteps = 1
+    /** Before each step of a planning. */
+    var onPlanStep: (MixPart) -> Unit = {}
     var loudest = 0.5f
 
     /** The energies of the blocks of a sound of so many frames with its edits, instead of a level of [loudest]. */
@@ -60,6 +73,11 @@ class FakeTrackEngine(
 
     /** The programs asked for, with their targets. */
     val writes = mutableListOf<Write>()
+
+    /** The parts whose plannings began. */
+    val plannings = mutableListOf<MixPart>()
+    var planCloses = 0
+        private set
 
     /** Of every writing together. */
     var stepsTaken = 0
@@ -96,7 +114,30 @@ class FakeTrackEngine(
 
     override fun write(program: Program, target: File, durable: Boolean): MixWriting? {
         writes.add(Write(program, target, durable))
-        return if (canWrite) Writing(program, target) else null
+        return if (canWrite && program.parts.all { it.tempo in tempos }) Writing(program, target) else null
+    }
+
+    override fun planning(part: MixPart): Planning? {
+        if (part.tempo == SAME_TEMPO || part.tempo !in tempos) {
+            return null
+        }
+        plannings.add(part)
+        return object : Planning {
+            private var taken = 0
+
+            override fun step(): Boolean? {
+                onPlanStep(part)
+                if (part.file in unreadable || !part.file.isFile) {
+                    return null
+                }
+                taken++
+                return taken >= planSteps
+            }
+
+            override fun close() {
+                planCloses++
+            }
+        }
     }
 
     private fun formatOf(file: File): Format = formats[file] ?: Format(sampleRate, numFrames)
@@ -161,6 +202,7 @@ class FakeTrackEngine(
         override var goneIndex = -1
             private set
         override val turnedDownDb: Float get() = this@FakeTrackEngine.turnedDownDb
+        override val permille: Int get() = minOf(1000, taken * 1000 / maxOf(1, steps))
 
         override fun step(): MixStep {
             onStep(stepsTaken)
@@ -172,8 +214,10 @@ class FakeTrackEngine(
                 val asExpected = part.file !in unreadable && part.file.isFile &&
                     format == Format(part.sampleRate, part.recordedFrames)
                 val length = if (asExpected) lengthAfter(format, part.edits) else null
-                // Rounded to the nearest, as mix::ResampledSource.
-                length?.let { (it * program.sampleRate + part.sampleRate / 2) / part.sampleRate }
+                // Both rounded to the nearest: the tempo as tempo::TempoSource, then the rate as mix::ResampledSource.
+                length
+                    ?.let { (it * SAME_TEMPO + part.tempo / 2) / part.tempo }
+                    ?.let { (it * program.sampleRate + part.sampleRate / 2) / part.sampleRate }
             }
             val gone = lengths.indexOf(null)
             if (gone >= 0) {

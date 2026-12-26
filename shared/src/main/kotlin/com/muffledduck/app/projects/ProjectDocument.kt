@@ -2,6 +2,7 @@ package com.muffledduck.app.projects
 
 import com.muffledduck.app.tracks.Autotune
 import com.muffledduck.app.tracks.Edit
+import com.muffledduck.app.tracks.SAME_TEMPO
 
 // What a project file and the safety copy hold (ADR 0015). Plain data.
 
@@ -33,6 +34,8 @@ data class SavedTrack(
     val muted: Boolean,
     /** Null: the track never had one. */
     val autotune: Autotune? = null,
+    /** In hundredths of a percent. */
+    val tempo: Int = SAME_TEMPO,
 )
 
 /** A file that the app made, with what it was: only then may it be deleted. */

@@ -26,6 +26,8 @@ data class MixPart(
     val name: String = file.name.removeSuffix(".wav"),
     /** Null: the sound as recorded. */
     val tuning: Tuning? = null,
+    /** After the edits, in hundredths of a percent. */
+    val tempo: Int = SAME_TEMPO,
 )
 
 enum class MixStep { More, Done, SoundGone, NotWritten }
@@ -43,6 +45,9 @@ interface TrackEngine {
 
     /** Null: refused, which counts as "not written". */
     fun write(program: Program, target: File, durable: Boolean): MixWriting?
+
+    /** The splices of the sound of [part], ahead (ADR 0018). Any thread. Null: nothing to plan, or refused. */
+    fun planning(part: MixPart): Planning? = null
 }
 
 /** A sound being written. audio-control thread only. */
@@ -55,6 +60,17 @@ interface MixWriting {
     /** After [MixStep.Done]. */
     val turnedDownDb: Float
 
+    /** How far it is, 0 to 1000, while the splices of its sounds are planned too. Never goes back. */
+    val permille: Int get() = 0
+
     /** Always called, before the target is deleted or renamed. */
+    fun close()
+}
+
+/** The splices of one sound being planned. One thread at a time. */
+interface Planning {
+    /** Plans a piece. True: complete; null: failed. */
+    fun step(): Boolean?
+
     fun close()
 }

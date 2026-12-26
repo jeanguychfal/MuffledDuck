@@ -105,3 +105,4 @@ line here when the task is merged, so parallel tasks do not conflict.
 | [008-18](008-18.md) | shared | The Tempo panel, and the waveform that is stretched with a finger | A failure seen once is a fault until it is explained: the held button stepped once more after 1 release in 10 |
 | [008-13](008-13.md) | apps | Volume tried from end to end on the PC and on the CI phone | A test of Undo must see the change just before the undo: opening a project again had already taken it away |
 | [008-21](008-21.md) | shared | The splices of a stretched track are prepared while the window is idle | Work done ahead must give the files back before a save or a delete: on Windows an open file cannot be replaced |
+| [008-25](008-25.md) | shared | Match: all other tracks at the tempo and on the beats of the reference, in one tap | What was found in a sound belongs to its file: once the file is another, it must go, for the tracks that refer to it too |

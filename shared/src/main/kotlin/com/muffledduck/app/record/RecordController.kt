@@ -8,6 +8,7 @@ import com.muffledduck.app.edit.ImportEngine
 import com.muffledduck.app.edit.ImportPhase
 import com.muffledduck.app.projects.ProjectsController
 import com.muffledduck.app.tracks.Edit
+import com.muffledduck.app.tracks.Loudness
 import com.muffledduck.app.tracks.MixWriting
 import com.muffledduck.app.tracks.NoPitchEngine
 import com.muffledduck.app.tracks.PitchEngine
@@ -51,6 +52,8 @@ data class LevelState(val levelDb: Float? = null, val tooLoud: Boolean = false)
 /** No sound can be read or written: until the app gives a real engine. */
 internal object NoTrackEngine : TrackEngine {
     override fun read(file: File, edits: List<Edit>): SoundShape? = null
+
+    override fun loudness(file: File, edits: List<Edit>): Loudness? = null
 
     override fun write(program: Program, target: File, durable: Boolean): MixWriting? = null
 }

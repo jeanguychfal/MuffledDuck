@@ -52,17 +52,14 @@ jint failedStep(const char* errorClass, jint code) noexcept {
     return code;
 }
 
-/// The `count` / 3 gains of a Volume, from `at` on: first, end, hundredths of dB. Nothing: a negative frame. The
-/// library checks the rest, the gains in dB too: no whole number that is out of range comes back into it as a float.
-std::optional<std::vector<edit::Gain>> gainsFrom(JNIEnv* env, jlongArray numbers, jsize at, jsize count) {
+/// The `count` / 3 gains of a Volume, from `at` on: first, end, hundredths of dB. The library checks them: a negative
+/// frame becomes one that is past the end of any sound, and no hundredths out of range come back into it as a float.
+std::vector<edit::Gain> gainsFrom(JNIEnv* env, jlongArray numbers, jsize at, jsize count) {
     std::vector<edit::Gain> gains(static_cast<std::size_t>(count / 3));
     for (edit::Gain& gain : gains) {
         jlong values[3] = {};
         env->GetLongArrayRegion(numbers, at, 3, values);
         at += 3;
-        if (values[0] < 0 || values[1] < 0) {
-            return std::nullopt;
-        }
         gain = {{static_cast<std::uint64_t>(values[0]), static_cast<std::uint64_t>(values[1])},
                 static_cast<float>(values[2]) / 100.0f};
     }
@@ -70,8 +67,8 @@ std::optional<std::vector<edit::Gain>> gainsFrom(JNIEnv* env, jlongArray numbers
 }
 
 /// For each edit: kind, first, end, count, then `count` numbers. 2 for Repeat (copies, every), 3 for each gain of a
-/// Volume, 0 for the others. Nothing: numbers missing or left over, a negative one but a gain, an unknown kind or a
-/// count that is not that of the kind.
+/// Volume, 0 for the others. Nothing: numbers missing or left over, a negative one (those of a gain are left to the
+/// library), an unknown kind or a count that is not that of the kind.
 std::optional<std::vector<edit::Edit>> editsFrom(JNIEnv* env, jlongArray numbers) {
     const jsize count = env->GetArrayLength(numbers);
     std::vector<edit::Edit> edits;
@@ -91,12 +88,10 @@ std::optional<std::vector<edit::Edit>> editsFrom(JNIEnv* env, jlongArray numbers
                         {static_cast<std::uint64_t>(head[1]), static_cast<std::uint64_t>(head[2])}};
         const jsize own = static_cast<jsize>(head[3]);  // Not over what is left, so it fits.
         if (next.kind == edit::EditKind::Volume) {
-            std::optional<std::vector<edit::Gain>> gains =
-                own % 3 == 0 ? gainsFrom(env, numbers, at, own) : std::nullopt;
-            if (!gains) {
+            if (own % 3 != 0) {
                 return std::nullopt;
             }
-            next.gains = std::move(*gains);
+            next.gains = gainsFrom(env, numbers, at, own);
         } else if (next.kind == edit::EditKind::Repeat) {
             jlong values[2] = {};
             if (own != 2) {

@@ -338,9 +338,12 @@ class NativeVolumeTest {
         refused.forEachIndexed { i, numbers ->
             assertNull("case $i", loudness(numbers))
             assertNull("case $i", read(numbers))
-            val lines = log()
-            assertEquals("case $i: $lines", 2, lines.size)
-            assertTrue(lines[0], lines[0].startsWith("error: loudness cannot be read: "))
+            // Refused as it should be, not by a failure further on.
+            assertEquals(
+                "case $i",
+                listOf("loudness", "track").map { "error: $it cannot be read: std::invalid_argument" },
+                log(),
+            )
         }
         assertNull("no room for the rate", loudness(LongArray(0), IntArray(0)))
         assertEquals(1, log().size)

@@ -563,6 +563,12 @@ class VolumeToolTest {
         tracks.evenOut()
         assertEquals(listOf(gain(part, gain)), current.edits)
         undo()
+        // Its middle is in this one too, and alone: the part is evened out, not the sound.
+        val wider = FrameRange(0, first.end)
+        select(wider)
+        tracks.evenOut()
+        assertEquals(wider, current.edits.single().gains.single().range)
+        undo()
         select(first)
         tracks.evenOut()
         assertEquals(listOf(gain(first, -600)), current.edits)
@@ -944,6 +950,18 @@ class VolumeToolTest {
         assertEquals(other, state.currentId)
         assertEquals(Tool.Volume, state.tool)
         assertEquals(sax.file, engine.loudnessReads.last().file)
+        assertEquals(2, engine.loudnessReads.size)
+    }
+
+    @Test
+    fun undoThatChoosesAnotherTrackOfTheSameSoundIsAsAnOpening() {
+        val first = open()
+        val other = add(guitar)
+        tracks.setLevel(first, -4)
+        tracks.choose(other)
+        openVolume()
+        undo()
+        assertEquals(first, state.currentId)
         assertEquals(2, engine.loudnessReads.size)
     }
 

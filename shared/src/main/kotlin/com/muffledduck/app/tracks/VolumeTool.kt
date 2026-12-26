@@ -102,7 +102,7 @@ internal class VolumeTool(
             val found = if (closed) null else find(track)
             postToMain {
                 if (mine == wish) {
-                    found(track, found)
+                    searched(track, found)
                 }
             }
         }
@@ -118,7 +118,7 @@ internal class VolumeTool(
 
     /** [db] more on the selection, as far as one change goes; at 0 dB its edit goes, with its step. */
     fun change(db: Int) {
-        val (_, track, s) = found() ?: return
+        val (_, track, s) = usable() ?: return
         val range = s.selection ?: return
         val mine = own ?: Own(VolumeUse(track.id, range, ++uses), track.edits, s.shapes.getValue(track.id), 0)
         // Bounded before it is added: any number can be asked.
@@ -138,7 +138,7 @@ internal class VolumeTool(
      * sound. One step.
      */
     fun evenOut() {
-        val (open, _, s) = found() ?: return
+        val (open, _, s) = usable() ?: return
         val selection = s.selection ?: return
         val inside = open.sounds.filter { (it.first + it.end) / 2 in selection.first until selection.end }
         even(if (inside.size >= 2) inside else listOf(selection))
@@ -146,7 +146,7 @@ internal class VolumeTool(
 
     /** Evens out every sound, if there are two or more. One step. */
     fun evenOutAll() {
-        val (open, _, _) = found() ?: return
+        val (open, _, _) = usable() ?: return
         if (open.sounds.size >= 2) {
             even(open.sounds)
         }
@@ -201,7 +201,7 @@ internal class VolumeTool(
     }
 
     /** The opening, the track and the state; null until the sounds are found, and while the window is not ready. */
-    private fun found(): Triple<Opening, Track, TracksState>? {
+    private fun usable(): Triple<Opening, Track, TracksState>? {
         val s = window.state
         if (!s.ready) {
             return null
@@ -219,7 +219,7 @@ internal class VolumeTool(
         return Opening(track.id, track.recording.file, track.edits, loudness, sounds, shared)
     }
 
-    private fun found(track: Track, found: Opening?) {
+    private fun searched(track: Track, found: Opening?) {
         if (found == null) {
             log("tracks: the sounds cannot be found")
             window.show(window.state.copy(problem = TracksProblem.SoundGone(track.recording.name), savedAs = null))
@@ -251,7 +251,7 @@ internal class VolumeTool(
 
     /** One step that brings each of the [ranges] to the shared volume: no edit if all are there or silent. */
     private fun even(ranges: List<FrameRange>) {
-        val (open, track, s) = found() ?: return
+        val (open, track, s) = usable() ?: return
         val shared = open.shared ?: return
         val loudness = now(open, track)
         var notAllTheWay = 0

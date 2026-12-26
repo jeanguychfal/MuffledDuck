@@ -7,7 +7,7 @@
 #   android           APK build
 #   android-tests     JVM tests of the phone app (logic, Compose UI, screenshots)
 #   android-emulator  on-device tests on an Android emulator: JNI engine, microphone, app lifecycle
-#   pc-linux          Compose PC app: native library, build + tests, on three machines
+#   pc-linux          Compose PC app: native library, build + tests, on four machines
 #   pc-windows        Compose PC app on Windows: native library, package, smoke test, zip; its tests at night
 #   download-links    one comment with the links to the APK and the Windows zip
 #   release           publish the APK and the Windows zip as a GitHub Release
@@ -431,13 +431,14 @@ jobs:
     if: needs.changes.outputs.full == 'true' || needs.changes.outputs.pc == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
-    # Three machines share the tests: apps/pc/build.gradle.kts, md.tests.
+    # Four machines share the tests: apps/pc/build.gradle.kts, md.tests.
     strategy:
       fail-fast: false
       matrix:
         include:
           - { name: tracks screens, tests: tracks }
-          - { name: whole app and other screens, tests: ui }
+          - { name: other screens, tests: ui }
+          - { name: whole app, tests: app }
           - { name: the rest, tests: others }
     steps:
       - uses: actions/checkout@v5

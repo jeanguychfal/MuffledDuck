@@ -57,8 +57,8 @@ tasks.withType<Test>().configureEach {
     testLogging.showStandardStreams = true
 }
 
-// CI shares the tests between three machines: -Pmd.tests=tracks for the screens of the tracks window, -Pmd.tests=ui for the
-// other screens and the whole app, -Pmd.tests=others for the rest. Without it, all.
+// CI shares the tests between four machines: -Pmd.tests=tracks for the screens of the tracks window, -Pmd.tests=ui for the
+// other screens, -Pmd.tests=app for the whole app, -Pmd.tests=others for the rest. Without it, all.
 val screenTests = "**/ui/**"
 val tracksScreenTests = "**/ui/Track*"
 val wholeAppTests = "**/pc/**"
@@ -66,11 +66,12 @@ when (val tests = providers.gradleProperty("md.tests").orNull) {
     null -> Unit
     "tracks" -> tasks.withType<Test>().configureEach { include(tracksScreenTests) }
     "ui" -> tasks.withType<Test>().configureEach {
-        include(screenTests, wholeAppTests)
+        include(screenTests)
         exclude(tracksScreenTests)
     }
+    "app" -> tasks.withType<Test>().configureEach { include(wholeAppTests) }
     "others" -> tasks.withType<Test>().configureEach { exclude(screenTests, wholeAppTests) }
-    else -> throw GradleException("md.tests is tracks, ui or others, not $tests")
+    else -> throw GradleException("md.tests is tracks, ui, app or others, not $tests")
 }
 
 // CI passes the version of the release; jpackage wants three numbers.

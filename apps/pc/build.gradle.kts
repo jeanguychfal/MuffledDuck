@@ -57,6 +57,15 @@ tasks.withType<Test>().configureEach {
     testLogging.showStandardStreams = true
 }
 
+// CI shares the tests between two machines: -Pmd.tests=ui for the screens, -Pmd.tests=others for the rest. Without it, all.
+val screenTests = "**/ui/**"
+when (val tests = providers.gradleProperty("md.tests").orNull) {
+    null -> Unit
+    "ui" -> tasks.withType<Test>().configureEach { include(screenTests) }
+    "others" -> tasks.withType<Test>().configureEach { exclude(screenTests) }
+    else -> throw GradleException("md.tests is ui or others, not $tests")
+}
+
 // CI passes the version of the release; jpackage wants three numbers.
 val appVersion: String = System.getenv("MD_VERSION_NAME") ?: "0.1.0"
 

@@ -24,7 +24,7 @@
   single-thread tests (`AnalysisEngine::analyzeOnce()` without the thread).
 - Android: JVM tests for logic (fakes for the engines), Robolectric for Compose UI and Roborazzi
   screenshots, and device tests (`androidTest/`) for JNI, the microphone and the app lifecycle,
-  run on an emulator in CI.
+  run on an emulator in CI, at night.
 
 ## C++ coding standard
 

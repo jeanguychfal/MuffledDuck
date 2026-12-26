@@ -44,4 +44,8 @@ approves its ADR and design doc.
   implementing `core::IAudioProcessor`, plus tests in `tests/plugins/`.
 - Real-time code (`process()` and below): no allocation, locks, I/O, logging or exceptions.
 - Warnings are errors in CI. Build with the `dev` preset (also `-Werror`) before pushing.
+- **IMPORTANT: CI on a pull request must finish in 5 minutes** (Product Owner, 2026-12-26). Before adding a test or a job, look at the time
+  of its job; what does not fit goes to the nightly run, never into the pull request. Details: docs/adr/0020-nightly-checks.md.
+- The Android emulator and the Windows tests run only at night. Before merging a change of the JNI, the microphone, the app lifecycle or
+  Windows code, run them once: `gh workflow run ci.yml --ref <branch>`.
 - Every push to `main` publishes an APK release to the user's phone: work on a branch, merge via PR.

@@ -1,6 +1,6 @@
 # 0001: Branches test only what changed; pull requests into main test everything
 
-- **Status:** Accepted (Product Owner, 2026-12-22)
+- **Status:** Accepted (Product Owner, 2026-12-22). What a pull request and `main` run is replaced by [0020](0020-nightly-checks.md)
 - **Date:** 2026-12-22
 - **Feature:** project
 - **Design doc:** none

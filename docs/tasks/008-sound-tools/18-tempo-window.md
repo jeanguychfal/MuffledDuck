@@ -23,6 +23,8 @@ Write the tests first: those that the ADRs list for this part, and the criteria 
 
 New screenshots in both sizes, looked at before their hashes are accepted. The tempo can be set without dragging, with its spoken labels.
 
+From task 15: `TrackWaveform.isStill` ignores the tempo. From the review of 12: the preview of a drag must give exactly what the release gives, and a test must see the waveform itself follow the finger; no test may wait on something that it holds itself.
+
 ## Done when
 
 - [ ] Criteria covered: AC29, AC30, AC34 (text), AC35, **AC37**

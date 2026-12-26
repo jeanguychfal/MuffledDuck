@@ -35,9 +35,9 @@ The sound side of **Volume**. [0016](0016-sound-tools.md) has the order of edits
 ### Finding the sounds (`SoundFinder`)
 
 1. `s` = `p` averaged over 3 blocks, centered. `loud` = in dB, the larger of the 20th loudest `s` (the last one, if there are fewer) and the loudest less 10. Not a percentile: one short sound in a long silence would be lost in it.
-2. `floor`, the noise, or **none**. A *piece* is a longest run of blocks with `p` at -75 or more; those under 20 blocks are left out. In each piece, look at every 20 blocks in a row (0.2 s) that lie wholly in it; `v` = the average of their `p`, in dB. They are **steady** if the averages of their first 10 and last 10 blocks differ by 1.5 dB or less; the others are left out. They have a sound *before* (*after*) if some `s` of the piece, before (after) those 20 blocks, is at `v + 20` or more. The piece can tell the noise in two ways:
-   - **a pause between two sounds:** `b` = the smallest `v` that has a sound before and after;
-   - **quiet of one level around its sounds:** `l` = the smallest `v` with a sound after only, `r` = the smallest with a sound before only. If both exist and differ by 3 dB or less, the smaller of the two.
+2. `floor`, the noise, or **none**. A *piece* is a longest run of blocks with `p` at -75 or more; those under 20 blocks are left out. In each piece, look at every 20 blocks in a row (0.2 s) that lie wholly in it; `v` = the average of their `p`, in dB. They are **steady** if the averages of their first 10 and last 10 blocks differ by 1.5 dB or less; the others are left out. *Before* and *after* them, take the loudest `s` of the piece on that side; at the edge of the piece there is none. The piece can tell the noise in two ways, and both ask for `v + 20` or more on one side at least:
+   - **a pause between two sounds:** the other side has `v + 10` or more. `b` = the smallest such `v`;
+   - **quiet of one level around its sounds:** the other side has less than `v + 10`, or none. `l` = the smallest such `v` with the louder side after it, `r` = the smallest with the louder side before it. If both exist and differ by 3 dB or less, the smaller of the two.
 
    `floor` = the smallest of all these, over all pieces. Without any, **there is no noise**. So a soft phrase between two silences is not taken for it, and the end of a fade almost never.
 3. Nothing above -75, or `loud < -55`: no sound.
@@ -58,9 +58,11 @@ The sound side of **Volume**. [0016](0016-sound-tools.md) has the order of edits
 | Two phrases, noise at -40 to -85 dB in steps of 5: without a gap; 0.5 s of exact silence inside the pause; three such takes with silence between; two with a piece of noise alone between silences | 2; 2; 6; 4 |
 | The same noises, **Repeat** with a gap: one phrase with 0.1 s around it, 4 copies; both phrases, 3 copies; a phrase at -26 beside one at -10, 3 copies | 6; 8; 5 |
 | 2000 tracks of 3 to 6 held sounds, -10 to -35 dB, in exact silence; 2000 of sounds that die away by 5 to 40 dB a second, also in exact silence | All right, both |
-| 2 or 3 phrases of a sax, piano, guitar, voice or bass that die away, -10 to -35 dB, in exact silence; as recorded, or one faded in or out over 0.1 to 3 s; then **Repeat** or not, with and without a gap; then +18 dB or not | A phrase is lost in at most 1% of the tracks of each kind (before: 2.5%) |
-| The same with held tones, one faded | At most 3.3%, in most kinds none (before: 2.3 to 22%, most at +18) |
-| The same phrases, one faded, in noise at -60 or -70; -50; -45 dB | Two are joined in at most 2.5%, 5% and 20% of the tracks of each kind (before: 2.5%, 15% and 40%) |
+| 2 or 3 phrases of a sax, piano, guitar, voice or bass that die away, -10 to -35 dB, in exact silence; as recorded, or one faded in or out over 0.1 to 3 s; then **Repeat** or not, with and without a gap; then +18 dB or not | A phrase is lost in at most 2% of the tracks of each kind (first rule: 4%) |
+| The same with held tones, one faded | At most 4%, in most kinds none (first rule: 1.5 to 22%, most at +18) |
+| The same phrases, one faded, in noise at -60 or -70; -50; -45 dB | Two are joined in at most 5%, 4% and 7% of the tracks of each kind (first rule: 5%, 16% and 40%) |
+| Takes trimmed close: 2 or 3 held phrases, one at -10 to -14 dB, the others from there down to -35 and at least 12 dB over the noise, 0.3 to 1 s apart, 0 to 0.1 s of noise outside; noise at -40, -45, -50, -55, -60; 400 tracks each | All right (with 20 dB asked on both sides: 26% wrong at -40, 19% at -45) |
+| Phrases of 3 to 6 held notes joined without a pause, beside 1 or 2 lone phrases, in exact silence; notes within 20 dB of each other; within 25 dB; 1000 tracks each | A soft note is taken for the noise in 0.1%; in 12%, and a lone phrase is then lost in 6% (first rule: 0.5%; 27% and 14%) |
 | Silence; noise at -60 dB; at -50 dB and louder | None; none; one |
 | A band, an organ, a melody without a pause | One |
 
@@ -68,11 +70,13 @@ The sound side of **Volume**. [0016](0016-sound-tools.md) has the order of edits
 
 **Corrected again after the review of task 10.** The end of a fade was taken for the noise. The old step 2 took the quietest 0.2 s of a piece with 20 dB between its loudest and its quietest. The three rows with fades were measured with the real edits and `loudnessOf`, 40 to 300 tracks of each kind; the finder was a copy in Python. Every other row was run again: the same results, or better.
 
+**Corrected a last time after the review of task 29.** With 20 dB asked on both sides of a pause, a take trimmed close to its phrases lost its softer one, which has no noise outside to tell the level. A sound is what is 10 dB over the noise (step 4), so 10 dB is enough on one side. 8, 10 and 12 were tried on every row: all right on the trimmed takes; natural phrases lost in at most 3.3, 2 and 2%; the other rows are the same or nearly. 10 is kept, as it is the number of step 4: with 12, a phrase 10 to 12 dB over the noise would be a sound that cannot show its pause. The finder was again a copy in Python; the rows of the trimmed takes and of the joined notes are from energies made by a script, not through `loudnessOf`.
+
 **Known limits.** Select by hand in these cases.
 
 - **Noise on one side only:** a piece with one sound, and noise only before or only after it, cannot be told from a sound that falls. The noise is then part of the sound, if it is above the `threshold` without a floor: less than 35 dB under `loud`, and above -55.
-- **A steady soft passage** of 0.2 s, 20 dB or more under what is before and after it, without exact silence between, looks like a pause with noise. Other sounds less than 10 dB above it are not found.
-- **A slow fade over loud noise**, -50 dB and more, lowers the noise that is told: two phrases may be one.
+- **A steady soft passage** of 0.2 s, without exact silence between, 20 dB or more under what is on one side of it and 10 dB or more under the other, looks like a pause with noise. The phrase is then cut there, and other sounds less than 10 dB above the passage are not found. Notes within 20 dB of each other almost never do this.
+- **A slow fade over noise**, most of all at -45 dB and more, lowers the noise that is told: two phrases may be one.
 
 ### Volume of a range
 
@@ -140,9 +144,22 @@ internal class VolumeTool(window: ToolWindow, /* engine, scope, dispatchers as N
 | Where | What |
 |---|---|
 | `md_tests_edit` | `loudnessOf`: -3.01 dB within 0.05 for 997 Hz at 8, 44.1, 48, 96 and 192 kHz (at 8 kHz within 0.2); 100 Hz and 10 kHz against the formula. `GainLayer`: samples `==` outside its ranges; steps at most 1.1 times those of the tone; any order of reading `==`; 8000 gains; each refusal |
-| `PT/tracks/` | Every row of the two tables above, from energies made in Kotlin (of the noises, -40, -60 and -85; of the 2000 tracks, 200 of held sounds, all right); a run of 4 blocks dropped, of 5 kept; for the noise, each 0.1 dB either side of its limit: the sound before, and the sound after, 20 dB over the pause; the two halves 1.5 dB apart, up and down; `l` and `r` 3 dB apart; and a pause of 18 and of 22 blocks between two sounds. By their energies: 1 s at -12, 1 s at -34, silence, 1 s at -30: 2 sounds, the first of 2 s; noise at -42 on both sides of a phrase at -10: the phrase alone; on one side: one sound with its noise; AC16, AC17, AC23; the limits of -30 and +18 |
+| `PT/tracks/` | Every row of the two tables above, from energies made in Kotlin (of the noises, -40, -60 and -85; of the 2000 tracks, 200 of held sounds, all right); a run of 4 blocks dropped, of 5 kept; for the noise, each 0.1 dB either side of its limit: the louder side 20 dB over the pause, and the other side 10 dB, each with the louder before and after; the two halves 1.5 dB apart, up and down; `l` and `r` 3 dB apart; and a pause of 18 and of 22 blocks between two sounds. By their energies: 1 s at -12, 1 s at -34, silence, 1 s at -30: 2 sounds, the first of 2 s; noise at -42 on both sides of a phrase at -10: the phrase alone; on one side: one sound with its noise; at -12, a pause at -45 and a phrase at -27, 0.1 s of noise outside: 2 sounds. **The smallest `v`**, by the table below; AC16, AC17, AC23; the limits of -30 and +18 |
 | Real library | 1 s at -12 dB, 0.5 s of silence, 1 s at -36: 2 sounds; with a click of 2 ms at -6 dB in the pause: still 2; three tones at -12, -14 and -30 dB in silence, the second faded out over 1 s then raised by 18 dB: 3; AC14, AC15 (measured again from an exported file: within 1 dB, and 2.5 with an autotune that moves notes by 5 semitones), AC19, AC21, AC22 |
 | By ear | AC25 |
+
+Tests that hold the smallest `v`. Loud is 1 s at -12 dB, a pause is 0.6 s at the level given, `0` is 0.5 s of exact silence. Compare the limits of the sounds, not only their number.
+
+| Energies, in order | Result | Fails if the rule takes |
+|---|---|---|
+| Loud, -36, loud, -42, loud, `0`, 1 s at -29 | 4 sounds | the first or the largest `b` |
+| Loud, -42, loud, -36, loud, `0`, 1 s at -29 | 4 | the last or the largest `b` |
+| -36, -42, loud, -42; and -42, -36, loud, -42 | The loud second alone, in both | the first, the last or the largest `l` |
+| -42, loud, -42, -36; and -42, loud, -36, -42 | The same | the last, the first or the largest `r` |
+| -41, loud, -39, `0`, 1 s at -30 | 2 | the larger of `l` and `r` |
+| Loud, -36, loud, `0`, loud, -42, loud, `0`, 1 s at -29 | 5 | the largest of the pieces |
+| Loud, -40, 1 s at -30.1; at -29.9; and both mirrored | One sound of the whole track; 2 | another limit than 10 dB |
+| 1 s at -20.1, -40, 1 s at -25, `0`, loud; with -19.9; and both mirrored | 2; 3 | another limit than 20 dB |
 
 ## Consequences
 

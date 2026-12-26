@@ -1240,15 +1240,17 @@ class PcTracksTest {
     fun aTempoSetByThePanelIsHeardExportedSavedAndUndone() {
         val folder = folder()
         val data = temporary.newFolder("data")
-        marked(File(folder, "beats.wav"), BEATS_FRAMES, BEATS_HERTZ, MARKS)
+        marked(File(folder, "private.wav"), BEATS_FRAMES, BEATS_HERTZ, MARKS)
         marked(File(folder, "other.wav"), OTHER_FRAMES, 660.0, listOf(700L, 1_700L))
         val sources = folder.listFiles()!!.associateWith { it.readBytes() }
         lateinit var exported: ByteArray
         Run(folder, data).use { app ->
             app.start()
-            app.open("beats")
+            app.open("private")
             app.add("other")
+            app.onMain { app.tracks.moveTo(app.tracks.state.value.tracks[0].id, ms(1_000)) }
             val (beats, other) = app.state().tracks
+            assertEquals(ms(1_000), beats.start)
             app.onMain { app.tracks.choose(beats.id) }
             val asRecorded = app.alone(beats.id)
             assertEquals(BEATS_FRAMES, asRecorded.size)
@@ -1266,6 +1268,7 @@ class PcTracksTest {
             app.onMain { app.tracks.setTempo(Tempos.parsed("125")!!) }
             assertEquals(12_500, app.state().current!!.tempo)
             assertEquals("the other track", other, app.state().tracks[1])
+            assertEquals("the start has moved", beats.start, app.state().tracks[0].start)
 
             app.play()
             val heard = app.preview.readBytes()
@@ -1276,9 +1279,10 @@ class PcTracksTest {
             assertStretched(alone, 12_500)
             assertArrayEquals("the other track has moved", second, app.alone(other.id))
             val together = samplesOf(mix)
-            assertEquals(maxOf(alone.size, second.size), together.size)
+            // "beats" still begins at 1 s, whatever its tempo.
+            assertEquals(maxOf(RATE + alone.size, second.size), together.size)
             assertTrue("the mix is not the two tracks", together.indices.all {
-                abs(together[it] - alone.getOrElse(it) { 0 } - second.getOrElse(it) { 0 }) <= 2
+                abs(together[it] - alone.getOrElse(it - RATE) { 0 } - second.getOrElse(it) { 0 }) <= 2
             })
 
             // Each Undo goes back one use, and the tool stays.
@@ -1299,10 +1303,11 @@ class PcTracksTest {
             app.onMain { app.tracks.openProject("Été") }
             app.waitFor("the project") { app.tracks.state.value.project == "Été" && app.tracks.state.value.canExport }
             assertEquals(listOf(9_500, 10_000), app.state().tracks.map { it.tempo })
+            assertEquals(listOf(ms(1_000), 0L), app.state().tracks.map { it.start })
             assertArrayEquals(exported, app.recording(app.export()).file.readBytes())
         }
         sources.forEach { (file, bytes) -> assertArrayEquals(bytes, file.readBytes()) }
-        assertTrue(lines.toString(), lines.none { "beats" in it || "Été" in it || temporary.root.path in it })
+        assertTrue(lines.toString(), lines.none { "private" in it || "Été" in it || temporary.root.path in it })
     }
 
     @Test
@@ -1432,7 +1437,7 @@ class PcTracksTest {
     @Test
     fun thePercentageMovesUntilTheEndWhileAMixThatIsTurnedDownIsWritten() {
         val folder = folder()
-        marked(File(folder, "long.wav"), 6 * 60 * RATE, BEATS_HERTZ, MARKS)
+        marked(File(folder, "long.wav"), 5 * 60 * RATE, BEATS_HERTZ, MARKS)
         Run(folder).use { app ->
             app.start()
             app.open("long", limitMs = 60_000)
@@ -1455,7 +1460,7 @@ class PcTracksTest {
 
             val shown = mutableListOf<Int>()
             val start = System.nanoTime()
-            var near = 0L
+            var lastChange = start
             val plays = app.clips.plays
             app.onMain { app.tracks.play() }
             var started = false
@@ -1465,9 +1470,7 @@ class PcTracksTest {
                 }
                 if (percent != null && percent != shown.lastOrNull()) {
                     shown.add(percent)
-                    if (percent >= 90 && near == 0L) {
-                        near = System.nanoTime()
-                    }
+                    lastChange = System.nanoTime()
                 }
                 started = playing
                 assertTrue("no sound", System.nanoTime() - start < 120_000_000_000)
@@ -1477,8 +1480,8 @@ class PcTracksTest {
             assertTrue("the mix fits", app.state().turnedDownDb > 0)
             assertTrue("the wait is too short to say anything: $shown", shown.size >= 5)
             assertEquals(shown.sorted(), shown)
-            val atTheEnd = if (near == 0L) 0.0 else (end - near).toDouble() / (end - start)
-            assertTrue("$atTheEnd of the wait at 90 % or more: $shown", atTheEnd < 0.3)
+            val still = (end - lastChange).toDouble() / (end - start)
+            assertTrue("$still of the wait without a change: $shown", still < 0.3)
         }
     }
 

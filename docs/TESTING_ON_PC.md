@@ -238,7 +238,8 @@ takes of 2 minutes for eight tracks.
       than a minute**.
 - [ ] Tap **▶** from the start and listen to the end: **the two stay together**. Listen to "sax" alone (**This track
       only**): write down whether the change of tempo is heard, as *not heard*, *heard but fine* or *not good*, and
-      whether its pitch is the same as before.
+      whether its pitch is the same as before. Then untick **This
+      track only**, so that both are heard again.
 - [ ] Tap **−** and **+**: 0.1% each; held, they repeat. Move the slider: 1% at a time. Tap the number and type "103,5":
       the track is at 103.5%. Type "200": "Type a percentage from 70 to 150." and nothing changes.
 - [ ] Try 90% and 110%, then 70% and 150%, each with **▶**: write down how each sounds. After each **▶**, if "Preparing

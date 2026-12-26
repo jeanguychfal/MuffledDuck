@@ -7,7 +7,7 @@ import java.io.File
 /**
  * What Undo brings back: the [tracks] as they were before a step, the track it concerned and its selection. [use]:
  * what made it; changes of one use in a row are one step. Null: a step of its own. [sounds]: the project's, as they
- * were.
+ * were. [byHand]: the tracks set by hand, as they were.
  */
 internal class Step(
     var tracks: List<Track>,
@@ -15,6 +15,7 @@ internal class Step(
     val selection: FrameRange?,
     val use: Any? = null,
     var sounds: List<Recording>,
+    val byHand: Set<Int> = emptySet(),
 )
 
 /** One press of a button that can be held, on a track. */
@@ -35,16 +36,17 @@ internal class TrackHistory {
 
     /**
      * The [step] of a change that leaves the tracks as [after]. With the use of the last step, nothing is added, and
-     * that step goes if the tracks are as they were before it.
+     * that step goes if the tracks are as they were before it: it is then given.
      */
-    fun push(step: Step, after: List<Track>? = null) {
+    fun push(step: Step, after: List<Track>? = null): Step? {
         val last = steps.lastOrNull()
         if (step.use == null || last == null || last.use != step.use) {
             steps.add(step)
         } else if (last.tracks == after) {
             // Not removeLast(): on a recent JDK that is a method of java.util.List, which older phones lack.
-            steps.removeLastOrNull()
+            return steps.removeLastOrNull()
         }
+        return null
     }
 
     fun pop(): Step? = steps.removeLastOrNull()

@@ -181,17 +181,17 @@ notes. The two times above the notes say which part of the sound is in view.
 
 CI proves the joints on synthetic sounds only: how a loop of real playing turns is judged here, by ear. Do them on each,
 with headphones. Have a take of a few bars played or sung with a metronome in the headphones, so that the metronome is
-not in the take, and a take of one hand clap.
+not in the take, and a take of one hand clap, shorter than 2 seconds.
 
 - [ ] In the **Edit** tab, open the take and drag across one bar, from just before a beat to just before a beat. Zoom in
       on both ends and move the grips there. Tap **Repeat**, then **+** until **Copies** reads 3: the bar is heard four
       times with **▶**. **No click at any of the three joints**, also with the volume turned up.
-- [ ] Tap the beat along: the four bars stay in rhythm. If the loop limps, tap **Undo**, move an end by a little, and
+- [ ] Count or clap along: the four bars stay in rhythm. If the loop limps, tap **Undo**, move an end by a little, and
       **Repeat** again: note how many tries it takes until it turns in rhythm.
 - [ ] Tap **Done**, then **▶** from before the bar: the whole take, with no click where the copies begin and end.
-      Trim, cut or fade one copy: the others do not change.
-- [ ] The hand clap, without a selection: **Tools**, **Repeat**, **One every** 2 seconds, 4 copies. Each clap is as
-      sharp as the first, every 2 seconds, with silence between.
+      Cut one copy, tap **Undo**, then fade out another: the other copies sound as before.
+- [ ] The hand clap, without a selection: **Tools**, **Repeat**, tap the time of **One every** and type 2, then set
+      4 copies. Each clap is as sharp as the first, every 2 seconds, with silence between.
 
 ### Import: checks by hand on the PC
 

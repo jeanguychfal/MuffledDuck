@@ -707,6 +707,8 @@ class PcTracksTest {
     @Test
     fun aPartIsRepeatedHeardWithItsCopiesExportedAndUndone() {
         val folder = twoRecordings()
+        // No two parts of it are alike: a copy of another part than the one asked for is seen.
+        chirp(File(folder, "sax.wav"), RATE)
         val sources = folder.listFiles()!!.associateWith { it.readBytes() }
         Run(folder).use { app ->
             app.start()
@@ -730,6 +732,11 @@ class PcTracksTest {
             val heard = samplesOf(app.preview)
             app.onMain { app.tracks.pause() }
             assertEquals(4 * length, heard.size)
+            assertArrayEquals(
+                "the part that was selected",
+                original.copyOfRange(part.first.toInt() + BLEND, part.end.toInt() - BLEND),
+                heard.copyOfRange(BLEND, length - BLEND),
+            )
             for (copy in 1..3) {
                 assertCopy("heard, copy $copy", heard, 0, copy * length, length)
             }
@@ -823,12 +830,23 @@ class PcTracksTest {
         val data = temporary.newFolder("data")
         val recordings = temporary.newFolder("recordings")
         val source = File(recordings, "private.wav")
-        tone(source, RATE, RATE, 660.0)
+        chirp(source, RATE)
         val original = source.readBytes()
 
         endDuringExport("repeat, kill", data, recordings, expectedStatus = KILLED)
         val exported = File(recordings, "Mix.wav").readBytes()
-        assertEquals(RATE + 3 * (REPEATED.end - REPEATED.first).toInt(), samplesOf(exported).size)
+        val length = (REPEATED.end - REPEATED.first).toInt()
+        val samples = samplesOf(exported)
+        assertEquals(RATE + 3 * length, samples.size)
+        val part = REPEATED.first.toInt()
+        for (copy in 1..3) {
+            val at = part + copy * length
+            assertArrayEquals(
+                "copy $copy",
+                samplesOf(original).copyOfRange(part + BLEND, part + length - BLEND),
+                samples.copyOfRange(at + BLEND, at + length - BLEND),
+            )
+        }
 
         Run(recordings, data).use { app ->
             app.start()
@@ -1388,6 +1406,21 @@ class PcTracksTest {
             samples[3 * i + 2] = (value shr 16).toByte()
         }
         file.writeBytes(header(sampleRate, frames.toLong()) + samples)
+        older(file)
+    }
+
+    /** A mono 24-bit recording at [RATE] whose pitch rises from 300 to 1200 Hz over its even number of [frames]. */
+    private fun chirp(file: File, frames: Int) {
+        val samples = ByteArray(frames * 3)
+        var phase = 0.0
+        for (i in 0 until frames) {
+            val value = (2_000_000 * sin(phase)).roundToInt()
+            samples[3 * i] = value.toByte()
+            samples[3 * i + 1] = (value shr 8).toByte()
+            samples[3 * i + 2] = (value shr 16).toByte()
+            phase += 2 * PI * (300 + 900.0 * i / frames) / RATE
+        }
+        file.writeBytes(header(RATE, frames.toLong()) + samples)
         older(file)
     }
 

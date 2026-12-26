@@ -207,6 +207,29 @@ class TracksTest {
         }
     }
 
+    /**
+     * A mono 24-bit recording whose pitch rises from 200 to 1200 Hz: no two parts of it are alike, so that a copy of
+     * another part than the one asked for is seen.
+     */
+    private fun chirp(name: String, frames: Int) {
+        val dataSize = frames * 3
+        val header = ByteBuffer.allocate(44).order(ByteOrder.LITTLE_ENDIAN)
+        header.put("RIFF".toByteArray()).putInt(36 + dataSize).put("WAVE".toByteArray())
+        header.put("fmt ".toByteArray()).putInt(16).putShort(1).putShort(1).putInt(RATE)
+        header.putInt(RATE * 3).putShort(3).putShort(24)
+        header.put("data".toByteArray()).putInt(dataSize)
+        val samples = ByteArray(dataSize)
+        var phase = 0.0
+        for (i in 0 until frames) {
+            val value = (1_000_000 * sin(phase)).roundToInt()
+            samples[3 * i] = value.toByte()
+            samples[3 * i + 1] = (value shr 8).toByte()
+            samples[3 * i + 2] = (value shr 16).toByte()
+            phase += 2 * PI * (200 + 1000.0 * i / frames) / RATE
+        }
+        File(folder, "$name.wav").writeBytes(header.array() + samples)
+    }
+
     /** A mono 24-bit recording of [times] the four notes of [PLAYED], each of 0.5 s with two harmonics. */
     private fun melody(name: String, times: Int) {
         val once = ByteArray(PLAYED.size * NOTE_FRAMES * 3)
@@ -623,7 +646,8 @@ class TracksTest {
     /** Repeat (008): from the menu and from a selection, heard, exported, and the same from a saved project. */
     @Test
     fun aPartIsRepeatedHeardExportedAndSavedInAProject() {
-        recording("loop", 4 * RATE, 1_000_000)
+        // 5 s, so that what is heard, 3 s, is as long as neither the sound, the sound from the part on, nor the part.
+        chirp("loop", 5 * RATE)
         val source = File(folder, "loop.wav")
         val original = source.readBytes()
         filesBefore = files() - "loop.wav"
@@ -636,14 +660,14 @@ class TracksTest {
                 // Without a selection, from the menu: the whole sound. Undo takes it back.
                 tap("tracks_tools", "the menu of the tools") { exists("tools_repeat") }
                 tap("tools_repeat", "a copy of the whole sound") { exists("repeat_done") && edits() == 1 }
-                assertEquals(8L * RATE, current().numFrames)
+                assertEquals(10L * RATE, current().numFrames)
                 tap("tracks_undo", "the undo") { edits() == 0 && !exists("repeat_done") }
 
                 // The second second, twice more.
                 onMain { tracks.select(FrameRange(RATE.toLong(), 2L * RATE)) }
                 tap("tracks_repeat", "a copy of the part") { exists("repeat_done") && edits() == 1 }
                 tap("repeat_copies_plus", "a second copy") { state().repeat?.copies == 2 }
-                assertEquals(6L * RATE, current().numFrames)
+                assertEquals(7L * RATE, current().numFrames)
                 assertEquals(FrameRange(RATE.toLong(), 4L * RATE), state().selection)
 
                 // The open tool survives a rotation.
@@ -668,7 +692,7 @@ class TracksTest {
                 export()
                 waitUntil("the new recording") { state().exportedAs != null }
                 val saved = record.recordings.value!!.single { it.name == state().exportedAs }
-                assertEquals(6L * RATE, framesOf(saved.file))
+                assertEquals(7L * RATE, framesOf(saved.file))
                 val exported = saved.file.readBytes()
                 assertCopiesOfTheSecondSecond(original, exported)
                 assertArrayEquals("the original has changed", original, source.readBytes())
@@ -711,8 +735,8 @@ class TracksTest {
         }
         assertArrayEquals(
             "after the copies",
-            original.frames(2 * RATE + joint, 4 * RATE),
-            exported.frames(4 * RATE + joint, 6 * RATE),
+            original.frames(2 * RATE + joint, 5 * RATE),
+            exported.frames(4 * RATE + joint, 7 * RATE),
         )
     }
 

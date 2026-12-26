@@ -746,7 +746,13 @@ class ScreenshotTest {
         "tracks_one_$size", waveform = if (size == "small_portrait") 200f else 120f,
     ) { _, record -> record.openTracks() }
 
-    private fun tracksSelection(size: String) = captureTracks("tracks_selection_$size") { _, record ->
+    private fun tracksSelection(size: String) = captureTracks(
+        "tracks_selection_$size",
+        whole = listOf(
+            "tracks_back", "tracks_add", "tracks_export", "tracks_info", "navigator", "tracks_unselect",
+            "tracks_repeat",
+        ),
+    ) { _, record ->
         record.openTracks("sax solo")
         record.tracks.select(FrameRange(4L * 48_000, 9L * 48_000))
     }
@@ -946,6 +952,7 @@ class ScreenshotTest {
         "tracks_autotune_$size",
         whole = listOf("tracks_back", "tracks_info", "navigator") + panelOfAutotune,
         drawing = "notes",
+        tuned = true,
     ) { app, record ->
         sing(app)
         record.openTracks("sax solo")
@@ -1018,7 +1025,7 @@ class ScreenshotTest {
     }
 
     private fun tracksAutotuneLargeText(size: String) =
-        captureTracks("tracks_autotune_large_text_$size", waveform = null, largeText = true) { app, record ->
+        captureTracks("tracks_autotune_large_text_$size", waveform = null, largeText = true, tuned = true) { app, record ->
             sing(app)
             record.openTracks("sax solo")
             record.tracks.openAutotune(440f)

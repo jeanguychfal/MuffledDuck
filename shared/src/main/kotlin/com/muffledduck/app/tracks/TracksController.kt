@@ -1023,17 +1023,20 @@ class TracksController(
         }
     }
 
-    /** What is heard at a tempo, the current track first; null: nothing. Not a sound that cannot be heard. */
+    /** What ▶ would play at a tempo, the current track first; null: nothing. Not a sound that cannot be heard. */
     private fun toPrepare(s: TracksState): Program? {
         val current = s.current ?: return null
-        val stretched = s.tracks
+        // With "This track only", the current one, muted or not.
+        val heard = if (s.only && s.tracks.size > 1) listOf(current) else s.tracks.filterNot { it.muted }
+        val stretched = heard
             .filter { it.tempo != SAME_TEMPO && it.recording.file !in s.unopened }
             // Without its notes it would be heard without its correction: play refuses it.
             .filterNot { it.autotune?.on == true && s.pitchMaps.of(it) == null }
         if (stretched.isEmpty()) {
             return null
         }
-        return programOf(stretched.sortedBy { it.id != current.id }, current, only = false, selection = null, s.pitchMaps)
+        val parts = stretched.sortedBy { it.id != current.id }.map { it.copy(muted = false) }
+        return programOf(parts, current, only = false, selection = null, s.pitchMaps)
     }
 
     private fun nothingToLose(): Boolean = project.nothingToLose()

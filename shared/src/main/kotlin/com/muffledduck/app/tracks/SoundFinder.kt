@@ -57,7 +57,7 @@ internal object SoundFinder {
         }
     }
 
-    /** In dB: what [range] sounds like to the ear. Null: silence, or no block. */
+    /** In dB: what [range] sounds like to the ear. Null: under -75 dB, not a finite number, or no block. */
     fun volume(loudness: Loudness, range: FrameRange): Float? {
         val first = block(loudness, range.first)
         val end = block(loudness, range.end)
@@ -73,7 +73,8 @@ internal object SoundFinder {
             return null
         }
         val gate = largest / 10.0.pow(UNDER_THE_LOUDEST / 10)
-        return db(windows.filter { it >= gate }.average()).toFloat()
+        // Under exact silence, as the tail of the filters is, or beyond any number: no volume.
+        return db(windows.filter { it >= gate }.average()).toFloat().takeIf { it.isFinite() && it >= SILENCE }
     }
 
     /** The median; null without any. */

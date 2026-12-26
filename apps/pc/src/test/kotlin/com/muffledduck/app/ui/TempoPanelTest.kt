@@ -377,6 +377,19 @@ class TempoPanelTest {
         lineAt(6, 3, held = 2 * SECOND + 4 * SECOND * 10_000 / 15_000, tempo = 15_000)
 
     @Test
+    fun aDragThatBeginsBeforeTheTrackHoldsNothing() = onTwoTracks { ui ->
+        with(ui) {
+            val plain = image("waveform")
+            drag(this, 1, 7, then = {})
+            assertEquals("no line", emptyList<Int>(), image("waveform").columnsThatDiffer(plain, 0 until plain.height))
+            onNodeWithTag("waveform").performTouchInput { up() }
+            waitForIdle()
+            assertEquals(10_000, current.tempo)
+            assertEquals(0L, tracks.cursor.value)
+        }
+    }
+
+    @Test
     fun aDragToTheStartOfTheTrackGivesTheFastest() = onTwoTracks { ui ->
         with(ui) {
             drag(this, 6, 1) { up() }
@@ -396,11 +409,14 @@ class TempoPanelTest {
                 assertEquals(how, emptyList<Int>(), image("waveform").columnsThatDiffer(plain, all))
                 assertEquals(how, emptyList<Int>(), image("lanes_line").columnsThatDiffer(lanes, 0 until lanes.height))
             }
-            drag(this, 6, 7, then = {
-                down(1, Offset(width * 0.8f, height / 2f))
+            drag(this, 6, 7, then = { down(1, Offset(width * 0.8f, height / 2f)) })
+            // Already, with both fingers still down.
+            onNodeWithTag("tempo_value").assertTextEquals("100%")
+            onNodeWithTag("waveform").performTouchInput {
                 up(1)
                 up(0)
-            })
+            }
+            waitForIdle()
             assertEquals(FrameRange(0, 16 * SECOND), state.view)
             unchanged("a second finger")
         }
@@ -479,11 +495,14 @@ class TempoPanelTest {
             waitForIdle()
             val cursor = tracks.cursor.value
             assertEquals(5.0, cursor.toDouble() / SECOND, 0.05)
+            val plain = image("waveform")
             onNodeWithTag("waveform").performTouchInput {
                 down(Offset(positionIn(this, 6), height * 0.2f))
                 moveTo(Offset(positionIn(this, 6), height * 0.8f))
-                up()
             }
+            waitForIdle()
+            assertEquals("no line", emptyList<Int>(), image("waveform").columnsThatDiffer(plain, 0 until plain.height))
+            onNodeWithTag("waveform").performTouchInput { up() }
             waitForIdle()
             assertEquals(cursor, tracks.cursor.value)
             assertEquals(10_000, current.tempo)

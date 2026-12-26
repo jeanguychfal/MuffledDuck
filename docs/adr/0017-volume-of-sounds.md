@@ -35,10 +35,10 @@ The sound side of **Volume**. [0016](0016-sound-tools.md) has the order of edits
 ### Finding the sounds (`SoundFinder`)
 
 1. `s` = `p` averaged over 3 blocks, centered. `loud` = in dB, the larger of the 20th loudest `s` (the last one, if there are fewer) and the loudest less 10. Not a percentile: one short sound in a long silence would be lost in it.
-2. `floor` = the quietest average over 20 blocks (0.2 s), without what is under -75: the exact silence of a gap says nothing about the noise.
+2. `floor`, the noise, or **none**. A *piece* is a longest run of blocks with `p` at -75 or more; those under 20 blocks are left out. For each piece, `q` = its quietest average of `p` over 20 blocks (0.2 s) that lie wholly in it, and `top` = its loudest `s`. `m` = the smallest `q` of all pieces. **If a piece has `top - q >= 20` and `q - m <= 3`, `floor = m`. Otherwise there is no noise.** So only a piece that holds both a sound and a pause can tell the noise, and noise is the quietest thing of the track: a soft phrase between two silences is not taken for it.
 3. Nothing above -75, or `loud < -55`: no sound.
-4. `threshold = max(floor + 10, loud - 35, -55)`. If it is above `loud - 10`, there is no pause but silence: `threshold = max(loud - 35, -55)`.
-5. Runs of `s > threshold`. Two runs less than 0.2 s apart are one. A run under 0.03 s is dropped.
+4. `threshold = max(floor + 10, loud - 35, -55)`. If there is no `floor`, or if this is above `loud - 10`, there is no pause but silence: `threshold = max(loud - 35, -55)`.
+5. Runs of `s > threshold`. Two runs less than 0.2 s apart are one. **Then** a run under 5 blocks (0.05 s) is dropped. The average over 3 blocks makes a run 2 blocks longer than its sound: a click inside one block gives 3, across two blocks 4.
 6. **20 ms are added at both ends**, within the sound. So a change of volume, which takes 10 ms inside its range, is made in the quiet, and not on an attack.
 
 | Measured | Result |
@@ -47,9 +47,19 @@ The sound side of **Volume**. [0016](0016-sound-tools.md) has the order of edits
 | Two sounds 0.1 s apart; 0.25 s apart | 1; 2 |
 | 20 tracks of 6 phrases of a saxophone, 20 of a strummed guitar, -14 to +4 dB, 0.3 to 0.9 s apart | 6 in each |
 | One tone of 0.2 to 1 s in 10 s to 2 minutes, noise 36 dB or more under its peak; one of 0.05 s | 1; 1, but the whole track is one sound in the loudest noise |
-| A click in the pause between two phrases | 2 |
+| A click of 5 ms or less, -20 to 0 dB, in the pause between two phrases; one of 10 to 20 ms | 2; 2 or 3, by where it falls on the blocks |
+| A tone of 0.02 s or more alone, -10 dB | 1 |
+| 1 s at -12 dB, 0.5 s of silence, 1 s at -20, -28, -33, -36 or -44; the same at -36 with noise at -60 to -90 dB | 2 |
+| Phrases at -10, -18 and -33 dB, in silence; the last of 1 or 0.2 s | 3 |
+| Two phrases, noise at -40 to -85 dB in steps of 5: without a gap; 0.5 s of exact silence inside the pause; three such takes with silence between; two with a piece of noise alone between silences | 2; 2; 6; 4 |
+| The same noises, **Repeat** with a gap: one phrase with 0.1 s around it, 4 copies; both phrases, 3 copies; a phrase at -26 beside one at -10, 3 copies | 6; 8; 5 |
+| 2000 tracks of 3 to 6 held sounds, -10 to -35 dB, in exact silence; 2000 of sounds that die away by 5 to 40 dB a second, also in exact silence | All right; 0.9% with a wrong number |
 | Silence; noise at -60 dB; at -50 dB and louder | None; none; one |
 | A band, an organ, a melody without a pause | One |
+
+**Corrected after the review of task 09.** Step 2 only left out each stretch of 0.2 s that touched exact silence. The softest phrase was then taken for the noise, and lost: 25% of the 2000 tracks of held sounds had a wrong number. Step 5 dropped runs under 0.03 s, and a click gives exactly 0.03. The rows from AC14 to the band were run again with the new steps: the same results. All rows but that of the 2000 tracks went through the real `loudnessOf`.
+
+**Known limit:** between exact silences, a sound that falls by 20 dB or more and stays there for 0.2 s looks like a sound followed by its noise. Its soft end, and other sounds less than 10 dB above that end, are then not found. Select them by hand.
 
 ### Volume of a range
 
@@ -113,8 +123,8 @@ internal class VolumeTool(window: ToolWindow, /* engine, scope, dispatchers as N
 | Where | What |
 |---|---|
 | `md_tests_edit` | `loudnessOf`: -3.01 dB within 0.05 for 997 Hz at 8, 44.1, 48, 96 and 192 kHz (at 8 kHz within 0.2); 100 Hz and 10 kHz against the formula. `GainLayer`: samples `==` outside its ranges; steps at most 1.1 times those of the tone; any order of reading `==`; 8000 gains; each refusal |
-| `PT/tracks/` | Every row of the two tables above, from energies made in Kotlin; AC16, AC17, AC23; the limits of -30 and +18 |
-| Real library | AC14, AC15 (measured again from an exported file: within 1 dB, and 2.5 with an autotune that moves notes by 5 semitones), AC19, AC21, AC22 |
+| `PT/tracks/` | Every row of the two tables above, from energies made in Kotlin (of the noises, -40, -60 and -85; of the 2000 tracks, 200 of held sounds, all right); a run of 4 blocks dropped, of 5 kept; `top - q` 0.1 dB either side of 20, `q - m` 0.1 dB either side of 3, a piece of 19 and of 20 blocks; AC16, AC17, AC23; the limits of -30 and +18 |
+| Real library | 1 s at -12 dB, 0.5 s of silence, 1 s at -36: 2 sounds; with a click of 2 ms at -6 dB in the pause: still 2; AC14, AC15 (measured again from an exported file: within 1 dB, and 2.5 with an autotune that moves notes by 5 semitones), AC19, AC21, AC22 |
 | By ear | AC25 |
 
 ## Consequences

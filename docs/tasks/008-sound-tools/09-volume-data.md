@@ -23,6 +23,8 @@ Write the tests first: those that the ADRs list for this part, and the criteria 
 
 Files of versions 1 to 3 still open. New members of `TrackEngine` get a default body, so that `NativeTrackEngine` still builds until task 10.
 
+From the review: steps 2, 4 and 5 of [Finding the sounds](../../adr/0017-volume-of-sounds.md#finding-the-sounds-soundfinder) are corrected (when there is no noise at all; runs under 5 blocks). Follow them, and add the new rows of its table and of its tests. The tests that held the old step 2 and the 0.03 s change with the rule: say which in the dev log.
+
 ## Done when
 
 - [ ] Criteria covered: AC14, AC15 (rules), AC22, AC23 (file, order)

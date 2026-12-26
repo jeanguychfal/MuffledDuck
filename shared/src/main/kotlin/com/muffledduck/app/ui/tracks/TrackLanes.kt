@@ -62,6 +62,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import com.muffledduck.app.edit.FrameRange
 import com.muffledduck.app.tracks.Placing
+import com.muffledduck.app.tracks.Shapes
 import com.muffledduck.app.tracks.TICKS_PER_SECOND
 import com.muffledduck.app.tracks.TimeLine
 import com.muffledduck.app.tracks.Track
@@ -406,8 +407,9 @@ private fun LaneShape(track: Track, peaks: FloatArray, view: FrameRange, start: 
             }
             .alpha(if (track.muted) MUTED_ALPHA else 1f),
     ) {
+        val scale = remember(track.scale, peaks) { Shapes.scale(track, peaks) }
         WaveShape(
-            peaks, track.numFrames, around, track.scale, 0.dp, onColumns,
+            peaks, track.numFrames, around, scale, 0.dp, onColumns,
             Modifier.onlySound(around, track.numFrames, 0.dp, SHORTEST_SOUND),
         )
     }

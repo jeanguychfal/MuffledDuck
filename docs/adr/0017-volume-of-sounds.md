@@ -76,6 +76,7 @@ The sound side of **Volume**. [0016](0016-sound-tools.md) has the order of edits
 
 - **Noise on one side only:** a piece with one sound, and noise only before or only after it, cannot be told from a sound that falls. The noise is then part of the sound, if it is above the `threshold` without a floor: less than 35 dB under `loud`, and above -55.
 - **A steady soft passage** of 0.2 s, without exact silence between, 20 dB or more under what is on one side of it and 10 dB or more under the other, looks like a pause with noise. The phrase is then cut there, and other sounds less than 10 dB above the passage are not found. Notes within 20 dB of each other almost never do this.
+- **Noise that goes up and down** by several dB within 0.2 s is not steady: at -40 to -50 dB, two phrases that the first rule told apart may be one (at most 0.4% of the tracks for ±1 dB, 4.4% for ±6 dB; review of task 29).
 - **A slow fade over noise**, most of all at -45 dB and more, lowers the noise that is told: two phrases may be one.
 
 ### Volume of a range
@@ -134,9 +135,11 @@ data class VolumeState(val finding: Boolean, val sounds: List<FrameRange>, val v
     val unreadable: Boolean, val givenUp: Boolean,   // the file cannot be read; a take ended the search
     val silent: Boolean,   // the selection has no volume: Even out is off, a change by hand is not
     val selected: Float?)   // the volume of the selection as one sound; null without a selection or a shared volume, or for silence
+class VolumePreview(val shape: FloatArray, val volume: VolumeState)
 internal class VolumeTool(window: ToolWindow, /* engine, scope, dispatchers as NoteSearch */) {
     fun open(); fun change(db: Int); fun evenOut(); fun evenOutAll(); fun undone(); fun close()
     fun selected(); fun moved(files: Map<File, Recording>); fun blocked(value: Boolean)
+    fun preview(db: Int): VolumePreview?   // what change(db) would give, by the same function, for a drag; the controller has previewVolume(db)
 }
 ```
 

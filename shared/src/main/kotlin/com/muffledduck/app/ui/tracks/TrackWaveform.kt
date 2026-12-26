@@ -16,6 +16,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -48,6 +49,7 @@ import com.muffledduck.app.edit.FrameRange
 import com.muffledduck.app.edit.Selections
 import com.muffledduck.app.edit.Viewport
 import com.muffledduck.app.edit.WaveformGeometry
+import com.muffledduck.app.tracks.Shapes
 import com.muffledduck.app.tracks.TICKS_PER_SECOND
 import com.muffledduck.app.tracks.TimeLine
 import com.muffledduck.app.tracks.Track
@@ -76,6 +78,9 @@ private val SNAP = 8.dp
 private val BORDER = 2.dp
 private const val NOTCH_ZOOM = 1.25
 private val DOT = 4.dp
+
+/** How high the two ends of the mark under a sound are. */
+private val MARK = 6.dp
 private const val SELECTION_ALPHA = 0.25f
 
 internal enum class Edge { Start, End }
@@ -105,8 +110,12 @@ internal fun TrackWaveform(
     onShow: (FrameRange) -> Unit,
     modifier: Modifier = Modifier,
     onColumns: () -> Unit = {},
+    onVolumeDrag: (Int?) -> Unit = {},
+    onVolumeChange: (Int) -> Unit = {},
 ) {
     val current = rememberUpdatedState(state)
+    val previewVolume = rememberUpdatedState(onVolumeDrag)
+    val changeVolume = rememberUpdatedState(onVolumeChange)
     val actions = rememberUpdatedState(Actions(onTap, onSelect, onRemoveSelection, onShow))
     val primary = MaterialTheme.colorScheme.primary
     val cursorColor = MaterialTheme.colorScheme.onSurface
@@ -131,7 +140,13 @@ internal fun TrackWaveform(
         Box(
             Modifier.fillMaxWidth().weight(1f)
                 .gestures(current, cursor, actions) { down, start, track, at ->
-                    Drag(start, track, at, down, gripAt(start, down.position))
+                    val grip = gripAt(start, down.position)
+                    val drag = Drag(start, track, at, down, grip)
+                    if (grip == null && start.canChangeVolume && isInSelection(start, down.position.x)) {
+                        VolumeDrag(drag, down, { previewVolume.value(it) }, { changeVolume.value(it) })
+                    } else {
+                        drag
+                    }
                 }
                 .wheel(current, actions),
         ) {
@@ -142,19 +157,22 @@ internal fun TrackWaveform(
                     },
                 )
                 val shown = FrameRange(track.frameAt(state.view.first), track.frameAt(state.view.end))
+                val peaks = state.shapes[track.id] ?: NO_PEAKS
+                val scale = remember(track.scale, peaks) { Shapes.scale(track, peaks) }
                 WaveShape(
-                    state.shapes[track.id] ?: NO_PEAKS, track.numFrames, shown, track.scale, TIME_MARGIN, onColumns,
+                    peaks, track.numFrames, shown, scale, TIME_MARGIN, onColumns,
                     Modifier.onlySound(shown, track.numFrames, TIME_MARGIN),
                 )
                 Spacer(
                     Modifier.fillMaxSize().drawBehind {
+                        drawVolumes(state, track, scale, cursorColor)
                         drawJoints(state, track, cursorColor)
                         drawCursor(state.view, at.value, cursorColor)
                         drawGrips(state, track, primary)
                     },
                 )
             }
-            Spoken(state, cursor, actions)
+            Spoken(state, cursor, actions, first = soundActions(state, cursor, actions))
         }
     }
 }
@@ -194,6 +212,91 @@ internal fun DrawScope.drawCursor(view: FrameRange, ticks: Long, color: Color) {
     }
     val x = geometry(view).xOf(ticks)
     drawRect(color, Offset(x - CURSOR_WIDTH.toPx() / 2, 0f), Size(CURSOR_WIDTH.toPx(), size.height))
+}
+
+/**
+ * With the Volume tool: across each sound a line at its volume, and a mark under it; across the track a dashed line at
+ * the shared volume. A height is that of a steady sound of that volume.
+ */
+private fun DrawScope.drawVolumes(state: TracksState, track: Track, scale: Float, color: Color) {
+    val volume = state.volume ?: return
+    val geometry = geometry(state.view)
+    val middle = size.height / 2
+    fun heightOf(db: Float) = middle - minOf(1f, 10f.pow((db + 0.691f) / 20) * scale) * middle
+    fun across(first: Long, end: Long, draw: (Float, Float) -> Unit) {
+        val from = maxOf(first, state.view.first)
+        val to = minOf(end, state.view.end)
+        if (to > from) {
+            draw(geometry.xOf(from), geometry.xOf(to))
+        }
+    }
+    val line = BORDER.toPx()
+    volume.sounds.zip(volume.volumes) { sound, at ->
+        across(track.ticksAt(sound.first), track.ticksAt(sound.end)) { left, right ->
+            if (at > NO_VOLUME) {
+                val y = heightOf(at)
+                drawLine(color, Offset(left, y), Offset(right, y), line)
+            }
+            val bottom = size.height - line / 2
+            val up = bottom - MARK.toPx()
+            drawLine(color, Offset(left, bottom), Offset(right, bottom), line)
+            // Its ends, where they are in the view: none at the edge of a sound that goes on out of it.
+            if (track.ticksAt(sound.first) >= state.view.first) {
+                drawLine(color, Offset(left, bottom), Offset(left, up), line)
+            }
+            if (track.ticksAt(sound.end) <= state.view.end) {
+                drawLine(color, Offset(right, bottom), Offset(right, up), line)
+            }
+        }
+    }
+    val shared = volume.shared ?: return
+    val dashes = PathEffect.dashPathEffect(floatArrayOf(DOT.toPx(), DOT.toPx()))
+    across(track.start, track.end) { left, right ->
+        val y = heightOf(shared)
+        drawLine(color, Offset(left, y), Offset(right, y), line / 2, pathEffect = dashes)
+    }
+}
+
+/**
+ * With the Volume tool, a sound can be chosen without a tap: the one after the selection, or before it; without a
+ * selection, from the cursor on.
+ */
+@Composable
+private fun soundActions(
+    state: TracksState,
+    cursor: StateFlow<Long>,
+    actions: State<Actions>,
+): List<CustomAccessibilityAction> {
+    val next = phrase(Phrases.volumeNextSound)
+    val before = phrase(Phrases.volumeSoundBefore)
+    val volume = state.volume ?: return emptyList()
+    val track = state.current ?: return emptyList()
+    fun action(name: String, find: (Long) -> FrameRange?) = CustomAccessibilityAction(name) {
+        if (state.ready) {
+            find(state.selection?.first ?: track.frameAt(cursor.value))?.let { sound ->
+                actions.value.select(sound)
+                bring(state, track, sound, actions.value)
+            }
+        }
+        state.ready
+    }
+    return listOf(
+        action(next) { from ->
+            // Without a selection, the sound that the cursor is on or before.
+            volume.sounds.firstOrNull { if (state.selection == null) it.end > from else it.first > from }
+        },
+        action(before) { from -> volume.sounds.lastOrNull { it.first < from } },
+    )
+}
+
+/** Moves the view so that [sound] is in it: in the middle, or from its start if it is longer than the view. */
+private fun bring(state: TracksState, track: Track, sound: FrameRange, actions: Actions) {
+    val first = track.ticksAt(sound.first)
+    val end = track.ticksAt(sound.end)
+    if (first < state.view.first || end > state.view.end) {
+        val middle = (first + end - (state.view.end - state.view.first)) / 2
+        actions.show(Viewport.moveTo(state.view, minOf(first, middle), state.whole))
+    }
 }
 
 /** A dotted line where each copy of the open Repeat tool starts. */

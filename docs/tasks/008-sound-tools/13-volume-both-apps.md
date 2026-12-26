@@ -25,6 +25,8 @@ Whole-app tests on the PC and on the CI phone. AC25 is judged by the PO, by ear,
 
 The device tests and the Windows tests run only at night or by hand ([0020](../../adr/0020-nightly-checks.md)): start a full run on the task branch with `gh api -X POST repos/jeanguychfal/MuffledDuck/actions/workflows/ci.yml/dispatches -f ref=<branch>`, and see every job pass. **The checks of a pull request must stay within 5 minutes:** give the time of each of their jobs before and after, in the dev log.
 
+From the review of 29, also part of this task: in `PT/tracks/SoundFinderTest.kt`, two tests that fail when `b` is left out although `l` and `r` both exist, and when the noise of the last piece is taken in place of the smallest (the piece test with its two pauses swapped).
+
 ## Done when
 
 - [ ] Criteria covered: AC23, AC24; **AC25 by the PO**

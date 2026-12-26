@@ -79,7 +79,7 @@ class RepeatPanelTest {
                     waitForIdle()
                     onNodeWithTag("tracks_unselect").performScrollTo().assertIsDisplayed().assertIsEnabled()
                     onNodeWithTag("tracks_repeat").performScrollTo().assertIsDisplayed().assertIsEnabled()
-                    gone("tracks_tools", "tracks_autotune", "tracks_volume", "repeat_done")
+                    gone("tracks_tools", "tracks_autotune", "repeat_done")
                 }
             }
         }
@@ -91,8 +91,8 @@ class RepeatPanelTest {
             gone("tracks_repeat", "tracks_autotune", "tools_repeat", "tools_autotune")
             onNodeWithTag("tracks_tools").assertContentDescriptionEquals("Tools for guitar_E2")
             click("tracks_tools")
-            enabled("tools_repeat", "tools_autotune")
-            gone("tools_volume", "tools_tempo")
+            enabled("tools_repeat", "tools_volume", "tools_autotune")
+            gone("tools_tempo")
             assertNull(state.tool)
         }
     }

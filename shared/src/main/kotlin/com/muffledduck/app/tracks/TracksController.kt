@@ -767,6 +767,10 @@ class TracksController(
         }
     }
 
+    /** See [VolumeTool.preview]: what [changeVolume] would give, for a drag. */
+    fun previewVolume(db: Int): VolumePreview? =
+        if (ready()?.tool == Tool.Volume) volumeTool.preview(db) else null
+
     /** See [VolumeTool.evenOut]. */
     fun evenOut() {
         if (ready()?.tool == Tool.Volume) {

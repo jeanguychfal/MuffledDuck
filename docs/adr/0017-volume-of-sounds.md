@@ -126,9 +126,11 @@ internal object SoundFinder {
 interface TrackEngine { fun loudness(file: File, edits: List<Edit>): Loudness? = null }   // added. The default goes in task 10
 
 // VolumeTool.kt. Main thread; reads through the window's engine
-data class VolumeState(val finding: Boolean, val sounds: List<FrameRange>, val volumes: List<Float>, val shared: Float?, val changedBy: Int, val notAllTheWay: Int)
+data class VolumeState(val finding: Boolean, val sounds: List<FrameRange>, val volumes: List<Float>, val shared: Float?, val changedBy: Int, val notAllTheWay: Int,
+    val unreadable: Boolean, val givenUp: Boolean)   // the file cannot be read; a take ended the search
 internal class VolumeTool(window: ToolWindow, /* engine, scope, dispatchers as NoteSearch */) {
     fun open(); fun change(db: Int); fun evenOut(); fun evenOutAll(); fun undone(); fun close()
+    fun selected(); fun moved(files: Map<File, Recording>); fun blocked(value: Boolean)
 }
 ```
 

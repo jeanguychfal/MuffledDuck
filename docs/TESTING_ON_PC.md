@@ -1,7 +1,7 @@
 # Testing on a PC
 
 Two parts: [the MuffledDuck app on Windows](#the-muffledduck-app-on-windows), with the checks by hand on the
-PC and on the phone (those of the tracks and of the import apart, for each, and those of the autotune, of Repeat and of Volume for both), then [the developer programs](#developer-programs) (tuner and spectrum).
+PC and on the phone (those of the tracks and of the import apart, for each, and those of the autotune, of Repeat, of Volume and of Tempo for both), then [the developer programs](#developer-programs) (tuner and spectrum).
 
 ## The MuffledDuck app on Windows
 
@@ -222,6 +222,37 @@ of a drum, or of hand claps, some hard and some soft.
       by … dB.", with a number of 12 or less, then tap **Done**, **⋮**, **Save this sound…**, **Replace it in this
       project**, **Save**. The text says "Level raised by … dB, to sound the same.", and **▶** sounds as before,
       without distortion. **Undo** brings back the former sound and level.
+
+### Tempo: checks by hand, on the PC and on the phone
+
+CI proves the tempo on sounds made by a program only: whether a real take still sounds well is judged here, by ear. Do
+them on each, in this order, with headphones. Have two takes of 2 minutes of the same piece at tempos about 3% apart,
+one of them with drums or claps (below, the first take is "guitar" and the second "sax"), and for the last check enough
+takes of 2 minutes for eight tracks.
+
+- [ ] In the **Edit** tab, open "guitar", tap **Add a track** and add "sax". Tap "sax", then **Tools**, **Tempo**. The
+      text under the top bar says "Drag a beat under the same beat of another track."
+- [ ] Drag "sax" in the list, so that its first beat is under that of "guitar". Then drag the large view sideways, from a
+      late beat of "sax" to the same beat of "guitar": the beat follows the finger or the mouse, the start of the track
+      stays, and a dotted line crosses the large view and both tracks until you let go. Note whether this takes **less
+      than a minute**.
+- [ ] Tap **▶** from the start and listen to the end: **the two stay together**. Listen to "sax" alone (**This track
+      only**): write down whether the change of tempo is heard, as *not heard*, *heard but fine* or *not good*, and
+      whether its pitch is the same as before.
+- [ ] Tap **−** and **+**: 0.1% each; held, they repeat. Move the slider: 1% at a time. Tap the number and type "103,5":
+      the track is at 103.5%. Type "200": "Type a percentage from 70 to 150." and nothing changes.
+- [ ] Try 90% and 110%, then 70% and 150%, each with **▶**: write down how each sounds. After each **▶**, if "Preparing
+      the sound…" shows, note the seconds until the sound (**5 at most** for one track).
+- [ ] Tap **Undo** until the tempo is the one you had dragged, then **Done**. The list says "tempo …%" under "sax". **⋮**,
+      **Export…**: the new recording sounds as **▶** did.
+- [ ] **Save** the tracks as a project. Close the app completely (on the phone, swipe it away from the recent apps), start
+      it again and open the project: the tempo is there and **▶** sounds the same.
+- [ ] Tap "sax", **⋮**, **Save this sound…**, **Replace it in this project**, **Save**. The track is then at 100%, as long
+      as before, and **▶** sounds the same. **Undo** brings back the former sound and its tempo.
+- [ ] **The wait to measure.** Make a project of **eight tracks of 2 minutes**, set each to **97%** (tap the track,
+      **Tools**, **Tempo**, tap the number, type "97", **Done**), and save it. Close the app completely, start it again,
+      open the project and tap **▶ at once**. **Write down how many seconds pass until the sound** (with a watch). Over
+      **20 seconds**, say so: the preparation is then to be made faster. On the phone this is the number that counts.
 
 ### Import: checks by hand on the PC
 

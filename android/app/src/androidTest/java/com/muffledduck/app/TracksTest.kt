@@ -10,6 +10,8 @@ import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.unit.dp
@@ -36,6 +38,8 @@ import java.util.Collections
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.log2
 import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sin
@@ -89,6 +93,15 @@ private class PlayedSound(val ms: Int, val peakDb: Double, val hertz: Double) {
     /** Its frames. */
     val frames: IntRange get() = ms * RATE / 1000 until (ms + SOUND_MS) * RATE / 1000
 }
+
+/** Where the marks of the sound "beats" of the test of Tempo are, in ms: unevenly, so that none is another. */
+private val MARKS = listOf(400, 1_100, 2_000, 3_300)
+
+private const val BEATS_FRAMES = 4 * RATE
+
+private const val BEATS_HERTZ = 440.0
+
+private const val OTHER_FRAMES = 3 * RATE
 
 /**
  * The window of the tracks through the whole app, on a device: the real library, files, player and microphone. The
@@ -326,6 +339,101 @@ class TracksTest {
     }
 
     private fun gains(): List<Int> = current().edits.lastOrNull()?.gains.orEmpty().map { it.centibels }
+
+    /** A tone of [hertz] at a tenth of the maximum, with a mark of 10 ms at 0.6 of it at each of [marks], in ms. */
+    private fun marked(name: String, frames: Int, hertz: Double, marks: List<Int>) {
+        val dataSize = frames * 3
+        val header = ByteBuffer.allocate(44).order(ByteOrder.LITTLE_ENDIAN)
+        header.put("RIFF".toByteArray()).putInt(36 + dataSize).put("WAVE".toByteArray())
+        header.put("fmt ".toByteArray()).putInt(16).putShort(1).putShort(1).putInt(RATE)
+        header.putInt(RATE * 3).putShort(3).putShort(24)
+        header.put("data".toByteArray()).putInt(dataSize)
+        val starts = marks.map { it * RATE / 1000 }
+        val bytes = ByteArray(dataSize)
+        for (i in 0 until frames) {
+            var sample = 0.1 * sin(2 * PI * hertz * i / RATE)
+            if (starts.any { i >= it && i < it + RATE / 100 }) {
+                // Highest at its first frame.
+                sample += 0.6 * cos(2 * PI * 3_000 * i / RATE)
+            }
+            val value = (8_388_607 * sample).roundToInt()
+            bytes[3 * i] = value.toByte()
+            bytes[3 * i + 1] = (value shr 8).toByte()
+            bytes[3 * i + 2] = (value shr 16).toByte()
+        }
+        File(folder, "$name.wav").writeBytes(header.array() + bytes)
+    }
+
+    /** [samples] is the sound "beats" at [tempo]: its length, each mark at its moment, and its pitch. */
+    private fun assertStretched(samples: IntArray, tempo: Int) {
+        val speed = tempo / 10_000.0
+        assertEquals("$tempo", (BEATS_FRAMES / speed).roundToInt(), samples.size)
+        // Where each mark begins: above a fifth of the maximum, then nothing so high for a tenth of a second.
+        val marks = mutableListOf<Int>()
+        var last = -RATE
+        samples.forEachIndexed { at, sample ->
+            if (abs(sample) > 8_388_608 / 5) {
+                if (at - last > RATE / 10) {
+                    marks.add(at)
+                }
+                last = at
+            }
+        }
+        assertEquals("$tempo: $marks", MARKS.size, marks.size)
+        MARKS.zip(marks).forEach { (ms, mark) ->
+            assertEquals("$tempo: $marks", ms * RATE / 1000 / speed, mark.toDouble(), RATE / 50.0)
+        }
+        // Between the first two marks, the tone alone: its pitch, from where it crosses zero upwards.
+        val tone = (RATE / 2 / speed).toInt() until (RATE / speed).toInt()
+        val crossings = tone.drop(1).filter { samples[it - 1] < 0 && samples[it] >= 0 }
+            .map { it - samples[it].toDouble() / (samples[it] - samples[it - 1]) }
+        val hertz = (crossings.size - 1) * RATE / (crossings.last() - crossings.first())
+        assertEquals("$tempo: the pitch", 0.0, 1_200 * log2(hertz / BEATS_HERTZ), 5.0)
+    }
+
+    /** The samples of the export of the track [id] alone. The current track stays. */
+    private fun alone(id: Int): IntArray {
+        val current = current().id
+        onMain {
+            tracks.choose(id)
+            tracks.setOnly(true)
+        }
+        var name = ""
+        onMain {
+            name = tracks.proposedName(true)
+            tracks.export(name, true)
+        }
+        waitUntil("the track alone exported") { !state().exporting && state().exportedAs == name }
+        onMain {
+            tracks.setOnly(false)
+            tracks.choose(current)
+        }
+        return samplesOf(record.recordings.value!!.single { it.name == name }.file.readBytes())
+    }
+
+    /** ▶ to the end, then the export: what was heard is what is exported. Its bytes. */
+    private fun heardAndExported(): ByteArray {
+        onMain { tracks.tap(0) }
+        val positions = Collections.synchronizedSet(mutableSetOf<Long>())
+        val watching = CoroutineScope(Dispatchers.Unconfined)
+        watching.launch { tracks.cursor.collect { positions.add(it) } }
+        compose.tapOn("play_Mix")
+        poll("the tracks heard to their end") { positions.any { it > 0 } && !state().playing }
+        watching.cancel()
+        assertNull(state().problem)
+        val heard = preview.readBytes()
+        val before = state().exportedAs
+        export()
+        waitUntil("the new recording") { state().exportedAs != null && state().exportedAs != before }
+        val exported = record.recordings.value!!.single { it.name == state().exportedAs }.file.readBytes()
+        assertArrayEquals("what was heard is what is exported", heard, exported)
+        return exported
+    }
+
+    private fun undoTempo(tempo: Int) {
+        assertTrue(current().tempo != tempo)
+        tap("tracks_undo", "the tempo back at $tempo") { current().tempo == tempo && !state().busy }
+    }
 
     private fun openRecordTab(): ActivityScenario<MainActivity> {
         val scenario = ActivityScenario.launch(MainActivity::class.java)
@@ -907,6 +1015,110 @@ class TracksTest {
                 waitUntil("the second recording") { state().exportedAs != null }
                 val again = record.recordings.value!!.single { it.name == state().exportedAs }
                 assertArrayEquals("not the same file from the project", exported, again.file.readBytes())
+            }
+        } finally {
+            closeTheWindow()
+            project.deleteRecursively()
+        }
+    }
+
+    /**
+     * Tempo (008): set with the buttons, the slider, typed and dragged, heard, exported, undone, saved in a project,
+     * and built in by Save this sound.
+     */
+    @Test
+    fun aTempoIsSetHeardExportedUndoneAndSaved() {
+        marked("beats", BEATS_FRAMES, BEATS_HERTZ, MARKS)
+        marked("other", OTHER_FRAMES, 660.0, listOf(700, 1_700))
+        val sources = listOf("beats", "other").map { File(folder, "$it.wav") }
+        val originals = sources.map { it.readBytes() }
+        filesBefore = files() - sources.map { it.name }.toSet()
+        val project = File(app.filesDir, "projects/Faster")
+
+        try {
+            openEditTab().use { scenario ->
+                tap("edit_row_beats", "the window") { state().tracks.size == 1 && exists("waveform") }
+                tap("tracks_add", "the picker") { exists("pick_other") }
+                tap("pick_other", "a tick") { state().picked?.size == 1 }
+                tap("picker_add", "the second track") { state().tracks.size == 2 && !state().busy && exists("tracks") }
+                val (beats, other) = state().tracks
+                onMain { tracks.choose(beats.id) }
+                waitUntil("the first track chosen") { state().currentId == beats.id }
+                val second = alone(other.id)
+
+                tap("tracks_tools", "the menu of the tools") { exists("tools_tempo") }
+                tap("tools_tempo", "the tool") { exists("tempo_done") }
+
+                // Without dragging: plus, the slider and a typed number.
+                tap("tempo_plus", "0.1 % faster") { current().tempo == 10_010 }
+                compose.settle()
+                compose.onNodeWithTag("tempo_slider").performSemanticsAction(SemanticsActions.SetProgress) { it(90f) }
+                waitUntil("90 % with the slider") { current().tempo == 9_000 }
+                tap("tempo_value", "the dialog") { exists("tempo_dialog") }
+                compose.onNodeWithTag("tempo_field").performTextReplacement("125")
+                tap("tempo_ok", "125 % typed") { current().tempo == 12_500 && !exists("tempo_dialog") }
+
+                // A finger on the middle of the sound, taken half as far again: about two thirds of the tempo.
+                compose.settle()
+                compose.onNodeWithTag("waveform").performTouchInput {
+                    swipe(Offset(width * 0.5f, height / 2f), Offset(width * 0.75f, height / 2f), 300)
+                }
+                waitUntil("slower by the drag") { current().tempo != 12_500 }
+                assertTrue("${current().tempo}", current().tempo in 7_800..8_900)
+                assertNull(state().selection)
+                undoTempo(12_500)
+
+                // The open tool survives a rotation.
+                val made = state()
+                rotate(scenario, ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE, "layout_landscape")
+                waitUntil("the tool in landscape") { exists("tempo_done") }
+                assertEquals(made, state())
+                rotate(scenario, ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, "layout_portrait")
+
+                val mix = heardAndExported()
+                val alone = alone(beats.id)
+                assertStretched(alone, 12_500)
+                assertArrayEquals("the other track has moved", second, alone(other.id))
+                assertEquals(other, state().tracks[1])
+                assertEquals(maxOf(alone.size, second.size), samplesOf(mix).size)
+
+                undoTempo(9_000)
+                assertStretched(alone(beats.id), 9_000)
+                undoTempo(10_010)
+                undoTempo(10_000)
+                assertStretched(alone(beats.id), 10_000)
+
+                onMain { tracks.setTempo(8_000) }
+                waitUntil("80 %") { current().tempo == 8_000 }
+                val slower = alone(beats.id)
+                assertStretched(slower, 8_000)
+                tap("tempo_done", "the usual panel") { state().tool == null && !exists("tempo_done") }
+
+                onMain { tracks.save() }
+                waitUntil("the dialog of the name") { state().naming != null }
+                onMain { tracks.saveNamed("Faster") }
+                waitUntil("the project saved") { !state().saving && state().savedAs == "Faster" }
+                val saved = heardAndExported()
+                closeTheWindow()
+                onMain { tracks.openProject("Faster") }
+                waitUntil("the project opened") { state().project == "Faster" && exists("waveform") }
+                assertEquals(listOf(8_000, 10_000), state().tracks.map { it.tempo })
+                assertArrayEquals("not the same file from the project", saved, heardAndExported())
+
+                // Save this sound builds the tempo in: the same is heard.
+                onMain { tracks.choose(state().tracks[0].id) }
+                tap("tracks_more", "the menu of the window") { exists("more_save_sound") }
+                tap("more_save_sound", "the dialog of the sound") { exists("sound_dialog") }
+                tap("sound_replace", "replace") { exists("sound_confirm") }
+                tap("sound_confirm", "the sound saved") { current().tempo == 10_000 && !state().saving }
+                assertNull(state().problem)
+                assertStretched(samplesOf(current().recording.file.readBytes()), 8_000)
+                val built = alone(current().id)
+                assertEquals(slower.size, built.size)
+                assertTrue("more than 4 steps apart", slower.indices.all { abs(slower[it] - built[it]) <= 4 })
+                undoTempo(8_000)
+                assertArrayEquals(slower, alone(current().id))
+                sources.zip(originals).forEach { (file, bytes) -> assertArrayEquals(bytes, file.readBytes()) }
             }
         } finally {
             closeTheWindow()

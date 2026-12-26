@@ -442,6 +442,41 @@ class SoundFinderTest {
     }
 
     @Test
+    fun theSmallestNoiseOfAllThePiecesCountsWhicheverPieceHasIt() {
+        val found = found {
+            loud()
+            pause(-42.0)
+            loud()
+            silent()
+            loud()
+            pause(-36.0)
+            loud()
+            silent()
+            add(100, -29.0)
+        }
+        assertEquals(
+            listOf(range(0, 103), range(157, 263), range(307, 413), range(467, 573), range(618, 720)),
+            found,
+        )
+    }
+
+    @Test
+    fun aPauseBetweenTwoSoundsCountsAlsoWithQuietOnTheTwoSidesOfThem() {
+        // Quiet at -36 before and after, of one level, and a pause at -42 between: the sound apart at -29 is 10 dB
+        // over the pause, and not over the quiet around.
+        val found = found {
+            pause(-36.0)
+            loud()
+            pause(-42.0)
+            loud()
+            pause(-36.0)
+            silent()
+            add(100, -29.0)
+        }
+        assertEquals(listOf(range(57, 163), range(217, 323), range(428, 530)), found)
+    }
+
+    @Test
     fun aTakeTrimmedCloseKeepsItsSofterPhrase() {
         val found = found {
             add(10, -45.0)

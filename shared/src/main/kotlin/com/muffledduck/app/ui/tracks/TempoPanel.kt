@@ -63,7 +63,7 @@ internal fun TracksState.stretches(track: Track): Boolean = track.id in shapes &
 
 /**
  * The controls of the Tempo tool in portrait: the number between minus and plus, Match and Done, then the slider and
- * the choice of the reference. With large text the choice has a line of its own. [onType] asks for the tempo.
+ * the choice of the reference. With large text, Match goes under Done, and the choice has a line of its own. [onType] asks for the tempo.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -75,9 +75,15 @@ internal fun TempoRows(tracks: TracksController, state: TracksState, track: Trac
         ) {
             val middle = Modifier.align(Alignment.CenterVertically)
             Box(middle) { Value(tracks, state, track, onType) }
-            Row(middle, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                MatchButton(tracks, state)
-                TempoDone(tracks)
+            if (LocalDensity.current.fontScale > LARGE_TEXT) {
+                // Each on its own, Done first: it stays whole on the first line, and Match goes under.
+                Box(middle) { TempoDone(tracks) }
+                Box(middle) { MatchButton(tracks, state) }
+            } else {
+                Row(middle, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    MatchButton(tracks, state)
+                    TempoDone(tracks)
+                }
             }
         }
         if (LocalDensity.current.fontScale > LARGE_TEXT) {

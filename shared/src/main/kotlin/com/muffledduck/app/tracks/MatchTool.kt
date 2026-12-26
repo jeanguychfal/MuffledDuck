@@ -89,7 +89,10 @@ data class BeatsPerMinute(
     val asReference: Boolean = false,
 )
 
-/** What the second line can say of the current track; null: nothing, as without a clear beat or before a match. */
+/**
+ * What the second line can say of the current track; null: nothing, as without a clear beat or before a match. A track
+ * that the last match could not place has its beats said again once its tempo is set by hand.
+ */
 val TracksState.beatsPerMinute: BeatsPerMinute?
     get() {
         val match = match?.takeIf { tool == Tool.Tempo } ?: return null
@@ -97,7 +100,7 @@ val TracksState.beatsPerMinute: BeatsPerMinute?
         val reference = tracks.firstOrNull { it.id == match.reference }?.takeIf { it.id != current.id }
         val pair = match.matched[current.id].takeIf { reference != null }
         val own = pair?.track ?: match.found[current.id]?.strongest
-        if (own == null || own.frames.isEmpty() || (pair == null && current.id in match.unsure)) {
+        if (own == null || own.frames.isEmpty() || (pair == null && current.id in match.unsure && current.id !in byHand)) {
             return null
         }
         var bpm = own.bpm * current.tempo / SAME_TEMPO

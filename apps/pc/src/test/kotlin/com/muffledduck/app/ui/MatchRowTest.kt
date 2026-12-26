@@ -198,6 +198,100 @@ class MatchRowTest {
         }
     }
 
+    @Test
+    fun aTrackThatCouldNotBePlacedHasTheOrdinaryLineOnceSetByHand() = onTracks { ui ->
+        with(ui) {
+            beats.noBeat.add(recording(SAX).file)
+            tap("tempo_match")
+            says("No clear beat in $SAX. Set the tempo by hand.")
+            tap("tempo_plus")
+            says("0:09.99 long instead of 0:10.00")
+        }
+    }
+
+    // Eight tracks, of which most are left as they were: the line stays short, and takes nothing from the drawings.
+
+    private fun drawingsKeepTheirHeight(said: String, leftOut: TracksApp.(List<String>) -> Unit) {
+        val names = listOf("bass", "drums", "voice", "keys", "sax", "oboe", "flute", "horn")
+        val window = TracksApp()
+        window.run(360, 640, names = names, open = names) {
+            with(window) {
+                for (name in names) {
+                    beats.lines[recording(name).file] = beatLines(100f)
+                }
+                tracks.choose(state.tracks[1].id)
+                tracks.openTempo()
+                waitForIdle()
+                leftOut(names)
+                tracks.choose(state.tracks[1].id)
+                waitForIdle()
+                fun heights() = listOf("waveform", "navigator").map { onNodeWithTag(it).getBoundsInRoot() }
+                    .let { (waveform, navigator) -> (waveform.bottom - waveform.top) to navigator.top }
+                val before = heights()
+                tap("tempo_match")
+                says(said)
+                assertEquals("the waveform, and where the lanes end", before, heights())
+                picture("match_eight_${said.length}")
+            }
+        }
+    }
+
+    @Test
+    fun withManyTracksSetByHandTheDrawingsKeepTheirHeight() =
+        drawingsKeepTheirHeight("drums matched. voice, keys and 4 more were set by hand.") {
+            for (track in state.tracks.drop(2)) {
+                tracks.choose(track.id)
+                tracks.setTempo(10_010)
+            }
+        }
+
+    @Test
+    fun withManyTracksWithoutABeatTheDrawingsKeepTheirHeight() =
+        drawingsKeepTheirHeight("drums matched. No clear beat in voice, keys and 4 more.") { names ->
+            for (name in names.drop(2)) {
+                beats.noBeat.add(recording(name).file)
+            }
+            // What was searched before is searched again.
+            tracks.closeTool()
+            tracks.openTempo()
+        }
+
+    // Large text: every control is reached, and Done is whole on the first line in portrait (AC51).
+
+    private fun largeText(width: Int, height: Int, scale: Float) {
+        val window = TracksApp()
+        window.fontScale = scale
+        window.run(width, height, open = listOf(GUITAR, SAX)) {
+            with(window) {
+                tracks.openTempo()
+                waitForIdle()
+                if (width < height) {
+                    val value = onNodeWithTag("tempo_value").getBoundsInRoot()
+                    val done = onNodeWithTag("tempo_done").getBoundsInRoot()
+                    assertTrue("$value $done", done.top < value.bottom && done.bottom > value.top)
+                }
+                for (tag in listOf("tempo_match", "tempo_done", "tracks_reference")) {
+                    onNodeWithTag(tag).performScrollTo().assertIsDisplayed()
+                }
+                tap("tracks_reference")
+                onNodeWithTag("reference_${guitar.id}").assertIsDisplayed()
+                onNodeWithTag("reference_${sax.id}").assertIsDisplayed()
+            }
+        }
+    }
+
+    @Test
+    fun largeTextInPortrait() = largeText(360, 640, 1.5f)
+
+    @Test
+    fun largestTextInPortrait() = largeText(360, 640, 2f)
+
+    @Test
+    fun largeTextInLandscape() = largeText(640, 360, 1.5f)
+
+    @Test
+    fun largestTextInLandscape() = largeText(640, 360, 2f)
+
     // The wait, Done and a take (AC51)
 
     private fun TracksApp.tappedWhileSearching(ui: DesktopComposeUiTest) = with(ui) {
@@ -393,6 +487,22 @@ class MatchRowTest {
         line("100.0 BPM", base.copy(currentId = 1))
         line("No clear beat in sax. Set the tempo by hand.", with { copy(found = mapOf(1 to found(100f), 2 to noLines)) })
         line("No clear beat in sax. Set the tempo by hand.", with { copy(unsure = setOf(2)) })
+        // Once its tempo is set by hand, the line of any track: its beats if some were found, else its length.
+        val unplaced = with { copy(unsure = setOf(2)) }
+        line("96.0 BPM, guitar 100.0", unplaced.copy(byHand = setOf(2)))
+        line(
+            "100.0 BPM, as guitar",
+            with { copy(found = mapOf(1 to found(100f), 2 to found(100f)), unsure = setOf(2)) }.copy(byHand = setOf(2)),
+        )
+        line(
+            "0:12.50 long instead of 0:10.00",
+            with { copy(found = mapOf(1 to found(100f), 2 to noLines), unsure = setOf(2)) }.copy(
+                byHand = setOf(2),
+                tracks = lineTracks.map { if (it.id == 2) it.copy(tempo = 8_000) else it },
+            ),
+        )
+        // Right after a tap that could not place it, it is said, without the advice that was followed.
+        line("No clear beat in sax.", said(done(noBeat = listOf(2))).copy(byHand = setOf(2)))
         // Before a tap, or for a track that was not searched: as in part 3.
         line(HINT, with { copy(found = emptyMap()) })
         line(HINT, base.copy(currentId = 3))
@@ -434,6 +544,10 @@ class MatchRowTest {
             said(done(noBeat = listOf(4, 6), byHand = listOf(3))),
         )
         line("No room: a track ends at 31 minutes at the latest.", said(done(noRoom = listOf(3))))
+        // Of the tracks left as they were, two are named at most.
+        line("drums, voice and 2 more were set by hand.", said(done(byHand = listOf(3, 4, 5, 6))))
+        line("drums, voice and 1 more were set by hand.", said(done(byHand = listOf(3, 4, 6))))
+        line("No clear beat in drums, voice and 1 more. Set the tempo by hand.", said(done(noBeat = listOf(3, 4, 6))))
         line("a very long name of… matched.", said(done(matched = listOf(5))))
         // Nothing to say, as with a reference that cannot be read once its error is gone.
         line("96.0 BPM, guitar 100.0", said(done()))

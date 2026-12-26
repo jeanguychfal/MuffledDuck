@@ -41,6 +41,9 @@ private const val NAME_MOST = 20
 /** Above this number, the tracks matched are counted, not named. */
 private const val NAMED_MOST = 3
 
+/** Of the tracks left as they were, at most so many are named. */
+private const val MOST_LEFT_OUT = 2
+
 /** **Match**: one tap, and no question. */
 @Composable
 internal fun MatchButton(tracks: TracksController, state: TracksState) {
@@ -149,6 +152,14 @@ private fun TracksState.named(id: Int): String? = tracks.firstOrNull { it.id == 
 
 private fun TracksState.named(ids: List<Int>): String = ids.mapNotNull { named(it) }.joinToString(", ")
 
+/** Of the tracks left as they were, so that the second line stays short: "a, b and 3 more". */
+private fun TracksState.someNamed(ids: List<Int>): String {
+    if (ids.size <= MOST_LEFT_OUT) {
+        return named(ids)
+    }
+    return phrase(Phrases.matchAndMore, named(ids.take(MOST_LEFT_OUT)), ids.size - MOST_LEFT_OUT)
+}
+
 /**
  * What the second line says of **Match** with the Tempo tool (design 008): what the last tap did, otherwise the beats of
  * the current track [track]. Null: nothing, as before the first tap.
@@ -166,7 +177,9 @@ internal fun matchText(state: TracksState, track: Track): String? {
     }
     val beats = state.beatsPerMinute
     if (beats == null) {
-        val none = track.id in match.unsure || match.found[track.id]?.strongest?.frames?.isEmpty() == true
+        // Set by hand, as was asked: the line of any track at its tempo.
+        val none = track.id !in state.byHand &&
+            (track.id in match.unsure || match.found[track.id]?.strongest?.frames?.isEmpty() == true)
         return if (none) phrase(Phrases.matchNoBeatIn, shortened(track.recording.name)) else null
     }
     val reference = beats.reference?.let { state.named(it) }
@@ -198,12 +211,17 @@ private fun doneText(state: TracksState, done: MatchSaid.Done): String? {
     }
     done.apart?.let { sentences.add(phrase(Phrases.matchOnAverage, it)) }
     if (done.noBeat.isNotEmpty()) {
-        val alone = sentences.isEmpty() && done.byHand.isEmpty() && done.noRoom.isEmpty()
+        val alone = sentences.isEmpty() && done.byHand.isEmpty() && done.noRoom.isEmpty() &&
+            done.noBeat.none { it in state.byHand }
         val text = if (alone) Phrases.matchNoBeatIn else Phrases.matchNoBeatAmong
-        sentences.add(phrase(text, state.named(done.noBeat)))
+        sentences.add(phrase(text, state.someNamed(done.noBeat)))
     }
-    for (id in done.byHand) {
-        state.named(id)?.let { sentences.add(phrase(Phrases.matchByHand, it)) }
+    if (done.byHand.size > MOST_LEFT_OUT) {
+        sentences.add(phrase(Phrases.matchByHandSeveral, state.someNamed(done.byHand)))
+    } else {
+        for (id in done.byHand) {
+            state.named(id)?.let { sentences.add(phrase(Phrases.matchByHand, it)) }
+        }
     }
     if (done.noRoom.isNotEmpty()) {
         sentences.add(phrase(Phrases.repeatNoRoom))

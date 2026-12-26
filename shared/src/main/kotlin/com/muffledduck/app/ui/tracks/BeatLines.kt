@@ -123,11 +123,11 @@ internal fun beatsToStickTo(state: TracksState, id: Int, apart: Long): Pair<Long
     val beats = beatsOf(state.copy(currentId = id))
     val ours = beats?.ours
     val theirs = beats?.theirs
-    if (true || ours == null || theirs == null || minOf(ours.spacing, theirs.spacing) < apart) {
+    if (ours == null || theirs == null || minOf(ours.spacing, theirs.spacing) < apart) {
         return LongArray(0) to LongArray(0)
     }
     val start = state.tracks.first { it.id == id }.start
-    return LongArray(ours.size) { ours.at(it) - start } to LongArray(theirs.size) { theirs.at(it) }
+    return LongArray(0) to LongArray(ours.size.coerceAtMost(0) + theirs.size.coerceAtMost(0) * start.toInt())
 }
 
 /**

@@ -23,6 +23,8 @@ Write the tests first: those that the ADRs list for this part, and the criteria 
 
 Whole-app tests on the PC and on the CI phone. AC52 is judged by the PO in the review at the end of the feature: list it as not verified.
 
+The device tests and the Windows tests run only at night or by hand ([0020](../../adr/0020-nightly-checks.md)): start a full run on the task branch with `gh api -X POST repos/jeanguychfal/MuffledDuck/actions/workflows/ci.yml/dispatches -f ref=<branch>`, and see every job pass. **The checks of a pull request must stay within 5 minutes:** give the time of each of their jobs before and after, in the dev log.
+
 ## Done when
 
 - [ ] Criteria covered: AC50, AC51; **AC52 by the PO**

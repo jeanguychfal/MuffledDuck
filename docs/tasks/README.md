@@ -88,7 +88,7 @@ Kept by the Production Manager. Status: `Waiting` · `Todo` · `Ready` · `In pr
 | [008-04](008-sound-tools/04-bridge.md) | 008-sound-tools | Repeat with the real library | 008-01, 008-02 | Merged | `task/008-sound-tools-04` |
 | [008-05](008-sound-tools/05-repeat-tool.md) | 008-sound-tools | The Repeat tool | 008-02 | Merged | `task/008-sound-tools-05` |
 | [008-06](008-sound-tools/06-window.md) | 008-sound-tools | The window: Tools and Repeat | 008-05 | Merged | `task/008-sound-tools-06` |
-| [008-07](008-sound-tools/07-both-apps.md) | 008-sound-tools | Repeat complete in both apps | 008-03, 008-04, 008-06 | In progress | `task/008-sound-tools-07` |
+| [008-07](008-sound-tools/07-both-apps.md) | 008-sound-tools | Repeat complete in both apps | 008-03, 008-04, 008-06 | Merged | `task/008-sound-tools-07` |
 | [008-14](008-sound-tools/14-tempo-library.md) | 008-sound-tools | Tempo library, and the `stretch` command | none | Merged | `task/008-sound-tools-14` |
 | [008-23](008-sound-tools/23-beat-library.md) | 008-sound-tools | Beat library, and the `match` command | 008-14 | Merged | `task/008-sound-tools-23` |
 | [008-08](008-sound-tools/08-volume-layer.md) | 008-sound-tools | The Volume edit and the loudness of a sound | 008-01 | Merged | `task/008-sound-tools-08` |

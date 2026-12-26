@@ -24,6 +24,7 @@ becomes `Superseded by NNNN`. Start from [TEMPLATE.md](TEMPLATE.md).
 | [0017](0017-volume-of-sounds.md) | Sounds are found from the energy of every 10 ms, weighted as the ear hears, and evened out by one edit | edit, bridge, shared | Accepted by the PO on 2026-12-25 |
 | [0018](0018-tempo-by-splices.md) | Another tempo at the same pitch by skipping or repeating a few ms where it is least heard: our own library, no dependency; prepared before **▶**. To be judged by ear before its screens are built | tempo, bridge, shared, apps/cli | Accepted by the PO on 2026-12-25 |
 | [0019](0019-automatic-tempo.md) | Beats are found by our own library from where the sound gets louder; **Match** is a pure function that changes tempo and start, or says it is not sure. Tried on the PO's takes before its screens. Objections to the design | beat, bridge, shared, android, apps/pc, apps/cli | Accepted by the PO on 2026-12-25 |
+| [0020](0020-nightly-checks.md) | A pull request is checked in 5 minutes; the Android emulator and the Windows tests run at night; a push to `main` only publishes | CI | Accepted |
 
 Decisions made before this index (YIN, our own FFT, Oboe, miniaudio, lock-free buffers) are explained in
 [plan v1](../brainstorm/plan-v1-realtime.md) and [ARCHITECTURE.md](../ARCHITECTURE.md).

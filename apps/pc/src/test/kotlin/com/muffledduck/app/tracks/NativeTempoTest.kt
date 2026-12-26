@@ -348,6 +348,17 @@ class NativeTempoTest {
         )
         val bytes = sound.file.readBytes()
 
+        // Not one tempo and one plan for each sound.
+        for ((at, array) in listOf(
+            17 - 2 to intArrayOf(), 17 - 2 to intArrayOf(9_000, 9_000),
+            17 - 1 to arrayOf<DoubleArray?>(), 17 - 1 to arrayOfNulls<DoubleArray>(2),
+        )) {
+            val numbers = nativeArguments(part, right, File(folder, "uneven"))
+            numbers[at] = array
+            assertEquals(0L, native("nativeOpen").invoke(null, *numbers))
+            assertEquals(listOf("error: mix refused: std::invalid_argument"), log())
+        }
+
         wrong.forEachIndexed { i, plan ->
             val target = File(folder, "target$i")
             val numbers = nativeArguments(part, plan, target)

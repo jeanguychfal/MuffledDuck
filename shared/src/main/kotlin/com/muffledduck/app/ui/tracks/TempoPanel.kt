@@ -30,6 +30,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.muffledduck.app.tracks.FASTEST_TEMPO
+import com.muffledduck.app.tracks.Placing
 import com.muffledduck.app.tracks.SLOWEST_TEMPO
 import com.muffledduck.app.tracks.Tempos
 import com.muffledduck.app.tracks.Track
@@ -50,6 +51,12 @@ private const val STEP = 10
 /** One percent, the step of the slider, and its ends in percent. */
 private const val PERCENT = 100
 private val PERCENTS = (SLOWEST_TEMPO / PERCENT).toFloat()..(FASTEST_TEMPO / PERCENT).toFloat()
+
+/**
+ * Whether the tempo of [track] can be set: not without its sound, as Repeat and Volume (design 008: a sound of the
+ * project is missing).
+ */
+internal fun TracksState.stretches(track: Track): Boolean = track.id in shapes && track.recording.file !in unopened
 
 /**
  * The controls of the Tempo tool in portrait: the number between minus and plus, and Done, then the slider. With large
@@ -96,12 +103,14 @@ internal fun TempoColumn(tracks: TracksController, state: TracksState, track: Tr
 private fun Value(tracks: TracksController, state: TracksState, track: Track, onType: () -> Unit) {
     val value = Tempos.text(track.tempo)
     val label = phrase(Phrases.tempoChange, track.recording.name, value)
+    val usable = state.ready && state.stretches(track)
     Row(verticalAlignment = Alignment.CenterVertically) {
-        val slower = state.ready && track.tempo > SLOWEST_TEMPO
+        // Not at 70 %, nor where the track would end after 31 minutes.
+        val slower = usable && Placing.tempo(track, track.tempo - STEP) != track.tempo
         StepButton(Phrases.tempoSlower, "tempo_minus", plus = false, slower) { tracks.changeTempo(-STEP, it) }
         TextButton(
             onClick = onType,
-            enabled = state.ready,
+            enabled = usable,
             contentPadding = PaddingValues(horizontal = 4.dp),
             modifier = Modifier.widthIn(min = VALUE_WIDTH).testTag("tempo_value").semantics {
                 contentDescription = label
@@ -110,7 +119,7 @@ private fun Value(tracks: TracksController, state: TracksState, track: Track, on
         ) {
             Text(phrase(Phrases.tempoValue, value))
         }
-        val faster = state.ready && track.tempo < FASTEST_TEMPO
+        val faster = usable && Placing.tempo(track, track.tempo + STEP) != track.tempo
         StepButton(Phrases.tempoFaster, "tempo_plus", plus = true, faster) { tracks.changeTempo(STEP, it) }
     }
 }
@@ -152,7 +161,7 @@ private fun TempoSlider(tracks: TracksController, state: TracksState, track: Tra
             use.goesOn = true
         },
         onValueChangeFinished = { use.goesOn = false },
-        enabled = state.ready,
+        enabled = state.ready && state.stretches(track),
         valueRange = PERCENTS,
         steps = (PERCENTS.endInclusive - PERCENTS.start).toInt() - 1,
         colors = noTicks,

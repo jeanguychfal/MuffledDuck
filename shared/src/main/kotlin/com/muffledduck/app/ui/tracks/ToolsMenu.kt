@@ -92,7 +92,7 @@ internal fun ToolsButton(tracks: TracksController, state: TracksState, track: Tr
                     tracks.openTempo()
                 },
                 modifier = Modifier.testTag("tools_tempo"),
-                enabled = state.canTempo,
+                enabled = state.canTempo && state.stretches(track),
             )
             val autotune = phrase(Phrases.autotuneOf, track.recording.name)
             DropdownMenuItem(

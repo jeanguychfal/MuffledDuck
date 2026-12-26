@@ -60,7 +60,7 @@ internal class TempoDrag(
         }
         val from = scope.ticksAt(start, down.position.x)
         // At or before the start, nothing is held.
-        val next = if (from <= track.start || state.tool != Tool.Tempo) {
+        val next = if (from <= track.start || state.tool != Tool.Tempo || !state.stretches(track)) {
             null
         } else {
             TempoHold(track, from, Tempos.dragged(track, from, scope.ticksAt(state, position.x)))

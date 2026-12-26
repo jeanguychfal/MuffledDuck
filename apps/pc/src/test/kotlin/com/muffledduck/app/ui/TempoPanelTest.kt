@@ -1,9 +1,12 @@
 package com.muffledduck.app.ui
 
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.height
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.PixelMap
 import androidx.compose.ui.graphics.toPixelMap
@@ -16,6 +19,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.TouchInjectionScope
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.onNodeWithTag
@@ -27,6 +31,7 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.runDesktopComposeUiTest
+import androidx.compose.ui.unit.dp
 import com.muffledduck.app.edit.FrameRange
 import com.muffledduck.app.record.Recording
 import com.muffledduck.app.tracks.TICKS_PER_SECOND
@@ -35,6 +40,9 @@ import com.muffledduck.app.tracks.Track
 import com.muffledduck.app.tracks.TracksProblem
 import com.muffledduck.app.tracks.TracksState
 import com.muffledduck.app.ui.tracks.SecondLine
+import com.muffledduck.app.ui.tracks.TempoRows
+import com.muffledduck.app.ui.tracks.ToolsButton
+import com.muffledduck.app.ui.tracks.TrackWaveform
 import java.io.File
 import kotlin.math.abs
 import org.junit.Assert.assertEquals
@@ -110,6 +118,10 @@ class TempoPanelTest {
             assertEquals(ToggleableState.On, toggled("tracks_tools"))
             click("tracks_tools")
             onNodeWithTag("tools_tempo").assertTextEquals("Tempo · 96%")
+            // Not offered with a selection.
+            tracks.select(FrameRange(48_000, 96_000))
+            waitForIdle()
+            gone("tracks_tools", "tools_tempo")
         }
     }
 
@@ -159,7 +171,22 @@ class TempoPanelTest {
             passes(500)
             mainClock.autoAdvance = true
             waitForIdle()
-            assertTrue("${current.tempo}", current.tempo >= 10_030)
+            val first = current.tempo
+            assertTrue("$first", first >= 10_030)
+            mainClock.autoAdvance = false
+            onNodeWithTag("tempo_plus").performMouseInput {
+                moveTo(center)
+                press()
+            }
+            passes(1400)
+            onNodeWithTag("tempo_plus").performMouseInput { release() }
+            mainClock.advanceTimeByFrame()
+            passes(500)
+            mainClock.autoAdvance = true
+            waitForIdle()
+            assertTrue("${current.tempo}", current.tempo > first)
+            click("tracks_undo")
+            assertEquals("one press is one step", first, current.tempo)
             click("tracks_undo")
             assertEquals(9_990, current.tempo)
         }
@@ -177,6 +204,57 @@ class TempoPanelTest {
             waitForIdle()
             disabled("tempo_plus")
             enabled("tempo_minus")
+        }
+    }
+
+    /** A track that ends at 31 minutes cannot be slower, at whatever tempo it is. */
+    @Test
+    fun minusStopsWhereTheTrackWouldEndTooLate() = onTheWindow { ui ->
+        with(ui) {
+            tracks.moveTo(current.id, 40 * 60 * SECOND)
+            tracks.openTempo()
+            waitForIdle()
+            disabled("tempo_minus")
+            enabled("tempo_plus")
+        }
+    }
+
+    /** As Repeat and Volume: nothing is done to a sound of a project that is missing. */
+    @Test
+    fun aTrackWithoutItsSoundHasNoTempoToSet() {
+        val track = Track(1, Recording("s", File("s.wav"), 1, 4_000), 48_000, 192_000, 2_400, 1f)
+        val state = TracksState(
+            tracks = listOf(track), currentId = 1, tool = Tool.Tempo,
+            view = FrameRange(0, 4 * SECOND), unopened = setOf(track.recording.file),
+        )
+        var held = false
+        val window = TracksApp()
+        runDesktopComposeUiTest {
+            setContent {
+                MaterialTheme {
+                    Column {
+                        TrackWaveform(
+                            state, window.tracks.cursor, {}, {}, {}, {}, Modifier.height(200.dp),
+                            onTempoDrag = { held = held || it != null },
+                        )
+                        TempoRows(window.tracks, state, track) {}
+                        ToolsButton(window.tracks, state.copy(tool = null), track, 440f)
+                    }
+                }
+            }
+            onNodeWithTag("waveform").performTouchInput {
+                down(center)
+                moveTo(Offset(width * 0.75f, centerY))
+                up()
+            }
+            waitForIdle()
+            assertTrue("no drag", !held)
+            for (tag in listOf("tempo_minus", "tempo_value", "tempo_plus", "tempo_slider")) {
+                onNodeWithTag(tag).assertIsNotEnabled()
+            }
+            onNodeWithTag("tracks_tools").performClick()
+            waitForIdle()
+            onNodeWithTag("tools_tempo").assertIsNotEnabled()
         }
     }
 
@@ -199,6 +277,8 @@ class TempoPanelTest {
             assertTrue("${current.tempo}", current.tempo in 11_000..14_000 && current.tempo % 100 == 0)
             click("tracks_undo")
             assertEquals("the whole use of the slider is one step", 9_300, current.tempo)
+            click("tracks_undo")
+            assertEquals("and the use before it another", 10_420, current.tempo)
         }
     }
 
@@ -386,6 +466,26 @@ class TempoPanelTest {
             waitForIdle()
             assertEquals(10_000, current.tempo)
             assertEquals(0L, tracks.cursor.value)
+        }
+    }
+
+    /** A zoomed view stays where it is; one that showed the whole time line shows it whole again, as after an edit. */
+    @Test
+    fun atTheReleaseAWholeViewIsWholeAgainAndAZoomedOneStays() = onTwoTracks { ui ->
+        with(ui) {
+            drag(this, 6, 7)
+            assertEquals(FrameRange(0, 16 * SECOND), state.view)
+            // The sax, which ends last.
+            tracks.choose(state.tracks[1].id)
+            val before = state.whole
+            tracks.show(FrameRange(0, before))
+            waitForIdle()
+            drag(this, 14, 16, then = {})
+            assertEquals("not under the finger", FrameRange(0, before), state.view)
+            onNodeWithTag("waveform").performTouchInput { up() }
+            waitForIdle()
+            assertTrue(state.whole > before)
+            assertEquals(FrameRange(0, state.whole), state.view)
         }
     }
 

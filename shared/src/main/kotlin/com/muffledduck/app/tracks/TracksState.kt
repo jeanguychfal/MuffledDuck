@@ -74,6 +74,8 @@ data class TracksState(
     val only: Boolean = false,
     /** From the tap on play, the preparation of the sound included. */
     val playing: Boolean = false,
+    /** The sound is waited for since more than 1 s: how far its preparation is, in percent; null: it is not. */
+    val preparing: Int? = null,
     val opening: Boolean = false,
     /** An edit, an undo or an addition is being worked out. */
     val busy: Boolean = false,
@@ -90,6 +92,8 @@ data class TracksState(
     val exportedAs: String? = null,
     /** Rounded up; 0: not turned down. */
     val turnedDownDb: Int = 0,
+    /** With [savedAs]: by how many dB *Save this sound* raised the level, to write its sound turned down; 0: not. */
+    val raisedByDb: Int = 0,
     /** False: there is no folder of projects, and nothing is saved. */
     val hasProjects: Boolean = false,
     /** The project of the window; null before the first save. */
@@ -157,6 +161,9 @@ data class TracksState(
             return ready && tool != Tool.Repeat && track.edits.size < MAX_EDITS && length >= track.minFrames &&
                 track.id in shapes && track.recording.file !in unopened
         }
+
+    /** The Tempo tool can be opened on the current track. */
+    val canTempo: Boolean get() = ready && current != null && tool != Tool.Tempo
 
     /** The Volume tool can be opened on the current track. */
     val canVolume: Boolean

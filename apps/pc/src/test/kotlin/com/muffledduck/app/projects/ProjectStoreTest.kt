@@ -319,6 +319,44 @@ class ProjectStoreTest {
         assertEquals(1, first.sounds.size)
     }
 
+    /** *Save this sound* turned down: the level of its track is known once the sound is written. */
+    @Test
+    fun theTracksOfTheFileAreThoseOfTheDocumentOnceTheSoundsAreWritten() {
+        saveJam("guitar")
+        var level = -3
+        val write = world.write("guitar", "edited")
+        val content = write.make as Make.Write
+        val sound = ProjectSound(write.recording, Make.Write(content.bytes) { to -> content.to(to).also { level = 1 } })
+        val outcome = store.save(
+            SaveRequest("Jam", false, listOf(sound)) { refs ->
+                ProjectDocument("work", 2, 0, refs, listOf(world.track(0).copy(levelDb = level)))
+            },
+        ) {}
+        assertTrue("$outcome ${world.log}", outcome is SaveOutcome.Saved)
+        assertEquals(1, world.read("Jam").tracks.single().levelDb)
+    }
+
+    @Test
+    fun aSaveWithNothingTurnedDownWritesTheDocumentAsItWasAskedFirst() {
+        saveJam("guitar")
+        val asked = world.request("Jam", listOf(world.write("guitar", "edited")), isNew = false, revision = 2)
+        var first: ProjectDocument? = null
+        val outcome = store.save(
+            SaveRequest("Jam", false, asked.sounds) { refs ->
+                asked.document(refs).also { first = first ?: it }
+            },
+        ) {}
+        assertTrue("$outcome ${world.log}", outcome is SaveOutcome.Saved)
+        val written = world.read("Jam")
+        // But what the store itself puts in.
+        val expected = first!!.copy(
+            savedAtMs = written.savedAtMs, sounds = written.sounds, leftovers = written.leftovers, project = null,
+        )
+        assertArrayEquals(
+            ProjectText.write(expected, TextKind.Project), world.file("Jam", ProjectWorld.PROJECT).readBytes(),
+        )
+    }
+
     @Test
     fun aWriterThatStopsLeavesNothingAfterTheRecovery() {
         saveJam("guitar")

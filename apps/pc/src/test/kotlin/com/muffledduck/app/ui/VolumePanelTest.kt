@@ -13,6 +13,7 @@ import androidx.compose.ui.test.TouchInjectionScope
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -451,6 +452,29 @@ class VolumePanelTest {
             waitForIdle()
             assertEquals(emptyList<Int>(), gains)
             text("volume_value", "0 dB")
+        }
+    }
+
+    // Save this sound turned down (AC21)
+
+    @Test
+    fun theSecondLineSaysByHowMuchTheLevelWasRaised() {
+        val window = TracksApp(withProjects = true)
+        window.run {
+            window.tracks.save()
+            waitForIdle()
+            window.tracks.saveNamed("Jam")
+            waitForIdle()
+            window.tracks.select(FrameRange(0, 5 * RATE))
+            window.tracks.apply(EditKind.Trim)
+            waitForIdle()
+            window.app.tracking.onStep = {
+                val parts = window.app.tracking.writes.last().program.parts
+                window.app.tracking.turnedDownDb = if (parts.first().levelDb == 0) 3.2f else 0f
+            }
+            window.tracks.saveSound(true, "")
+            waitForIdle()
+            onNodeWithTag("tracks_info").assertTextEquals("Saved in Jam. Level raised by 4 dB, to sound the same.")
         }
     }
 

@@ -27,7 +27,6 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.runDesktopComposeUiTest
-import androidx.compose.ui.test.swipeUp
 import com.muffledduck.app.edit.FrameRange
 import com.muffledduck.app.record.Recording
 import com.muffledduck.app.tracks.TICKS_PER_SECOND
@@ -154,20 +153,14 @@ class TempoPanelTest {
                 press()
             }
             passes(300)
-            println("DIAG 300 ${current.tempo}")
             passes(1100)
-            println("DIAG 1400 ${current.tempo}")
             onNodeWithTag("tempo_plus").performMouseInput { release() }
-            println("DIAG released ${current.tempo}")
             mainClock.advanceTimeByFrame()
-            println("DIAG frame ${current.tempo}")
             passes(500)
             mainClock.autoAdvance = true
             waitForIdle()
             assertTrue("${current.tempo}", current.tempo >= 10_030)
-            println("DIAG held ${current.tempo}")
             click("tracks_undo")
-            println("DIAG undone ${current.tempo}")
             assertEquals(9_990, current.tempo)
         }
     }
@@ -544,16 +537,18 @@ class TempoPanelTest {
     fun theListDoesNotScrollUnderTheLineDuringADrag() =
         onTheWindow(360, 640, open = listOf("guitar_E2", "sax solo", "drums", "voice")) { ui ->
             with(ui) {
-                val (first, _, third, last) = state.tracks.map { it.id }
+                val (first, last) = state.tracks.first().id to state.tracks.last().id
                 tracks.choose(first)
                 tracks.openTempo()
                 waitForIdle()
-                onNodeWithTag("lane_$third").performTouchInput { swipeUp() }
+                // The list is at its end: the current track, the first, is out of sight.
+                onNodeWithTag("lane_$last").performScrollTo()
                 waitForIdle()
                 // Among the lanes: the second line may take a line less, which moves them all.
-                fun top() = onNodeWithTag("lane_$last").fetchSemanticsNode().boundsInRoot.top -
-                    onNodeWithTag("lanes_line").fetchSemanticsNode().boundsInRoot.top
+                fun top() = onNodeWithTag("lane_$first").fetchSemanticsNode().positionInRoot.y -
+                    onNodeWithTag("lanes_line").fetchSemanticsNode().positionInRoot.y
                 val scrolled = top()
+                assertTrue("$scrolled", scrolled < -40f)
                 drag(this, 4, 5, then = {})
                 onNodeWithTag("tempo_value").assertTextEquals("80%")
                 assertEquals(scrolled, top(), 0f)

@@ -10,12 +10,12 @@ import com.muffledduck.app.fakes.FakeFilePlayer
 import com.muffledduck.app.fakes.FakeRecordingSharer
 import com.muffledduck.app.fakes.FakeToneEngine
 import com.muffledduck.app.fakes.FakeTunerEngine
-import com.muffledduck.app.tracks.SAME_TEMPO
 import com.muffledduck.app.tracks.Shapes
 import com.muffledduck.app.tracks.NativePitchEngine
 import com.muffledduck.app.record.Recording
 import com.muffledduck.app.tracks.MusicalKey
 import com.muffledduck.app.tracks.NativeTrackEngine
+import com.muffledduck.app.tracks.SAME_TEMPO
 import com.muffledduck.app.tracks.TICKS_PER_SECOND
 import com.muffledduck.app.tracks.Track
 import com.muffledduck.app.tracks.TracksController

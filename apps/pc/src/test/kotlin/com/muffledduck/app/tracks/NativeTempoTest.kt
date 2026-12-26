@@ -233,7 +233,8 @@ class NativeTempoTest {
         // The writing takes what was planned: there is only the writing left to do.
         val writing = engine.write(programOf(part), File(folder, "out"), false)!!
         writing.step()
-        assertTrue("${writing.permille}", writing.permille > 900)
+        // 1 s of the two passes, and no plan to make.
+        assertEquals(RATE * 1_000 / (2 * TimeLine.heard(12L * RATE, 9_000)), writing.permille.toLong())
         writing.close()
         assertEquals(emptyList<String>(), log())
     }

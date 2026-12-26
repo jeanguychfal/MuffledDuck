@@ -635,6 +635,17 @@ class ScreenshotTest {
 
     private val tracksNames = listOf("guitar_E2", "sax solo", "drums", "voice")
 
+    /** The guitar is then five phrases with pauses between them, for the Volume tool. */
+    private var phrases = false
+
+    /** Seconds of the guitar, and how loud: from 2 to 7 s at 0.3, and so on. */
+    private val fivePhrases = listOf(
+        Triple(2, 7, 0.3f), Triple(10, 14, 0.6f), Triple(18, 22, 0.15f), Triple(27, 33, 0.45f), Triple(36, 40, 0.22f),
+    )
+
+    private fun phraseAt(second: Float): Float =
+        fivePhrases.firstOrNull { second >= it.first && second < it.second }?.third ?: 0f
+
     /** Like the fake, but with shapes that look like takes: notes that die away, each sound at its own pace. */
     private fun tracksApp(): Pair<TestApp, RecordController> {
         val app = TestApp(Settings(theme = ThemeMode.Dark))
@@ -648,8 +659,10 @@ class ScreenshotTest {
             override fun read(file: File, edits: List<Edit>): SoundShape? = app.tracking.read(file, edits)?.let { shape ->
                 val pace = 1.4f + tracksNames.indexOf(file.nameWithoutExtension) * 0.7f
                 val peaks = FloatArray(shape.peaks.size) { i ->
-                    val inNote = (i * 64f / 48_000 + 0.4f) % pace
-                    maxOf(0.006f, 0.6f * exp(-inNote * 1.8f) * (0.75f + 0.25f * abs(sin(i / 5f))))
+                    val second = i * 64f / 48_000
+                    val inNote = (second + 0.4f) % pace
+                    val loud = if (phrases) phraseAt(second) else 0.6f * exp(-inNote * 1.8f)
+                    maxOf(0.006f, loud * (0.75f + 0.25f * abs(sin(i / 5f))))
                 }
                 SoundShape(shape.sampleRate, shape.recordedFrames, shape.numFrames, shape.minFrames, peaks)
             }
@@ -750,7 +763,7 @@ class ScreenshotTest {
         "tracks_selection_$size",
         whole = listOf(
             "tracks_back", "tracks_add", "tracks_export", "tracks_info", "navigator", "tracks_unselect",
-            "tracks_repeat",
+            "tracks_repeat", "tracks_volume",
         ),
     ) { _, record ->
         record.openTracks("sax solo")
@@ -771,7 +784,7 @@ class ScreenshotTest {
             // In landscape, the column of the panel scrolls to it.
             compose.onNodeWithTag("tracks_tools").performScrollTo().performClick()
             compose.waitForIdle()
-            for (tag in listOf("tools_repeat", "tools_autotune")) {
+            for (tag in listOf("tools_repeat", "tools_volume", "tools_autotune")) {
                 compose.onNodeWithTag(tag).assertIsDisplayed()
             }
         },
@@ -794,6 +807,80 @@ class ScreenshotTest {
                 _, record ->
             repeat(record)
         }
+
+    // Volume (008, AC24).
+
+    private val panelOfVolume = listOf("volume_even_out_all", "volume_done", "volume_pauses")
+
+    private val panelOfChosen = listOf(
+        "volume_minus", "volume_value", "volume_plus", "volume_even_out", "volume_done", "tracks_unselect",
+    )
+
+    /** The tool open on the guitar, with its five sounds, or without any with [silent]; then [then]. */
+    private fun volume(app: TestApp, record: RecordController, silent: Boolean, then: (TracksController) -> Unit) {
+        phrases = !silent
+        app.tracking.powers = { _, length ->
+            FloatArray((length / 480).toInt()) { block ->
+                val loud = if (silent) 0f else phraseAt(block / 100f) * 0.6f
+                loud * loud
+            }
+        }
+        record.openTracks()
+        record.tracks.openVolume()
+        then(record.tracks)
+    }
+
+    private fun captureVolume(
+        file: String,
+        panel: List<String>,
+        silent: Boolean = false,
+        largeText: Boolean = false,
+        then: (TracksController) -> Unit = {},
+    ) = captureTracks(
+        file,
+        waveform = if (largeText) null else 120f,
+        largeText = largeText,
+        whole = if (largeText) emptyList() else listOf("tracks_back", "tracks_info", "navigator") + panel,
+    ) { app, record -> volume(app, record, silent, then) }
+
+    private fun choose(tracks: TracksController) {
+        tracks.select(checkNotNull(tracks.state.value.volume).sounds[2])
+        tracks.changeVolume(4)
+    }
+
+    private fun tracksVolume(size: String) = captureVolume("tracks_volume_$size", panelOfVolume)
+
+    private fun tracksVolumeChosen(size: String) =
+        captureVolume("tracks_volume_chosen_$size", panelOfChosen, then = ::choose)
+
+    private fun tracksVolumeEven(size: String) =
+        captureVolume("tracks_volume_even_$size", panelOfVolume) { it.evenOutAll() }
+
+    private fun tracksVolumeNone(size: String) = captureVolume("tracks_volume_none_$size", panelOfVolume, silent = true)
+
+    private fun tracksVolumeLargeText(size: String) =
+        captureVolume("tracks_volume_large_text_$size", emptyList(), largeText = true, then = ::choose)
+
+    @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
+    fun tracksVolumeSmallPortrait() = tracksVolume("small_portrait")
+    @Test @Config(qualifiers = RecordToolTest.SMALL_LANDSCAPE)
+    fun tracksVolumeSmallLandscape() = tracksVolume("small_landscape")
+    @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
+    fun tracksVolumeChosenSmallPortrait() = tracksVolumeChosen("small_portrait")
+    @Test @Config(qualifiers = RecordToolTest.SMALL_LANDSCAPE)
+    fun tracksVolumeChosenSmallLandscape() = tracksVolumeChosen("small_landscape")
+    @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
+    fun tracksVolumeEvenSmallPortrait() = tracksVolumeEven("small_portrait")
+    @Test @Config(qualifiers = RecordToolTest.SMALL_LANDSCAPE)
+    fun tracksVolumeEvenSmallLandscape() = tracksVolumeEven("small_landscape")
+    @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
+    fun tracksVolumeNoneSmallPortrait() = tracksVolumeNone("small_portrait")
+    @Test @Config(qualifiers = RecordToolTest.SMALL_LANDSCAPE)
+    fun tracksVolumeNoneSmallLandscape() = tracksVolumeNone("small_landscape")
+    @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
+    fun tracksVolumeLargeTextSmallPortrait() = tracksVolumeLargeText("small_portrait")
+    @Test @Config(qualifiers = RecordToolTest.SMALL_LANDSCAPE)
+    fun tracksVolumeLargeTextSmallLandscape() = tracksVolumeLargeText("small_landscape")
 
     @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
     fun tracksToolsMenuSmallPortrait() = tracksToolsMenu("small_portrait")

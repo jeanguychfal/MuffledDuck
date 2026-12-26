@@ -352,4 +352,28 @@ object Phrases {
     val repeatEveryChange = Phrase("One every %1\$s, change")
     val repeatEveryShorter = Phrase("One every, shorter")
     val repeatEveryLonger = Phrase("One every, longer")
+
+    // The Volume tool (008, part 2). "Done" and "Unselect" are above.
+    val toolsVolume = Phrase("Volume")
+    val volumeFinding = Phrase("Finding the sounds\u2026")
+    val volumeSounds = Phrase("%1\$d sounds. Tap one, or even out all.")
+    val volumeEvenOutAll = Phrase("Even out all")
+    val volumeEvenOut = Phrase("Even out")
+    val volumePauses = Phrase("Pauses are not changed.")
+    val volumeSofter = Phrase("%1\$d dB softer than the shared volume")
+    val volumeLouder = Phrase("%1\$d dB louder than the shared volume")
+    val volumeAtShared = Phrase("At the shared volume")
+    val volumeOneSound = Phrase("One sound, without a pause. Select a part to change it.")
+    val volumeNoSound = Phrase("No sound found: select a part to change it.")
+    val volumeOneNotAll = Phrase("1 sound could not be brought all the way.")
+    val volumeNotAll = Phrase("%1\$d sounds could not be brought all the way.")
+    val volumeRaised = Phrase("+%1\$d dB")
+
+    // Spoken only.
+    val volumeOfPart = Phrase("Volume of the selected part, %1\$s")
+    val volumeSofterButton = Phrase("Softer")
+    val volumeLouderButton = Phrase("Louder")
+    val volumeEvenOutPart = Phrase("Even out the selected part")
+    val volumeNextSound = Phrase("Choose the next sound")
+    val volumeSoundBefore = Phrase("Choose the sound before")
 }

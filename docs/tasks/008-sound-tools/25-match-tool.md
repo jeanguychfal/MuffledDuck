@@ -23,6 +23,8 @@ Write the tests first: those that the ADRs list for this part, and the criteria 
 
 A second **Match** adds no step, also for a track that drifts. AC46 is tested as a list of every public command of the controller.
 
+From the review of 15: `undo` of the controller looks only at the length of the current track, so **Undo** of a **Match** that changed other tracks would not keep a whole view whole.
+
 ## Done when
 
 - [ ] Criteria covered: AC38, AC40, AC41, AC42, AC45, AC46, AC47, AC48 (rule), AC49 (which lines), AC50

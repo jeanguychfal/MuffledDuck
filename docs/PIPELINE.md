@@ -45,7 +45,7 @@
 
 Workflow: `.github/workflows/ci.yml`. **A pull request must be checked in 5 minutes** ([ADR 0020](adr/0020-nightly-checks.md)).
 
-- **Pull request into `main`:** `core`, `android`, `pc-linux`, `pc-windows` without its tests.
+- **Pull request into `main`:** `core`, `android`, `android-tests`, `pc-linux`, `pc-windows` without its tests.
 - **Push to `main`:** builds both apps and publishes them. The pull request tested the code.
 - **Every night** (07:17 UTC), if `main` changed: all of the above, plus `core-windows`, `android-emulator` and the tests of `pc-windows`.
   A failure opens the issue **Nightly checks failed**, or adds to it.
@@ -58,9 +58,10 @@ Workflow: `.github/workflows/ci.yml`. **A pull request must be checked in 5 minu
 | `branch-checks` | branch pushes that changed C++ | Linux GCC only: builds and tests the changed libraries and those that depend on them. Builds everything when an app or a shared build file changed. |
 | `core` | PRs into `main`, nights, manual runs | Linux GCC and Clang. Compiles with warnings as errors, runs unit tests, smoke-tests the CLI (`pitch`, `tuner` on a test tone). Linux GCC takes screenshots of the desktop app (artifact **desktop-screenshots**). |
 | `core-windows` | nights, manual runs | The same with Visual Studio, through `generate_vs.bat`, `build.bat` and `run.bat`. Artifact **muffledduck-windows**: `muffledduck-cli.exe` and `muffledduck-desktop.exe`. |
-| `android` | same as `core`, branch pushes that changed `android/`, and pushes to `main` (the APK only) | JVM tests (controller, layouts, Compose UI, Roborazzi screenshots → artifact **android-screenshots**), then `assembleRelease` → `MuffledDuck-0.1.N.apk`. |
+| `android` | same as `core`, branch pushes that changed `android/`, and pushes to `main` | `assembleRelease` → `MuffledDuck-0.1.N.apk`. |
+| `android-tests` | same as `core`, and branch pushes that changed `android/` | JVM tests (controller, layouts, Compose UI, Roborazzi screenshots → artifact **android-screenshots**). |
 | `android-emulator` | nights, manual runs | Starts an Android 14 emulator, installs the debug app, takes screenshots of every tool in both orientations and checks that the microphone stream opens, then runs the device tests (JNI engine, microphone, rotation/background lifecycle). Artifact **emulator-results**. |
-| `pc-linux` | same as `core`, and branch pushes that changed `apps/pc/`, `shared/`, or a library that the PC app links (`bridge/`, `audio/`, ...) | The PC app's native library, then its tests under `xvfb-run`, shared between three machines: the screens (`-Pmd.tests=ui`) and the rest (`-Pmd.tests=others`). |
+| `pc-linux` | same as `core`, and branch pushes that changed `apps/pc/`, `shared/`, or a library that the PC app links (`bridge/`, `audio/`, ...) | The PC app's native library, then its tests under `xvfb-run`, shared between three machines: the screens of the tracks window (`-Pmd.tests=tracks`), the other screens (`-Pmd.tests=ui`) and the rest (`-Pmd.tests=others`). |
 | `pc-windows` | same as `core`, pushes to `main`, and manual runs with `scope` = `pc-windows` | The native library on Windows, the tests (nights and manual runs only: 18 minutes), then the package and `scripts/pc/smoke-test.ps1` on it: size, test tone, drawing times (printed only), a take in a moved Music folder, a second copy, closing during the take, restart. Artifacts **muffledduck-pc-windows** (the folder) and **muffledduck-pc-zip**. |
 | `download-links` | PRs into `main` | Writes the links to the APK and the Windows zip in one comment of the pull request (`scripts/ci/download-links.sh`), and updates it at each build. |
 | `release` | pushes to `main` | Creates GitHub Release `v0.1.N` with the APK, then adds `MuffledDuck-0.1.N-windows.zip` (needs `android` and `pc-windows`). |
@@ -76,7 +77,7 @@ To check a branch on Windows without a pull request:
 
 ### Screenshots of the phone
 
-The `android` job compares the hash of each screenshot with `android/app/src/test/screenshots.sha256`, so that
+The `android-tests` job compares the hash of each screenshot with `android/app/src/test/screenshots.sha256`, so that
 no screen of the phone changes by accident. When a feature changes or adds a screen on purpose:
 
 1. Push the branch. The job fails at **Screenshots are unchanged**. That step prints the hash of every picture,

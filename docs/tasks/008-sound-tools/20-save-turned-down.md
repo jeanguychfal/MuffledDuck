@@ -23,6 +23,11 @@ Write the tests first: those that the ADRs list for this part, and the criteria 
 
 See [the section of 0016](../../adr/0016-sound-tools.md#save-this-sound-turned-down). The criteria of 006 named above must still hold.
 
+From the review of 12, also part of this task:
+
+- `PT/tracks/VolumeToolTest.kt`: two previews and two releases on one selection, without selecting again. Today a preview that counts its own earlier edit twice passes every test.
+- `waitUntil` of Compose 1.7.3 never times out on the PC: one shared helper that gives up, used in `PT/ui/{TracksScreen,AutotunePanel,EditTab}Test.kt` and `PT/pc/PcWindowTest.kt`, and a line on it in `docs/ENGINEERING.md`, with the other rules on tests.
+
 ## Done when
 
 - [ ] Criteria covered: AC21 (save); AC17 and AC20 of 006

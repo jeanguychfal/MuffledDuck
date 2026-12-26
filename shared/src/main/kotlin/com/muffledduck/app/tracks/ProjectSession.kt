@@ -2,6 +2,7 @@ package com.muffledduck.app.tracks
 
 import com.muffledduck.app.edit.FrameRange
 import com.muffledduck.app.edit.Selections
+import com.muffledduck.app.edit.Viewport
 import com.muffledduck.app.projects.FileNames
 import com.muffledduck.app.projects.Made
 import com.muffledduck.app.projects.Make
@@ -466,7 +467,8 @@ internal class ProjectSession(
 
     /**
      * [next] after *Save this sound*, whose [step] has the tracks of before. A tempo is now in the sound: its shape
-     * and its selection are those of the frames of the written file.
+     * and its selection are those of the frames of the written file. These are whole: the time line may be up to half
+     * a frame shorter or longer, and the view follows it.
      */
     private fun builtIn(next: TracksState, step: Step): TracksState {
         val former = step.tracks.first { it.id == step.trackId }
@@ -475,6 +477,12 @@ internal class ProjectSession(
         }
         val track = next.tracks.first { it.id == step.trackId }
         val peaks = next.shapes[track.id] ?: return next
+        val whole = Placing.whole(next.tracks)
+        val view = if (next.view == FrameRange(0, Placing.whole(step.tracks))) {
+            FrameRange(0, whole)
+        } else {
+            Viewport.moveTo(next.view, next.view.first, whole)
+        }
         val selection = next.selection?.takeIf { next.currentId == track.id }?.let {
             Selections.dragged(
                 TimeLine.heard(it.first, former.tempo), TimeLine.heard(it.end, former.tempo),
@@ -484,6 +492,7 @@ internal class ProjectSession(
         return next.copy(
             shapes = next.shapes + (track.id to stretched(peaks, track.numFrames, former.tempo)),
             selection = selection ?: next.selection,
+            view = view,
         )
     }
 

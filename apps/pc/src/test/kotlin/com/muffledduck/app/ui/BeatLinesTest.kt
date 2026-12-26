@@ -23,6 +23,7 @@ import com.muffledduck.app.ui.tracks.TrackBeats
 import com.muffledduck.app.ui.tracks.inView
 import java.io.File
 import kotlin.math.abs
+import kotlin.math.roundToInt
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -109,7 +110,7 @@ class BeatLinesTest {
         guitarBpm: Float = 60f,
         saxBpm: Float = 60f,
         saxStart: Long = 5 * SECOND / 2,
-        seconds: Long = 16,
+        seconds: Long = 14,
         match: Boolean = true,
         block: TracksApp.(DesktopComposeUiTest) -> Unit,
     ) {
@@ -125,6 +126,8 @@ class BeatLinesTest {
                 tracks.moveTo(sax, saxStart)
                 tracks.choose(sax)
                 tracks.show(FrameRange(0, seconds * SECOND))
+                // The cursor is where no line is, which it would hide.
+                tracks.tap(27 * SECOND / 2)
                 tracks.openTempo()
                 waitForIdle()
                 if (match) {
@@ -200,13 +203,16 @@ class BeatLinesTest {
 
     // Holding a line, and sticking
 
-    /** How many seconds of the view of 16 s [dp] dp of the large view are. */
+    /** How many seconds of the view [dp] dp of the large view are. */
     private fun TracksApp.secondsOf(ui: DesktopComposeUiTest, dp: Double): Double {
         val width = ui.onNodeWithTag("waveform").fetchSemanticsNode().size.width
         return dp * (state.view.end - state.view.first) / SECOND / (width - 2 * MARGIN)
     }
 
-    /** One finger on the large view from [from] to [to] seconds, in two moves, then [then]. */
+    /**
+     * One finger on the large view from [from] to [to] seconds, in two moves, then [then]. A drag is longer than the
+     * slop of 18 dp: at least 0.5 s of the view of 14 s.
+     */
     private fun TracksApp.drag(
         ui: DesktopComposeUiTest,
         from: Double,
@@ -228,14 +234,13 @@ class BeatLinesTest {
     @Test
     fun aHeldLineMovesByWhatTheFingerDoesAndSticksToOneOfTheReference() = onTracks { ui ->
         with(ui) {
-            // 0.1 s beside the line of 6.5 s, and 0.4 s further: the line is at 6.9 s, 0.1 s from the guitar's at 7 s.
-            val near = secondsOf(this, 7.0)
-            drag(this, 6.6, 6.6 + 0.5 - near)
-            assertEquals(tempo(6.5, 7.0).toInt() + 1, current.tempo)
+            // 0.1 s beside the line of 6.5 s: the line is taken to 7 dp before the guitar's at 8 s, and sticks to it.
+            drag(this, 6.6, 8.1 - secondsOf(this, 7.0))
+            assertEquals(tempo(6.5, 8.0).roundToInt(), current.tempo)
             click("tracks_undo")
             assertEquals("one drag is one step", 10_000, current.tempo)
             // 10 dp from it: not stuck, and the line is where the finger took it.
-            val far = 7.0 - secondsOf(this, 10.0)
+            val far = 8.0 - secondsOf(this, 10.0)
             drag(this, 6.5, far)
             assertEquals(tempo(6.5, far), current.tempo.toDouble(), 15.0)
         }
@@ -244,15 +249,15 @@ class BeatLinesTest {
     @Test
     fun aLineIsHeldWithin16DpAndOtherwiseTheWaveform() = onTracks { ui ->
         with(ui) {
-            // 14 dp from the line of 6.5 s: the line moves by 0.3 s, to 6.8 s.
+            // 14 dp from the line of 6.5 s: the line moves by 0.8 s, to 7.3 s.
             val near = 6.5 + secondsOf(this, 14.0)
-            drag(this, near, near + 0.3)
-            assertEquals(tempo(6.5, 6.8), current.tempo.toDouble(), 15.0)
+            drag(this, near, near + 0.8)
+            assertEquals(tempo(6.5, 7.3), current.tempo.toDouble(), 15.0)
             click("tracks_undo")
             // 18 dp from it: what is under the finger follows it.
             val far = 6.5 + secondsOf(this, 18.0)
-            drag(this, far, far + 0.3)
-            assertEquals(tempo(far, far + 0.3), current.tempo.toDouble(), 15.0)
+            drag(this, far, far + 0.8)
+            assertEquals(tempo(far, far + 0.8), current.tempo.toDouble(), 15.0)
         }
     }
 
@@ -266,19 +271,19 @@ class BeatLinesTest {
         }
     }
 
-    /** At 120 BPM the lines are 0.5 s apart: 23 dp in the view of 16 s, 46 dp in one of 8 s. */
+    /** At 120 BPM the lines are 0.5 s apart: under 32 dp in the view of 14 s, 46 dp or more in one of 8 s. */
     @Test
     fun aLineIsHeldOnlyWithLines32DpApart() = onTracks(120f, 120f) { ui ->
         with(ui) {
             val near = 6.5 + secondsOf(this, 8.0)
-            drag(this, near, near + 0.2)
-            assertEquals("the waveform", tempo(near, near + 0.2), current.tempo.toDouble(), 10.0)
+            drag(this, near, near + 0.8)
+            assertEquals("the waveform", tempo(near, near + 0.8), current.tempo.toDouble(), 10.0)
             click("tracks_undo")
             tracks.show(FrameRange(0, 8 * SECOND))
             waitForIdle()
             val closer = 6.5 + secondsOf(this, 8.0)
-            drag(this, closer, closer + 0.2)
-            assertEquals("the line", tempo(6.5, 6.7), current.tempo.toDouble(), 10.0)
+            drag(this, closer, closer + 0.8)
+            assertEquals("the line", tempo(6.5, 7.3), current.tempo.toDouble(), 10.0)
         }
     }
 
@@ -289,7 +294,7 @@ class BeatLinesTest {
             tracks.match()
             waitFor("matched") { state.match?.said != null }
             waitForIdle()
-            val to = 7.0 - secondsOf(this, 4.0)
+            val to = 8.0 - secondsOf(this, 4.0)
             drag(this, 6.6, to + 0.1)
             assertEquals(tempo(6.5, to), current.tempo.toDouble(), 10.0)
         }

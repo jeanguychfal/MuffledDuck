@@ -159,7 +159,9 @@ class TempoPanelTest {
             mainClock.autoAdvance = true
             waitForIdle()
             assertTrue("${current.tempo}", current.tempo >= 10_030)
+            println("DIAG held ${current.tempo}")
             click("tracks_undo")
+            println("DIAG undone ${current.tempo}")
             assertEquals(9_990, current.tempo)
         }
     }
@@ -263,7 +265,7 @@ class TempoPanelTest {
         says(preparing, "Preparing the sound… 40%")
         says(preparing.copy(finding = 10), "Preparing the sound… 40%")
         says(preparing.copy(savedAs = "a"), "Preparing the sound… 40%")
-        says(preparing.copy(problem = TracksProblem.CannotPlay), "Cannot play this file.")
+        says(preparing.copy(problem = TracksProblem.CannotPlay), "Cannot be played now.")
         says(preparing.copy(blocked = true), "Stop recording to edit.")
         says(preparing.copy(preparing = null), HINT)
     }
@@ -389,6 +391,8 @@ class TempoPanelTest {
             val plain = image("waveform")
             val lanes = image("lanes_line")
             fun unchanged(how: String) {
+                println("DIAG $how ${current.tempo} ${state.view} " +
+                    onNodeWithTag("tempo_value").fetchSemanticsNode().config)
                 assertEquals(how, 10_000, current.tempo)
                 onNodeWithTag("tempo_value").assertTextEquals("100%")
                 val all = 0 until plain.height
@@ -546,7 +550,11 @@ class TempoPanelTest {
                 waitForIdle()
                 fun top() = onNodeWithTag("lane_$last").fetchSemanticsNode().positionInRoot.y
                 val scrolled = top()
+                fun places() = state.tracks.map { onNodeWithTag("lane_${it.id}").fetchSemanticsNode().boundsInRoot } +
+                    onNodeWithTag("lanes_line").fetchSemanticsNode().boundsInRoot
+                println("DIAG scrolled ${places()} ${state.current?.id}")
                 drag(this, 4, 5, then = {})
+                println("DIAG dragging ${places()} ${state.current?.id}")
                 assertEquals(scrolled, top(), 0f)
                 onNodeWithTag("waveform").performTouchInput { up() }
                 waitForIdle()

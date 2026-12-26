@@ -807,13 +807,13 @@ class ProjectTextTest {
 
     @Test
     fun theFullestDocumentWithTemposIsRead() {
-        val full = fullest.copy(
-            tracks = fullest.tracks.map {
-                it.copy(autotune = Autotune(fixes = List(MAX_FIXES) { at -> NoteFix(at.toLong(), 60) }), tempo = 7_000)
-            },
-        )
+        val autotune = Autotune(key = MusicalKey(0, false), fixes = List(MAX_FIXES) { NoteFix(it.toLong(), 60) })
+        val full = fullest.copy(tracks = fullest.tracks.map { it.copy(autotune = autotune, tempo = 7_000) })
         val text = written(full)
+        // Every line that a track can have: autotune, key, strength, a4, the fixes and the tempo.
+        assertEquals(17_070 + 8 * (4 + MAX_FIXES + 1), text.count { it == '\n' })
         assertEquals(full, document(text))
+        assertDamaged(with("revision=41", "revision=41\nk=v", text))
     }
 
     @Test

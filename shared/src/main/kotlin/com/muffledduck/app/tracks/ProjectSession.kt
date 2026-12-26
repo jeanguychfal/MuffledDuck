@@ -386,7 +386,9 @@ internal class ProjectSession(
         val request = work.request(name, isNew, tracks, written, worked?.track?.id, worked?.replace == true, kept) {
             raised
         }
-        val step = worked?.let { Step(tracks, it.track.id, it.selection, sounds = work.sounds) }
+        val step = worked?.let {
+            Step(tracks, it.track.id, it.selection, sounds = work.sounds, byHand = window.state.byHand)
+        }
         after = then
         window.state = window.cleared(window.state).copy(saving = true, naming = null, question = null)
         val mine = window.number
@@ -574,6 +576,7 @@ internal class ProjectSession(
             shapes = opened.shapes,
             view = FrameRange(0, Placing.whole(opened.tracks)),
             blocked = window.state.blocked,
+            byHand = opened.tracks.filter { it.tempo != SAME_TEMPO }.map { it.id }.toSet(),
             cannotOpen = opened.cannotOpen,
             hasProjects = true,
             // What a save before this opening said.

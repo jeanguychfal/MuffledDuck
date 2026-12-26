@@ -4,7 +4,8 @@
 #   branch-checks     Linux GCC build + tests of the changed libraries and their dependents
 #   core              C++ libraries + unit tests on Linux (GCC, Clang), CLI and GUI checks
 #   core-windows      the same on Windows (MSVC), through the developer scripts
-#   android           JVM tests (logic, Compose UI, screenshots) + APK build
+#   android           APK build
+#   android-tests     JVM tests of the phone app (logic, Compose UI, screenshots)
 #   android-emulator  on-device tests on an Android emulator: JNI engine, microphone, app lifecycle
 #   pc-linux          Compose PC app: native library, build + tests, on three machines
 #   pc-windows        Compose PC app on Windows: native library, package, smoke test, zip; its tests at night
@@ -13,9 +14,9 @@
 #   nightly-report    open an issue when a nightly run fails
 #
 # What runs when:
-#   push to a branch      branch-checks, plus android or pc-linux when that app changed
-#   pull request to main  core, android, pc-linux, pc-windows without its tests, download-links
-#   push to main          android and pc-windows without their tests, release: the pull request tested the code
+#   push to a branch      branch-checks, plus android and android-tests, or pc-linux, when that app changed
+#   pull request to main  core, android, android-tests, pc-linux, pc-windows without its tests, download-links
+#   push to main          android, pc-windows without its tests, release: the pull request tested the code
 #   every night           everything but download-links and release, if main changed since the last night
 #   manual run            the same as at night, on any branch; or, with scope pc-windows, that job alone
 #
@@ -254,8 +255,6 @@ jobs:
     outputs:
       url: ${{ steps.apk.outputs.artifact-url }}
     env:
-      # The pull request ran the tests: a push to main only builds what it publishes.
-      TESTS: ${{ needs.changes.outputs.full == 'true' || needs.changes.outputs.android == 'true' }}
       MD_VERSION_CODE: ${{ github.run_number }}
       MD_VERSION_NAME: 0.1.${{ github.run_number }}
     steps:
@@ -285,36 +284,7 @@ jobs:
           MD_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           MD_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           MD_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: ./gradlew --no-daemon ${{ env.TESTS == 'true' && 'testDebugUnitTest' || '' }} assembleRelease
-
-      - name: Print Android screenshots (base64, for review from a Claude session)
-        if: always() && env.TESTS == 'true'
-        run: |
-          for f in android/app/build/outputs/roborazzi/*.png; do
-            [ -f "$f" ] || continue
-            echo "=== BEGIN $f"; base64 -w 0 "$f"; echo; echo "=== END $f"
-          done
-
-      - name: Upload Android screenshots (Roborazzi) and test reports
-        if: always() && env.TESTS == 'true'
-        uses: actions/upload-artifact@v6
-        with:
-          name: android-screenshots
-          path: |
-            android/app/build/outputs/roborazzi/
-            android/app/build/reports/tests/
-          if-no-files-found: ignore
-
-      # ADR 0006: the screens of the phone do not change. The hashes printed here are the content of
-      # screenshots.sha256. A missing screenshot and one without a hash both fail.
-      - name: Screenshots are unchanged
-        if: env.TESTS == 'true'
-        working-directory: android/app/build/outputs/roborazzi
-        run: |
-          sha256sum -- *.png
-          hashes=../../../src/test/screenshots.sha256
-          sha256sum --check --strict --quiet "$hashes"
-          diff <(sed 's/^[0-9a-f]*  //' "$hashes" | LC_ALL=C sort) <(ls -- *.png | LC_ALL=C sort)
+        run: ./gradlew --no-daemon assembleRelease
 
       - name: Rename APK
         run: |
@@ -327,6 +297,55 @@ jobs:
         with:
           name: muffledduck-apk
           path: dist/*.apk
+
+  # A machine of its own: with the build of the APK, more than 5 minutes (docs/adr/0020-nightly-checks.md).
+  android-tests:
+    name: Android tests
+    needs: changes
+    if: needs.changes.outputs.full == 'true' || needs.changes.outputs.android == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v5
+
+      - name: Unit and screen tests
+        working-directory: android
+        run: ./gradlew --no-daemon testDebugUnitTest
+
+      - name: Print Android screenshots (base64, for review from a Claude session)
+        if: always()
+        run: |
+          for f in android/app/build/outputs/roborazzi/*.png; do
+            [ -f "$f" ] || continue
+            echo "=== BEGIN $f"; base64 -w 0 "$f"; echo; echo "=== END $f"
+          done
+
+      - name: Upload Android screenshots (Roborazzi) and test reports
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: android-screenshots
+          path: |
+            android/app/build/outputs/roborazzi/
+            android/app/build/reports/tests/
+          if-no-files-found: ignore
+
+      # ADR 0006: the screens of the phone do not change. The hashes printed here are the content of
+      # screenshots.sha256. A missing screenshot and one without a hash both fail.
+      - name: Screenshots are unchanged
+        working-directory: android/app/build/outputs/roborazzi
+        run: |
+          sha256sum -- *.png
+          hashes=../../../src/test/screenshots.sha256
+          sha256sum --check --strict --quiet "$hashes"
+          diff <(sed 's/^[0-9a-f]*  //' "$hashes" | LC_ALL=C sort) <(ls -- *.png | LC_ALL=C sort)
 
   android-emulator:
     name: Android emulator (device tests)
@@ -613,7 +632,7 @@ jobs:
 
   nightly-report:
     name: Report a failed night
-    needs: [changes, core, core-windows, android, android-emulator, pc-linux, pc-windows]
+    needs: [changes, core, core-windows, android, android-tests, android-emulator, pc-linux, pc-windows]
     if: failure() && github.event_name == 'schedule'
     runs-on: ubuntu-24.04
     timeout-minutes: 5

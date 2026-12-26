@@ -21,7 +21,7 @@ Measured on runs 51857437421 and 51860079804:
 
 ## Decision
 
-- **Pull request into `main`:** Linux C++ (GCC and Clang), the Android JVM tests and APK, the PC tests on Linux (three machines, two before feature 008), and the PC app
+- **Pull request into `main`:** Linux C++ (GCC and Clang), the Android JVM tests and the APK (one machine each since feature 008), the PC tests on Linux (three machines, two before feature 008), and the PC app
   built, packaged and started on Windows. **The limit is 5 minutes: a check that does not fit goes to the night.**
 - **Every night, if `main` changed:** the same, plus the Android emulator, the C++ tests on Windows and the PC tests on Windows. A failure opens
   an issue. The same run can be started by hand on any branch.

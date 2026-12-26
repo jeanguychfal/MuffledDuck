@@ -294,8 +294,8 @@ class BeatLinesTest {
             tracks.match()
             waitFor("matched") { state.match?.said != null }
             waitForIdle()
-            // Its own line of 8.5 s is 4 dp further: it does not stick to it either.
-            val to = 8.5 - secondsOf(this, 4.0)
+            // Its own line of 7.5 s is 4 dp further: it does not stick to it either.
+            val to = 7.5 - secondsOf(this, 4.0)
             drag(this, 6.6, to + 0.1)
             assertEquals(tempo(6.5, to), current.tempo.toDouble(), 10.0)
         }
@@ -320,7 +320,8 @@ class BeatLinesTest {
     @Test
     fun duringTheDragTheDottedLineIsOnTheHeldLineAndTheReleaseShowsTheSame() = onTracks { ui ->
         with(ui) {
-            drag(this, 6.6, 7.1, then = {})
+            // In several moves, the last one back: the lines are those of the last, not of the first.
+            drag(this, 6.6, 8.1) { moveTo(Offset(across(width, 7.1, state.view), height / 2f)) }
             val during = image()
             val lanes = image("lanes_line")
             onNodeWithTag("waveform").performTouchInput { up() }

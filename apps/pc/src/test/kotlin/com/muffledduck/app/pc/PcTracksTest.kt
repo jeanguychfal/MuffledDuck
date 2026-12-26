@@ -1813,7 +1813,15 @@ class PcTracksTest {
             }
 
             app.onMain { app.tracks.setAutotune(true, 440f) }
-            app.waitFor("the autotune") { app.tracks.state.value.current?.autotune != null }
+            // The whole search of minutes of sound takes as long as the machine does: what fails is one that stops.
+            var percent: Int? = null
+            while (app.state().current?.autotune == null) {
+                app.waitFor("the autotune, after $percent %") {
+                    val state = app.tracks.state.value
+                    state.current?.autotune != null || state.finding != percent
+                }
+                percent = app.state().finding
+            }
             assertEquals(PLAYED.size * LONG_MELODIES, app.state().pitchMaps.values.single().notes.size)
         }
         assertArrayEquals(original, source.readBytes())

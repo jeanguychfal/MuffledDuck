@@ -32,6 +32,7 @@ import com.muffledduck.app.edit.FrameRange
 import com.muffledduck.app.fakes.FakeBeatEngine
 import com.muffledduck.app.fakes.FakeRecorderEngine
 import com.muffledduck.app.fakes.FakeRecordingSharer
+import com.muffledduck.app.fakes.beatLines
 import com.muffledduck.app.record.RecordController
 import com.muffledduck.app.tracks.TICKS_PER_SECOND
 import com.muffledduck.app.tracks.TracksState
@@ -82,12 +83,13 @@ class TracksTest {
     val compose = createAndroidComposeRule<ComponentActivity>()
 
     private val app = TestApp()
+    private val beats = FakeBeatEngine()
 
     private fun recordOn(engineThread: TestCoroutineScheduler?): RecordController = createRecordController(
         app.audio, app.recorder, app.folder, app.calls, app.player, FakeRecordingSharer(),
         CoroutineScope(Dispatchers.Unconfined),
         if (engineThread == null) Dispatchers.Unconfined else StandardTestDispatcher(engineThread),
-        postToMain = { it() }, previewFile = app.preview, trackEngine = app.tracking, beatEngine = FakeBeatEngine(),
+        postToMain = { it() }, previewFile = app.preview, trackEngine = app.tracking, beatEngine = beats,
         // Where the beats are searched.
         importDispatcher = beatThread?.let { StandardTestDispatcher(it) } ?: Dispatchers.Unconfined,
     )
@@ -518,6 +520,9 @@ class TracksTest {
         val thread = TestCoroutineScheduler()
         beatThread = thread
         show("sax solo")
+        // A match of these two would change a tempo.
+        beats.lines[recording("guitar_E2").file] = beatLines(100f)
+        beats.lines[recording("sax solo").file] = beatLines(96f)
         ui { tracks.openTempo() }
         ui { tracks.match() }
         assertNotNull(state.match?.percent)
@@ -527,6 +532,7 @@ class TracksTest {
         thread.runCurrent()
         compose.waitForIdle()
         assertNull(state.match?.percent)
+        assertNull(state.match?.said)
         assertEquals(before, state.tracks)
     }
 

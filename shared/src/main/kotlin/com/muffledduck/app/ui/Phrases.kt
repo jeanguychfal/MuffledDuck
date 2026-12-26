@@ -409,6 +409,9 @@ object Phrases {
     val matchDoneCount = Phrase("%1\$d tracks matched.")
     val matchByHand = Phrase("%1\$s was set by hand.")
 
+    val matchByHandSeveral = Phrase("%1\$s were set by hand.")
+    val matchAndMore = Phrase("%1\$s and %2\$d more")
+
     /** In a line that says more than this. */
     val matchNoBeatAmong = Phrase("No clear beat in %1\$s.")
 

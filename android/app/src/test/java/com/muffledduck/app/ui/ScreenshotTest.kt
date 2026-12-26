@@ -828,11 +828,16 @@ class ScreenshotTest {
     private val longName = "the saxophone solo of the second chorus"
 
     /** The second track, with a long name, with its autotune and then a tempo: both are said in its lane. */
-    private fun tracksTempo(file: String, largeText: Boolean = false) = captureTracks(
+    private fun tracksTempo(
+        file: String,
+        largeText: Boolean = false,
+        done: List<String> = emptyList(),
+    ) = captureTracks(
         file.also { work = Dispatchers.Unconfined },
         waveform = if (largeText) null else 120f,
         largeText = largeText,
-        whole = if (largeText) emptyList() else listOf("tracks_back", "tracks_info", "navigator") + panelOfTempo,
+        // With large text the panel scrolls: in portrait Done is whole before it does.
+        whole = if (largeText) done else listOf("tracks_back", "tracks_info", "navigator") + panelOfTempo,
         tuned = true,
         names = tracksNames.map { if (it == "sax solo") longName else it },
         after = { record ->
@@ -851,7 +856,9 @@ class ScreenshotTest {
     @Test @Config(qualifiers = RecordToolTest.SMALL_LANDSCAPE)
     fun tracksTempoSmallLandscape() = tracksTempo("tracks_tempo_small_landscape")
     @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
-    fun tracksTempoLargeTextSmallPortrait() = tracksTempo("tracks_tempo_large_text_small_portrait", largeText = true)
+    fun tracksTempoLargeTextSmallPortrait() = tracksTempo(
+        "tracks_tempo_large_text_small_portrait", largeText = true, done = listOf("tempo_done"),
+    )
     @Test @Config(qualifiers = RecordToolTest.SMALL_LANDSCAPE)
     fun tracksTempoLargeTextSmallLandscape() = tracksTempo("tracks_tempo_large_text_small_landscape", largeText = true)
 

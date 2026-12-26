@@ -98,7 +98,7 @@ Kept by the Production Manager. Status: `Waiting` · `Todo` · `Ready` · `In pr
 | [008-12](008-sound-tools/12-volume-window.md) | 008-sound-tools | The window: Volume | 008-11 | Merged | `task/008-sound-tools-12` |
 | [008-29](008-sound-tools/29-sound-finder-after-a-fade.md) | 008-sound-tools | Sounds are found after a fade | 008-11 | Merged | `task/008-sound-tools-29` |
 | [008-20](008-sound-tools/20-save-turned-down.md) | 008-sound-tools | Save this sound turned down when it is too loud | 008-10, 008-12 | Merged | `task/008-sound-tools-20` |
-| [008-13](008-sound-tools/13-volume-both-apps.md) | 008-sound-tools | Volume complete in both apps | 008-20 | In review | `task/008-sound-tools-13` |
+| [008-13](008-sound-tools/13-volume-both-apps.md) | 008-sound-tools | Volume complete in both apps | 008-20 | In progress | `task/008-sound-tools-13` |
 | [008-15](008-sound-tools/15-tempo-data.md) | 008-sound-tools | Tempo as data, and project file version 5 | 008-13 | Merged | `task/008-sound-tools-15` |
 | [008-16](008-sound-tools/16-tempo-bridge.md) | 008-sound-tools | Tempo with the real library | 008-14, 008-15 | Merged | `task/008-sound-tools-16` |
 | [008-17](008-sound-tools/17-tempo-tool.md) | 008-sound-tools | The Tempo tool | 008-14, 008-15 | Merged | `task/008-sound-tools-17` |

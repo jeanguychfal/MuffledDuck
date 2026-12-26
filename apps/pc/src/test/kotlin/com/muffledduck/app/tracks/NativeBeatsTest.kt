@@ -296,21 +296,28 @@ class NativeBeatsTest {
         assertEquals(match.reference.bpm, match.track.bpm, 0.1f)
     }
 
-    /** A period over 1.2 s has a line halfway too, and twice the BPM: the track is counted as the reference is. */
+    /**
+     * A period over 1.2 s has a line halfway too, and twice the BPM: the track is counted as the reference is. Such
+     * grids are written by hand, as BeatJni.cpp lays them out: from sound, half their period counts too.
+     */
     @Test
     fun aSlowReferenceAndItsTrackHaveTheSameBpm() {
-        val drums = play(Kind.Drums, 46.0, 0.3, 40.0, seed = 10, hats = false)
-        val other = play(Kind.Drums, 47.0, 0.3, 40.0, seed = 11, hats = false)
-        val reference = beats(drums.samples)
-        assertEquals(92f, reference.strongest.bpm, 0.1f)
+        fun found(period: Double, linesPerMinute: Double): FoundBeats {
+            val beats = List(20) { listOf(0.3 + period * it, it.toDouble()) }.flatten()
+            val grid = listOf(0.3, period, 1.0, 0.0, 1.0, linesPerMinute, 20.0) + beats + 0.0
+            return FoundBeats((listOf(1.0) + grid).toDoubleArray(), BeatLines(LongArray(0), 0f))
+        }
 
         val match = checkNotNull(
-            engine.match(PlacedBeats(reference, 10_000, 0.0), PlacedBeats(beats(other.samples), 10_000, 0.0)),
+            engine.match(
+                PlacedBeats(found(1.3, 120 / 1.3), 10_000, 0.0),
+                PlacedBeats(found(1.25, 120 / 1.25), 10_000, 0.0),
+            ),
         )
 
-        assertEquals(46.0 / 47.0 * 10_000, match.tempo.toDouble(), 10.0)
-        assertEquals(92f, match.reference.bpm, 0.1f)
-        assertEquals("at 100%", 94f, match.track.bpm, 0.1f)
+        assertEquals(1.25 / 1.3 * 10_000, match.tempo.toDouble(), 1.0)
+        assertEquals((120 / 1.3).toFloat(), match.reference.bpm, 0.01f)
+        assertEquals("at 100%", (120 / 1.25).toFloat(), match.track.bpm, 0.01f)
     }
 
     /** The lines of a track with a cut and copies are not those of the whole recording: a match takes them as well. */

@@ -110,7 +110,9 @@ internal fun TracksScreen(context: ToolContext, landscape: Boolean) {
     var hold by remember { mutableStateOf<TempoHold?>(null) }
     // What is shown: the preview of those drags, over what the controller knows.
     val state = remember(controlled, draggedDb, hold) {
-        previewed(previewed(controlled, draggedDb?.let(tracks::previewVolume)), hold)
+        val shown = previewed(previewed(controlled, draggedDb?.let(tracks::previewVolume)), hold)
+        // While a beat is dragged, what the last tap on Match said of the tracks is not true of what is shown.
+        if (hold?.applies(controlled) == true) shown.copy(match = shown.match?.copy(said = null)) else shown
     }
     // Where the dotted line of the Tempo drag is.
     val held = hold?.takeIf { it.applies(controlled) }?.ticks
@@ -456,8 +458,8 @@ private fun TopBar(
 
 /**
  * The first that applies: a take, opening, how far a long save or an export is, an error, preparing the sound, finding
- * the notes, no clear note, saved, the chosen notes, exported, too loud, the text of the Tempo, the Volume or the
- * Repeat tool, the selection, few clear notes; then the project and whether it has
+ * the notes or the beats, no clear note, saved, the chosen notes, exported, too loud, the text of the Tempo, the Volume or the
+ * Repeat tool (for the Tempo: what Match did or the beats it found, before the length), the selection, few clear notes; then the project and whether it has
  * changes, or the hint. In a project without changes, the hint of the autotune takes the place of the project's name.
  * What is about the notes is said only while the autotune is open.
  */
@@ -476,6 +478,7 @@ internal fun SecondLine(state: TracksState, chosen: ChosenNotes? = null, dragged
     val repeat = state.repeat
     val volume = state.volume
     val preparing = state.preparing
+    val beats = state.match?.percent
     val clarity = state.clarity.takeIf { state.tool == Tool.Autotune }
     var color = MaterialTheme.colorScheme.onSurface
     val text = if (state.blocked) {
@@ -511,6 +514,8 @@ internal fun SecondLine(state: TracksState, chosen: ChosenNotes? = null, dragged
         phrase(Phrases.autotuneFinding, finding)
     } else if (volume?.finding == true) {
         phrase(Phrases.volumeFinding)
+    } else if (beats != null) {
+        phrase(Phrases.matchFinding, beats)
     } else if (clarity == Clarity.None) {
         phrase(Phrases.autotuneNoClearNote)
     } else if (saved != null) {
@@ -524,7 +529,7 @@ internal fun SecondLine(state: TracksState, chosen: ChosenNotes? = null, dragged
     } else if (volume != null) {
         volumeText(state, volume)
     } else if (state.tool == Tool.Tempo && track != null) {
-        tempoText(track)
+        matchText(state, track) ?: tempoText(track)
     } else if (repeat != null && track != null) {
         repeatText(track, repeat)
     } else if (selection != null && track != null) {

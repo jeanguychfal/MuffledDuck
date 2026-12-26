@@ -3,6 +3,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <cfenv>
 #include <cmath>
 #include <complex>
 #include <cstddef>
@@ -68,6 +69,26 @@ double meanFrom(const std::vector<float>& p, std::size_t from) {
 }
 
 double decibels(double p) { return -0.691 + 10.0 * std::log10(p); }
+
+/// Notes, at each read, whether the arithmetic since the read before it has underflowed, as it does on subnormal numbers.
+class UnderflowSource final : public core::ISampleSource {
+public:
+    explicit UnderflowSource(std::vector<float> samples) : m_sound(std::move(samples)) {}
+
+    [[nodiscard]] std::uint64_t numFrames() const noexcept override { return m_sound.numFrames(); }
+
+    void read(std::uint64_t first, std::span<float> out) override {
+        m_underflowed.push_back(std::fetestexcept(FE_UNDERFLOW) != 0);
+        std::feclearexcept(FE_ALL_EXCEPT);
+        m_sound.read(first, out);
+    }
+
+    [[nodiscard]] const std::vector<bool>& underflowed() const noexcept { return m_underflowed; }
+
+private:
+    MemorySource m_sound;
+    std::vector<bool> m_underflowed;
+};
 
 /// The level of a full tone of `hz` through the two filters of ADR 0017, worked out from their transfer functions.
 double formulaDb(double hz, std::uint32_t rate) {
@@ -158,6 +179,51 @@ TEST(LoudnessMeterTest, ReadsALongSoundInBlocksAndKeepsTheFiltersBetweenThem) {
     ASSERT_EQ(p.size(), 1000u);
     for (std::size_t k = 50; k < p.size(); ++k) {
         ASSERT_NEAR(p[k], p[50], 1e-4f * p[50]) << k;
+    }
+}
+
+/// Exact silence after a sound, as a Repeat with gaps makes it: the states of the filters die away into subnormal
+/// numbers, which are many times slower to work with, unless tiny ones are set to 0.
+TEST(LoudnessMeterTest, ExactSilenceAfterASoundLeavesNoTinyStatesBehind) {
+    for (const std::uint32_t rate : {8000u, 48000u, 192000u}) {
+        SCOPED_TRACE(rate);
+        std::vector<float> samples = tone(rate, 997.0, rate);
+        samples.resize(std::size_t{20} * rate, 0.0f);
+        UnderflowSource source(std::move(samples));
+
+        const std::vector<float> p = loudnessOf(source, rate);
+
+        // A read takes 65536 frames at most: from 8 s on, all the arithmetic is on the states left by the sound.
+        const std::size_t later = (std::size_t{8} * rate) / 65536 + 2;
+        ASSERT_GT(source.underflowed().size(), later);
+        for (std::size_t i = later; i < source.underflowed().size(); ++i) {
+            EXPECT_FALSE(source.underflowed()[i]) << "read " << i;
+        }
+        EXPECT_EQ(p.back(), 0.0f);
+    }
+}
+
+/// Setting the tiny states to 0 changes nothing that can be heard of: not a sound 200 dB under full scale, nor a sound
+/// that follows exact silence.
+TEST(LoudnessMeterTest, TheQuietestSoundAndTheSoundAfterSilenceAreMeasuredAsAny) {
+    const std::vector<float> loud = loudnessOfSamples(tone(48000, 997.0, 48000), 48000);
+    std::vector<float> samples = tone(48000, 997.0, 48000);
+    for (float& sample : samples) {
+        sample *= 0x1p-33f;
+    }
+    const std::vector<float> quiet = loudnessOfSamples(samples, 48000);
+    ASSERT_EQ(quiet.size(), loud.size());
+    for (std::size_t k = 0; k < loud.size(); ++k) {
+        ASSERT_NEAR(quiet[k] / loud[k], 0x1p-66f, 1e-5f * 0x1p-66f) << k;
+    }
+
+    std::vector<float> twice = tone(48000, 997.0, 48000);
+    twice.resize(5 * 48000, 0.0f);
+    const std::vector<float> again = tone(48000, 997.0, 48000);
+    twice.insert(twice.end(), again.begin(), again.end());
+    const std::vector<float> p = loudnessOfSamples(std::move(twice), 48000);
+    for (std::size_t k = 0; k < loud.size(); ++k) {
+        ASSERT_EQ(p[500 + k], loud[k]) << k;
     }
 }
 

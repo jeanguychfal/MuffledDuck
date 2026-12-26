@@ -96,6 +96,7 @@ Kept by the Production Manager. Status: `Waiting` · `Todo` · `Ready` · `In pr
 | [008-10](008-sound-tools/10-volume-bridge.md) | 008-sound-tools | Volume with the real library | 008-08, 008-09 | Merged | `task/008-sound-tools-10` |
 | [008-11](008-sound-tools/11-volume-tool.md) | 008-sound-tools | The Volume tool | 008-09 | In review | `task/008-sound-tools-11` |
 | [008-12](008-sound-tools/12-volume-window.md) | 008-sound-tools | The window: Volume | 008-11 | In progress | `task/008-sound-tools-12` |
+| [008-29](008-sound-tools/29-sound-finder-after-a-fade.md) | 008-sound-tools | Sounds are found after a fade | 008-11 | Waiting | `task/008-sound-tools-29` |
 | [008-20](008-sound-tools/20-save-turned-down.md) | 008-sound-tools | Save this sound turned down when it is too loud | 008-10, 008-12 | Waiting | `task/008-sound-tools-20` |
 | [008-13](008-sound-tools/13-volume-both-apps.md) | 008-sound-tools | Volume complete in both apps | 008-20 | Waiting | `task/008-sound-tools-13` |
 | [008-15](008-sound-tools/15-tempo-data.md) | 008-sound-tools | Tempo as data, and project file version 5 | 008-13 | In progress | `task/008-sound-tools-15` |

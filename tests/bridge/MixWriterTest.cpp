@@ -5,6 +5,7 @@
 #include "muffledduck/io/WavFile.hpp"
 #include "muffledduck/io/WavReader.hpp"
 #include "muffledduck/mix/ResampledSource.hpp"
+#include "muffledduck/tempo/TempoSource.hpp"
 #include "muffledduck/tune/TunedSource.hpp"
 #include "support/MelodySynth.hpp"
 
@@ -850,6 +851,309 @@ TEST_F(MixWriterTest, MovesOrAMapThatDoNotFitNameTheirSound) {
         EXPECT_EQ(failingSound(writer), 1U);
         EXPECT_FALSE(std::filesystem::exists(target()));
     }
+}
+
+}  // namespace
+
+namespace {
+
+constexpr std::uint32_t kSlower = 9000;
+
+/// Three tones that do not repeat soon and a click every 0.7 s: every splice has places to choose from.
+std::vector<std::int32_t> music(std::size_t count, std::uint32_t sampleRate = kRate) {
+    std::vector<std::int32_t> values(count);
+    for (std::size_t i = 0; i < count; ++i) {
+        const double t = 2.0 * std::numbers::pi * static_cast<double>(i) / sampleRate;
+        double value = 0.2 * std::sin(220.0 * t) + 0.1 * std::sin(331.0 * t) + 0.05 * std::sin(87.3 * t);
+        if (i % (sampleRate * 7 / 10) < sampleRate / 500) {
+            value += 0.3;
+        }
+        values[i] = static_cast<std::int32_t>(std::lround(value * kMax));
+    }
+    return values;
+}
+
+/// The plan of the whole sound, as the library makes it.
+tempo::SplicePlan planOf(const std::vector<float>& samples, std::uint32_t tempo, std::uint32_t sampleRate = kRate) {
+    tempo::TempoSource source(std::make_unique<test::MemorySound>(samples), sampleRate, tempo);
+    while (!source.plan(source.numFrames())) {
+    }
+    return source.splices();
+}
+
+void expectSamePlan(const tempo::SplicePlan& plan, const tempo::SplicePlan& wanted) {
+    EXPECT_EQ(plan.until, wanted.until);
+    ASSERT_EQ(plan.splices.size(), wanted.splices.size());
+    for (std::size_t i = 0; i < plan.splices.size(); ++i) {
+        EXPECT_EQ(plan.splices[i].at, wanted.splices[i].at) << i;
+        EXPECT_EQ(plan.splices[i].shift, wanted.splices[i].shift) << i;
+        EXPECT_EQ(plan.splices[i].match, wanted.splices[i].match) << i;
+    }
+}
+
+/// Tuned, edited, at its tempo, then converted to `mixRate`: made of the libraries themselves.
+std::vector<float> stretched(const std::vector<float>& samples, const Sound& sound, std::uint32_t mixRate) {
+    std::unique_ptr<core::ISampleSource> source = std::make_unique<test::MemorySound>(samples);
+    if (sound.pitch) {
+        source = std::make_unique<tune::TunedSource>(std::move(source), *sound.pitch, sound.moves);
+    }
+    source = edit::editedSound(std::move(source), sound.sampleRate, sound.edits);
+    source = std::make_unique<tempo::TempoSource>(std::move(source), sound.sampleRate, sound.tempo);
+    if (sound.sampleRate != mixRate) {
+        source = std::make_unique<mix::ResampledSource>(std::move(source), sound.sampleRate, mixRate);
+    }
+    std::vector<float> out(static_cast<std::size_t>(source->numFrames()));
+    source->read(0, out);
+    return out;
+}
+
+TEST_F(MixWriterTest, AStretchedSoundIsItsTunedAndEditedSoundAtItsTempo) {
+    const std::vector<std::int32_t> values = music(3 * kRate);
+    for (const std::uint32_t tempo : {7000U, 9700U, 15000U}) {
+        for (const std::uint32_t mixRate : {kRate, 2 * kRate}) {
+            SCOPED_TRACE(std::to_string(tempo) + " at " + std::to_string(mixRate));
+            Sound only = sound("a.wav", values);
+            only.pitch = handMap(values.size());
+            only.moves = kMoves;
+            only.edits = {{EditKind::Cut, {4000, 6000}}, {EditKind::Repeat, {2000, 6000}, 1, 5000}};
+            only.tempo = tempo;
+
+            static_cast<void>(mixed({only}, nullptr, mixRate));
+
+            const std::vector<float> wanted = stretched(floatsOf(values), only, mixRate);
+            EXPECT_TRUE(bytesOf(target()) == fileOf(wanted, mixRate, file("wanted.wav")));
+        }
+    }
+}
+
+TEST_F(MixWriterTest, AtTheSameTempoTheSamplesAreThoseOfTheSoundWhateverPlanComesWithIt) {
+    const Sound only = sound("a.wav", music(3 * kRate + 1));
+    Sound same = only;
+    same.tempo = tempo::kSameTempo;
+    same.splices = {{{100, 5000, 0.5f}}, 200};
+
+    static_cast<void>(mixed({same}));
+
+    EXPECT_TRUE(bytesOf(target()) == bytesOf(only.file));
+}
+
+TEST_F(MixWriterTest, ARangeOfStretchedSoundsIsThatPartOfTheWhole) {
+    Sound first = sound("a.wav", music(12 * kRate), 0, -6.0f);
+    first.tempo = kSlower;
+    Sound second = sound("b.wav", music(3 * kRate), 9 * kRate, -6.0f);
+    second.tempo = 12000;
+    const std::vector<std::int32_t> whole = mixed({first, second});
+    ASSERT_EQ(whole.size(), (12 * kRate * 10000 + 4500) / kSlower);
+
+    for (const auto& [from, to] : {std::pair{0U, 100U}, std::pair{6 * kRate + 3, 11 * kRate},
+                                   std::pair{12 * kRate + 1, 13 * kRate}}) {
+        EXPECT_TRUE(ranged({first, second}, {from, to}) == part(whole, from, to)) << from;
+    }
+}
+
+TEST_F(MixWriterTest, APlanMadeBeforeWholeOrInPartChangesNoSample) {
+    const std::vector<std::int32_t> values = music(12 * kRate);
+    Sound only = sound("a.wav", values);
+    only.tempo = kSlower;
+    static_cast<void>(mixed({only}));
+    const std::string wanted = bytesOf(target());
+    const tempo::SplicePlan whole = planOf(floatsOf(values), kSlower);
+    ASSERT_GT(whole.splices.size(), 10U);
+    tempo::SplicePlan half = whole;
+    half.splices.resize(whole.splices.size() / 2);
+    half.until = half.splices.back().at + 1;
+
+    for (const tempo::SplicePlan& known : {whole, half}) {
+        only.splices = known;
+        MixWriter writer = writerOf({only});
+        run(writer);
+
+        EXPECT_TRUE(bytesOf(target()) == wanted);
+        expectSamePlan(writer.splices(0), whole);
+    }
+}
+
+TEST_F(MixWriterTest, EachStepPlansOnePieceOfOneSoundAndTheFarthestItWorks) {
+    Sound first = sound("a.wav", music(12 * kRate));
+    first.tempo = kSlower;
+    Sound second = first;
+    second.tempo = 11000;
+    Sound plain = sound("b.wav", music(100));
+    MixWriter writer = writerOf({plain, first, second});
+    EXPECT_EQ(writer.permille(), 0);
+    EXPECT_EQ(writer.splices(1).until, 0U);
+    EXPECT_TRUE(writer.splices(0).splices.empty());
+    // 5 s of sound, at most one splice past them.
+    const auto piece = [](std::uint32_t tempo) { return std::uint64_t{5} * kRate * 10000 / tempo + kRate / 5; };
+    std::uint64_t firstUntil = 0;
+    std::uint64_t secondUntil = 0;
+    int previous = 0;
+    int steps = 0;
+    Step step = Step::More;
+    while (step == Step::More) {
+        step = writer.step();
+        ++steps;
+        const std::uint64_t first1 = writer.splices(1).until;
+        const std::uint64_t second1 = writer.splices(2).until;
+        EXPECT_TRUE(first1 == firstUntil || second1 == secondUntil) << "two sounds in step " << steps;
+        EXPECT_LE(first1 - firstUntil, piece(first.tempo)) << steps;
+        EXPECT_LE(second1 - secondUntil, piece(second.tempo)) << steps;
+        firstUntil = first1;
+        secondUntil = second1;
+        EXPECT_GE(writer.permille(), previous) << steps;
+        EXPECT_EQ(writer.permille() == 1000, step == Step::Done) << steps;
+        previous = writer.permille();
+        ASSERT_LT(steps, 1000);
+    }
+    EXPECT_GT(steps, 14);  // 14 s are written, and plans are made on the way
+    expectSamePlan(writer.splices(1), planOf(floatsOf(music(12 * kRate)), kSlower));
+    expectSamePlan(writer.splices(2), planOf(floatsOf(music(12 * kRate)), 11000));
+}
+
+TEST_F(MixWriterTest, HowFarItIsCountsThePlanNineTimes) {
+    Sound only = sound("a.wav", music(40 * kRate));
+    only.tempo = kSlower;  // 44.4 s heard, of which the last 14.4 are written
+    Sound over = sound("b.wav", music(20 * kRate));
+    over.tempo = kSlower;  // ends before the range: it counts for nothing
+    MixWriter writer({over, only}, kRate, target(), false, {30 * kRate});
+
+    // The first piece: 5 s of 40 planned, nothing written.
+    ASSERT_EQ(writer.step(), Step::More);
+
+    EXPECT_GT(writer.permille(), 100);
+    EXPECT_LT(writer.permille(), 140);
+    EXPECT_EQ(std::filesystem::file_size(target()), 44U);
+}
+
+TEST_F(MixWriterTest, HowFarItIsNeverGoesBackWhenTheMixIsTurnedDown) {
+    Sound only = sound("a.wav", music(8 * kRate), 0, 12.0f);
+    only.tempo = kSlower;
+    MixWriter writer = writerOf({only});
+    int previous = 0;
+    Step step = Step::More;
+    while (step == Step::More) {
+        step = writer.step();
+        EXPECT_GE(writer.permille(), previous);
+        previous = writer.permille();
+    }
+    EXPECT_GT(writer.turnedDownDb(), 0.0f);
+    EXPECT_EQ(previous, 1000);
+}
+
+/// The second writing of a mix that is turned down is counted: it does not stand at its end meanwhile.
+TEST_F(MixWriterTest, NoMoreThanAQuarterOfTheStepsStandNearTheEnd) {
+    for (const std::size_t count : {std::size_t{1}, std::size_t{8}}) {
+        for (const float levelDb : {-30.0f, 12.0f}) {
+            for (const bool planned : {false, true}) {
+                SCOPED_TRACE(std::to_string(count) + " at " + std::to_string(levelDb) + (planned ? ", planned" : ""));
+                Sound only = sound("a.wav", music(12 * kRate), 0, levelDb);
+                only.tempo = 9700;
+                if (planned) {
+                    only.splices = planOf(floatsOf(music(12 * kRate)), 9700);
+                }
+                MixWriter writer = writerOf(std::vector<Sound>(count, only));
+                std::vector<int> seen;
+                Step step = Step::More;
+                while (step == Step::More) {
+                    step = writer.step();
+                    seen.push_back(writer.permille());
+                }
+                EXPECT_EQ(writer.turnedDownDb() > 0.0f, levelDb > 0.0f);
+                EXPECT_TRUE(std::is_sorted(seen.begin(), seen.end()));
+                EXPECT_EQ(seen.back(), 1000);
+                const auto near = std::count_if(seen.begin(), seen.end(), [](int value) { return value >= 990; });
+                EXPECT_LE(static_cast<std::size_t>(near), seen.size() / 4) << seen.size();
+            }
+        }
+    }
+}
+
+TEST_F(MixWriterTest, ASoundThatIsNotHeardInTheRangeIsNotPlanned) {
+    Sound before = sound("a.wav", music(2 * kRate));
+    before.tempo = kSlower;
+    Sound heard = before;
+    heard.start = 20 * kRate;
+    Sound after = before;
+    after.start = 40 * kRate;
+    MixWriter writer({before, heard, after}, kRate, target(), false, {20 * kRate, 21 * kRate});
+
+    run(writer);
+
+    EXPECT_EQ(writer.splices(0).until, 0U);
+    EXPECT_GT(writer.splices(1).until, 0U);
+    EXPECT_EQ(writer.splices(2).until, 0U);
+}
+
+TEST_F(MixWriterTest, AFileThatFailsWhileItIsPlannedNamesItsSoundAndKeepsWhatWasPlanned) {
+    const Sound first = sound("a.wav", music(100));
+    Sound second = sound("b.wav", music(30 * kRate), 100 * kRate);
+    second.tempo = kSlower;
+    MixWriter writer = writerOf({first, second});
+    // Plans its first pieces while the mix is still far from the sound.
+    while (writer.splices(1).until == 0) {
+        ASSERT_EQ(writer.step(), Step::More);
+    }
+    const std::uint64_t planned = writer.splices(1).until;
+    std::filesystem::resize_file(second.file, 44 + 3 * kRate);
+
+    EXPECT_EQ(failingSound(writer), 1U);
+    EXPECT_EQ(writer.splices(1).until, planned);
+    EXPECT_TRUE(std::filesystem::remove(first.file));
+    EXPECT_TRUE(std::filesystem::remove(target()));
+}
+
+TEST_F(MixWriterTest, APlanThatIsWrongIsRefusedAndNeverPlayed) {
+    const std::vector<std::int32_t> values = music(3 * kRate);
+    Sound good = sound("a.wav", values);
+    good.tempo = kSlower;
+    const tempo::SplicePlan right = planOf(floatsOf(values), kSlower);
+    ASSERT_GE(right.splices.size(), 2U);
+    std::vector<tempo::SplicePlan> wrong(6, right);
+    std::swap(wrong[0].splices[0], wrong[0].splices[1]);
+    wrong[1].until = 100 * kRate;
+    wrong[2].splices[0].shift += 1000;
+    wrong[3].splices[0].match = 1.5f;
+    wrong[4] = planOf(floatsOf(music(20 * kRate)), kSlower);  // of a longer sound
+    wrong[5] = planOf(floatsOf(values), 7000);                // of another tempo
+
+    for (std::size_t i = 0; i < wrong.size(); ++i) {
+        SCOPED_TRACE(i);
+        Sound bad = good;
+        bad.splices = wrong[i];
+        MixWriter writer = writerOf({good, bad});
+
+        // Not SoundReadError: the sound is not gone.
+        EXPECT_THROW(static_cast<void>(writer.step()), std::invalid_argument);
+        EXPECT_THROW(static_cast<void>(writer.step()), std::invalid_argument);
+        EXPECT_TRUE(writer.splices(1).splices.empty());
+        EXPECT_EQ(writer.splices(1).until, 0U);
+        EXPECT_FALSE(std::filesystem::exists(target()));
+    }
+    EXPECT_TRUE(std::filesystem::remove(good.file));
+}
+
+TEST_F(MixWriterTest, ATempoOutsideTheLimitsIsRefusedAtOnce) {
+    for (const std::uint32_t tempo : {0U, 6999U, 15001U, 4000000000U}) {
+        Sound bad{file("missing.wav"), kRate, 100};
+        bad.tempo = tempo;
+        EXPECT_THROW(static_cast<void>(writerOf({bad})), std::invalid_argument) << tempo;
+    }
+}
+
+TEST_F(MixWriterTest, AWriterGivenUpWhilePlanningClosesItsFiles) {
+    Sound only = sound("a.wav", music(30 * kRate));
+    only.tempo = kSlower;
+    {
+        MixWriter writer = writerOf({only});
+        ASSERT_EQ(writer.step(), Step::More);
+    }
+#ifdef __linux__
+    for (const auto& entry : std::filesystem::directory_iterator("/proc/self/fd")) {
+        std::error_code error;
+        EXPECT_NE(std::filesystem::read_symlink(entry.path(), error), only.file);
+    }
+#endif
+    EXPECT_TRUE(std::filesystem::remove(only.file));
 }
 
 }  // namespace

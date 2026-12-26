@@ -127,7 +127,7 @@ A held **−** **+**, the slider and a drag count once, at the release. While so
 | Eight again, one of them changed (estimate) | 0.4 to 0.9 s | 4 to 9 s | None |
 
 - **The 4 threads are built in part 3 if the PO's phone needs more than 20 s** (task 22): eight tracks of 2 minutes at 97%, the project just opened, **▶** at once. `MixWriter::step()` then calls `plan()` for up to 4 sounds, each on a `std::thread` that ends within the step, and rethrows the first failure. Nothing else changes, and no sample does. They speed up several tracks, not one. The search ahead stays on one thread.
-- **"Preparing the sound… 40%"**, after 1 s. `permille()` = `(9 planned + written) / (9 to plan + to write)`, in frames, over all the stretched sounds: the plan is 90% of the work. It never goes back, but may move unevenly when some plans are kept.
+- **"Preparing the sound… 40%"**, after 1 s. `permille()` = `(9 planned + written) / (9 to plan + 2 to write)`, in frames, over all the stretched sounds: the plan is 90% of the work. Only the plans that this writing still has to make are counted, not those that are kept. The mix counts twice, as one that does not fit is written again; when it fits, the percentage jumps to the end. It never goes back.
 
 ## API
 

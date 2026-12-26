@@ -11,6 +11,7 @@
 #include <filesystem>
 #include <memory>
 #include <mutex>
+#include <random>
 #include <string>
 #include <thread>
 #include <utility>
@@ -83,8 +84,11 @@ protected:
 
 /// A name with accents and an emoji (escaped: MSVC would otherwise misread the source file).
 std::filesystem::path namedFile() {
-    return std::filesystem::temp_directory_path() /
-           std::filesystem::path(u8"md_bridge_r\u00e9p\u00e9tition_\U0001F3B7.wav");
+    // Each call has its own file: ctest runs several tests side by side.
+    static std::random_device random;
+    std::filesystem::path name(u8"md_bridge_r\u00e9p\u00e9tition_\U0001F3B7_");
+    name += std::to_string(random()) + ".wav";
+    return std::filesystem::temp_directory_path() / name;
 }
 
 }  // namespace

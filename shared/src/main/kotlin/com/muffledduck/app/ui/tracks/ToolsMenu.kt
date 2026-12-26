@@ -18,6 +18,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
+import com.muffledduck.app.tracks.SAME_TEMPO
+import com.muffledduck.app.tracks.Tempos
 import com.muffledduck.app.tracks.Track
 import com.muffledduck.app.tracks.TracksController
 import com.muffledduck.app.tracks.TracksState
@@ -25,8 +27,8 @@ import com.muffledduck.app.ui.Phrases
 import com.muffledduck.app.ui.phrase
 
 /**
- * Tools, and its menu of what can be done to the whole of [track] (design 008). Filled while the autotune of the track
- * is on. [a4Hz] is the tuning of the settings, for an autotune that is opened for the first time.
+ * Tools, and its menu of what can be done to the whole of [track] (design 008). Filled while the track has a tempo or
+ * an autotune that is on. [a4Hz] is the tuning of the settings, for an autotune that is opened for the first time.
  */
 @Composable
 internal fun ToolsButton(tracks: TracksController, state: TracksState, track: Track, a4Hz: Float) {
@@ -34,7 +36,9 @@ internal fun ToolsButton(tracks: TracksController, state: TracksState, track: Tr
     if (!state.ready) {
         LaunchedEffect(Unit) { open = false }
     }
-    val on = track.autotune?.on == true
+    val tuned = track.autotune?.on == true
+    val stretched = track.tempo != SAME_TEMPO
+    val on = tuned || stretched
     val label = phrase(Phrases.toolsOf, track.recording.name)
     val modifier = Modifier.testTag("tracks_tools").semantics {
         contentDescription = label
@@ -74,16 +78,32 @@ internal fun ToolsButton(tracks: TracksController, state: TracksState, track: Tr
                 modifier = Modifier.testTag("tools_volume"),
                 enabled = state.canVolume,
             )
+            DropdownMenuItem(
+                text = {
+                    val text = if (stretched) {
+                        phrase(Phrases.toolsTempoAt, Tempos.text(track.tempo))
+                    } else {
+                        phrase(Phrases.toolsTempo)
+                    }
+                    Text(text)
+                },
+                onClick = {
+                    open = false
+                    tracks.openTempo()
+                },
+                modifier = Modifier.testTag("tools_tempo"),
+                enabled = state.canTempo,
+            )
             val autotune = phrase(Phrases.autotuneOf, track.recording.name)
             DropdownMenuItem(
-                text = { Text(phrase(if (on) Phrases.toolsAutotuneOn else Phrases.autotune)) },
+                text = { Text(phrase(if (tuned) Phrases.toolsAutotuneOn else Phrases.autotune)) },
                 onClick = {
                     open = false
                     tracks.openAutotune(a4Hz)
                 },
                 modifier = Modifier.testTag("tools_autotune").semantics {
                     contentDescription = autotune
-                    toggleableState = ToggleableState(on)
+                    toggleableState = ToggleableState(tuned)
                 },
             )
         }

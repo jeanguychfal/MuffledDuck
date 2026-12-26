@@ -96,8 +96,9 @@ A range under 5 ms, which only a project file made by hand can hold, does click:
 /// The mean K-weighted energy of each 10 ms of `sound`. Reads all of it, in blocks. Not real-time. Throws what read() throws.
 [[nodiscard]] std::vector<float> loudnessOf(core::ISampleSource& sound, std::uint32_t sampleRate);
 // bridge/TrackSound.hpp. audio-control thread. Opens, reads, closes. Throws as readTrack
-[[nodiscard]] std::vector<float> readLoudness(const std::filesystem::path& file, std::span<const edit::Edit> edits);
-// JNI: external fun nativeLoudness(path: ByteArray, edits: LongArray): FloatArray?      // null: failed, logged
+struct TrackLoudness { std::uint32_t sampleRate = 0; std::vector<float> powers; };   // the rate is known only once the file is open (task 10)
+[[nodiscard]] TrackLoudness readLoudness(const std::filesystem::path& file, std::span<const edit::Edit> edits);
+// JNI: external fun nativeLoudness(path: ByteArray, edits: LongArray, facts: IntArray): FloatArray?      // facts: the rate, as nativeRead. null: failed, logged
 ```
 
 ```kotlin

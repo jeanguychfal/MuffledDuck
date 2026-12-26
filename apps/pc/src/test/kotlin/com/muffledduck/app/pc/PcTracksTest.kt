@@ -1583,6 +1583,16 @@ class PcTracksTest {
             app.undo("the correction: the second Match has no step") { it.id == two.id && it.tempo == matched[1].tempo }
             assertEquals(matched, app.state().tracks)
 
+            // The current track is matched also when it was set by hand, and then no longer counts as such.
+            app.onMain { app.tracks.changeTempo(100, goesOn = false) }
+            app.match()
+            assertEquals(matched, app.state().tracks)
+            app.onMain { app.tracks.choose(one.id) }
+            app.match()
+            val third = app.state().match!!.said as MatchSaid.Done
+            assertEquals(emptyList<Int>(), third.byHand)
+            assertEquals(listOf(two.id), third.matched)
+
             app.onMain {
                 app.tracks.choose(two.id)
                 app.tracks.changeTempo(20, goesOn = false)
@@ -1650,13 +1660,17 @@ class PcTracksTest {
         assertNull(state().problem)
     }
 
-    /** Every hit of [samples], of a track at [start], is within 10 ms of a beat or half beat of the reference. */
+    /**
+     * In [samples], of a track at [start], every loud hit is within 10 ms of a beat of the reference, and every soft
+     * one of a half beat.
+     */
     private fun assertOnTheGrid(samples: IntArray, start: Long) {
         val first = REFERENCE_AT_MS / 1_000.0 + FIRST_BEAT
-        val off = marksOf(samples).map {
-            val heard = start.toDouble() / TICKS_PER_SECOND + it.toDouble() / RATE
-            val halves = (heard - first) / (BEAT / 2)
-            (halves - round(halves)) * (BEAT / 2)
+        val off = marksOf(samples).map { mark ->
+            val heard = start.toDouble() / TICKS_PER_SECOND + mark.toDouble() / RATE
+            val loud = (mark until mark + RATE / 100).maxOf { abs(samples[it]) } > 0.35 * 8_388_608
+            val beats = (heard - first) / BEAT - if (loud) 0.0 else 0.5
+            (beats - round(beats)) * BEAT
         }
         assertTrue("too few hits: ${off.size}", off.size > 60)
         assertTrue("off by up to ${off.maxOf { abs(it) }} s", off.all { abs(it) < 0.01 })

@@ -470,7 +470,10 @@ class TracksTest {
         recording24(name, samples)
     }
 
-    /** Every hit of [samples], of a track at [start], is within 10 ms of a beat or half beat of the reference. */
+    /**
+     * In [samples], of a track at [start], every loud hit is within 10 ms of a beat of the reference, and every soft
+     * one of a half beat.
+     */
     private fun assertOnTheGrid(samples: IntArray, start: Long) {
         val first = REFERENCE_AT_MS / 1_000.0 + FIRST_BEAT
         var last = -RATE
@@ -479,8 +482,9 @@ class TracksTest {
             if (abs(sample) > 8_388_608 / 5) {
                 if (at - last > RATE / 10) {
                     val heard = start.toDouble() / TICKS_PER_SECOND + at.toDouble() / RATE
-                    val halves = (heard - first) / (BEAT / 2)
-                    off.add((halves - round(halves)) * (BEAT / 2))
+                    val loud = (at until at + RATE / 100).maxOf { abs(samples[it]) } > 0.35 * 8_388_608
+                    val beats = (heard - first) / BEAT - if (loud) 0.0 else 0.5
+                    off.add((beats - round(beats)) * BEAT)
                 }
                 last = at
             }

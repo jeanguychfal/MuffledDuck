@@ -1,7 +1,7 @@
 # Testing on a PC
 
 Two parts: [the MuffledDuck app on Windows](#the-muffledduck-app-on-windows), with the checks by hand on the
-PC and on the phone (those of the tracks and of the import apart, for each, and those of the autotune, of Repeat, of Volume and of Tempo for both), then [the developer programs](#developer-programs) (tuner and spectrum).
+PC and on the phone (those of the tracks and of the import apart, for each, and those of the autotune, of Repeat, of Volume, of Tempo and of Match for both), then [the developer programs](#developer-programs) (tuner and spectrum).
 
 ## The MuffledDuck app on Windows
 
@@ -254,6 +254,39 @@ takes of 2 minutes for eight tracks.
       **Tools**, **Tempo**, tap the number, type "97", **Done**), and save it. Close the app completely, start it again,
       open the project and tap **▶ at once**. **Write down how many seconds pass until the sound** (with a watch). Over
       **20 seconds**, say so: the preparation is then to be made faster. On the phone this is the number that counts.
+
+### Match: checks by hand, on the PC and on the phone
+
+CI proves **Match** on sounds made by a program only: no take of yours, no phone and no room has been tried. Whether
+tracks stay together is judged here, by ear. Do them on each, in this order, with headphones. Have at hand:
+
+- two takes of 2 minutes of one piece, at tempos a few percent apart, both with a clear beat (drums, claps, strumming):
+  below "guitar" and "sax";
+- a solo of the same piece (a voice or one wind instrument, no beat under it): below "solo";
+- if you have them: a bass line, one bar made four times with **Repeat**, and a take that speeds up or slows down.
+
+- [ ] In the **Edit** tab, open "guitar", tap **Add a track** and add "sax". Drag "sax" in the list so that its first
+      beat is under that of "guitar", within about a tenth of a second. Note the time: **under a minute** from here to
+      the two staying together.
+- [ ] Tap "sax", then **Tools**, **Tempo**, then **Match**, once. No question comes. If "Finding the beats…" shows,
+      note the seconds it takes (**10 at most** for two takes of 2 minutes).
+- [ ] The second line says "… BPM, as guitar". Tap **▶** from the start and listen to the end: **do the two stay
+      together?** Write down *yes*, *half a beat off*, *a beat off* or *they drift*. If half a beat or a beat off, drag
+      "sax" in the list by that much, and listen again.
+- [ ] Correct by hand as needed: drag the large view, **−**, **+**, the slider or the number. **Undo** once: the value
+      that **Match** set is back. **Undo** again: the tempo and the place of before. Tap **Match** again.
+- [ ] Tap **+** once, then tap "guitar" and tap **Match**: the line says "sax was set by hand." and "sax" does not
+      change. Tap "sax" and **Match**: it is matched again.
+- [ ] **Done**, **⋮**, **Export…**: the new recording sounds as **▶** did. **Save** the tracks as a project, close the
+      app completely, open the project: the same tempos and places, and **▶** sounds the same.
+- [ ] **A solo.** **Add a track** "solo", tap it, **Tools**, **Tempo**, **Match**. Expected: "No clear beat in solo.
+      Set the tempo by hand." and "solo" does not change. If it is matched instead, listen and write down whether it is
+      right. Then set it by hand and note whether that is as easy as in the checks of Tempo. Remove "solo".
+- [ ] **What else you have**, one at a time, in the place of "sax": the bass line, the bar made four times, the take
+      that changes speed. For each, write down what the second line says and, by ear, whether it is right. A match said
+      without a warning that sounds wrong is the fault to report.
+- [ ] On the phone only: tap **Match** just after opening the project, then **Record** at once, while "Finding the
+      beats…" shows. The search is given up, nothing has changed; after the take, **Match** works.
 
 ### Import: checks by hand on the PC
 

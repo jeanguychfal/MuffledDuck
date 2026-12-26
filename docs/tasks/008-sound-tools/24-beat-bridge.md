@@ -4,7 +4,7 @@
 - **Task branch:** `task/008-sound-tools-24`
 - **ADR:** [0016](../../adr/0016-sound-tools.md), [0018](../../adr/0018-tempo-by-splices.md), [0019](../../adr/0019-automatic-tempo.md)
 - **Design:** [008-sound-tools](../../design/008-sound-tools.md)
-- **Needs:** 19, 23
+- **Needs:** 23. It shares no file with parts 2 and 3 but two `CMakeLists.txt` with 16, so it does not wait for 19
 - **In parallel with:** nothing
 
 ## Goal

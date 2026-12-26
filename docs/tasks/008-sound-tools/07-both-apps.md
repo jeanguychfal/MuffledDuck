@@ -25,6 +25,8 @@ The checks by hand of the PO (AC13) go into `docs/TESTING_ON_PC.md`.
 
 From the review of 008-06, in `PT/ui/RepeatPanelTest.kt`, which is part of this task too: the shown "One every" confirmed unchanged for a part of 96 123 frames changes nothing; **Repeat** is disabled in the menu and beside **Unselect** when `canRepeat` is false; the typed dialog does not come back after the tool was closed. Indent `openAutotune()` at `PT/ui/TracksScreenTest.kt:1250`.
 
+A race that makes CI fail at random, already on `main` (review of 008-04, in `docs/devlog/008-04.md`): in `AT/ui/ScreenshotTest.kt`, which is part of this task too, `captureNotes` must wait for `finding == null` **and** the autotune of the current track before it acts. Not in the tests where no note is found: they never get an autotune. No picture changes.
+
 The device tests are compiled and run only by a full CI run: start one on the task branch with `gh api -X POST repos/jeanguychfal/MuffledDuck/actions/workflows/ci.yml/dispatches -f ref=<branch>`, and see the emulator and Windows jobs pass.
 
 ## Done when

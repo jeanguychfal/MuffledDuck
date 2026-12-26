@@ -161,6 +161,31 @@ TEST_F(TrackSoundTest, GivesTheLengthAndPeaksOfTheEditedSound) {
     EXPECT_TRUE(shape.peaks == edit::peaksOf(*expected, bridge::kFramesPerPeak));
 }
 
+TEST_F(TrackSoundTest, GivesTheLengthAndPeaksOfARepeatedSoundAndLeavesItsFileAsItWas) {
+    writeSound(file("a.wav"), signal(2 * kRate));
+    const std::uintmax_t size = std::filesystem::file_size(file("a.wav"));
+    const std::vector<Edit> edits = {{EditKind::Repeat, {kRate / 2, kRate}, 3, kRate}, {EditKind::Cut, {kRate, 90000}}};
+    const std::unique_ptr<core::ISampleSource> expected =
+        edit::editedSound(std::make_unique<io::WavReader>(file("a.wav")), kRate, edits);
+
+    const TrackShape shape = readTrack(file("a.wav"), edits);
+
+    EXPECT_EQ(shape.recordedFrames, 2U * kRate);
+    EXPECT_EQ(shape.numFrames, 2U * kRate + 3U * kRate - (90000U - kRate));
+    EXPECT_TRUE(shape.peaks == edit::peaksOf(*expected, bridge::kFramesPerPeak));
+    EXPECT_EQ(std::filesystem::file_size(file("a.wav")), size);
+}
+
+TEST_F(TrackSoundTest, RefusesARepeatThatDoesNotFit) {
+    writeSound(file("a.wav"), signal(kRate));
+    for (const Edit& refused :
+         {Edit{EditKind::Repeat, {0, 24000}, 0, 24000}, Edit{EditKind::Repeat, {0, 24000}, 100, 24000},
+          Edit{EditKind::Repeat, {0, 24000}, 1, 23999}, Edit{EditKind::Repeat, {0, 2399}, 1, 24000}}) {
+        const std::vector<Edit> edits = {refused};
+        EXPECT_THROW(static_cast<void>(readTrack(file("a.wav"), edits)), std::invalid_argument);
+    }
+}
+
 TEST_F(TrackSoundTest, LeavesNoFileOpen) {
     writeSound(file("a.wav"), signal(kRate));
     writeSound(file("refused.wav"), signal(kRate));

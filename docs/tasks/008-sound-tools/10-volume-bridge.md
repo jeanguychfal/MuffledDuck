@@ -23,6 +23,12 @@ Write the tests first: those that the ADRs list for this part, and the criteria 
 
 Tests with the real library: the recording's file stays identical byte for byte, and a log line without a name is written for each handled error. The default body of `TrackEngine.loudness` goes.
 
+From the review of 008-08, for which `edit/src/LoudnessMeter.cpp`, `C/edit/{LoudnessMeter,GainLayer}Test.cpp` are part of this task too:
+
+- `loudnessOf` is 20 times slower on exact silence, because the states of its filters become subnormal numbers, and a **Repeat** with gaps makes such silence. Set tiny states to 0 once per block, without a change of any result above the silence, and give the time before and after in the dev log.
+- `readLoudness` puts `FiniteSound` under the edits, as `readTrack` does. Test it with a file that holds a sample that is not a number.
+- Test two Volume edits over the same frames, and a Volume after a Cut and after a Repeat.
+
 ## Done when
 
 - [ ] Criteria covered: AC14, AC15, AC19, AC21 (mix, export), AC22, on the real library

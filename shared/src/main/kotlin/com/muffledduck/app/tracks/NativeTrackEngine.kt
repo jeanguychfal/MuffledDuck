@@ -1,5 +1,6 @@
 package com.muffledduck.app.tracks
 
+import com.muffledduck.app.edit.EditKind
 import com.muffledduck.app.loadNativeLibrary
 import java.io.File
 
@@ -78,15 +79,15 @@ class NativeTrackEngine : TrackEngine {
         /** The native side takes paths as UTF-8 bytes (JNI strings would break names with an emoji). */
         fun File.utf8Path(): ByteArray = absolutePath.toByteArray(Charsets.UTF_8)
 
-        /** Three for each edit: kind, first, end. */
+        /** For each edit: kind, first, end, count, then count numbers: copies and every for a Repeat. */
         fun numbersOf(edits: List<Edit>): LongArray {
-            val numbers = LongArray(edits.size * 3)
-            edits.forEachIndexed { i, edit ->
-                numbers[3 * i] = edit.kind.ordinal.toLong()
-                numbers[3 * i + 1] = edit.range.first
-                numbers[3 * i + 2] = edit.range.end
+            val numbers = ArrayList<Long>(edits.size * 4)
+            for (edit in edits) {
+                val own = if (edit.kind == EditKind.Repeat) listOf(edit.copies.toLong(), edit.every) else emptyList()
+                numbers += listOf(edit.kind.ordinal.toLong(), edit.range.first, edit.range.end, own.size.toLong())
+                numbers += own
             }
-            return numbers
+            return numbers.toLongArray()
         }
 
         /** Four for each note: firstMark, endMark, midi, joined (0 or 1). */

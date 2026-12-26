@@ -12,6 +12,7 @@ import com.muffledduck.app.projects.ProjectWorld
 import com.muffledduck.app.projects.ReadText
 import com.muffledduck.app.projects.SaveOutcome
 import com.muffledduck.app.projects.SaveRequest
+import com.muffledduck.app.projects.SoundRef
 import com.muffledduck.app.projects.TextKind
 import com.muffledduck.app.record.Recording
 import java.io.File
@@ -237,6 +238,28 @@ class ProjectWorkTest {
         assertEquals(emptyList<Edit>(), window.tracks[1].edits)
         assertEquals(40_000L, window.tracks[1].recordedFrames)
         assertTrue("the former file stays until the window closes", former.file.exists())
+    }
+
+    @Test
+    fun theLevelOfTheSavedTrackIsRaisedByWhatIsKnownOnceItIsWritten() {
+        val window = Window()
+        window.add(recording("guitar"))
+        window.add(recording("sax"))
+        window.save("Jam")
+        window.trim(0)
+        val written = window.written(0, replace = true)
+        var raised = 0
+        val tracks = window.tracks
+        val request = window.work.request(null, false, tracks, written, of = tracks[0].id, replace = true) { raised }
+        val refs = request.sounds.map { SoundRef(it.recording.name, it.recording.file.name) }
+        val asked = request.document(refs)
+        raised = 4
+        val later = request.document(refs)
+        assertEquals(asked.tracks.map { it.levelDb + 4 }.take(1), later.tracks.map { it.levelDb }.take(1))
+        assertEquals("only that track", asked.tracks.drop(1), later.tracks.drop(1))
+        // What the window does meanwhile is not in it.
+        window.tracks = window.tracks.map { it.copy(levelDb = 7, muted = true) }
+        assertEquals(later, request.document(refs))
     }
 
     @Test

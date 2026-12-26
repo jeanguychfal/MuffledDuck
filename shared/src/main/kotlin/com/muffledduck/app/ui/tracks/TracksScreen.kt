@@ -435,7 +435,8 @@ private fun TopBar(
 private fun SecondLine(state: TracksState, chosen: ChosenNotes? = null, draggedBy: () -> Int? = { null }) {
     val problem = state.problem
     val exported = state.exportedAs
-    val saved = state.savedAs?.let { phrase(Phrases.saveDone, it) }
+    val raised = if (state.raisedByDb > 0) phrase(Phrases.saveRaised, state.raisedByDb) else null
+    val saved = state.savedAs?.let { listOfNotNull(phrase(Phrases.saveDone, it), raised).joinToString(" ") }
     val percent = state.savingPercent.takeIf { state.saving }
     val project = state.project
     val turnedDown = if (state.turnedDownDb > 0) phrase(Phrases.tracksTurnedDown, state.turnedDownDb) else null

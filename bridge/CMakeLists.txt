@@ -6,6 +6,7 @@ add_library(md_bridge
   include/muffledduck/bridge/IToneOutput.hpp
   include/muffledduck/bridge/MixWriter.hpp
   include/muffledduck/bridge/PitchFinder.hpp
+  include/muffledduck/bridge/RisesFinder.hpp
   include/muffledduck/bridge/SoundImport.hpp
   include/muffledduck/bridge/ToneRenderer.hpp
   include/muffledduck/bridge/TrackSound.hpp
@@ -13,6 +14,7 @@ add_library(md_bridge
   src/ClipRenderer.cpp
   src/MixWriter.cpp
   src/PitchFinder.cpp
+  src/RisesFinder.cpp
   src/SoundImport.cpp
   src/ToneRenderer.cpp
   src/TrackSound.cpp
@@ -21,6 +23,7 @@ add_library(muffledduck::bridge ALIAS md_bridge)
 target_include_directories(md_bridge PUBLIC include)
 target_link_libraries(md_bridge PUBLIC
   muffledduck::audio
+  muffledduck::beat
   muffledduck::core
   muffledduck::edit
   muffledduck::engine

@@ -207,6 +207,29 @@ class TracksTest {
         }
     }
 
+    /**
+     * A mono 24-bit recording whose pitch rises from 200 to 1200 Hz: no two parts of it are alike, so that a copy of
+     * another part than the one asked for is seen.
+     */
+    private fun chirp(name: String, frames: Int) {
+        val dataSize = frames * 3
+        val header = ByteBuffer.allocate(44).order(ByteOrder.LITTLE_ENDIAN)
+        header.put("RIFF".toByteArray()).putInt(36 + dataSize).put("WAVE".toByteArray())
+        header.put("fmt ".toByteArray()).putInt(16).putShort(1).putShort(1).putInt(RATE)
+        header.putInt(RATE * 3).putShort(3).putShort(24)
+        header.put("data".toByteArray()).putInt(dataSize)
+        val samples = ByteArray(dataSize)
+        var phase = 0.0
+        for (i in 0 until frames) {
+            val value = (1_000_000 * sin(phase)).roundToInt()
+            samples[3 * i] = value.toByte()
+            samples[3 * i + 1] = (value shr 8).toByte()
+            samples[3 * i + 2] = (value shr 16).toByte()
+            phase += 2 * PI * (200 + 1000.0 * i / frames) / RATE
+        }
+        File(folder, "$name.wav").writeBytes(header.array() + samples)
+    }
+
     /** A mono 24-bit recording of [times] the four notes of [PLAYED], each of 0.5 s with two harmonics. */
     private fun melody(name: String, times: Int) {
         val once = ByteArray(PLAYED.size * NOTE_FRAMES * 3)
@@ -618,6 +641,103 @@ class TracksTest {
             assertArrayEquals("what was heard is what is exported", heard, saved.file.readBytes())
             assertArrayEquals("the original has changed", original, source.readBytes())
         }
+    }
+
+    /** Repeat (008): from the menu and from a selection, heard, exported, and the same from a saved project. */
+    @Test
+    fun aPartIsRepeatedHeardExportedAndSavedInAProject() {
+        // 5 s, so that what is heard, 3 s, is as long as neither the sound, the sound from the part on, nor the part.
+        chirp("loop", 5 * RATE)
+        val source = File(folder, "loop.wav")
+        val original = source.readBytes()
+        filesBefore = files() - "loop.wav"
+        val project = File(app.filesDir, "projects/Repeated")
+
+        try {
+            openEditTab().use { scenario ->
+                tap("edit_row_loop", "the window") { state().tracks.size == 1 && exists("waveform") }
+
+                // Without a selection, from the menu: the whole sound. Undo takes it back.
+                tap("tracks_tools", "the menu of the tools") { exists("tools_repeat") }
+                tap("tools_repeat", "a copy of the whole sound") { exists("repeat_done") && edits() == 1 }
+                assertEquals(10L * RATE, current().numFrames)
+                tap("tracks_undo", "the undo") { edits() == 0 && !exists("repeat_done") }
+
+                // The second second, twice more.
+                onMain { tracks.select(FrameRange(RATE.toLong(), 2L * RATE)) }
+                tap("tracks_repeat", "a copy of the part") { exists("repeat_done") && edits() == 1 }
+                tap("repeat_copies_plus", "a second copy") { state().repeat?.copies == 2 }
+                assertEquals(7L * RATE, current().numFrames)
+                assertEquals(FrameRange(RATE.toLong(), 4L * RATE), state().selection)
+
+                // The open tool survives a rotation.
+                val made = state()
+                rotate(scenario, ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE, "layout_landscape")
+                waitUntil("the tool in landscape") { exists("repeat_done") }
+                assertEquals(made, state())
+                rotate(scenario, ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, "layout_portrait")
+
+                // The part and its copies are what is heard.
+                val heardMs = AtomicLong()
+                val watching = CoroutineScope(Dispatchers.Unconfined)
+                watching.launch { record.playback.state.collect { if (it.playing) heardMs.set(it.durationMs) } }
+                compose.tapOn("play_loop")
+                poll("the copies heard to their end") { heardMs.get() > 0 && !state().playing }
+                watching.cancel()
+                assertNull(state().problem)
+                assertEquals(3_000.0, heardMs.get().toDouble(), 50.0)
+
+                tap("repeat_done", "the usual panel") { state().tool == null && !exists("repeat_done") }
+                assertNull(state().selection)
+                export()
+                waitUntil("the new recording") { state().exportedAs != null }
+                val saved = record.recordings.value!!.single { it.name == state().exportedAs }
+                assertEquals(7L * RATE, framesOf(saved.file))
+                val exported = saved.file.readBytes()
+                assertCopiesOfTheSecondSecond(original, exported)
+                assertArrayEquals("the original has changed", original, source.readBytes())
+
+                val edits = current().edits
+                onMain { tracks.save() }
+                waitUntil("the dialog of the name") { state().naming != null }
+                onMain { tracks.saveNamed("Repeated") }
+                waitUntil("the project saved") { !state().saving && state().savedAs == "Repeated" }
+                closeTheWindow()
+                onMain { tracks.openProject("Repeated") }
+                waitUntil("the project opened") { state().project == "Repeated" && exists("waveform") }
+                assertEquals(edits, current().edits)
+
+                export()
+                waitUntil("the second recording") { state().exportedAs != null }
+                val again = record.recordings.value!!.single { it.name == state().exportedAs }
+                assertArrayEquals("not the same file from the project", exported, again.file.readBytes())
+            }
+        } finally {
+            closeTheWindow()
+            project.deleteRecursively()
+        }
+    }
+
+    /**
+     * The sound of [exported] is that of [original] with its second second twice more after it, but for 5 ms at each
+     * joint. Both are files of the library: 44 bytes of header, then 3 bytes a frame.
+     */
+    private fun assertCopiesOfTheSecondSecond(original: ByteArray, exported: ByteArray) {
+        val joint = RATE / 200
+        fun ByteArray.frames(first: Int, end: Int) = copyOfRange(44 + 3 * first, 44 + 3 * end)
+        assertArrayEquals("before the copies", original.frames(0, 2 * RATE - joint), exported.frames(0, 2 * RATE - joint))
+        for (copy in 1..2) {
+            assertArrayEquals(
+                "copy $copy",
+                original.frames(RATE + joint, 2 * RATE - joint),
+                exported.frames((1 + copy) * RATE + joint, (2 + copy) * RATE - joint),
+            )
+        }
+        assertArrayEquals(
+            "after the copies",
+            original.frames(2 * RATE + joint, 5 * RATE),
+            exported.frames(4 * RATE + joint, 7 * RATE),
+        )
     }
 
     /** Part 2: the drawing and the buttons of the notes, with the real library. */

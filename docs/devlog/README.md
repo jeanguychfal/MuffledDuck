@@ -97,3 +97,4 @@ line here when the task is merged, so parallel tasks do not conflict.
 | [008-10](008-10.md) | bridge, edit, shared | Volumes played, drawn and exported by the real library, and the loudness of a track from Kotlin | Numbers too small for the processor's fast path made a silence 50 times slower to measure than a sound |
 | [008-11](008-11.md) | shared | The Volume tool: one sound, a part, or all sounds evened out, with undo | Every way into a search must look whether a take is on, not only the button that starts it |
 | [008-15](008-15.md) | shared | The tempo of a track, the time that follows from it, and project files of version 5 | A length rounded to whole frames is not the length on the time line: bring the view and the cursor back inside after every such change |
+| [008-12](008-12.md) | shared, app | The Volume panel, and the drag of a volume on the waveform | `waitUntil` never times out in the PC tests: the condition must give up itself, or the job hangs |

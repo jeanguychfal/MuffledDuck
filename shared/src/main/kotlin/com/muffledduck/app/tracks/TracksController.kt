@@ -28,8 +28,8 @@ private const val HIGHEST_DB = 12
  * [scope] is a main-thread scope. Outcomes for a window closed meanwhile are recognized by a number and ignored.
  * With [projects], the window can be saved as a project and a project opened (ADR 0015): the safety copy follows each
  * change, and closing asks when something would be lost. While it saves, nothing else is accepted. [ProjectSession]
- * holds that part. One tool is open at a time; Repeat has a class of its own, which sees the window as a
- * [ToolWindow] (ADR 0016). A command that the open tool does not go with closes it first, then does its work.
+ * holds that part. One tool is open at a time; Repeat and Volume have each a class of its own, which sees the
+ * window as a [ToolWindow] (ADR 0016). A command that the open tool does not go with closes it first, then does its work.
  * A take blocks the window ([setBlocked]): it keeps everything. [previewFile] holds what is heard; null: only a
  * recording itself can be played. [pitchEngine] finds the notes of a recording on [workDispatcher], once for each
  * file that is used; an outcome for a search given up is ignored. [log] takes one line for each failure, export and
@@ -160,6 +160,11 @@ class TracksController(
             rewritten?.let { shapeEdits[it] = emptyList() }
             // The sounds that are not opened have their copies' files too.
             state = next.copy(unopened = next.unopened + next.unopened.mapNotNull { copies[it]?.file })
+            volumeTool.moved(copies)
+            if (rewritten != null && state.tool == Tool.Volume) {
+                // The sound has its volumes built in: as an opening.
+                volumeTool.open()
+            }
             val repeat = next.repeat
             if (rewritten != null && repeat != null) {
                 // The sound that the tool was opened on is gone: it closes as with Done.
@@ -198,6 +203,8 @@ class TracksController(
     }
 
     private val repeatTool = RepeatTool(toolWindow)
+
+    private val volumeTool = VolumeTool(toolWindow, engine, scope, engineDispatcher, postToMain, log)
 
     private val project =
         ProjectSession(projects, window, engine, history, scope, engineDispatcher, postToMain, log)
@@ -409,7 +416,7 @@ class TracksController(
         if (index < 0) {
             return
         }
-        endRepeat()
+        endToolForEdit()
         if (s.tracks.size == 1) {
             leave()
             return
@@ -466,6 +473,7 @@ class TracksController(
         pause()
         _state.value = cleared(_state.value).copy(selection = range)
         _cursor.value = timeOf(track, range.first)
+        selectionChanged()
     }
 
     fun removeSelection() {
@@ -475,15 +483,21 @@ class TracksController(
         pause()
         endRepeat()
         _state.value = cleared(_state.value).copy(selection = null)
+        selectionChanged()
     }
 
     /**
      * Moves the cursor; outside the selection, it also removes it, and closes the Repeat tool. Playback goes on from
-     * there.
+     * there. With the Volume tool, a tap on a sound selects it instead.
      */
     fun tap(ticks: Long) {
         val s = ready() ?: return
         val at = ticks.coerceIn(0, s.whole)
+        val sound = soundAt(s, at)
+        if (sound != null) {
+            select(sound)
+            return
+        }
         _cursor.value = at
         val track = s.current
         val selection = s.selection
@@ -494,6 +508,7 @@ class TracksController(
                 repeatTool.close()
             }
             _state.value = cleared(_state.value).copy(selection = null)
+            selectionChanged()
         }
         if (!s.playing) {
             return
@@ -530,7 +545,7 @@ class TracksController(
         if (!allowed) {
             return
         }
-        endRepeat()
+        endToolForEdit()
         pause()
         _state.value = _state.value.copy(busy = true)
         val edit = Edit(kind, selection)
@@ -671,7 +686,8 @@ class TracksController(
     fun openRepeat() {
         val s = ready()?.takeIf { it.canRepeat } ?: return
         val track = checkNotNull(s.current)
-        _state.value = cleared(s)
+        endVolume()
+        _state.value = cleared(_state.value)
         repeatTool.open()
         _state.value.repeat?.let { _cursor.value = timeOf(track, it.part.first) }
     }
@@ -690,6 +706,35 @@ class TracksController(
         repeatTool.setEvery(checkNotNull(s.current).frames(ticks.coerceIn(0, TimeLine.LONGEST)))
     }
 
+    /** Opens the Volume tool on the current track: its sounds are found. See [TracksState.canVolume]. */
+    fun openVolume() {
+        val s = ready()?.takeIf { it.canVolume } ?: return
+        endRepeat()
+        _state.value = cleared(_state.value)
+        volumeTool.open()
+    }
+
+    /** [db] more on the selection, with the Volume tool: minus, plus, and the end of a drag. */
+    fun changeVolume(db: Int) {
+        if (ready()?.tool == Tool.Volume) {
+            volumeTool.change(db)
+        }
+    }
+
+    /** See [VolumeTool.evenOut]. */
+    fun evenOut() {
+        if (ready()?.tool == Tool.Volume) {
+            volumeTool.evenOut()
+        }
+    }
+
+    /** See [VolumeTool.evenOutAll]. */
+    fun evenOutAll() {
+        if (ready()?.tool == Tool.Volume) {
+            volumeTool.evenOutAll()
+        }
+    }
+
     /** *Done* and the back key: closes the open tool and keeps what it did. At any time. */
     fun closeTool() {
         when (_state.value.tool) {
@@ -698,7 +743,8 @@ class TracksController(
                 endRepeat()
             }
             Tool.Autotune -> closeAutotune()
-            Tool.Volume, Tool.Tempo, null -> Unit
+            Tool.Volume -> volumeTool.close()
+            Tool.Tempo, null -> Unit
         }
     }
 
@@ -709,7 +755,7 @@ class TracksController(
     fun openAutotune(a4Hz: Float) {
         val s = ready() ?: return
         val track = s.current ?: return
-        endRepeat()
+        endToolForEdit()
         _state.value = cleared(_state.value).copy(tool = Tool.Autotune, selection = null)
         // Without the selection, the whole sound is heard.
         playChanged()
@@ -736,7 +782,7 @@ class TracksController(
         if (ready()?.current == null) {
             return
         }
-        endRepeat()
+        endToolForEdit()
         val s = _state.value
         val track = checkNotNull(s.current)
         val autotune = track.autotune
@@ -800,6 +846,7 @@ class TracksController(
             finding = s.finding.takeUnless { value },
             searchingOpened = s.searchingOpened && !value,
         )
+        volumeTool.blocked(value)
         if (!value) {
             searchNotes()
         }
@@ -866,6 +913,32 @@ class TracksController(
         publish(next.copy(shapes = shapes, selection = selection, view = view))
     }
 
+    /** For a command that neither Repeat nor Volume goes with: an edit, an autotune, a track added or removed. */
+    private fun endToolForEdit() {
+        endRepeat()
+        endVolume()
+    }
+
+    private fun endVolume() {
+        if (_state.value.tool == Tool.Volume) {
+            volumeTool.close()
+        }
+    }
+
+    /** With the Volume tool, what was changed of the part before is done with. */
+    private fun selectionChanged() {
+        if (_state.value.tool == Tool.Volume) {
+            volumeTool.selected()
+        }
+    }
+
+    /** With the Volume tool, the sound of the current track that is heard at [ticks]; null: none. */
+    private fun soundAt(s: TracksState, ticks: Long): FrameRange? {
+        val track = s.current ?: return null
+        val frame = track.frameAt(ticks)
+        return s.volume?.sounds?.find { frame >= it.first && frame < it.end }
+    }
+
     /**
      * For a command that the Repeat tool does not go with: it closes as with Done, and playback goes on. Nothing if
      * it is not open.
@@ -923,6 +996,9 @@ class TracksController(
         }
         endRepeat()
         _state.value = _state.value.copy(currentId = track.id, selection = null, view = showing(s.view, track, s.whole))
+        if (_state.value.tool == Tool.Volume) {
+            volumeTool.open()
+        }
         playChanged()
     }
 
@@ -978,6 +1054,9 @@ class TracksController(
     /** A change of the autotune of the current track, if it has one. */
     private fun tune(change: (Autotune) -> Autotune) {
         val id = _state.value.currentId ?: return
+        if (ready() != null) {
+            endVolume()
+        }
         alter(id) { track -> track.autotune?.let { track.copy(autotune = change(it)) } ?: track }
     }
 
@@ -1064,6 +1143,7 @@ class TracksController(
         player.close()
         // It keeps the edits and the peaks of the sound it was opened on.
         repeatTool.close()
+        volumeTool.close()
         number++
         history.clear()
         shapeEdits.clear()
@@ -1148,7 +1228,7 @@ class TracksController(
 
     /** Adds one step of tracks for those of [recordings] that can be read. */
     private fun addTracks(recordings: List<Recording>) {
-        endRepeat()
+        endToolForEdit()
         reading = recordings.map { it.file }
         _state.value = cleared(_state.value).copy(busy = true)
         updateUsed()
@@ -1278,6 +1358,9 @@ class TracksController(
                 problem = gone?.let { TracksProblem.SoundGone(it) },
             ),
         )
+        if (_state.value.tool == Tool.Volume) {
+            volumeTool.undone()
+        }
         searchNotes()
     }
 

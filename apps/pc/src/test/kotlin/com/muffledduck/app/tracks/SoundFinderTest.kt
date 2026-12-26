@@ -503,6 +503,111 @@ class SoundFinderTest {
         assertEquals(listOf(range(0, 1000)), sounds(band))
     }
 
+    // The figures of steps 2 and 4, at their edges.
+
+    @Test
+    fun exactSilenceIsUnderMinus75() {
+        // A stretch without a sound at -74.9 dB is the quietest of the track: the noise of the phrases then tells
+        // nothing. At -75.1 it is silence, and the noise is theirs.
+        fun found(quiet: Double) = sounds(
+            blocks {
+                add(100, -40.0)
+                add(100, -10.0)
+                add(100, -40.0)
+                add(100, -10.0)
+                add(100, -40.0)
+                add(100)
+                add(100, quiet)
+                add(100)
+            },
+        ).size
+        assertEquals(2, found(-75.1))
+        assertEquals(1, found(-74.9))
+    }
+
+    @Test
+    fun aSoundIsMoreThan10dBOverTheNoise() {
+        fun found(soft: Double) = sounds(
+            blocks {
+                add(100, -40.0)
+                add(100, -10.0)
+                add(100, -40.0)
+                add(100, soft)
+                add(100, -40.0)
+            },
+        ).size
+        assertEquals(1, found(-30.1))
+        assertEquals(2, found(-29.9))
+    }
+
+    @Test
+    fun aThresholdWithin10dBOfTheLevelIsNotThatOfTheNoise() {
+        // The level is that of the long phrases, -10; the short spike lets the piece tell its noise.
+        fun found(noise: Double) = sounds(
+            blocks {
+                add(100, noise)
+                add(100, -10.0)
+                add(100, noise)
+                add(10, -2.0)
+                add(100, noise)
+                add(100, -10.0)
+                add(100, noise)
+            },
+        ).size
+        assertEquals(3, found(-30.1))
+        assertEquals(1, found(-29.9))
+    }
+
+    @Test
+    fun theQuietestOfAPieceIsThatOf20Blocks() {
+        fun found(pause: Int) = sounds(
+            blocks {
+                add(100, -10.0)
+                add(pause, -40.0)
+                add(100, -10.0)
+                add(100)
+                add(100, -40.0)
+                add(100)
+            },
+        ).size
+        // 20 blocks of pause tell the noise, and the noise alone further on is then no sound. 19 do not.
+        assertEquals(1, found(20))
+        assertEquals(2, found(19))
+    }
+
+    @Test
+    fun theLoudestOfAPieceIsThatOfTheAverageOver3Blocks() {
+        // One block alone is 4.8 dB less in the average: -19 is then not 20 dB above the noise, -14 is.
+        fun found(spike: Double) = sounds(
+            blocks {
+                add(100, -40.0)
+                add(1, spike)
+                add(100, -40.0)
+                add(100)
+                add(10, -5.0)
+                add(100)
+            },
+        ).size
+        assertEquals(2, found(-19.0))
+        assertEquals(1, found(-14.0))
+    }
+
+    @Test
+    fun theNoiseIsTheQuietestOfAllAndNotThatOfThePieceThatTellsIt() {
+        // The piece that tells it is 2.9 dB louder: a sound 11 dB above the quietest is found all the same.
+        val track = blocks {
+            add(100, -37.1)
+            add(100, -10.0)
+            add(100, -37.1)
+            add(100, -29.0)
+            add(100, -37.1)
+            add(100)
+            add(100, -40.0)
+            add(100)
+        }
+        assertEquals(2, sounds(track).size)
+    }
+
     // The volume of a range.
 
     @Test

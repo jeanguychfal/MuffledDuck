@@ -116,6 +116,8 @@ data class TracksState(
     val tool: Tool? = null,
     /** Of the Repeat tool; null while it is not open. */
     val repeat: RepeatState? = null,
+    /** Of the Volume tool; null while it is not open. */
+    val volume: VolumeState? = null,
     /** The sounds of a project that could not be opened: they are never opened. */
     val unopened: Set<File> = emptySet(),
     /** The notes are being searched: how far, in percent; null: they are not. */
@@ -133,7 +135,7 @@ data class TracksState(
 
     val ready: Boolean
         get() = tracks.isNotEmpty() && !blocked && !opening && !exporting && !saving && !busy && finding == null &&
-            question == null && naming == null
+            question == null && naming == null && volume?.finding != true
 
     val canTrim: Boolean
         get() = canFade && selection != FrameRange(0, current?.numFrames ?: 0)
@@ -155,6 +157,40 @@ data class TracksState(
             return ready && tool != Tool.Repeat && track.edits.size < MAX_EDITS && length >= track.minFrames &&
                 track.id in shapes && track.recording.file !in unopened
         }
+
+    /** The Volume tool can be opened on the current track. */
+    val canVolume: Boolean
+        get() {
+            val track = current ?: return false
+            return ready && tool != Tool.Volume && volumeFits(track) && track.id in shapes &&
+                track.recording.file !in unopened
+        }
+
+    /** Minus, plus and a drag change the selection. */
+    val canChangeVolume: Boolean
+        get() {
+            val track = current ?: return false
+            // A change made since the part was selected is replaced: it takes no more room.
+            val tool = volume ?: return false
+            return ready && selection != null && !tool.unreadable && (tool.changedBy != 0 || volumeFits(track))
+        }
+
+    val canEvenOut: Boolean
+        get() {
+            val track = current ?: return false
+            return ready && selection != null && volume?.shared != null && volumeFits(track)
+        }
+
+    val canEvenOutAll: Boolean
+        get() {
+            val track = current ?: return false
+            return ready && (volume?.sounds?.size ?: 0) >= 2 && volumeFits(track)
+        }
+
+    /** The list of [track] takes one more edit, with a gain. */
+    private fun volumeFits(track: Track): Boolean =
+        track.edits.size < MAX_EDITS && track.edits.sumOf { it.gains.size } < MAX_GAINS
+
 
     /** An open Repeat tool can always be closed by it, even with no step to take back. */
     val canUndo: Boolean get() = ready && (undoable || tool == Tool.Repeat)

@@ -238,8 +238,13 @@ private fun DrawScope.drawVolumes(state: TracksState, track: Track, scale: Float
             val bottom = size.height - line / 2
             val up = bottom - MARK.toPx()
             drawLine(color, Offset(left, bottom), Offset(right, bottom), line)
-            drawLine(color, Offset(left, bottom), Offset(left, up), line)
-            drawLine(color, Offset(right, bottom), Offset(right, up), line)
+            // Its ends, where they are in the view: none at the edge of a sound that goes on out of it.
+            if (track.ticksAt(sound.first) >= state.view.first) {
+                drawLine(color, Offset(left, bottom), Offset(left, up), line)
+            }
+            if (track.ticksAt(sound.end) <= state.view.end) {
+                drawLine(color, Offset(right, bottom), Offset(right, up), line)
+            }
         }
     }
     val shared = volume.shared ?: return

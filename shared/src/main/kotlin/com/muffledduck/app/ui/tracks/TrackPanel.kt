@@ -135,8 +135,11 @@ internal fun TrackPanel(
             } else if (selecting) {
                 Edits(tracks, state)
                 Unselect(tracks, state)
-                RepeatButton(tracks, state)
-                VolumeButton(tracks, state)
+                // Side by side: one under the other, Volume would be below the fold of a phone held sideways.
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    RepeatButton(tracks, state)
+                    VolumeButton(tracks, state)
+                }
             } else {
                 key(track.id) {
                     Text(phrase(Phrases.mixStart), style = MaterialTheme.typography.bodyMedium)

@@ -103,3 +103,4 @@ line here when the task is merged, so parallel tasks do not conflict.
 | [008-17](008-17.md) | shared | The Tempo tool, and the percentage while a sound at another tempo is prepared | A value that is typed, slid, pressed and dragged goes through one function that bounds it, and each way in says where a step of Undo begins |
 | [008-16](008-16.md) | bridge, shared | A track is heard, exported and saved at its tempo, and the plans are kept | What is kept for a file is filed under the file as it was when opened, not when the work ends |
 | [008-18](008-18.md) | shared | The Tempo panel, and the waveform that is stretched with a finger | A failure seen once is a fault until it is explained: the held button stepped once more after 1 release in 10 |
+| [008-13](008-13.md) | apps | Volume tried from end to end on the PC and on the CI phone | A test of Undo must see the change just before the undo: opening a project again had already taken it away |

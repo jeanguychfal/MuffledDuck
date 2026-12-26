@@ -318,7 +318,7 @@ class AutotunePanelTest {
             importThread.held = true
             openAutotune()
             val search = Thread { importThread.release() }.apply { start() }
-            waitUntil(timeoutMillis = 5000) { state.finding == 40 }
+            waitFor("the search is not at 40%") { state.finding == 40 }
             waitForIdle()
             text("tracks_info", "Finding the notes\u2026 40%")
             goesOn.countDown()

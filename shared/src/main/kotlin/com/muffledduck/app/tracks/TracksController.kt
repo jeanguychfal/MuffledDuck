@@ -599,10 +599,13 @@ class TracksController(
         val step = history.pop() ?: return
         // The shapes that are not there, or are of other edits.
         // A sound that did not open is flat already: only a step that changes its sound, or brings it back, reads it.
-        // A shape of another length is of another sound, as after *Save this sound* at a tempo.
+        // A shape of another length or file is of another sound, as after *Save this sound*, at a tempo or turned down.
         val missing = step.tracks.filter { track ->
             (shapeEdits[track.id] != track.edits ||
-                s.tracks.any { it.id == track.id && it.recordedFrames != track.recordedFrames }) &&
+                s.tracks.any {
+                    it.id == track.id &&
+                        (it.recordedFrames != track.recordedFrames || it.recording.file != track.recording.file)
+                }) &&
                 (track.recording.file !in project.unopened ||
                     s.tracks.none { it.id == track.id && it.edits == track.edits })
         }

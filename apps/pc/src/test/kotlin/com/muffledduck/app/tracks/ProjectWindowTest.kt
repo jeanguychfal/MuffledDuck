@@ -2535,6 +2535,229 @@ class ProjectWindowTest {
         assertNothingSaved(TracksProblem.TooLoud, { engine.turnedDownDb = 0.2f }, { engine.turnedDownDb = 0f })
     }
 
+    /** The writing at 0 dB passes the maximum by [db], as long as the sound is not turned down. */
+    private fun passesTheMaximumBy(db: Float) {
+        engine.onStep = {
+            engine.turnedDownDb = if (engine.writes.last().program.parts.first().levelDb == 0) db else 0f
+        }
+    }
+
+    @Test
+    fun aSoundThatPassesTheMaximumIsWrittenTurnedDownAndTheLevelRaised() {
+        trimmedJam()
+        val former = current
+        passesTheMaximumBy(3.2f)
+        val writes = engine.writes.size
+        saveSound(replace = true)
+
+        // Turned down by the whole number of dB above, in the same file.
+        val (first, second) = engine.writes.drop(writes)
+        assertEquals(listOf(0, -4), listOf(first, second).map { it.program.parts.single().levelDb })
+        assertEquals(first.target, second.target)
+        assertNull(state.problem)
+        assertEquals("Jam", state.savedAs)
+        assertEquals(4, state.raisedByDb)
+        assertEquals(-3 + 4, current.levelDb)
+        val read = ProjectText.read(projectFile().readBytes(), TextKind.Project) as ReadText.Read
+        assertEquals(1, read.document.tracks.first().levelDb)
+        assertFalse(state.unsaved)
+
+        tracks.undo()
+        run()
+        assertEquals(former.levelDb, current.levelDb)
+        assertEquals(former.edits, current.edits)
+        assertEquals(former.recording.file, current.recording.file)
+    }
+
+    @Test
+    fun aSoundThatIsNotTooLoudIsWrittenOnceAndKeepsItsLevel() {
+        trimmedJam()
+        val writes = engine.writes.size
+        saveSound(replace = true)
+        assertEquals(writes + 1, engine.writes.size)
+        assertEquals(-3, current.levelDb)
+        assertEquals(0, state.raisedByDb)
+    }
+
+    @Test
+    fun aLaterSaveSaysNothingOfTheLevel() {
+        trimmedJam()
+        passesTheMaximumBy(0.5f)
+        saveSound(replace = true)
+        assertEquals(1, state.raisedByDb)
+        tracks.setLevel(current.id, 0)
+        tracks.save()
+        run()
+        assertEquals(0, state.raisedByDb)
+    }
+
+    @Test
+    fun theLevelGoesUpTo12DbAndNoFurther() {
+        trimmedJam()
+        tracks.setLevel(current.id, 8)
+        passesTheMaximumBy(3.2f)
+        saveSound(replace = true)
+        assertNull(state.problem)
+        assertEquals(12, current.levelDb)
+        tracks.undo()
+        run()
+        tracks.setLevel(current.id, 9)
+        run()
+        val before = current
+        val files = projectFiles()
+        val project = projectFile().readBytes()
+        saveSound(replace = true)
+        assertEquals(TracksProblem.TooLoud, state.problem)
+        assertEquals(before, current)
+        assertEquals(files, projectFiles())
+        assertArrayEquals(project, projectFile().readBytes())
+    }
+
+    @Test
+    fun aFailureOfTheSecondWritingChangesNothing() {
+        assertNothingSaved(
+            TracksProblem.NotSaved,
+            {
+                engine.onStep = {
+                    val down = engine.writes.last().program.parts.first().levelDb != 0
+                    engine.turnedDownDb = if (down) 0f else 3f
+                    engine.writeSucceeds = !down
+                }
+            },
+            {
+                engine.onStep = {}
+                engine.writeSucceeds = true
+                engine.turnedDownDb = 0f
+            },
+        )
+    }
+
+    // The shape of a sound that was turned down
+
+    /** Every sound has peaks at 0.9, and what *Save this sound* wrote at 0.25. */
+    private fun whatIsWrittenIsLower() {
+        engine.onRead = { engine.loudest = if (it.file.name.startsWith("$GUITAR ")) 0.25f else 0.9f }
+    }
+
+    private fun shape(): FloatArray = state.shapes.getValue(current.id)
+
+    @Test
+    fun theShapeAfterASaveTurnedDownIsThatOfTheProjectOpenedAgain() {
+        whatIsWrittenIsLower()
+        trimmedJam()
+        engine.formats[sound("$GUITAR (2)")] = FakeTrackEngine.Format(48_000, current.numFrames)
+        passesTheMaximumBy(3.2f)
+        saveSound(replace = true)
+        fun drawn(): Pair<FloatArray, Float> = state.tracks[0].let {
+            val peaks = state.shapes.getValue(it.id)
+            peaks to Shapes.scale(it, peaks)
+        }
+        val (shown, height) = drawn()
+        leave()
+        openProject()
+        val (again, heightAgain) = drawn()
+        assertArrayEquals(again, shown, 0f)
+        // The project file has the scale to a thousandth.
+        assertEquals(heightAgain, height, 0.001f)
+    }
+
+    @Test
+    fun undoOfASaveTurnedDownDrawsTheFormerSound() {
+        whatIsWrittenIsLower()
+        trimmedJam()
+        val former = shape()
+        passesTheMaximumBy(3.2f)
+        saveSound(replace = true)
+        tracks.undo()
+        run()
+        assertArrayEquals(former, shape(), 0f)
+    }
+
+    /** The track has no edit before nor after: only its file tells the two sounds apart. */
+    @Test
+    fun undoOfASaveTurnedDownOfAnAutotuneAloneDrawsTheFormerSound() {
+        whatIsWrittenIsLower()
+        open()
+        autotune()
+        saveFirst()
+        val former = shape()
+        passesTheMaximumBy(3.2f)
+        saveSound(replace = true)
+        // Also after other steps, which leave the shape as that of the written sound.
+        trim()
+        tracks.undo()
+        run()
+        tracks.undo()
+        run()
+        assertArrayEquals(former, shape(), 0f)
+    }
+
+    @Test
+    fun aSaveTurnedDownWithVolumeOpenShowsTheWrittenSound() {
+        whatIsWrittenIsLower()
+        trimmedJam()
+        tracks.openVolume()
+        run()
+        passesTheMaximumBy(3.2f)
+        saveSound(replace = true)
+        assertEquals(0.25f, shape().max(), 0f)
+        assertEquals(current.recording.file, engine.loudnessReads.last().file)
+    }
+
+    @Test
+    fun aTempoBuiltInAndTurnedDownHasTheShapeOfTheWrittenSound() {
+        whatIsWrittenIsLower()
+        jamAt(8_000)
+        // The fake writing does not keep the length of what it wrote under its final name.
+        engine.formats[sound("$GUITAR (2)")] = FakeTrackEngine.Format(48_000, 600_000)
+        passesTheMaximumBy(3.2f)
+        saveSound(replace = true)
+        assertEquals(((current.numFrames + 63) / 64).toInt(), shape().size)
+        assertEquals(0.25f, shape().min(), 0f)
+        assertEquals(0.25f, shape().max(), 0f)
+    }
+
+    @Test
+    fun aWrittenSoundThatCannotBeReadHasTheFormerShapeTurnedDown() {
+        trimmedJam()
+        val former = shape()
+        passesTheMaximumBy(3.2f)
+        engine.onRead = { if (it.file.name.startsWith("$GUITAR ")) engine.unreadable.add(it.file) }
+        saveSound(replace = true)
+        assertArrayEquals(FloatArray(former.size) { former[it] * 0.6309573f }, shape(), 1e-6f)
+    }
+
+    @Test
+    fun aCopyTurnedDownRaisesOnlyTheTrackThatWasSaved() {
+        whatIsWrittenIsLower()
+        open()
+        add(guitar)
+        trim()
+        saveFirst()
+        val (other, saved) = state.tracks
+        val others = state.shapes.getValue(other.id)
+        passesTheMaximumBy(3.2f)
+        saveSound(replace = false)
+        assertEquals(listOf(other.levelDb, saved.levelDb + 4), state.tracks.map { it.levelDb })
+        assertEquals(other.recording.file.name, state.tracks[0].recording.file.name)
+        assertArrayEquals(others, state.shapes.getValue(other.id), 0f)
+        assertEquals(0.25f, state.shapes.getValue(saved.id).max(), 0f)
+        assertEquals(listOf(other.levelDb, saved.levelDb + 4), document().tracks.map { it.levelDb })
+    }
+
+    @Test
+    fun aMutedTrackTurnedDownStaysMutedAndItsLevelGoesUp() {
+        trimmedJam()
+        tracks.setMuted(current.id, true)
+        run()
+        passesTheMaximumBy(3.2f)
+        saveSound(replace = true)
+        assertNull(state.problem)
+        assertTrue(current.muted)
+        assertEquals(1, current.levelDb)
+        assertEquals(listOf(true, 1), document().tracks.first().let { listOf(it.muted, it.levelDb) })
+    }
+
     @Test
     fun aDiskWithoutSpaceSavesNoSound() {
         assertNothingSaved(

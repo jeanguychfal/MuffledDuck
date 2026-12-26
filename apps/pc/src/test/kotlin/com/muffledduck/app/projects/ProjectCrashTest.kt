@@ -81,6 +81,20 @@ class ProjectCrashTest {
             ),
         )
     })
+    /** *Save this sound* turned down: the level of the track is raised once the sound is written. */
+    private val replaceTurnedDown = Scenario({ world ->
+        val first = jam(world)
+        var raised = 0
+        val edited = world.write("guitar", "turned down")
+        val write = edited.make as Make.Write
+        val sound = ProjectSound(edited.recording, Make.Write(write.bytes) { to -> write.to(to).also { raised = 4 } })
+        saving(
+            SaveRequest("Jam", false, listOf(sound, world.keep(first.sounds[1]))) { refs ->
+                val guitar = world.track(0)
+                ProjectDocument("work", 2, 0, refs, listOf(guitar.copy(levelDb = guitar.levelDb + raised)))
+            },
+        )
+    })
     private val saveAs = Scenario({ world ->
         val first = jam(world)
         saving(world.request("Other", first.sounds.map { ProjectSound(it, Make.Copy) }, revision = 2))
@@ -348,6 +362,9 @@ class ProjectCrashTest {
     fun aReplace() = everyStop(replace)
 
     @Test
+    fun aReplaceTurnedDown() = everyStop(replaceTurnedDown)
+
+    @Test
     fun aSaveAs() = everyStop(saveAs)
 
     @Test
@@ -444,6 +461,9 @@ class ProjectCrashTest {
 
     @Test
     fun aFailureInAReplace() = everyFailure(replace)
+
+    @Test
+    fun aFailureInAReplaceTurnedDown() = everyFailure(replaceTurnedDown)
 
     @Test
     fun aFailureInASaveAs() = everyFailure(saveAs)

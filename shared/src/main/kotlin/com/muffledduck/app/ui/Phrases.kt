@@ -240,6 +240,7 @@ object Phrases {
     val saveWorking = Phrase("Saving…")
     val saveWorkingPercent = Phrase("Saving… %1\$d %%")
     val saveDone = Phrase("Saved in %1\$s.")
+    val saveRaised = Phrase("Level raised by %1\$d dB, to sound the same.")
     val saveNotSaved = Phrase("%1\$s · changes not saved")
     val saveAsTitle = Phrase("Save as a project")
     val saveAsNoteOne = Phrase(

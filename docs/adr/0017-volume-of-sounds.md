@@ -76,6 +76,7 @@ The sound side of **Volume**. [0016](0016-sound-tools.md) has the order of edits
 
 - **Noise on one side only:** a piece with one sound, and noise only before or only after it, cannot be told from a sound that falls. The noise is then part of the sound, if it is above the `threshold` without a floor: less than 35 dB under `loud`, and above -55.
 - **A steady soft passage** of 0.2 s, without exact silence between, 20 dB or more under what is on one side of it and 10 dB or more under the other, looks like a pause with noise. The phrase is then cut there, and other sounds less than 10 dB above the passage are not found. Notes within 20 dB of each other almost never do this.
+- **Noise that goes up and down** by several dB within 0.2 s is not steady: at -40 to -50 dB, two phrases that the first rule told apart may be one (at most 0.4% of the tracks for ±1 dB, 4.4% for ±6 dB; review of task 29).
 - **A slow fade over noise**, most of all at -45 dB and more, lowers the noise that is told: two phrases may be one.
 
 ### Volume of a range

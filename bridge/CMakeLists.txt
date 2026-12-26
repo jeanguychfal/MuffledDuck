@@ -8,6 +8,7 @@ add_library(md_bridge
   include/muffledduck/bridge/PitchFinder.hpp
   include/muffledduck/bridge/RisesFinder.hpp
   include/muffledduck/bridge/SoundImport.hpp
+  include/muffledduck/bridge/SplicePlanner.hpp
   include/muffledduck/bridge/ToneRenderer.hpp
   include/muffledduck/bridge/TrackSound.hpp
   include/muffledduck/bridge/TunerHost.hpp
@@ -16,6 +17,7 @@ add_library(md_bridge
   src/PitchFinder.cpp
   src/RisesFinder.cpp
   src/SoundImport.cpp
+  src/SplicePlanner.cpp
   src/ToneRenderer.cpp
   src/TrackSound.cpp
   src/TunerHost.cpp)
@@ -31,5 +33,6 @@ target_link_libraries(md_bridge PUBLIC
   muffledduck::io_sound
   muffledduck::mix
   muffledduck::plugin_gain
+  muffledduck::tempo
   muffledduck::tune)
 md_set_warnings(md_bridge)

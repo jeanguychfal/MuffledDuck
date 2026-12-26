@@ -622,7 +622,7 @@ class NativeAutotuneTest {
             .invoke(
                 null, arrayOf(path), intArrayOf(RATE), longArrayOf(RATE.toLong()), arrayOf(LongArray(0)), marksOf,
                 pitchesOf, notesOf, movesOf, longArrayOf(0), floatArrayOf(0f), RATE, 0L, Long.MAX_VALUE,
-                File(folder, "out").absolutePath.toByteArray(), false,
+                File(folder, "out").absolutePath.toByteArray(), false, intArrayOf(10_000), arrayOfNulls<DoubleArray>(1),
             ) as Long
 
         fun note(first: Double, end: Double) = arrayOf<DoubleArray?>(doubleArrayOf(first, end, 60.0, 0.0))

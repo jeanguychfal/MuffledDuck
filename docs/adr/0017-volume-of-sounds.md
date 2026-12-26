@@ -59,8 +59,8 @@ The sound side of **Volume**. [0016](0016-sound-tools.md) has the order of edits
 | The same noises, **Repeat** with a gap: one phrase with 0.1 s around it, 4 copies; both phrases, 3 copies; a phrase at -26 beside one at -10, 3 copies | 6; 8; 5 |
 | 2000 tracks of 3 to 6 held sounds, -10 to -35 dB, in exact silence; 2000 of sounds that die away by 5 to 40 dB a second, also in exact silence | All right, both |
 | 2 or 3 phrases of a sax, piano, guitar, voice or bass that die away, -10 to -35 dB, in exact silence; as recorded, or one faded in or out over 0.1 to 3 s; then **Repeat** or not, with and without a gap; then +18 dB or not | A phrase is lost in at most 1% of the tracks of each kind (before: 2.5%) |
-| The same with held tones, one faded | At most 3.3%, in most kinds none (before: 2.3 to 22%, most at +18) |
-| The same phrases, one faded, in noise at -60 or -70; -50; -45 dB | Two are joined in at most 2.5%, 5% and 20% of the tracks of each kind (before: 2.5%, 15% and 40%) |
+| The same with held tones, one faded | At most 4%, in most kinds none (before: 2.3 to 22%, most at +18) |
+| The same phrases, one faded, in noise at -60 or -70; -50; -45 dB | Two are joined in at most 2.5%, 6% and 20% of the tracks of each kind (before: 2.5%, 15% and 40%) |
 | Silence; noise at -60 dB; at -50 dB and louder | None; none; one |
 | A band, an organ, a melody without a pause | One |
 

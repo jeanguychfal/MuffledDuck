@@ -104,7 +104,7 @@ Kept by the Production Manager. Status: `Waiting` · `Todo` · `Ready` · `In pr
 | [008-17](008-sound-tools/17-tempo-tool.md) | 008-sound-tools | The Tempo tool | 008-14, 008-15 | Merged | `task/008-sound-tools-17` |
 | [008-18](008-sound-tools/18-tempo-window.md) | 008-sound-tools | The window: Tempo | 008-17 | Merged | `task/008-sound-tools-18` |
 | [008-21](008-sound-tools/21-splice-search.md) | 008-sound-tools | Splices prepared before play | 008-16, 008-17 | Merged | `task/008-sound-tools-21` |
-| [008-19](008-sound-tools/19-tempo-both-apps.md) | 008-sound-tools | Tempo complete in both apps | 008-16, 008-18, 008-21 | In progress | `task/008-sound-tools-19` |
+| [008-19](008-sound-tools/19-tempo-both-apps.md) | 008-sound-tools | Tempo complete in both apps | 008-16, 008-18, 008-21 | Merged | `task/008-sound-tools-19` |
 | [008-22](../adr/0016-sound-tools.md#tasks) | 008-sound-tools | Plans on 4 threads, only if eight tracks need more than 20 s | 008-19 | Waiting | |
 | [008-24](008-sound-tools/24-beat-bridge.md) | 008-sound-tools | The beats with the real library | 008-23 | Merged | `task/008-sound-tools-24` |
 | [008-25](008-sound-tools/25-match-tool.md) | 008-sound-tools | The Match tool | 008-24 | Merged | `task/008-sound-tools-25` |

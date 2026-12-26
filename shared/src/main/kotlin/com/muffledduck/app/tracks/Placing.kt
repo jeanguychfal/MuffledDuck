@@ -12,7 +12,15 @@ internal object Placing {
      * [placed], then on the nearest of 0, the [cursor] and the starts and ends of [others], if one is within
      * [within].
      */
-    fun snapped(track: Track, start: Long, others: List<Track>, cursor: Long, within: Long): Long {
+    fun snapped(
+        track: Track,
+        start: Long,
+        others: List<Track>,
+        cursor: Long,
+        within: Long,
+        lines: LongArray = LongArray(0),
+        onto: LongArray = LongArray(0),
+    ): Long {
         val at = placed(track, start)
         val latest = latestStart(track)
         val points = others.filter { it.id != track.id }.flatMap { listOf(it.start, it.end) } + 0L + cursor

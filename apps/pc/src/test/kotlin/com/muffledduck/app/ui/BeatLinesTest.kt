@@ -1,0 +1,406 @@
+package com.muffledduck.app.ui
+
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.PixelMap
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.test.DesktopComposeUiTest
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.TouchInjectionScope
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performTouchInput
+import com.muffledduck.app.edit.EditKind
+import com.muffledduck.app.edit.FrameRange
+import com.muffledduck.app.fakes.beatLines
+import com.muffledduck.app.record.Recording
+import com.muffledduck.app.tracks.BeatMatch
+import com.muffledduck.app.tracks.Edit
+import com.muffledduck.app.tracks.TICKS_PER_SECOND
+import com.muffledduck.app.tracks.Track
+import com.muffledduck.app.tracks.lengthAfter
+import com.muffledduck.app.ui.tracks.Beats
+import com.muffledduck.app.ui.tracks.TrackBeats
+import com.muffledduck.app.ui.tracks.inView
+import java.io.File
+import kotlin.math.abs
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+private const val SECOND = TICKS_PER_SECOND.toLong()
+private const val RATE = 48_000
+private const val GUITAR = "guitar_E2"
+private const val SAX = "sax solo"
+
+/** The margin on each side of the large view, at a density of 1. */
+private const val MARGIN = 24f
+
+/**
+ * The beat lines of the large view and what a finger does with them (008, AC49, AC51). The guitar is the reference, from
+ * 0:00; the sax is current, from 2.5 s; both are 10 s long, with a line each second from their start, unless a test says
+ * otherwise. The match of the fake leaves both as they are.
+ */
+@OptIn(ExperimentalTestApi::class)
+class BeatLinesTest {
+    // Where the lines are, without a window
+
+    private fun track(start: Long = 0, tempo: Int = 10_000, edits: List<Edit> = emptyList()) = Track(
+        1, Recording("s", File("s.wav"), 1, 10_000), RATE, 10L * RATE, 2_400, 1f, start = start, tempo = tempo,
+        edits = edits, numFrames = checkNotNull(lengthAfter(10L * RATE, edits)),
+    )
+
+    private fun frames(vararg seconds: Double) = LongArray(seconds.size) { (seconds[it] * RATE).toLong() }
+
+    private fun TrackBeats.all() = LongArray(size) { at(it) }
+
+    private fun ticks(vararg seconds: Double) = LongArray(seconds.size) { (seconds[it] * SECOND).toLong() }
+
+    @Test
+    fun theLinesFollowTheStartAndTheTempo() {
+        val lines = TrackBeats(track(start = 2 * SECOND, tempo = 8_000), frames(0.0, 1.0, 2.0, 4.0))
+        assertArrayEquals(ticks(2.0, 3.25, 4.5, 7.0), lines.all())
+        assertEquals("the mean of those of the recording", 5 * SECOND / 3, lines.spacing)
+        assertEquals(2, lines.lowerBound(4 * SECOND))
+        assertEquals(2, lines.lowerBound(9 * SECOND / 2))
+        assertEquals(4, lines.lowerBound(8 * SECOND))
+        assertEquals(1, lines.nearest(7 * SECOND / 2))
+        assertEquals(2, lines.nearest(4 * SECOND))
+        assertEquals(3, lines.nearest(60 * SECOND))
+        assertEquals(-1, TrackBeats(track(), LongArray(0)).nearest(0))
+    }
+
+    @Test
+    fun theLinesFollowCutsAndCopies() {
+        val frames = frames(0.5, 1.5, 2.5, 3.5)
+        val cut = Edit(EditKind.Cut, FrameRange(1L * RATE, 2L * RATE))
+        assertArrayEquals(ticks(0.5, 1.5, 2.5), TrackBeats(track(edits = listOf(cut)), frames).all())
+        // Two copies of the second from 1 s, one every 1.5 s: the line of 1.5 s is in each, at its place in the copy.
+        val repeat = Edit(EditKind.Repeat, FrameRange(1L * RATE, 2L * RATE), 2, 3L * RATE / 2)
+        val copied = TrackBeats(track(edits = listOf(repeat)), frames)
+        assertArrayEquals(ticks(0.5, 1.5, 3.0, 4.5, 5.5, 6.5), copied.all())
+    }
+
+    @Test
+    fun whereLinesWouldBeTooNearOnlyOneInTwoFourEightIsDrawnAndOnlyThoseInView() {
+        val lines = TrackBeats(track(), LongArray(20) { it * RATE / 2L })
+        val beats = Beats(null, lines, full = true)
+        val view = FrameRange(2 * SECOND, 6 * SECOND)
+        fun drawn(apart: Long) = beats.inView(view, apart).ours
+        assertArrayEquals(ticks(2.0, 2.5, 3.0, 3.5, 4.0, 4.5, 5.0, 5.5, 6.0), drawn(SECOND / 2))
+        assertArrayEquals(ticks(2.0, 3.0, 4.0, 5.0, 6.0), drawn(SECOND / 2 + 1))
+        assertArrayEquals(ticks(2.0, 4.0, 6.0), drawn(SECOND + 1))
+        assertArrayEquals(ticks(4.0), drawn(2 * SECOND + 1))
+    }
+
+    /** Lines that are one under the other stay so when only some are drawn. */
+    @Test
+    fun theThinnedLinesOfTwoMatchedTracksAreOneLine() {
+        val theirs = TrackBeats(track(), LongArray(20) { it * RATE / 2L })
+        val ours = TrackBeats(track(start = 3 * SECOND / 2), LongArray(17) { it * RATE / 2L })
+        val drawn = Beats(theirs, ours, full = false).inView(FrameRange(0, 10 * SECOND), 2 * SECOND)
+        assertArrayEquals(ticks(0.0, 2.0, 4.0, 6.0, 8.0), drawn.theirs)
+        assertArrayEquals(ticks(2.0, 4.0, 6.0, 8.0), drawn.ours)
+    }
+
+    // The window
+
+    private fun onTracks(
+        guitarBpm: Float = 60f,
+        saxBpm: Float = 60f,
+        saxStart: Long = 5 * SECOND / 2,
+        seconds: Long = 16,
+        match: Boolean = true,
+        block: TracksApp.(DesktopComposeUiTest) -> Unit,
+    ) {
+        val window = TracksApp()
+        window.run(open = listOf(GUITAR, SAX)) {
+            with(window) {
+                beats.lines[recording(GUITAR).file] = beatLines(guitarBpm)
+                beats.lines[recording(SAX).file] = beatLines(saxBpm)
+                // Both as they are: the lines do not move at the tap.
+                beats.answer = { _, _, found -> BeatMatch(10_000, found.startSeconds, 0f, found.reference, found.track) }
+                val (guitar, sax) = state.tracks.map { it.id }
+                tracks.moveTo(guitar, 0)
+                tracks.moveTo(sax, saxStart)
+                tracks.choose(sax)
+                tracks.show(FrameRange(0, seconds * SECOND))
+                tracks.openTempo()
+                waitForIdle()
+                if (match) {
+                    tracks.match()
+                    waitFor("matched") { state.match?.said != null }
+                    waitForIdle()
+                }
+                block(this@run)
+            }
+        }
+    }
+
+    private fun DesktopComposeUiTest.image(tag: String = "waveform"): PixelMap =
+        onNodeWithTag(tag).captureToImage().toPixelMap()
+
+    private fun PixelMap.columnsThatDiffer(other: PixelMap, rows: IntRange): List<Int> =
+        (0 until width).filter { x -> rows.any { this[x, it] != other[x, it] } }
+
+    /** Where [seconds] of [view] is across a node that is [width] px wide. */
+    private fun across(width: Int, seconds: Double, view: FrameRange): Float =
+        MARGIN + ((seconds * SECOND - view.first) / (view.end - view.first)).toFloat() * (width - 2 * MARGIN)
+
+    /** The columns of [columns] are those of lines at [seconds], each of them. */
+    private fun assertLines(what: String, columns: List<Int>, width: Int, view: FrameRange, seconds: List<Double>) {
+        val places = seconds.map { across(width, it, view) }
+        for (x in columns) {
+            assertTrue("$what: a line at $x, not among $places", places.any { abs(x + 0.5f - it) <= 1.5f })
+        }
+        for (at in places) {
+            assertTrue("$what: no line at $at of $columns", columns.any { abs(it + 0.5f - at) <= 1.5f })
+        }
+    }
+
+    private fun from(first: Double, last: Double) = generateSequence(first) { it + 1 }.takeWhile { it <= last }.toList()
+
+    private val PixelMap.upper: IntRange get() = 2 until height / 2 - 2
+    private val PixelMap.lower: IntRange get() = height / 2 + 2 until height - 2
+
+    @Test
+    fun theReferenceIsInTheUpperHalfAndTheCurrentTrackInTheLowerFromTheFirstMatchOnAndOnlyWithTempoOpen() =
+        onTracks(match = false) { ui ->
+            with(ui) {
+                val plain = image()
+                tracks.match()
+                waitFor("matched") { state.match?.said != null }
+                waitForIdle()
+                val lines = image()
+                val theirs = lines.columnsThatDiffer(plain, plain.upper)
+                val ours = lines.columnsThatDiffer(plain, plain.lower)
+                assertLines("guitar", theirs, plain.width, state.view, from(0.0, 9.0))
+                assertLines("sax", ours, plain.width, state.view, from(2.5, 11.5))
+                tracks.closeTool()
+                waitForIdle()
+                // Before Match and without the tool: no line.
+                assertEquals(emptyList<Int>(), image().columnsThatDiffer(plain, plain.upper))
+            }
+        }
+
+    @Test
+    fun theLinesOfTheReferenceHaveTheFullHeightWhenItIsTheCurrentTrack() = onTracks(match = false) { ui ->
+        with(ui) {
+            tracks.setReference(current.id)
+            waitForIdle()
+            val plain = image()
+            tracks.match()
+            waitFor("matched") { state.match?.said != null }
+            waitForIdle()
+            val lines = image()
+            assertLines("above", lines.columnsThatDiffer(plain, plain.upper), plain.width, state.view, from(2.5, 11.5))
+            assertLines("below", lines.columnsThatDiffer(plain, plain.lower), plain.width, state.view, from(2.5, 11.5))
+        }
+    }
+
+    // Holding a line, and sticking
+
+    /** How many seconds of the view of 16 s [dp] dp of the large view are. */
+    private fun TracksApp.secondsOf(ui: DesktopComposeUiTest, dp: Double): Double {
+        val width = ui.onNodeWithTag("waveform").fetchSemanticsNode().size.width
+        return dp * (state.view.end - state.view.first) / SECOND / (width - 2 * MARGIN)
+    }
+
+    /** One finger on the large view from [from] to [to] seconds, in two moves, then [then]. */
+    private fun TracksApp.drag(
+        ui: DesktopComposeUiTest,
+        from: Double,
+        to: Double,
+        then: TouchInjectionScope.() -> Unit = { up() },
+    ) = with(ui) {
+        onNodeWithTag("waveform").performTouchInput {
+            down(Offset(across(width, from, state.view), height / 2f))
+            moveTo(Offset(across(width, (from + to) / 2, state.view), height / 2f))
+            moveTo(Offset(across(width, to, state.view), height / 2f))
+            then()
+        }
+        waitForIdle()
+    }
+
+    /** The tempo that puts what is at [held] of the time line at [under], for the sax at 100 %. */
+    private fun tempo(held: Double, under: Double, start: Double = 2.5) = 10_000 * (held - start) / (under - start)
+
+    @Test
+    fun aHeldLineMovesByWhatTheFingerDoesAndSticksToOneOfTheReference() = onTracks { ui ->
+        with(ui) {
+            // 0.1 s beside the line of 6.5 s, and 0.4 s further: the line is at 6.9 s, 0.1 s from the guitar's at 7 s.
+            val near = secondsOf(this, 7.0)
+            drag(this, 6.6, 6.6 + 0.5 - near)
+            assertEquals(tempo(6.5, 7.0).toInt() + 1, current.tempo)
+            click("tracks_undo")
+            assertEquals("one drag is one step", 10_000, current.tempo)
+            // 10 dp from it: not stuck, and the line is where the finger took it.
+            val far = 7.0 - secondsOf(this, 10.0)
+            drag(this, 6.5, far)
+            assertEquals(tempo(6.5, far), current.tempo.toDouble(), 15.0)
+        }
+    }
+
+    @Test
+    fun aLineIsHeldWithin16DpAndOtherwiseTheWaveform() = onTracks { ui ->
+        with(ui) {
+            // 14 dp from the line of 6.5 s: the line moves by 0.3 s, to 6.8 s.
+            val near = 6.5 + secondsOf(this, 14.0)
+            drag(this, near, near + 0.3)
+            assertEquals(tempo(6.5, 6.8), current.tempo.toDouble(), 15.0)
+            click("tracks_undo")
+            // 18 dp from it: what is under the finger follows it.
+            val far = 6.5 + secondsOf(this, 18.0)
+            drag(this, far, far + 0.3)
+            assertEquals(tempo(far, far + 0.3), current.tempo.toDouble(), 15.0)
+        }
+    }
+
+    /** The waveform is not stuck to anything, even where it ends on a line of the reference. */
+    @Test
+    fun theWaveformDoesNotStick() = onTracks { ui ->
+        with(ui) {
+            val to = 8.0 - secondsOf(this, 4.0)
+            drag(this, 7.0, to)
+            assertEquals(tempo(7.0, to), current.tempo.toDouble(), 10.0)
+        }
+    }
+
+    /** At 120 BPM the lines are 0.5 s apart: 23 dp in the view of 16 s, 46 dp in one of 8 s. */
+    @Test
+    fun aLineIsHeldOnlyWithLines32DpApart() = onTracks(120f, 120f) { ui ->
+        with(ui) {
+            val near = 6.5 + secondsOf(this, 8.0)
+            drag(this, near, near + 0.2)
+            assertEquals("the waveform", tempo(near, near + 0.2), current.tempo.toDouble(), 10.0)
+            click("tracks_undo")
+            tracks.show(FrameRange(0, 8 * SECOND))
+            waitForIdle()
+            val closer = 6.5 + secondsOf(this, 8.0)
+            drag(this, closer, closer + 0.2)
+            assertEquals("the line", tempo(6.5, 6.7), current.tempo.toDouble(), 10.0)
+        }
+    }
+
+    @Test
+    fun theReferenceHoldsItsOwnLinesAndSticksToNone() = onTracks(saxStart = 5 * SECOND / 2) { ui ->
+        with(ui) {
+            tracks.setReference(current.id)
+            tracks.match()
+            waitFor("matched") { state.match?.said != null }
+            waitForIdle()
+            val to = 7.0 - secondsOf(this, 4.0)
+            drag(this, 6.6, to + 0.1)
+            assertEquals(tempo(6.5, to), current.tempo.toDouble(), 10.0)
+        }
+    }
+
+    @Test
+    fun aHeldLineDraggedBackToItsStartIsNoStepOfUndo() = onTracks(saxStart = 2 * SECOND + SECOND / 20) { ui ->
+        with(ui) {
+            val sax = state.tracks[1]
+            // Its line of 6.05 s is within 8 dp of the guitar's of 6 s: back at its start, it must not stick there.
+            drag(this, 6.1, 7.0) {
+                moveTo(Offset(across(width, 6.1, state.view), height / 2f))
+                up()
+            }
+            assertEquals(10_000, current.tempo)
+            click("tracks_undo")
+            assertEquals("the step before the drag, a move", sax.start != state.tracks[1].start, true)
+        }
+    }
+
+    // AC37 and AC49: what is held is shown by the dotted line, and the lines move with the sound only.
+    @Test
+    fun duringTheDragTheDottedLineIsOnTheHeldLineAndTheReleaseShowsTheSame() = onTracks { ui ->
+        with(ui) {
+            drag(this, 6.6, 7.1, then = {})
+            val during = image()
+            val lanes = image("lanes_line")
+            onNodeWithTag("waveform").performTouchInput { up() }
+            waitForIdle()
+            val after = image()
+            val held = 7.0
+            val columns = during.columnsThatDiffer(after, 0 until after.height)
+            assertLines("the dotted line alone", columns, after.width, state.view, listOf(held))
+            assertLines(
+                "in the lanes", lanes.columnsThatDiffer(image("lanes_line"), 0 until lanes.height), lanes.width,
+                state.view, listOf(held),
+            )
+            // The line of the sax is under it at the release, on the guitar's.
+            val ours = from(0.0, 9.0).map { 2.5 + it * 10_000 / current.tempo }.filter { it <= 16 }
+            assertTrue(ours.any { abs(it - held) < 0.001 })
+        }
+    }
+
+    @Test
+    fun inAZoomedAndScrolledViewTheLineUnderTheFingerIsHeld() = onTracks { ui ->
+        with(ui) {
+            tracks.show(FrameRange(4 * SECOND, 12 * SECOND))
+            waitForIdle()
+            drag(this, 6.5 + secondsOf(this, 10.0), 6.5 + secondsOf(this, 10.0) + 0.5)
+            assertEquals(tempo(6.5, 7.0).toInt() + 1, current.tempo)
+            assertEquals(FrameRange(4 * SECOND, 12 * SECOND), state.view)
+        }
+    }
+
+    // A tap is a tap, on a line too.
+    @Test
+    fun aTapOnALineMovesTheCursor() = onTracks { ui ->
+        with(ui) {
+            onNodeWithTag("waveform").performTouchInput {
+                down(Offset(across(width, 6.5, state.view), height / 2f))
+                up()
+            }
+            waitForIdle()
+            assertEquals(6.5, tracks.cursor.value.toDouble() / SECOND, 0.05)
+            assertEquals(10_000, current.tempo)
+        }
+    }
+
+    // In the list
+
+    /** The sax is dragged by [seconds] in its lane. */
+    private fun TracksApp.dragLane(ui: DesktopComposeUiTest, seconds: Double) = with(ui) {
+        val view = state.view
+        onNodeWithTag("lane_${current.id}").performTouchInput {
+            val px = (seconds * SECOND / (view.end - view.first)).toFloat() * (width - 2 * MARGIN)
+            down(Offset(width * 0.4f, centerY))
+            // Past the slop, from where the travel counts.
+            moveBy(Offset(viewConfiguration.touchSlop + 1, 0f))
+            moveBy(Offset(px - 1, 0f))
+            up()
+        }
+        waitForIdle()
+    }
+
+    private val TracksApp.startSeconds: Double get() = current.start.toDouble() / SECOND
+
+    @Test
+    fun inTheListAStartSticksWhereALineOfTheTrackIsOnOneOfTheReference() = onTracks(saxStart = 12 * SECOND / 5) { ui ->
+        with(ui) {
+            // From 2.4 s to about 4.95 s: the lines are then 0.05 s from those of the guitar, at whole seconds.
+            dragLane(this, 2.55)
+            assertEquals(5.0, startSeconds, 0.001)
+        }
+    }
+
+    @Test
+    fun inTheListNothingSticksWithoutTheToolOrWithLinesNearerThan16Dp() {
+        onTracks(saxStart = 12 * SECOND / 5) { ui ->
+            with(ui) {
+                tracks.closeTool()
+                waitForIdle()
+                dragLane(this, 2.55)
+                assertEquals(4.95, startSeconds, 0.03)
+            }
+        }
+        // 240 BPM: 0.25 s are about 11 dp.
+        onTracks(240f, 240f, saxStart = 12 * SECOND / 5) { ui ->
+            with(ui) {
+                dragLane(this, 2.55)
+                assertEquals(4.95, startSeconds, 0.03)
+            }
+        }
+    }
+}

@@ -70,6 +70,27 @@ class PlacingTest {
         assertEquals(latest, Placing.snapped(track, TimeLine.LONGEST, late, TimeLine.LONGEST, SECOND))
     }
 
+    // 008, AC49: with the beat lines of Tempo, a start sticks where one of them is on one of the reference.
+    @Test
+    fun aStartAlsoSticksWhereALineOfTheTrackIsOnOneOfTheReference() {
+        val track = track(1, 10)
+        // Lines 1 and 2 s after the start of the track, on lines at 20 and 30 s.
+        val lines = longArrayOf(SECOND, 2 * SECOND)
+        val onto = longArrayOf(20 * SECOND, 30 * SECOND)
+        fun snapped(at: Long, cursor: Long = 100 * SECOND, others: List<Track> = emptyList()) =
+            Placing.snapped(track, ms(at), others, cursor, ms(100), lines, onto)
+        assertEquals("the first line on the first", ms(19_000), snapped(19_090))
+        assertEquals("the second line on the first", ms(18_000), snapped(17_910))
+        assertEquals("the first line on the second", ms(29_000), snapped(28_950))
+        assertEquals("the second on the second", ms(28_000), snapped(28_050))
+        assertEquals("too far", ms(19_101), snapped(19_101))
+        assertEquals("the cursor is nearer", ms(19_050), snapped(19_040, cursor = ms(19_050)))
+        assertEquals("a line is nearer", ms(19_000), snapped(19_010, cursor = ms(19_050)))
+        assertEquals("0 still counts", 0, snapped(50))
+        // A line can ask for a start before 0:00.
+        assertEquals(ms(50), Placing.snapped(track, ms(50), emptyList(), 100 * SECOND, ms(10), lines, longArrayOf(ms(900))))
+    }
+
     private fun edit(kind: EditKind, first: Long, end: Long) = Edit(kind, FrameRange(first, end))
 
     @Test

@@ -87,7 +87,7 @@ A range under 5 ms, which only a project file made by hand can hold, does click:
 | **Even out all** | One edit, a gain for each sound |
 | A track is moved, levelled or muted | Nothing: neither the sounds nor the shared volume change ([0016](0016-sound-tools.md#tools-in-the-app)) |
 | **Undo** | The tool stays open. If the edits still begin with those of the opening: the energies are worked out again from them. Otherwise as an opening |
-| The file cannot be read | `SoundGone`, no change. The tool stays, empty |
+| The file cannot be read | `SoundGone`, no change. The tool stays, empty, with `VolumeState.unreadable`: nothing can be changed until another track is chosen, the tool is opened again, or **Undo** reads it |
 
 ## API
 

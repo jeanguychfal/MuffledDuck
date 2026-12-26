@@ -384,11 +384,12 @@ class VolumePanelTest {
             val color = plain[plain.across(8 * SECOND, state.view).toInt(), plain.height / 2]
             volumeFromTools(this)
             choose(this, 2)
-            fun tall() = image("waveform").let { it.tall(it.across(23 * SECOND / 4, state.view).toInt(), color) }
+            fun tall() = image("waveform").let { it.tall(it.across(17 * SECOND / 2, state.view).toInt(), color) }
             val before = tall()
             drag(inTheThird(), Offset(0f, -60f), then = {})
             val during = tall()
-            assertTrue("the soft sound grows under the finger: $before $during", during > before * 3 / 2)
+            // The raised part no longer fits: the whole track is drawn smaller, also what is not raised.
+            assertTrue("the waveform follows the finger: $before $during", during < before / 2)
             onNodeWithTag("waveform").performTouchInput { up() }
             waitForIdle()
             assertEquals("and is as shown at the release", during, tall())

@@ -35,7 +35,11 @@ The sound side of **Volume**. [0016](0016-sound-tools.md) has the order of edits
 ### Finding the sounds (`SoundFinder`)
 
 1. `s` = `p` averaged over 3 blocks, centered. `loud` = in dB, the larger of the 20th loudest `s` (the last one, if there are fewer) and the loudest less 10. Not a percentile: one short sound in a long silence would be lost in it.
-2. `floor`, the noise, or **none**. A *piece* is a longest run of blocks with `p` at -75 or more; those under 20 blocks are left out. For each piece, `q` = its quietest average of `p` over 20 blocks (0.2 s) that lie wholly in it, and `top` = its loudest `s`. `m` = the smallest `q` of all pieces. **If a piece has `top - q >= 20` and `q - m <= 3`, `floor = m`. Otherwise there is no noise.** So only a piece that holds both a sound and a pause can tell the noise, and noise is the quietest thing of the track: a soft phrase between two silences is not taken for it.
+2. `floor`, the noise, or **none**. A *piece* is a longest run of blocks with `p` at -75 or more; those under 20 blocks are left out. In each piece, look at every 20 blocks in a row (0.2 s) that lie wholly in it; `v` = the average of their `p`, in dB. They are **steady** if the averages of their first 10 and last 10 blocks differ by 1.5 dB or less; the others are left out. They have a sound *before* (*after*) if some `s` of the piece, before (after) those 20 blocks, is at `v + 20` or more. The piece can tell the noise in two ways:
+   - **a pause between two sounds:** `b` = the smallest `v` that has a sound before and after;
+   - **quiet of one level around its sounds:** `l` = the smallest `v` with a sound after only, `r` = the smallest with a sound before only. If both exist and differ by 3 dB or less, the smaller of the two.
+
+   `floor` = the smallest of all these, over all pieces. Without any, **there is no noise**. So a soft phrase between two silences is not taken for it, and the end of a fade almost never.
 3. Nothing above -75, or `loud < -55`: no sound.
 4. `threshold = max(floor + 10, loud - 35, -55)`. If there is no `floor`, or if this is above `loud - 10`, there is no pause but silence: `threshold = max(loud - 35, -55)`.
 5. Runs of `s > threshold`. Two runs less than 0.2 s apart are one. **Then** a run under 5 blocks (0.05 s) is dropped. The average over 3 blocks makes a run 2 blocks longer than its sound: a click inside one block gives 3, across two blocks 4.
@@ -53,13 +57,22 @@ The sound side of **Volume**. [0016](0016-sound-tools.md) has the order of edits
 | Phrases at -10, -18 and -33 dB, in silence; the last of 1 or 0.2 s | 3 |
 | Two phrases, noise at -40 to -85 dB in steps of 5: without a gap; 0.5 s of exact silence inside the pause; three such takes with silence between; two with a piece of noise alone between silences | 2; 2; 6; 4 |
 | The same noises, **Repeat** with a gap: one phrase with 0.1 s around it, 4 copies; both phrases, 3 copies; a phrase at -26 beside one at -10, 3 copies | 6; 8; 5 |
-| 2000 tracks of 3 to 6 held sounds, -10 to -35 dB, in exact silence; 2000 of sounds that die away by 5 to 40 dB a second, also in exact silence | All right; 0.9% with a wrong number |
+| 2000 tracks of 3 to 6 held sounds, -10 to -35 dB, in exact silence; 2000 of sounds that die away by 5 to 40 dB a second, also in exact silence | All right, both |
+| 2 or 3 phrases of a sax, piano, guitar, voice or bass that die away, -10 to -35 dB, in exact silence; as recorded, or one faded in or out over 0.1 to 3 s; then **Repeat** or not, with and without a gap; then +18 dB or not | A phrase is lost in at most 1% of the tracks of each kind (before: 2.5%) |
+| The same with held tones, one faded | At most 3.3%, in most kinds none (before: 2.3 to 22%, most at +18) |
+| The same phrases, one faded, in noise at -60 or -70; -50; -45 dB | Two are joined in at most 2.5%, 5% and 20% of the tracks of each kind (before: 2.5%, 15% and 40%) |
 | Silence; noise at -60 dB; at -50 dB and louder | None; none; one |
 | A band, an organ, a melody without a pause | One |
 
 **Corrected after the review of task 09.** Step 2 only left out each stretch of 0.2 s that touched exact silence. The softest phrase was then taken for the noise, and lost: 25% of the 2000 tracks of held sounds had a wrong number. Step 5 dropped runs under 0.03 s, and a click gives exactly 0.03. The rows from AC14 to the band were run again with the new steps: the same results. All rows but that of the 2000 tracks went through the real `loudnessOf`.
 
-**Known limit:** between exact silences, a sound that falls by 20 dB or more and stays there for 0.2 s looks like a sound followed by its noise. Its soft end, and other sounds less than 10 dB above that end, are then not found. Select them by hand.
+**Corrected again after the review of task 10.** The end of a fade was taken for the noise. The old step 2 took the quietest 0.2 s of a piece with 20 dB between its loudest and its quietest. The three rows with fades were measured with the real edits and `loudnessOf`, 40 to 300 tracks of each kind; the finder was a copy in Python. Every other row was run again: the same results, or better.
+
+**Known limits.** Select by hand in these cases.
+
+- **Noise on one side only:** a piece with one sound, and noise only before or only after it, cannot be told from a sound that falls. The noise is then part of the sound, if it is above the `threshold` without a floor: less than 35 dB under `loud`, and above -55.
+- **A steady soft passage** of 0.2 s, 20 dB or more under what is before and after it, without exact silence between, looks like a pause with noise. Other sounds less than 10 dB above it are not found.
+- **A slow fade over loud noise**, -50 dB and more, lowers the noise that is told: two phrases may be one.
 
 ### Volume of a range
 
@@ -113,9 +126,11 @@ internal object SoundFinder {
 interface TrackEngine { fun loudness(file: File, edits: List<Edit>): Loudness? = null }   // added. The default goes in task 10
 
 // VolumeTool.kt. Main thread; reads through the window's engine
-data class VolumeState(val finding: Boolean, val sounds: List<FrameRange>, val volumes: List<Float>, val shared: Float?, val changedBy: Int, val notAllTheWay: Int)
+data class VolumeState(val finding: Boolean, val sounds: List<FrameRange>, val volumes: List<Float>, val shared: Float?, val changedBy: Int, val notAllTheWay: Int,
+    val unreadable: Boolean, val givenUp: Boolean)   // the file cannot be read; a take ended the search
 internal class VolumeTool(window: ToolWindow, /* engine, scope, dispatchers as NoteSearch */) {
     fun open(); fun change(db: Int); fun evenOut(); fun evenOutAll(); fun undone(); fun close()
+    fun selected(); fun moved(files: Map<File, Recording>); fun blocked(value: Boolean)
 }
 ```
 
@@ -124,8 +139,8 @@ internal class VolumeTool(window: ToolWindow, /* engine, scope, dispatchers as N
 | Where | What |
 |---|---|
 | `md_tests_edit` | `loudnessOf`: -3.01 dB within 0.05 for 997 Hz at 8, 44.1, 48, 96 and 192 kHz (at 8 kHz within 0.2); 100 Hz and 10 kHz against the formula. `GainLayer`: samples `==` outside its ranges; steps at most 1.1 times those of the tone; any order of reading `==`; 8000 gains; each refusal |
-| `PT/tracks/` | Every row of the two tables above, from energies made in Kotlin (of the noises, -40, -60 and -85; of the 2000 tracks, 200 of held sounds, all right); a run of 4 blocks dropped, of 5 kept; `top - q` 0.1 dB either side of 20, `q - m` 0.1 dB either side of 3, a piece of 19 and of 20 blocks; AC16, AC17, AC23; the limits of -30 and +18 |
-| Real library | 1 s at -12 dB, 0.5 s of silence, 1 s at -36: 2 sounds; with a click of 2 ms at -6 dB in the pause: still 2; AC14, AC15 (measured again from an exported file: within 1 dB, and 2.5 with an autotune that moves notes by 5 semitones), AC19, AC21, AC22 |
+| `PT/tracks/` | Every row of the two tables above, from energies made in Kotlin (of the noises, -40, -60 and -85; of the 2000 tracks, 200 of held sounds, all right); a run of 4 blocks dropped, of 5 kept; for the noise, each 0.1 dB either side of its limit: the sound before, and the sound after, 20 dB over the pause; the two halves 1.5 dB apart, up and down; `l` and `r` 3 dB apart; and a pause of 18 and of 22 blocks between two sounds. By their energies: 1 s at -12, 1 s at -34, silence, 1 s at -30: 2 sounds, the first of 2 s; noise at -42 on both sides of a phrase at -10: the phrase alone; on one side: one sound with its noise; AC16, AC17, AC23; the limits of -30 and +18 |
+| Real library | 1 s at -12 dB, 0.5 s of silence, 1 s at -36: 2 sounds; with a click of 2 ms at -6 dB in the pause: still 2; three tones at -12, -14 and -30 dB in silence, the second faded out over 1 s then raised by 18 dB: 3; AC14, AC15 (measured again from an exported file: within 1 dB, and 2.5 with an autotune that moves notes by 5 semitones), AC19, AC21, AC22 |
 | By ear | AC25 |
 
 ## Consequences

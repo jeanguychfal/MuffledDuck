@@ -5,7 +5,7 @@
 - **ADR:** [0016](../../adr/0016-sound-tools.md), [0018](../../adr/0018-tempo-by-splices.md)
 - **Design:** [008-sound-tools](../../design/008-sound-tools.md)
 - **Needs:** 13
-- **In parallel with:** nothing
+- **In parallel with:** the end of 12
 
 ## Goal
 

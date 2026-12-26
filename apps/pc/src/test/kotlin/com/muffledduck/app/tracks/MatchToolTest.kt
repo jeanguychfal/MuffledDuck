@@ -1,6 +1,7 @@
 package com.muffledduck.app.tracks
 
 import com.muffledduck.app.audio.AudioController
+import com.muffledduck.app.audio.NativeTunerEngine
 import com.muffledduck.app.createRecordController
 import com.muffledduck.app.edit.EditKind
 import com.muffledduck.app.edit.FrameRange
@@ -19,9 +20,14 @@ import com.muffledduck.app.record.RecordController
 import com.muffledduck.app.record.Recording
 import java.io.File
 import java.lang.reflect.Modifier
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.util.Random
 import java.util.concurrent.AbstractExecutorService
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.CoroutineContext
+import kotlin.math.exp
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -1122,5 +1128,166 @@ class MatchToolTest {
         tracks.choose(drums)
         tap()
         assertEquals(10_000, track(sax).tempo)
+    }
+}
+
+/** A low rate, so that the sounds are quick to make and to analyse. */
+private const val LOW = 16_000
+
+/** **Match** with the real library, on files (ADR 0019, "Tests"). */
+@OptIn(ExperimentalCoroutinesApi::class)
+class NativeMatchTest {
+    @get:Rule
+    val temporary = TemporaryFolder()
+
+    private class Direct : AbstractExecutorService() {
+        override fun execute(command: Runnable) = command.run()
+
+        override fun shutdown() {}
+
+        override fun shutdownNow(): List<Runnable> = emptyList()
+
+        override fun isShutdown() = false
+
+        override fun isTerminated() = false
+
+        override fun awaitTermination(timeout: Long, unit: TimeUnit) = true
+    }
+
+    private val dispatcher = StandardTestDispatcher()
+    private val scope = TestScope(dispatcher)
+    private val audio = AudioController(FakeTunerEngine(), FakeToneEngine(), scope, autoPoll = false)
+
+    private lateinit var folder: File
+    private lateinit var record: RecordController
+    private lateinit var tracks: TracksController
+
+    private val state: TracksState get() = tracks.state.value
+
+    private fun run() = scope.runCurrent()
+
+    /** Short noises that die away, at [times] in seconds. */
+    private fun write(name: String, times: List<Double>, seconds: Double) {
+        val samples = FloatArray((seconds * LOW).toInt())
+        val noise = Random(7)
+        for (time in times) {
+            val at = (time * LOW).roundToInt()
+            for (i in 0 until LOW / 20) {
+                if (at + i < samples.size) {
+                    samples[at + i] += (noise.nextFloat() - 0.5f) * exp(-i / (LOW * 0.01f))
+                }
+            }
+        }
+        val data = ByteBuffer.allocate(44 + samples.size * 2).order(ByteOrder.LITTLE_ENDIAN)
+        data.put("RIFF".toByteArray()).putInt(36 + samples.size * 2).put("WAVEfmt ".toByteArray())
+        data.putInt(16).putShort(1).putShort(1).putInt(LOW).putInt(LOW * 2).putShort(2).putShort(16)
+        data.put("data".toByteArray()).putInt(samples.size * 2)
+        samples.forEach { data.putShort((it * 32_000).roundToInt().toShort()) }
+        File(folder, "$name.wav").writeBytes(data.array())
+    }
+
+    private fun start() {
+        record = createRecordController(
+            audio, NativeTunerEngine(), folder, FakeCallMonitor(), FakeFilePlayer(), FakeRecordingSharer(), scope,
+            dispatcher,
+            postToMain = { it() }, previewFile = File(temporary.newFolder(), "preview.wav"),
+            importEngine = FakeImportEngine(), importCopies = temporary.newFolder(), importDispatcher = dispatcher,
+            trackEngine = NativeTrackEngine(), pitchEngine = FakePitchEngine(), beatEngine = NativeBeatEngine(),
+            projectsFolder = File(folder, "Projects"),
+            safetyFile = File(temporary.newFolder(), "unsaved.muffledduck"), safetyThread = Direct(),
+        )
+        tracks = record.tracks
+        audio.setForeground(true)
+        record.start()
+        run()
+    }
+
+    private fun open(vararg names: String) {
+        fun recording(name: String) = record.recordings.value!!.single { it.name == name }
+        tracks.open(recording(names.first()))
+        run()
+        tracks.openPicker()
+        names.drop(1).forEach { tracks.toggle(recording(it)) }
+        tracks.addPicked()
+        run()
+    }
+
+    private fun match() {
+        tracks.openTempo()
+        run()
+        tracks.match()
+        run()
+    }
+
+    @Before
+    fun setUp() {
+        folder = temporary.newFolder("recordings")
+    }
+
+    @Test
+    fun oneTapMatchesSoundsAndTheSavedProjectExportsTheSameFile() {
+        write("slow", List(32) { 1.5 + it * 0.5 }, 18.0)
+        write("fast", List(32) { 1.55 + it * 0.47 }, 18.0)
+        start()
+        open("slow", "fast")
+        // Room before them: a slowed track would otherwise start before 0:00, and go on by a step.
+        state.tracks.forEach { tracks.moveTo(it.id, 2L * TICKS_PER_SECOND) }
+        match()
+        val matched = state.tracks
+        assertEquals(9_400.0, matched[1].tempo.toDouble(), 20.0)
+        // The first beats are at the same place, 3.5 s.
+        assertEquals(3.5, matched[1].start.toDouble() / TICKS_PER_SECOND + 1.55 * 10_000 / matched[1].tempo, 0.03)
+        tracks.match()
+        run()
+        assertEquals("a second match changes nothing", matched, state.tracks)
+
+        tracks.save()
+        run()
+        tracks.saveNamed("Jam")
+        run()
+        tracks.export("before", false)
+        run()
+        tracks.leave()
+        run()
+        tracks.openProject("Jam")
+        run()
+        assertEquals(matched.map { it.tempo to it.start }, state.tracks.map { it.tempo to it.start })
+        tracks.export("after", false)
+        run()
+        assertArrayEquals(File(folder, "before.wav").readBytes(), File(folder, "after.wav").readBytes())
+    }
+
+    /** A player who speeds up by 4%: what is kept of a second match is exactly what the first gave. */
+    @Test
+    fun aSecondMatchOfATrackThatDriftsAddsNoStep() {
+        write("steady", List(40) { 2.0 + it * 0.4 }, 19.0)
+        val times = generateSequence(0.3) { it + 0.408 * (1 - 0.04 * it / 16) }.takeWhile { it < 16.5 }.toList()
+        write("drifting", times, 17.0)
+        start()
+        open("steady", "drifting")
+        match()
+        val matched = state.tracks
+        assertFalse("it was matched", matched[1].tempo == 10_000 && matched[1].start == 0L)
+        tracks.match()
+        run()
+        assertEquals(matched, state.tracks)
+    }
+
+    /** One bar, repeated 4 times: its copies count as beats, so a single short take can be matched. */
+    @Test
+    fun aBarRepeatedFourTimesCountsWithItsCopies() {
+        write("bar", List(4) { it * 0.5 }, 2.0)
+        write("long", List(32) { 0.02 + it * 0.52 }, 17.0)
+        start()
+        open("long", "bar")
+        tracks.openRepeat()
+        run()
+        tracks.setCopies(3)
+        run()
+        tracks.closeTool()
+        match()
+        val said = state.match?.said as MatchSaid.Done
+        assertEquals(listOf(state.tracks[1].id), said.matched)
+        assertEquals(9_615.0, state.tracks[1].tempo.toDouble(), 30.0)
     }
 }

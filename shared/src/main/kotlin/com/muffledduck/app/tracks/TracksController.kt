@@ -173,6 +173,8 @@ class TracksController(
                 former?.let { _cursor.value = it.ticksAt(repeat.part.first) }
                 repeatTool.close()
             }
+            // At a tempo that was built in, the time line may have become shorter by a part of a frame.
+            _cursor.value = _cursor.value.coerceIn(0, state.whole)
             updateUsed()
         }
 
@@ -1342,7 +1344,10 @@ class TracksController(
         }
         val current = step.tracks.find { it.id == step.trackId } ?: step.tracks.last()
         val whole = Placing.whole(step.tracks)
-        val anEdit = s.tracks.find { it.id == current.id }?.let { it.edits != current.edits } == true
+        // A change of length too: an edit, another tempo, or the sound of before *Save this sound* at a tempo.
+        val anEdit = s.tracks.find { it.id == current.id }?.let {
+            it.edits != current.edits || it.tempo != current.tempo || it.recordedFrames != current.recordedFrames
+        } == true
         var view = if (anEdit) viewOf(s, whole) else Viewport.moveTo(s.view, s.view.first, whole)
         view = showing(view, current, whole)
         step.selection?.let {

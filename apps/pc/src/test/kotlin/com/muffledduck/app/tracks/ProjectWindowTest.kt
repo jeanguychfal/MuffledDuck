@@ -3133,4 +3133,46 @@ class ProjectWindowTest {
         assertNull(state.repeat)
         assertEquals(SECOND * 5 / 4, tracks.cursor.value)
     }
+
+    /** At 90% the written file is half a frame shorter than the sound was heard: the time line shrinks. */
+    private fun jamAt90WithTheCursorAtTheEnd(): Long {
+        jamAt(9_000)
+        val whole = state.whole
+        tracks.tap(whole)
+        run()
+        assertEquals(FrameRange(0, whole), state.view)
+        return whole
+    }
+
+    @Test
+    fun aWholeViewStaysWholeAndTheCursorInsideAfterSaveThisSoundAtATempo() {
+        val former = jamAt90WithTheCursorAtTheEnd()
+        saveSound(replace = true)
+        assertTrue("${state.whole}", state.whole < former)
+        assertEquals(FrameRange(0, state.whole), state.view)
+        assertEquals(state.whole, tracks.cursor.value)
+        tracks.openRepeat()
+        tracks.setCopies(5)
+        run()
+        assertEquals("still all of it", FrameRange(0, state.whole), state.view)
+    }
+
+    @Test
+    fun aViewOfAPartStaysInsideAfterSaveThisSoundAtATempo() {
+        val former = jamAt90WithTheCursorAtTheEnd()
+        tracks.show(FrameRange(former - 2 * SECOND, former))
+        run()
+        saveSound(replace = true)
+        assertEquals(FrameRange(state.whole - 2 * SECOND, state.whole), state.view)
+    }
+
+    @Test
+    fun aWholeViewStaysWholeWhenUndoGivesTheTempoBack() {
+        val former = jamAt90WithTheCursorAtTheEnd()
+        saveSound(replace = true)
+        tracks.undo()
+        run()
+        assertEquals(former, state.whole)
+        assertEquals(FrameRange(0, former), state.view)
+    }
 }

@@ -560,6 +560,10 @@ class TracksController(
         val whole = s.whole
         val length = (view.end - view.first).coerceIn(minOf(TICKS_PER_SECOND.toLong(), whole), whole)
         _state.value = s.copy(view = Viewport.moveTo(FrameRange(0, length), view.first, whole))
+        // Moved while held: it is with the cursor only if the user left it there, as after any scroll.
+        if (heldWithCursor != null) {
+            heldWithCursor = _cursor.value in _state.value.view.first.._state.value.view.end
+        }
     }
 
     /** An edit of the selection of the current track. */

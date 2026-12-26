@@ -25,6 +25,8 @@ Whole-app tests on the PC and on the CI phone. AC36 and the waits on a real phon
 
 The device tests and the Windows tests run only at night or by hand ([0020](../../adr/0020-nightly-checks.md)): start a full run on the task branch with `gh api -X POST repos/jeanguychfal/MuffledDuck/actions/workflows/ci.yml/dispatches -f ref=<branch>`, and see every job pass. **The checks of a pull request must stay within 5 minutes:** give the time of each of their jobs before and after, in the dev log.
 
+From the reviews of 16: the percentage shown while a mix that is turned down is written must move until the end, in the whole app too.
+
 ## Done when
 
 - [ ] Criteria covered: AC34, AC35; **AC36 and the two waits by the PO**

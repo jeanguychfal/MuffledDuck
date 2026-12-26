@@ -15,6 +15,7 @@ import com.muffledduck.app.tracks.NativePitchEngine
 import com.muffledduck.app.record.Recording
 import com.muffledduck.app.tracks.MusicalKey
 import com.muffledduck.app.tracks.NativeTrackEngine
+import com.muffledduck.app.tracks.SAME_TEMPO
 import com.muffledduck.app.tracks.TICKS_PER_SECOND
 import com.muffledduck.app.tracks.Track
 import com.muffledduck.app.tracks.TracksController
@@ -436,6 +437,38 @@ class NativeProjectsTest {
         assertArrayEquals(before, export("undone"))
     }
 
+    /** 008, AC34: the tempo is built into the written sound; what is heard stays, and Undo gives the sound back. */
+    @Test
+    fun aSoundSavedAtATempoAndTurnedDownSoundsAsBeforeAndComesBack() {
+        floatRecording("loud", 48_000, 3 * 48_000, 1.5f, hertz = 220.0)
+        start()
+        add(listOf("loud"))
+        saveFirst("Jam")
+        tracks.setLevel(tracks.state.value.tracks.single().id, -5)
+        tracks.openTempo()
+        tracks.setTempo(9_000)
+        tracks.closeTool()
+        run()
+        assertEquals(9_000, tracks.state.value.current!!.tempo)
+        val before = export("before")
+
+        tracks.saveSound(true, "")
+        run()
+
+        val saved = tracks.state.value
+        assertNull(saved.problem)
+        assertTrue("${saved.raisedByDb}", saved.raisedByDb > 0)
+        assertEquals(SAME_TEMPO, saved.current!!.tempo)
+        val most = apart(before, export("after")) // also the same length
+        assertTrue("$most steps", most <= 4)
+
+        tracks.undo()
+        run()
+        assertEquals(9_000, tracks.state.value.current!!.tempo)
+        assertEquals(-5, tracks.state.value.current!!.levelDb)
+        assertArrayEquals(before, export("undone"))
+    }
+
     @Test
     fun theWaveformAfterASaveTurnedDownIsThatOfTheProjectOpenedAgain() {
         floatRecording("loud", 48_000, 48_000, 3.0f)
@@ -462,8 +495,8 @@ class NativeProjectsTest {
         assertEquals(scaleAgain, scale, 0.001f)
     }
 
-    /** A mono 32-bit float WAV that holds [level] throughout. */
-    private fun floatRecording(name: String, sampleRate: Int, frames: Int, level: Float) {
+    /** A mono 32-bit float WAV that holds [level] throughout, or with [hertz] a tone that peaks at it. */
+    private fun floatRecording(name: String, sampleRate: Int, frames: Int, level: Float, hertz: Double? = null) {
         val data = frames * 4
         val bytes = ByteBuffer.allocate(44 + data).order(ByteOrder.LITTLE_ENDIAN)
         bytes.put("RIFF".toByteArray()).putInt(36 + data)
@@ -471,7 +504,10 @@ class NativeProjectsTest {
         bytes.put("fmt ".toByteArray()).putInt(16).putShort(3).putShort(1).putInt(sampleRate)
         bytes.putInt(sampleRate * 4).putShort(4).putShort(32)
         bytes.put("data".toByteArray()).putInt(data)
-        repeat(frames) { bytes.putFloat(level) }
+        repeat(frames) {
+            val wave = hertz?.let { tone -> kotlin.math.sin(2 * Math.PI * tone * it / sampleRate).toFloat() } ?: 1f
+            bytes.putFloat(level * wave)
+        }
         File(folder, "$name.wav").writeBytes(bytes.array())
     }
 

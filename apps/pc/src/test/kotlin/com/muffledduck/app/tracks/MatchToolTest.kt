@@ -560,6 +560,7 @@ class MatchToolTest {
         openTempo()
         pass(1_000)
         assertTrue("not beside the search", engine.plannings.isEmpty())
+        assertEquals("nor waiting for the worker beside it", 1, worker.waiting.size)
         worker.held = false
         while (worker.waiting.isNotEmpty()) {
             worker.waiting.removeFirst().run()
@@ -581,6 +582,8 @@ class MatchToolTest {
         tracks.choose(sax)
         openTempo()
         tracks.closeTool()
+        tracks.play()
+        assertTrue(state.playing)
         worker.held = true
         openTempo()
         tracks.match()
@@ -614,10 +617,16 @@ class MatchToolTest {
     @Test
     fun thePercentageNeverGoesBack() {
         open(GUITAR, SAX, DRUMS)
-        beats.failing.add(recording(DRUMS).file)
         beats.steps = 10
         val percents = mutableListOf<Int>()
-        beats.onStep = { state.match?.percent?.let { percents.add(it) } }
+        // The drums fail late in their search: what was counted of them is not taken back.
+        beats.failing.clear()
+        beats.onStep = {
+            if (it == 8 && beats.opens.last() == recording(DRUMS).file) {
+                beats.failing.add(recording(DRUMS).file)
+            }
+            state.match?.percent?.let { percent -> percents.add(percent) }
+        }
         worker.held = true
         openTempo()
         tracks.match()
@@ -814,6 +823,23 @@ class MatchToolTest {
     }
 
     @Test
+    fun undoOfAMatchThatBroughtATrackBackKeepsAWholeViewWhole() {
+        val (guitar, sax) = open(GUITAR, SAX)
+        tracks.moveTo(guitar, 30 * SECOND)
+        beats.answer = { _, _, found -> BeatMatch(10_000, 0.0, 0f, found.reference, found.track) }
+        openTempo()
+        tracks.setReference(sax)
+        tracks.show(FrameRange(0, state.whole))
+        val long = state.whole
+        tap()
+        assertEquals(0, track(guitar).start)
+        assertEquals(FrameRange(0, state.whole), state.view)
+        tracks.undo()
+        run()
+        assertEquals(FrameRange(0, long), state.view)
+    }
+
+    @Test
     fun theBeatsPerMinuteFollowEachCorrectionAndAgreeWithinATenth() {
         val (guitar, _) = open(GUITAR, SAX)
         openTempo()
@@ -1001,6 +1027,50 @@ class MatchToolTest {
         openTempo()
         tap()
         assertEquals("its rises are made again", track(sax).recording.file, beats.opens.drop(opens).single())
+        tracks.undo()
+        run()
+        tracks.undo()
+        run()
+        assertEquals("the step of the save has it too", setOf(sax), state.byHand)
+    }
+
+    @Test
+    fun theRisesFollowTheCopiesThatASaveMakes() {
+        open(GUITAR, SAX)
+        openTempo()
+        val opens = beats.opens.size
+        save("Jam")
+        tap()
+        assertEquals(opens, beats.opens.size)
+    }
+
+    @Test
+    fun aChosenReferenceThatCannotBeReadIsNotReplaced() {
+        val (_, sax, drums) = open(GUITAR, SAX, DRUMS)
+        beats.failing.add(recording(SAX).file)
+        openTempo()
+        tracks.setReference(sax)
+        tap()
+        assertEquals(TracksProblem.SoundGone(SAX), state.problem)
+        assertEquals(sax, match.reference)
+        assertEquals(10_000, track(drums).tempo)
+        assertTrue(beats.matches.isEmpty())
+    }
+
+    @Test
+    fun aTrackThatWasNotSureHasItsFigureAgainOnceItIsEdited() {
+        val (_, sax) = open(GUITAR, SAX)
+        beats.answer = { _, _, _ -> null }
+        openTempo()
+        tap()
+        assertNull(state.beatsPerMinute)
+        tracks.closeTool()
+        tracks.select(FrameRange(0, RATE))
+        tracks.apply(EditKind.FadeIn)
+        run()
+        openTempo()
+        assertFalse(sax in match.unsure)
+        assertNotNull(state.beatsPerMinute)
     }
 
     @Test

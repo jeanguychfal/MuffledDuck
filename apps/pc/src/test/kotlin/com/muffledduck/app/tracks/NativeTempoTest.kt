@@ -229,6 +229,11 @@ class NativeTempoTest {
         val other = SplicePlans()
         write(programOf(part), File(folder, "out"), NativeTrackEngine(other))
         assertArrayEquals(whole, other.of(part), 0.0)
+        // The writing takes what was planned: there is only the writing left to do.
+        val writing = engine.write(programOf(part), File(folder, "out"), false)!!
+        writing.step()
+        assertTrue("${writing.permille}", writing.permille > 900)
+        writing.close()
         assertEquals(emptyList<String>(), log())
     }
 
@@ -241,6 +246,10 @@ class NativeTempoTest {
         planning.close()
         assertNotOpen(sound.file)
         val half = checkNotNull(plans.of(part))
+        val again = checkNotNull(engine.planning(part))
+        assertEquals(false, again.step())
+        again.close()
+        assertTrue("it goes on", checkNotNull(plans.of(part))[0] > 1.5 * half[0])
 
         val out = File(folder, "out")
         write(programOf(part), out)

@@ -1013,7 +1013,9 @@ TEST_F(MixWriterTest, EachStepPlansOnePieceOfOneSoundAndTheFarthestItWorks) {
 TEST_F(MixWriterTest, HowFarItIsCountsThePlanNineTimes) {
     Sound only = sound("a.wav", music(40 * kRate));
     only.tempo = kSlower;  // 44.4 s heard, of which the last 14.4 are written
-    MixWriter writer({only}, kRate, target(), false, {30 * kRate});
+    Sound over = sound("b.wav", music(20 * kRate));
+    over.tempo = kSlower;  // ends before the range: it counts for nothing
+    MixWriter writer({over, only}, kRate, target(), false, {30 * kRate});
 
     // The first piece: 5 s of 40 planned, nothing written.
     ASSERT_EQ(writer.step(), Step::More);

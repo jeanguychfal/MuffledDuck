@@ -292,7 +292,7 @@ A wrong match costs more than none. Each track is judged alone.
 **Decided by the PM on 2026-12-26**, after the review of the window (task 26):
 
 - **"Set the tempo by hand." goes away once it was done.** A track that **Match** could not place, and whose tempo the user has set by hand, has the ordinary line of a track at a tempo: its length, or its BPM if a beat was found in it, with "as *name*" as for any track. Right after a tap that could not place it, the line says "No clear beat in *name*." without the advice.
-- **The line stays short.** Of the tracks set by hand, or without a clear beat, at most two are named, then "and *n* more": "*sax*, *bass* and 3 more were set by hand.", "No clear beat in *sax*, *bass* and 3 more."
+- **The line stays short.** Of the tracks set by hand, or without a clear beat, at most two are named, then "and *n* more": "*sax*, *bass* and 3 more were set by hand.", "No clear beat in *sax*, *bass* and 3 more." One or two set by hand are told in a sentence each.
 - **Large text in portrait:** **Done** stays whole on the first line of the panel, and **Match** goes under it.
 
 **What to expect, honestly**
@@ -337,7 +337,7 @@ The large view has two more actions with **Volume** open: **Choose the next soun
 **1:** Tools · Repeat · Copies · One every · *n* copies, *0:06.00* more · No room: a track ends at 31 minutes at the latest.
 **2:** Volume · Finding the sounds… · *n* sounds. Tap one, or even out all. · Even out all · Even out · Pauses are not changed. · *n* dB softer than the shared volume · *n* dB louder than the shared volume · At the shared volume · One sound, without a pause. Select a part to change it. · No sound found: select a part to change it. · *n* sounds could not be brought all the way. · Saved in *name*. Level raised by *n* dB, to sound the same.
 **3:** Tempo · tempo *n*% (in the lane) · Slower · Faster · Drag a beat under the same beat of another track. · *0:48.32* long instead of *0:50.35* · Type a percentage from 70 to 150. · Preparing the sound… *n*%
-**4:** Match · to *name* · Finding the beats… *n*% · *n* BPM, as *name* · *n* BPM, *name* *n* · *n* BPM · Matched on average: beats up to *n* s apart. · No clear beat in *name*. Set the tempo by hand. · No clear beat in *name*. Match to another track. · No clear beat found. Set the tempo by hand. · *name*, *name* matched. · *n* tracks matched. · *name* was set by hand. · No clear beat in *name*. · *name*, *name* were set by hand. · *name*, *name* and *n* more
+**4:** Match · to *name* · Finding the beats… *n*% · *n* BPM, as *name* · *n* BPM, *name* *n* · *n* BPM · Matched on average: beats up to *n* s apart. · No clear beat in *name*. Set the tempo by hand. · No clear beat in *name*. Match to another track. · No clear beat found. Set the tempo by hand. · *name*, *name* matched. · *n* tracks matched. · *name* was set by hand. · No clear beat in *name*. · *name*, *name* and *n* more were set by hand. · No clear beat in *name*, *name* and *n* more.
 And the spoken labels. All others exist: Done, Unselect, Autotune, and the messages of 005 and 006.
 
 ## States

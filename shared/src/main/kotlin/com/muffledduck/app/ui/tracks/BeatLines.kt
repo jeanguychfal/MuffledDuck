@@ -17,16 +17,16 @@ import com.muffledduck.app.tracks.ticksAt
 internal val LINE_APART = 8.dp
 
 /** A line is held only where the lines are drawn this far apart. */
-internal val HOLD_APART = 8.dp
+internal val HOLD_APART = 32.dp
 
 /** How near the finger must be to the line that it holds. */
-internal val HOLD_REACH = 24.dp
+internal val HOLD_REACH = 16.dp
 
 /** How near a held line comes to one of the reference before it sticks. */
 internal val STICK_WITHIN = 8.dp
 
 /** In the list, a start sticks only where the lines are this far apart. */
-internal val LIST_APART = 4.dp
+internal val LIST_APART = 16.dp
 private val LINE_WIDTH = 1.dp
 
 /**
@@ -35,7 +35,7 @@ private val LINE_WIDTH = 1.dp
  * thousands.
  */
 internal class TrackBeats(private val track: Track, private val frames: LongArray) {
-    private val pieces = EditedTime.pieces(track.recordedFrames, emptyList())
+    private val pieces = EditedTime.pieces(track.recordedFrames, track.edits)
 
     /** For each piece, the first of [frames] in it, and how many lines the pieces before it have. */
     private val from = IntArray(pieces.size)
@@ -141,7 +141,7 @@ internal fun Beats.inView(view: FrameRange, apart: Long): DrawnBeats {
         // The first drawn line of the reference from the first of ours on.
         val first = (theirs.lowerBound(ours.at(0)) + theirStep - 1) / theirStep * theirStep
         val beside = if (first < theirs.size) first else (theirs.size - 1) / theirStep * theirStep
-        anchor = 0
+        anchor = ours.nearest(theirs.at(beside))
     }
     return DrawnBeats(
         theirs?.drawn(view, theirStep, 0) ?: LongArray(0),
@@ -182,5 +182,5 @@ internal fun DrawScope.drawBeats(view: FrameRange, beats: DrawnBeats, full: Bool
         }
     }
     lines(beats.theirs, 0f, half)
-    lines(beats.ours, half, size.height)
+    lines(beats.ours, if (full) 0f else half, size.height)
 }

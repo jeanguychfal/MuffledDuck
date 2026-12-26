@@ -468,7 +468,7 @@ class VolumeToolTest {
     }
 
     @Test
-    fun aPartWithoutAVolumeIsSilentUntilItHasBeenChanged() {
+    fun aPartWithoutAVolumeIsSilent() {
         openTool()
         select(blocks(700, 800))
         assertTrue(volume.silent)
@@ -480,7 +480,24 @@ class VolumeToolTest {
         select(blocks(100, 200))
         assertFalse("no shared volume, but a volume", volume.silent)
         tracks.changeVolume(-30)
-        assertFalse("it can be raised again", volume.silent)
+        assertTrue("lowered out of hearing", volume.silent)
+    }
+
+    @Test
+    fun aPartLoweredUnderSilenceAndSelectedAnewCanBeRaisedBack() {
+        sounds = listOf(Sound(100, 200, -10.0), Sound(300, 400, -40.0))
+        openTool()
+        val soft = found(sounds[1])
+        for (db in listOf(-30, -10)) {
+            select(soft)
+            tracks.changeVolume(db)
+            tracks.removeSelection()
+        }
+        select(soft)
+        assertTrue(volume.silent)
+        previewThenRelease(soft, 18)
+        assertFalse(volume.silent)
+        assertTrue("heard again: ${volume.volumes[1]}", volume.volumes[1] > -75f)
     }
 
     // Minus, plus and a drag

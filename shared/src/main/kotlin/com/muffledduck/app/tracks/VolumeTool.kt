@@ -30,7 +30,7 @@ private const val NOTHING = -200f
  * Even out could not bring to [shared]. [unreadable]: the file cannot be read, so nothing can be changed.
  * [givenUp]: a take stopped the search, which is made after it: the sounds are not known yet. [selected]: the volume of
  * the selection as one sound; null without a selection or a shared volume, or for a part with no volume. [silent]: the
- * selection has no volume and none of it has been changed, so there is nothing to change.
+ * selection has no volume, so there is nothing to even out; it can still be changed.
  */
 data class VolumeState(
     val finding: Boolean,
@@ -157,10 +157,13 @@ internal class VolumeTool(
             if (sound.first < part.end && sound.end > part.first) SoundFinder.volume(after, sound) ?: NOTHING else at
         }
         val shape = if (change.gains.isEmpty()) change.own.peaks else Shapes.louder(change.own.peaks, change.gains)
-        val selected = if (open.shared != null) SoundFinder.volume(after, part) else null
+        val heard = SoundFinder.volume(after, part)
         return VolumePreview(
             shape,
-            shown.copy(volumes = volumes, changedBy = change.total, notAllTheWay = 0, selected = selected),
+            shown.copy(
+                volumes = volumes, changedBy = change.total, notAllTheWay = 0,
+                selected = heard.takeIf { open.shared != null }, silent = heard == null,
+            ),
         )
     }
 
@@ -295,7 +298,7 @@ internal class VolumeTool(
             VolumeState(
                 false, open.sounds, volumes(loudness, open.sounds), open.shared, own?.db ?: 0, notAllTheWay,
                 selected = part.takeIf { open.shared != null },
-                silent = s.selection != null && part == null && own == null,
+                silent = s.selection != null && part == null,
             )
         }
         window.show(s.copy(tool = Tool.Volume, volume = volume))

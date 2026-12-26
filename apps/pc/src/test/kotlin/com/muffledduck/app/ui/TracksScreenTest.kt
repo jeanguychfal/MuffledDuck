@@ -269,10 +269,15 @@ internal class TracksApp(withProjects: Boolean = false) {
         }
     }
 
-    fun DesktopComposeUiTest.takeStarts() {
+    fun DesktopComposeUiTest.takeStarts(within: Long = 5000) {
         record.record()
         // After a playback, the recorder starts a moment later.
-        waitUntil(timeoutMillis = 5000) { app.recorder.taking }
+        // waitUntil of Compose 1.7.3 never times out on the PC: the condition gives up itself.
+        val end = System.nanoTime() + within * 1_000_000
+        waitUntil {
+            check(System.nanoTime() < end) { "no take started" }
+            app.recorder.taking
+        }
         app.recorder.hear(1000)
         record.pollOnce(0)
         waitForIdle()

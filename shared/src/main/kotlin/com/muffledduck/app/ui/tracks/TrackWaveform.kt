@@ -142,8 +142,7 @@ internal fun TrackWaveform(
                 .gestures(current, cursor, actions) { down, start, track, at ->
                     val grip = gripAt(start, down.position)
                     val drag = Drag(start, track, at, down, grip)
-                    val silent = start.volume?.silent == true
-                    if (grip == null && !silent && start.canChangeVolume && isInSelection(start, down.position.x)) {
+                    if (grip == null && start.canChangeVolume && isInSelection(start, down.position.x)) {
                         VolumeDrag(drag, down, { previewVolume.value(it) }, { changeVolume.value(it) })
                     } else {
                         drag

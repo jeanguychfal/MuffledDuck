@@ -470,19 +470,23 @@ private fun repeating(enabled: Boolean, onStep: (goesOn: Boolean) -> Unit): Repe
     val step by rememberUpdatedState(onStep)
     // The release of a button that has repeated is not one more step.
     var repeated by remember { mutableStateOf(false) }
+    // The click of a release comes before the loop below is stopped, at the next recomposition: it says so here.
+    var released by remember { mutableStateOf(false) }
     LaunchedEffect(pressed, enabled) {
         if (!pressed || !enabled) {
             repeated = false
             return@LaunchedEffect
         }
+        released = false
         delay(REPEAT_DELAY_MS)
-        while (true) {
+        while (!released) {
             step(repeated)
             repeated = true
             delay(REPEAT_PERIOD_MS)
         }
     }
     return Repeating(interactions) {
+        released = true
         if (!repeated) {
             step(false)
         }

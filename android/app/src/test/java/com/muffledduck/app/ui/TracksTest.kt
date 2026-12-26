@@ -88,9 +88,12 @@ class TracksTest {
         CoroutineScope(Dispatchers.Unconfined),
         if (engineThread == null) Dispatchers.Unconfined else StandardTestDispatcher(engineThread),
         postToMain = { it() }, previewFile = app.preview, trackEngine = app.tracking, beatEngine = FakeBeatEngine(),
+        // Where the beats are searched.
+        importDispatcher = beatThread?.let { StandardTestDispatcher(it) } ?: Dispatchers.Unconfined,
     )
 
     private var held: TestCoroutineScheduler? = null
+    private var beatThread: TestCoroutineScheduler? = null
     private val record by lazy { recordOn(held) }
     private val tracks get() = record.tracks
     private val state get() = tracks.state.value
@@ -513,7 +516,7 @@ class TracksTest {
     @Test
     fun backDuringTheSearchForBeatsChangesNothing() {
         val thread = TestCoroutineScheduler()
-        held = thread
+        beatThread = thread
         show("sax solo")
         ui { tracks.openTempo() }
         ui { tracks.match() }

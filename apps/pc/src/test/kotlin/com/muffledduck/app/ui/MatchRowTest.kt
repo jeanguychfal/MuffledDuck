@@ -188,10 +188,20 @@ class MatchRowTest {
         }
     }
 
+    @Test
+    fun aTakeClosesTheMenu() = onTracks { ui ->
+        with(ui) {
+            tap("tracks_reference")
+            onNodeWithTag("reference_${guitar.id}").assertIsDisplayed()
+            takeStarts()
+            gone("reference_${guitar.id}")
+        }
+    }
+
     // The wait, Done and a take (AC51)
 
     private fun TracksApp.tappedWhileSearching(ui: DesktopComposeUiTest) = with(ui) {
-        engine.held = true
+        importThread.held = true
         tracks.openTempo()
         waitForIdle()
         tap("tempo_match")
@@ -201,7 +211,7 @@ class MatchRowTest {
     }
 
     private fun TracksApp.nothingChanged(ui: DesktopComposeUiTest, before: List<Track>) = with(ui) {
-        engine.release()
+        importThread.release()
         waitForIdle()
         assertEquals(before, state.tracks)
         assertNull(state.match?.percent)
@@ -271,14 +281,18 @@ class MatchRowTest {
             assertEquals(10_300, sax.tempo)
             back()
             matched()
-            // A drag that holds the sax, which starts at 0:00, and takes it a little to the right: slower than matched.
+            // A drag that holds the sax, which starts at 0:00, and takes it to the right: slower, from the matched tempo.
+            val width = onNodeWithTag("waveform").fetchSemanticsNode().size.width.toFloat()
             onNodeWithTag("waveform").performTouchInput {
                 down(Offset(width * 0.5f, centerY))
-                moveTo(Offset(width * 0.51f, centerY))
+                moveTo(Offset(width * 0.55f, centerY))
+                moveTo(Offset(width * 0.6f, centerY))
                 up()
             }
             waitForIdle()
-            assertTrue("${sax.tempo}", sax.tempo in 10_100..10_380)
+            // Across the view, which has margins of 24 px, the moment held goes from one place to the other.
+            val expected = 10_420 * (width * 0.5f - 24) / (width * 0.6f - 24)
+            assertEquals(expected, sax.tempo.toFloat(), 30f)
         }
     }
 
@@ -439,6 +453,7 @@ class MatchRowTest {
                     // Match beside Done, the choice on the line of the slider, which has no words here.
                     assertTrue("$match $done", match.top < done.bottom && match.bottom > done.top)
                     val slider = onNodeWithTag("tempo_slider").getBoundsInRoot()
+                    assertTrue("$slider is too short", slider.right - slider.left >= 100.dp)
                     assertTrue("$slider $choice", choice.top < slider.bottom && choice.bottom > slider.top)
                     onNodeWithText("Slower").assertDoesNotExist()
                     onNodeWithText("Faster").assertDoesNotExist()

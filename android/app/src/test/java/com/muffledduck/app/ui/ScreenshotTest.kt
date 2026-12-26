@@ -52,6 +52,7 @@ import com.muffledduck.app.tracks.SoundShape
 import com.muffledduck.app.tracks.TICKS_PER_SECOND
 import com.muffledduck.app.tracks.TrackEngine
 import com.muffledduck.app.tracks.TracksController
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import org.junit.After
@@ -651,6 +652,9 @@ class ScreenshotTest {
     /** Finds the same beats in every recording, until a test says otherwise. */
     private val beats = FakeBeatEngine()
 
+    /** Where the recordings are read and searched: at once for the Tempo pictures, so that Match is done when asked. */
+    private var work: CoroutineDispatcher = Dispatchers.IO
+
     /** Like the fake, but with shapes that look like takes: notes that die away, each sound at its own pace. */
     private fun tracksApp(names: List<String> = tracksNames): Pair<TestApp, RecordController> {
         val app = TestApp(Settings(theme = ThemeMode.Dark))
@@ -676,7 +680,7 @@ class ScreenshotTest {
             app.audio, app.recorder, app.folder, app.calls, app.player, FakeRecordingSharer(),
             CoroutineScope(Dispatchers.Unconfined), Dispatchers.Unconfined, postToMain = { it() },
             previewFile = app.preview,
-            importEngine = app.importing, importCopies = app.importCopies, importDispatcher = Dispatchers.IO,
+            importEngine = app.importing, importCopies = app.importCopies, importDispatcher = work,
             trackEngine = engine, pitchEngine = app.pitch, beatEngine = beats,
         )
         record.start()
@@ -825,7 +829,7 @@ class ScreenshotTest {
 
     /** The second track, with a long name, with its autotune and then a tempo: both are said in its lane. */
     private fun tracksTempo(file: String, largeText: Boolean = false) = captureTracks(
-        file,
+        file.also { work = Dispatchers.Unconfined },
         waveform = if (largeText) null else 120f,
         largeText = largeText,
         whole = if (largeText) emptyList() else listOf("tracks_back", "tracks_info", "navigator") + panelOfTempo,
@@ -864,7 +868,7 @@ class ScreenshotTest {
         opened: () -> Unit = {},
         after: (RecordController) -> Unit = {},
     ) = captureTracks(
-        file,
+        file.also { work = Dispatchers.Unconfined },
         whole = listOf("tracks_back", "tracks_info", "navigator") + panelOfTempo,
         dialog = dialog,
         opened = opened,

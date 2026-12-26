@@ -99,8 +99,16 @@ internal fun TempoColumn(tracks: TracksController, state: TracksState, track: Tr
         Value(tracks, state, track, onType)
         Words()
         TempoSlider(tracks, state, track, Modifier.fillMaxWidth().padding(horizontal = 2.dp))
-        MatchButton(tracks, state)
-        ReferenceChoice(tracks, state)
+        if (LocalDensity.current.fontScale > LARGE_TEXT) {
+            MatchButton(tracks, state)
+            ReferenceChoice(tracks, state)
+        } else {
+            // On one line, so that Done stays in sight in a low window.
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                MatchButton(tracks, state)
+                ReferenceChoice(tracks, state, Modifier.weight(1f, fill = false))
+            }
+        }
         TempoDone(tracks)
     }
 }

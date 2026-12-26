@@ -325,7 +325,8 @@ internal class MatchTool(private val window: ToolWindow, private val search: Bea
         if (reference == null && asked.usable.none { clear(it.id) }) {
             return Worked(null, MatchSaid.NoBeat, emptyList(), found, emptyMap())
         }
-        val others = asked.usable.filter { it.id != reference }
+        // With a clear beat in the current track only, there is nothing to match to: the others are named.
+        val others = asked.usable.filter { it.id != reference && (reference != null || !clear(it.id)) }
         val (byHand, targets) = others.partition { it.id != asked.currentId && it.id in asked.byHand }
         val theirs = asked.tracks.firstOrNull { it.id == reference }
         val matched = mutableMapOf<Int, BeatMatch>()

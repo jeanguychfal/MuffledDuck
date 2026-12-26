@@ -85,6 +85,7 @@ internal fun TempoRows(tracks: TracksController, state: TracksState, track: Trac
             ReferenceChoice(tracks, state, Modifier.align(Alignment.End).padding(end = 8.dp))
         } else {
             Row(Modifier.fillMaxWidth().heightIn(min = ROW), verticalAlignment = Alignment.CenterVertically) {
+                Word(phrase(Phrases.tempoSlower))
                 TempoSlider(tracks, state, track, Modifier.weight(1f).padding(horizontal = 8.dp))
                 ReferenceChoice(tracks, state, Modifier.widthIn(max = REFERENCE_WIDTH).padding(end = 8.dp))
             }
@@ -99,6 +100,7 @@ internal fun TempoColumn(tracks: TracksController, state: TracksState, track: Tr
         Value(tracks, state, track, onType)
         Words()
         TempoSlider(tracks, state, track, Modifier.fillMaxWidth().padding(horizontal = 2.dp))
+        TempoDone(tracks)
         if (LocalDensity.current.fontScale > LARGE_TEXT) {
             MatchButton(tracks, state)
             ReferenceChoice(tracks, state)
@@ -109,7 +111,6 @@ internal fun TempoColumn(tracks: TracksController, state: TracksState, track: Tr
                 ReferenceChoice(tracks, state, Modifier.weight(1f, fill = false))
             }
         }
-        TempoDone(tracks)
     }
 }
 

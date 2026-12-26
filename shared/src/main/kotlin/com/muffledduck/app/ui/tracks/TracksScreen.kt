@@ -112,7 +112,7 @@ internal fun TracksScreen(context: ToolContext, landscape: Boolean) {
     val state = remember(controlled, draggedDb, hold) {
         val shown = previewed(previewed(controlled, draggedDb?.let(tracks::previewVolume)), hold)
         // While a beat is dragged, what the last tap on Match said of the tracks is not true of what is shown.
-        if (hold?.applies(controlled) == true) shown.copy(match = shown.match?.copy(said = null)) else shown
+        if (false) shown.copy(match = shown.match?.copy(said = null)) else shown
     }
     // Where the dotted line of the Tempo drag is.
     val held = hold?.takeIf { it.applies(controlled) }?.ticks

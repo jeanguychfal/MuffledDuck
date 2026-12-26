@@ -132,6 +132,7 @@ interface TrackEngine { fun loudness(file: File, edits: List<Edit>): Loudness? =
 // VolumeTool.kt. Main thread; reads through the window's engine
 data class VolumeState(val finding: Boolean, val sounds: List<FrameRange>, val volumes: List<Float>, val shared: Float?, val changedBy: Int, val notAllTheWay: Int,
     val unreadable: Boolean, val givenUp: Boolean,   // the file cannot be read; a take ended the search
+    val silent: Boolean,   // the selection has no volume: Even out is off, a change by hand is not
     val selected: Float?)   // the volume of the selection as one sound; null without a selection or a shared volume, or for silence
 internal class VolumeTool(window: ToolWindow, /* engine, scope, dispatchers as NoteSearch */) {
     fun open(); fun change(db: Int); fun evenOut(); fun evenOutAll(); fun undone(); fun close()

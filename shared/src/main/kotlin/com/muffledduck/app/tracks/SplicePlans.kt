@@ -12,7 +12,7 @@ private const val KEPT = 16
  */
 internal class SplicePlans {
     /** What a plan depends on: the sound and the tempo. [modified]: a name can be given to another file. */
-    private data class Key(
+    data class Key(
         val file: File,
         val modified: Long,
         val sampleRate: Int,
@@ -26,17 +26,18 @@ internal class SplicePlans {
     private val plans = LinkedHashMap<Key, DoubleArray>(KEPT, 0.75f, true)
     private val lock = Any()
 
-    fun of(part: MixPart): DoubleArray? {
-        val key = keyOf(part)
-        return synchronized(lock) { plans[key] }
-    }
+    fun of(part: MixPart): DoubleArray? = of(keyOf(part))
+
+    fun of(key: Key): DoubleArray? = synchronized(lock) { plans[key] }
 
     /** The more complete of this plan and the one that is kept stays. */
-    fun keep(part: MixPart, plan: DoubleArray) {
+    fun keep(part: MixPart, plan: DoubleArray) = keep(keyOf(part), plan)
+
+    /** As above. [key] is taken before the file is opened: the plan is of the sound that was there then. */
+    fun keep(key: Key, plan: DoubleArray) {
         if (plan.isEmpty() || !(plan[0] > 0)) {
             return
         }
-        val key = keyOf(part)
         synchronized(lock) {
             val kept = plans[key]
             if (kept == null || plan[0] > kept[0]) {
@@ -48,7 +49,7 @@ internal class SplicePlans {
         }
     }
 
-    private fun keyOf(part: MixPart) = Key(
+    fun keyOf(part: MixPart) = Key(
         part.file, part.file.lastModified(), part.sampleRate, part.recordedFrames, part.edits, part.tuning, part.tempo,
     )
 }

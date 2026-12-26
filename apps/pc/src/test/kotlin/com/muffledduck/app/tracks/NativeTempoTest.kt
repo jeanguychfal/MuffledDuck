@@ -17,6 +17,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -283,6 +284,35 @@ class NativeTempoTest {
         } while (step == MixStep.More)
         assertEquals(1_000, previous)
         writing.close()
+    }
+
+    /** A plan is filed under the sound that was there when its file was opened, not under one renamed over it. */
+    @Test
+    fun aPlanOfASoundThatWasReplacedWhileItWasPlannedIsNotUsedForTheNewOne() {
+        for (ahead in listOf(true, false)) {
+            val sound = recording("replaced $ahead", RATE, music(12 * RATE))
+            val part = part(sound, RATE, 12 * RATE, 9_000)
+            val planning = if (ahead) checkNotNull(engine.planning(part)) else null
+            val writing = if (ahead) null else engine.write(programOf(part), File(folder, "old"), false)!!
+            planning?.step()
+            writing?.step()
+            val other = recording("other $ahead", RATE, music(12 * RATE, level = 0.2).reversedArray()).file
+            other.setLastModified(sound.file.lastModified() - 60_000)
+            // Windows refuses to rename over an open file.
+            assumeTrue(other.renameTo(sound.file))
+            while (planning?.step() == false) {
+                // The file that is open is the old one still.
+            }
+            planning?.close()
+            writing?.close()
+
+            assertNull(plans.of(part))
+            val out = File(folder, "out")
+            write(programOf(part), out)
+            val direct = File(folder, "direct")
+            write(programOf(part), direct, NativeTrackEngine())
+            assertArrayEquals(direct.readBytes(), out.readBytes())
+        }
     }
 
     // ---- What is refused ----

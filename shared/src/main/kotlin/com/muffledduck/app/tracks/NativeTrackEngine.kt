@@ -35,6 +35,8 @@ class NativeTrackEngine internal constructor(private val plans: SplicePlans) : T
 
     override fun write(program: Program, target: File, durable: Boolean): MixWriting? {
         val parts = program.parts
+        // Before the files are opened; null for a sound that needs no plan.
+        val keys = parts.map { if (it.tempo == SAME_TEMPO) null else plans.keyOf(it) }
         val handle = nativeOpen(
             Array(parts.size) { parts[it].file.utf8Path() },
             IntArray(parts.size) { parts[it].sampleRate },
@@ -52,15 +54,16 @@ class NativeTrackEngine internal constructor(private val plans: SplicePlans) : T
             target.utf8Path(),
             durable,
             IntArray(parts.size) { parts[it].tempo },
-            Array(parts.size) { keptPlan(parts[it]) },
+            Array(parts.size) { index -> keys[index]?.let { plans.of(it) } },
         )
-        return if (handle != 0L) Writing(handle, parts) else null
+        return if (handle != 0L) Writing(handle, keys) else null
     }
 
     override fun planning(part: MixPart): Planning? {
         if (part.tempo == SAME_TEMPO) {
             return null
         }
+        val key = plans.keyOf(part)
         val handle = nativePlanOpen(
             part.file.utf8Path(),
             part.sampleRate,
@@ -71,15 +74,13 @@ class NativeTrackEngine internal constructor(private val plans: SplicePlans) : T
             part.tuning?.let { numbersOfNotes(it.map.notes) },
             part.tuning?.let { numbersOfMoves(it.moves) },
             part.tempo,
-            keptPlan(part),
+            plans.of(key),
         )
-        return if (handle != 0L) Ahead(handle, part) else null
+        return if (handle != 0L) Ahead(handle, key) else null
     }
 
-    private fun keptPlan(part: MixPart): DoubleArray? = if (part.tempo == SAME_TEMPO) null else plans.of(part)
-
     /** Once closed, it does nothing. */
-    private inner class Ahead(private var handle: Long, private val part: MixPart) : Planning {
+    private inner class Ahead(private var handle: Long, private val key: SplicePlans.Key) : Planning {
         override fun step(): Boolean? {
             if (handle == 0L) {
                 return null
@@ -88,7 +89,7 @@ class NativeTrackEngine internal constructor(private val plans: SplicePlans) : T
             if (code == PLAN_FAILED) {
                 return null
             }
-            nativePlanSplices(handle)?.let { plans.keep(part, it) }
+            nativePlanSplices(handle)?.let { plans.keep(key, it) }
             return code == PLAN_COMPLETE
         }
 
@@ -101,7 +102,8 @@ class NativeTrackEngine internal constructor(private val plans: SplicePlans) : T
     }
 
     /** Once closed, it does nothing. */
-    private inner class Writing(private var handle: Long, private val parts: List<MixPart>) : MixWriting {
+    private inner class Writing(private var handle: Long, private val keys: List<SplicePlans.Key?>) :
+        MixWriting {
         override var goneIndex = 0
             private set
 
@@ -130,14 +132,17 @@ class NativeTrackEngine internal constructor(private val plans: SplicePlans) : T
 
         override fun close() {
             if (handle != 0L) {
-                // What is planned serves the next writing, also after a failure or when this one is given up.
-                parts.forEachIndexed { i, part ->
-                    if (part.tempo != SAME_TEMPO) {
-                        nativeSplices(handle, i)?.let { plans.keep(part, it) }
+                try {
+                    // What is planned serves the next writing, also after a failure or when this one is given up.
+                    keys.forEachIndexed { i, key ->
+                        if (key != null) {
+                            nativeSplices(handle, i)?.let { plans.keep(key, it) }
+                        }
                     }
+                    closedAt = nativePermille(handle)
+                } finally {
+                    nativeClose(handle)
                 }
-                closedAt = nativePermille(handle)
-                nativeClose(handle)
                 handle = 0L
             }
         }

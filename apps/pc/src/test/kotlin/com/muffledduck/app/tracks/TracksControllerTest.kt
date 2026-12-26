@@ -4,11 +4,12 @@ import com.muffledduck.app.audio.AudioController
 import com.muffledduck.app.createRecordController
 import com.muffledduck.app.edit.EditKind
 import com.muffledduck.app.edit.FrameRange
+import com.muffledduck.app.fakes.FakeBeatEngine
 import com.muffledduck.app.fakes.FakeCallMonitor
 import com.muffledduck.app.fakes.FakeFilePlayer
 import com.muffledduck.app.fakes.FakeImportEngine
-import com.muffledduck.app.fakes.FakePitchEngine
 import com.muffledduck.app.fakes.FakePickedSound
+import com.muffledduck.app.fakes.FakePitchEngine
 import com.muffledduck.app.fakes.FakeRecorderEngine
 import com.muffledduck.app.fakes.FakeRecordingSharer
 import com.muffledduck.app.fakes.FakeToneEngine
@@ -30,6 +31,7 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
+import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -37,7 +39,6 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
-import org.junit.After
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -1693,6 +1694,124 @@ class TracksControllerTest {
 
     // Splices prepared ahead (ADR 0018)
 
+    private fun thread(): ExecutorService = Executors.newSingleThreadExecutor().also { threads.add(it) }
+
+    /**
+     * Real threads, no real wait. While [search] is in a step of a file, [then] must leave audio-control free: what
+     * is asked of it next is done before the step ends. A take must never wait for a search, nor ▶ nor an export.
+     */
+    private fun freeDuringAStep(beats: Boolean, then: () -> Unit) = duringAStepOfASearch(beats, waits = false, then)
+
+    /** With [waits], the opposite: what is asked of audio-control after [then] comes once the step has ended. */
+    private fun duringAStepOfASearch(beats: Boolean, waits: Boolean, then: () -> Unit, before: () -> Unit = {}) {
+        withProjects()
+        open()
+        before()
+        val inStep = CountDownLatch(1)
+        val mayEnd = CountDownLatch(1)
+        val hold = {
+            inStep.countDown()
+            assertTrue(mayEnd.await(10, TimeUnit.SECONDS))
+        }
+        var runningThread: Thread? = null
+        val audioThread = thread().also { it.submit { runningThread = Thread.currentThread() }.get() }
+        if (beats) {
+            beatEngine.onStep = { if (it == 0) hold() }
+            worker.to = thread().asCoroutineDispatcher()
+            control.to = audioThread.asCoroutineDispatcher()
+            tracks.openTempo()
+            run()
+        } else {
+            atTempo(9_000)
+            engine.onPlanStep = { hold() }
+            worker.to = thread().asCoroutineDispatcher()
+            control.to = audioThread.asCoroutineDispatcher()
+            pass(300)
+        }
+        assertTrue("the search is in a step", inStep.await(10, TimeUnit.SECONDS))
+        holdPosts = true
+        then()
+        run()
+        try {
+            val next = audioThread.submit {}
+            if (!waits) {
+                next.get(5, TimeUnit.SECONDS)
+                return
+            }
+            val end = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
+            while (runningThread!!.state != Thread.State.BLOCKED && !next.isDone && System.nanoTime() < end) {
+                Thread.yield()
+            }
+            assertFalse("it does not wait for the step", next.isDone)
+            mayEnd.countDown()
+            next.get(10, TimeUnit.SECONDS)
+        } finally {
+            mayEnd.countDown()
+        }
+    }
+
+    /** So that the file of the search can be replaced, on Windows too. */
+    @Test
+    fun aSaveWaitsForTheBeatSearchToLetGoOfItsFile() =
+        duringAStepOfASearch(beats = true, waits = true, then = { tracks.save() }) {
+            tracks.save()
+            run()
+            tracks.saveNamed("Jam")
+            run()
+            tracks.setMuted(checkNotNull(state.currentId), true)
+        }
+
+    /** So that the file of the search can be deleted, on Windows too. */
+    @Test
+    fun closingWaitsForTheBeatSearchToLetGoOfItsFile() =
+        duringAStepOfASearch(beats = true, waits = true, then = {
+            tracks.leave()
+            assertTrue(state.tracks.isEmpty())
+        })
+
+    @Test
+    fun aTakeDoesNotWaitForTheSplicesSearch() = freeDuringAStep(beats = false) { tracks.setBlocked(true) }
+
+    @Test
+    fun playDoesNotWaitForTheSplicesSearch() = freeDuringAStep(beats = false) { tracks.play() }
+
+    @Test
+    fun anExportDoesNotWaitForTheSplicesSearch() =
+        freeDuringAStep(beats = false) { tracks.export("Mix", false) }
+
+    @Test
+    fun aTakeDoesNotWaitForTheBeatSearch() = freeDuringAStep(beats = true) { tracks.setBlocked(true) }
+
+    @Test
+    fun playDoesNotWaitForTheBeatSearch() = freeDuringAStep(beats = true) { tracks.play() }
+
+    @Test
+    fun anExportDoesNotWaitForTheBeatSearch() = freeDuringAStep(beats = true) { tracks.export("Mix", false) }
+
+    @Test
+    fun withThisTrackOnlyWhatPlayWouldPlayIsPreparedAMutedTrackToo() {
+        val first = open()
+        val (second) = add(sax)
+        for (id in listOf(first, second)) {
+            tracks.choose(id)
+            atTempo(9_000)
+        }
+        tracks.setMuted(second, true)
+        tracks.setOnly(true)
+        tracks.choose(second)
+        engine.plannings.clear()
+        pass(1_000)
+        assertEquals(listOf(state.current!!.recording.file), prepared())
+
+        // ▶ would play the chosen one alone, at no tempo: nothing of the other.
+        tracks.openTempo()
+        tracks.setTempo(10_000)
+        tracks.closeTool()
+        engine.plannings.clear()
+        pass(1_000)
+        assertTrue(engine.plannings.isEmpty())
+    }
+
     /** A safety copy that is written where it is asked. */
     private class Direct : AbstractExecutorService() {
         override fun execute(command: Runnable) = command.run()
@@ -1716,6 +1835,7 @@ class TracksControllerTest {
     private val control = Switch(dispatcher)
     private val worker = Switch(dispatcher)
     private val pitch = FakePitchEngine()
+    private val beatEngine = FakeBeatEngine()
     private val threads = mutableListOf<ExecutorService>()
 
     @After
@@ -1732,6 +1852,7 @@ class TracksControllerTest {
             importDispatcher = worker, trackEngine = engine, pitchEngine = pitch,
             projectsFolder = File(folder, "Projects"),
             safetyFile = File(temporary.newFolder(), "unsaved.muffledduck"), safetyThread = Direct(),
+            beatEngine = beatEngine,
         )
         tracks = record.tracks
         record.start()

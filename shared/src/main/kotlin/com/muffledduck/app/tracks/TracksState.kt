@@ -128,6 +128,13 @@ data class TracksState(
     val finding: Int? = null,
     /** The search is that of a window just opened, which can be left: no step waits for it. */
     val searchingOpened: Boolean = false,
+    /** Of **Match**; null until the Tempo tool is first opened. */
+    val match: MatchState? = null,
+    /**
+     * The tracks whose tempo the user was the last to change: Match leaves them alone, but for the current one. Not
+     * saved: a project opens with every tempo other than 100% (ADR 0019).
+     */
+    val byHand: Set<Int> = emptySet(),
 ) {
     val current: Track? get() = tracks.firstOrNull { it.id == currentId }
 
@@ -139,7 +146,7 @@ data class TracksState(
 
     val ready: Boolean
         get() = tracks.isNotEmpty() && !blocked && !opening && !exporting && !saving && !busy && finding == null &&
-            question == null && naming == null && volume?.finding != true
+            question == null && naming == null && volume?.finding != true && match?.percent == null
 
     val canTrim: Boolean
         get() = canFade && selection != FrameRange(0, current?.numFrames ?: 0)

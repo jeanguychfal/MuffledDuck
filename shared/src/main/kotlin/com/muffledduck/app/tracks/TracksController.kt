@@ -32,7 +32,8 @@ private const val HIGHEST_DB = 12
  * window as a [ToolWindow] (ADR 0016). A command that the open tool does not go with closes it first, then does its work.
  * A take blocks the window ([setBlocked]): it keeps everything. [previewFile] holds what is heard; null: only a
  * recording itself can be played. [pitchEngine] finds the notes of a recording on [workDispatcher], once for each
- * file that is used; an outcome for a search given up is ignored. [log] takes one line for each failure, export and
+ * file that is used; an outcome for a search given up is ignored. [beatEngine] finds the beats, there too, and matches
+ * them. [log] takes one line for each failure, export and
  * search, never with a name or a path.
  * [names] gives the names of the recordings, [cancelImport] stops the import of the picker, and [onSaved] gets the
  * list with the exported recording.
@@ -53,23 +54,30 @@ class TracksController(
     private val onSaved: (List<Recording>) -> Unit,
     /** The files of the projects; null: there are none. */
     private val projects: ProjectFiles? = null,
+    beatEngine: BeatEngine = NoBeatEngine,
 ) {
     /** What was read of a recording; no shape: it cannot be read. */
     private class Reading(val recording: Recording, val shape: SoundShape?)
 
     /** The state of the window, whose every change [after] sees before the next line of the caller. */
-    private class Seen(first: TracksState, private val after: (TracksState) -> Unit) {
+    private class Seen(
+        first: TracksState,
+        /** What follows from a change, before it is shown: of the state before and the one asked. */
+        private val completed: (TracksState, TracksState) -> TracksState,
+        private val after: (TracksState) -> Unit,
+    ) {
         val flow = MutableStateFlow(first)
 
         var value: TracksState
             get() = flow.value
             set(next) {
-                flow.value = next
-                after(next)
+                val shown = completed(flow.value, next)
+                flow.value = shown
+                after(shown)
             }
     }
 
-    private val _state = Seen(TracksState(hasProjects = projects != null), ::prepare)
+    private val _state = Seen(TracksState(hasProjects = projects != null), ::completed, ::prepare)
     val state: StateFlow<TracksState> = _state.flow.asStateFlow()
 
     private val _cursor = MutableStateFlow(0L)
@@ -107,6 +115,8 @@ class TracksController(
     private val search = NoteSearch(pitchEngine, scope, workDispatcher, postToMain, log)
 
     private val splices = SpliceSearch(engine, scope, workDispatcher, engineDispatcher, log)
+
+    private val beats = BeatSearch(beatEngine, scope, workDispatcher, engineDispatcher, postToMain, log)
 
     /** The files whose notes could not be searched for a window opened from a file. */
     private val unsearchable = mutableSetOf<File>()
@@ -180,6 +190,10 @@ class TracksController(
             rewritten?.let { shapeEdits[it] = emptyList() }
             // The track as before the save: what is counted in its frames is not yet at the tempo of 1.
             val former = state.current
+            beats.moved(
+                copies.mapValues { it.value.file },
+                rewritten?.let { id -> next.tracks.find { it.id == id }?.recording?.file },
+            )
             // The sounds that are not opened have their copies' files too.
             state = next.copy(unopened = next.unopened + next.unopened.mapNotNull { copies[it]?.file })
             volumeTool.moved(copies)
@@ -232,8 +246,18 @@ class TracksController(
 
     private val tempoTool = TempoTool(toolWindow)
 
+    private val matchTool = MatchTool(toolWindow, beats)
+
     private val project =
         ProjectSession(projects, window, engine, history, scope, engineDispatcher, postToMain, log)
+
+    init {
+        beats.onSearched = {
+            matchTool.advance()
+            // The splices wait for the search: it may have ended without any change of the window.
+            prepare(_state.value)
+        }
+    }
 
     /**
      * Opens [recording]: as the only track with none open, or in place of one with nothing to lose. A recording that
@@ -241,7 +265,7 @@ class TracksController(
      */
     fun open(recording: Recording) {
         val s = _state.value
-        if (s.blocked || s.exporting || s.saving || s.busy || s.opening || s.finding != null) {
+        if (s.blocked || s.exporting || s.saving || s.busy || s.opening || s.finding != null || matching(s)) {
             return
         }
         closePicker()
@@ -278,10 +302,12 @@ class TracksController(
         ) {
             return
         }
+        // The window is left, not the tool: what Match waits for is given up, also if the user then stays.
+        matchTool.giveUp()
         if (s.tracks.isEmpty() || (!s.busy && nothingToLose())) {
             close()
         } else {
-            _state.value = s.copy(question = Question.Leave(project.name, Target.Close))
+            _state.value = _state.value.copy(question = Question.Leave(project.name, Target.Close))
         }
     }
 
@@ -340,7 +366,9 @@ class TracksController(
     fun openProject(name: String) {
         val s = _state.value
         val searching = s.finding != null && !s.searchingOpened
-        if (projects == null || s.blocked || s.exporting || s.saving || s.busy || s.opening || searching) {
+        if (projects == null || s.blocked || s.exporting || s.saving || s.busy || s.opening || searching ||
+            matching(s)
+        ) {
             return
         }
         closePicker()
@@ -777,6 +805,7 @@ class TracksController(
         endToolForEdit()
         _state.value = cleared(_state.value)
         tempoTool.open()
+        matchTool.opened()
         // Without the selection, the whole sound is heard.
         playChanged()
     }
@@ -799,6 +828,22 @@ class TracksController(
         val tempo = ready()?.current?.tempo ?: return
         // Bounded before it is added: any number can be asked.
         setTempo(tempo + by.coerceIn(-FASTEST_TEMPO, FASTEST_TEMPO), goesOn)
+    }
+
+    /**
+     * With the Tempo tool: puts the other tracks at the tempo and on the beats of the reference, but those set by hand,
+     * the current one excepted. In one step. Playback pauses, and the beats are waited for first; [closeTool] and a
+     * take give that up. See [TracksState.canMatch] and [MatchTool].
+     */
+    fun match() {
+        if (ready()?.tool == Tool.Tempo) {
+            matchTool.match()
+        }
+    }
+
+    /** With the Tempo tool: the track [id] is what [match] matches to. No tempo changes. */
+    fun setReference(id: Int) {
+        matchTool.setReference(id)
     }
 
     /** [db] more on the selection, with the Volume tool: minus, plus, and the end of a drag. */
@@ -835,7 +880,10 @@ class TracksController(
             }
             Tool.Autotune -> closeAutotune()
             Tool.Volume -> volumeTool.close()
-            Tool.Tempo -> tempoTool.close()
+            Tool.Tempo -> {
+                matchTool.giveUp()
+                tempoTool.close()
+            }
             null -> Unit
         }
     }
@@ -889,7 +937,7 @@ class TracksController(
             return
         }
         val tracks = s.tracks.map { if (it.id == track.id) it.copy(autotune = autotune.copy(on = on)) else it }
-        history.push(Step(s.tracks, track.id, s.selection, SwitchUse(track.id), project.sounds), tracks)
+        history.push(Step(s.tracks, track.id, s.selection, SwitchUse(track.id), project.sounds, s.byHand), tracks)
         publish(cleared(s).copy(tracks = tracks, undoable = !history.isEmpty))
         if (on) {
             searchAgain(track)
@@ -926,6 +974,7 @@ class TracksController(
         if (value) {
             pause()
             search.cancel()
+            matchTool.giveUp()
         }
         val s = _state.value
         if (value) {
@@ -951,31 +1000,42 @@ class TracksController(
 
     private fun ready(): TracksState? = _state.value.takeIf { it.ready }
 
+    private fun matching(s: TracksState): Boolean = s.match?.percent != null
+
+    /** Before [next] is shown: see [MatchTool.shown]. */
+    private fun completed(previous: TracksState, next: TracksState): TracksState = matchTool.shown(previous, next)
+
     /**
-     * After each change of [s]: while the window is idle, the splices of what is heard at a tempo are planned ahead;
-     * anything else gives that up. Before files are replaced or deleted, audio-control waits for the search to let go.
+     * After each change of [s]: while the window is idle, the beats are searched with the Tempo tool, then the splices
+     * of what is heard at a tempo are planned ahead; anything else gives that up. Before files are replaced or deleted,
+     * audio-control waits for both searches to let go.
      */
     private fun prepare(s: TracksState) {
         val idle = !s.blocked && !s.playing && !s.opening && !s.busy && !s.exporting && !s.saving &&
             s.finding == null && s.volume?.finding != true
-        splices.follow(if (idle) toPrepare(s) else null)
+        beats.follow(if (idle && s.tool == Tool.Tempo) matchTool.wanted(s) else emptyList())
+        splices.follow(if (idle && !beats.busy && !matching(s)) toPrepare(s) else null)
         // Not for a take, which needs that thread, nor for play and export, which only read.
         if (s.saving || s.tracks.isEmpty()) {
             splices.release()
+            beats.release()
         }
     }
 
-    /** What is heard at a tempo, the current track first; null: nothing. Not a sound that cannot be heard. */
+    /** What ▶ would play at a tempo, the current track first; null: nothing. Not a sound that cannot be heard. */
     private fun toPrepare(s: TracksState): Program? {
         val current = s.current ?: return null
-        val stretched = s.tracks
+        // With "This track only", the current one, muted or not.
+        val heard = if (s.only && s.tracks.size > 1) listOf(current) else s.tracks.filterNot { it.muted }
+        val stretched = heard
             .filter { it.tempo != SAME_TEMPO && it.recording.file !in s.unopened }
             // Without its notes it would be heard without its correction: play refuses it.
             .filterNot { it.autotune?.on == true && s.pitchMaps.of(it) == null }
         if (stretched.isEmpty()) {
             return null
         }
-        return programOf(stretched.sortedBy { it.id != current.id }, current, only = false, selection = null, s.pitchMaps)
+        val parts = stretched.sortedBy { it.id != current.id }.map { it.copy(muted = false) }
+        return programOf(parts, current, only = false, selection = null, s.pitchMaps)
     }
 
     private fun nothingToLose(): Boolean = project.nothingToLose()
@@ -1011,8 +1071,14 @@ class TracksController(
     /** Keeps the tracks of [s] for Undo, and gives [s] with [tracks]. [use]: see [Step]. */
     private fun step(s: TracksState, tracks: List<Track>, trackId: Int, use: Any? = null): TracksState {
         val selection = s.selection.takeIf { trackId == s.currentId }
-        history.push(Step(s.tracks, trackId, selection, use, project.sounds), tracks)
-        return cleared(s).copy(tracks = tracks, undoable = !history.isEmpty)
+        val gone = history.push(Step(s.tracks, trackId, selection, use, project.sounds, s.byHand), tracks)
+        // A tempo set by hand says so. A held button that went back to where it began has said nothing.
+        val byHand = when {
+            use !is TempoUse -> s.byHand
+            gone != null -> gone.byHand
+            else -> s.byHand + trackId
+        }
+        return cleared(s).copy(tracks = tracks, undoable = !history.isEmpty, byHand = byHand)
     }
 
     /** See [ToolWindow.change]. */
@@ -1261,6 +1327,7 @@ class TracksController(
             cancelImport()
         }
         search.cancel()
+        matchTool.close()
         unsearchable.clear()
         player.close()
         // It keeps the edits and the peaks of the sound it was opened on.
@@ -1461,9 +1528,12 @@ class TracksController(
         val current = step.tracks.find { it.id == step.trackId } ?: step.tracks.last()
         val whole = Placing.whole(step.tracks)
         // A change of length too: an edit, another tempo, or the sound of before *Save this sound* at a tempo.
-        val anEdit = s.tracks.find { it.id == current.id }?.let {
-            it.edits != current.edits || it.tempo != current.tempo || it.recordedFrames != current.recordedFrames
-        } == true
+        // A Match changes tracks that are not the current one, and may only move them: a whole view stays whole.
+        val anEdit = step.use is MatchUse || step.tracks.any { then ->
+            s.tracks.find { it.id == then.id }?.let {
+                it.edits != then.edits || it.tempo != then.tempo || it.recordedFrames != then.recordedFrames
+            } == true
+        }
         var view = if (anEdit) viewOf(s, whole) else Viewport.moveTo(s.view, s.view.first, whole)
         view = showing(view, current, whole)
         // With the Tempo tool there is no selection, also not that of a step.
@@ -1477,6 +1547,7 @@ class TracksController(
             cleared(s).copy(
                 tracks = step.tracks,
                 projectSounds = project.sounds,
+                byHand = step.byHand,
                 currentId = current.id,
                 selection = selection,
                 shapes = peaks,

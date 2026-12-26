@@ -118,12 +118,11 @@ class SoundFinderTest {
         assertEquals(2, two(25).size)
     }
 
-    /** A sound at 0 dB, and after a long silence the blocks of [click], relative to it. */
-    private fun clicked(vararg click: Double) = sounds(
+    /** A sound of [blocks] blocks at -10 dB alone in exact silence. */
+    private fun alone(vararg blocks: Double) = sounds(
         blocks {
-            add(100, 0.0)
             add(100)
-            for (level in click) {
+            for (level in blocks) {
                 add(1, level)
             }
             add(100)
@@ -131,44 +130,269 @@ class SoundFinderTest {
     )
 
     @Test
-    fun aRunUnder30MillisecondsIsDropped() {
-        // Over 2 blocks, of which the average only passes where both are in it: a run of 20 ms.
-        assertEquals(1, clicked(-32.0, -32.0).size)
-        // Loud enough for each alone: 40 ms.
-        assertEquals(2, clicked(-29.0, -29.0).size)
-        // One block alone is averaged over 3: 30 ms, which stay.
-        assertEquals(2, clicked(-29.0).size)
+    fun aRunOf4BlocksIsDroppedAndOneOf5Kept() {
+        // The average over 3 blocks makes a run 2 blocks longer than its sound.
+        assertEquals(0, alone(-10.0).size)
+        assertEquals(0, alone(-10.0, -10.0).size)
+        assertEquals(1, alone(-10.0, -10.0, -10.0).size)
+    }
+
+    @Test
+    fun aToneOf20MillisecondsOrMoreAloneIsFound() {
+        // Off the blocks, as a tone mostly is: half a block, one, half a block.
+        assertEquals(1, alone(-13.0, -10.0, -13.0).size)
+        // On the blocks, with what the filters ring into the next one.
+        assertEquals(1, alone(-10.0, -10.0, -40.0).size)
     }
 
     @Test
     fun shortRunsAreJoinedBeforeTheyAreDropped() {
         val found = sounds(
             blocks {
-                add(100, 0.0)
+                add(100, -10.0)
                 add(100)
-                add(2, -32.0)
+                add(1, -20.0)
                 add(10)
-                add(2, -32.0)
+                add(1, -20.0)
                 add(100)
             },
         )
         assertEquals(2, found.size)
     }
 
+    /** Two phrases, and in the middle of the pause between them the blocks of [click]. */
+    private fun clicked(vararg click: Double) = sounds(
+        blocks {
+            add(50)
+            add(100, -12.0)
+            add(40)
+            for (level in click) {
+                add(1, level)
+            }
+            add(40)
+            add(100, -18.0)
+            add(50)
+        },
+    )
+
     @Test
-    fun aClickInAPauseIsNoSoundWhenItIsWeakAndShort() {
-        val found = sounds(
+    fun aClickOf5MillisecondsOrLessInAPauseIsNoSound() {
+        for (level in listOf(-20.0, -10.0, 0.0)) {
+            // Half a block of sound: 3 dB less. Inside one block, or across two.
+            assertEquals("$level", 2, clicked(level - 3).size)
+            assertEquals("$level", 2, clicked(level - 6, level - 6).size)
+        }
+    }
+
+    @Test
+    fun aClickOf10To20MillisecondsMayBeASound() {
+        assertEquals(2, clicked(-10.0).size)
+        assertEquals(2, clicked(-13.0, -13.0).size)
+        assertEquals(3, clicked(-13.0, -10.0, -13.0).size)
+    }
+
+    // The noise: steps 2 and 4.
+
+    @Test
+    fun aSofterSoundBetweenExactSilencesIsNotTakenForTheNoise() {
+        fun two(soft: Double, noise: Double? = null) = sounds(
             blocks {
+                add(50, noise)
+                add(100, -12.0)
+                add(50, noise)
+                add(100, soft)
+                add(50, noise)
+            },
+        ).size
+        for (soft in listOf(-20.0, -28.0, -33.0, -36.0, -44.0)) {
+            assertEquals("$soft", 2, two(soft))
+        }
+        for (noise in listOf(-60.0, -75.0, -90.0)) {
+            assertEquals("noise $noise", 2, two(-36.0, noise))
+        }
+    }
+
+    @Test
+    fun threePhrasesInSilenceAreFound() {
+        for (last in listOf(100, 20)) {
+            val track = blocks {
                 add(50)
-                add(60, -10.0)
-                add(40)
-                add(2, -42.0)
-                add(40)
-                add(60, -10.0)
+                add(100, -10.0)
                 add(50)
+                add(100, -18.0)
+                add(50)
+                add(last, -33.0)
+                add(50)
+            }
+            assertEquals("$last", 3, sounds(track).size)
+        }
+    }
+
+    /** A take: two phrases in [noise], with [inside] blocks of exact silence in the pause between them. */
+    private fun Blocks.take(noise: Double, inside: Int = 0) {
+        add(50, noise)
+        add(100, -12.0)
+        add(30, noise)
+        add(inside)
+        add(30, noise)
+        add(100, -18.0)
+        add(50, noise)
+    }
+
+    @Test
+    fun twoPhrasesAreFoundInNoiseAlsoWithExactSilencesInTheTrack() {
+        for (noise in listOf(-40.0, -60.0, -85.0)) {
+            val plain = blocks { take(noise) }
+            val cut = blocks { take(noise, inside = 50) }
+            val three = blocks {
+                repeat(3) {
+                    take(noise, inside = 50)
+                    add(50)
+                }
+            }
+            val alone = blocks {
+                take(noise)
+                add(50)
+                add(100, noise)
+                add(50)
+                take(noise)
+            }
+            assertEquals("noise $noise", listOf(2, 2, 6, 4), listOf(plain, cut, three, alone).map { sounds(it).size })
+        }
+    }
+
+    @Test
+    fun theCopiesOfARepeatWithAGapAreFoundInNoise() {
+        for (noise in listOf(-40.0, -60.0, -85.0)) {
+            // Two phrases; a Repeat of a part with 0.1 s around what it has, with exact silence before each copy.
+            fun track(first: Double, second: Double, copies: Int, both: Boolean) = blocks {
+                val phrase: Blocks.(Double) -> Unit = {
+                    add(10, noise)
+                    add(100, it)
+                    add(10, noise)
+                }
+                add(40, noise)
+                phrase(first)
+                add(40, noise)
+                if (!both) {
+                    repeat(copies) {
+                        add(50)
+                        phrase(first)
+                    }
+                    add(40, noise)
+                }
+                phrase(second)
+                if (both) {
+                    repeat(copies) {
+                        add(50)
+                        phrase(first)
+                        add(40, noise)
+                        phrase(second)
+                    }
+                }
+                add(40, noise)
+            }
+            val found = listOf(
+                track(-12.0, -18.0, 4, both = false),
+                track(-12.0, -18.0, 3, both = true),
+                track(-26.0, -10.0, 3, both = false),
+            ).map { sounds(it).size }
+            assertEquals("noise $noise", listOf(6, 8, 5), found)
+        }
+    }
+
+    @Test
+    fun heldSoundsInExactSilenceAreAllFound() {
+        val random = Random(2000)
+        repeat(200) { run ->
+            val count = 3 + random.nextInt(4)
+            val track = blocks {
+                add(50)
+                repeat(count) {
+                    add(20 + random.nextInt(150), -35 + 25 * random.nextDouble())
+                    add(30 + random.nextInt(70))
+                }
+            }
+            assertEquals("run $run", count, sounds(track).size)
+        }
+    }
+
+    @Test
+    fun aSoundTellsTheNoiseWhenItIs20dBAboveItsQuietest() {
+        // The loud piece of 0.1 s sets the level, and is too short to tell anything of the noise.
+        fun found(top: Double) = sounds(
+            blocks {
+                add(100, -40.0)
+                add(100, top)
+                add(100, -40.0)
+                add(100)
+                add(10, -5.0)
+                add(100)
             },
         )
-        assertEquals(2, found.size)
+        assertEquals(listOf(range(97, 203), range(397, 413)), found(-19.9))
+        assertEquals(listOf(range(0, 303), range(397, 413)), found(-20.1))
+    }
+
+    @Test
+    fun theNoiseIsThatOfTheQuietestPieceIfASoundIsWithin3dBOfIt() {
+        fun found(noise: Double) = sounds(
+            blocks {
+                add(100, noise)
+                add(100, -10.0)
+                add(100, noise)
+                add(100)
+                add(100, -40.0)
+                add(100)
+            },
+        )
+        assertEquals(listOf(range(97, 203)), found(-37.1))
+        assertEquals(listOf(range(0, 303), range(397, 503)), found(-36.9))
+    }
+
+    @Test
+    fun aPieceUnder20BlocksSaysNothingAboutTheNoise() {
+        fun found(length: Int) = sounds(
+            blocks {
+                add(100, -36.0)
+                add(100, -10.0)
+                add(100, -36.0)
+                add(100)
+                add(length, -44.0)
+                add(100)
+            },
+        ).size
+        assertEquals(1, found(19))
+        assertEquals(2, found(20))
+    }
+
+    @Test
+    fun aShortToneIsFoundAloneAndInNoise() {
+        for (length in listOf(20, 100)) {
+            for (total in listOf(1_000, 12_000)) {
+                for (noise in listOf<Double?>(null, -46.0, -60.0)) {
+                    val track = blocks {
+                        add(total / 2, noise)
+                        add(length, -10.0)
+                        add(total / 2, noise)
+                    }
+                    assertEquals("$length in $total, $noise", 1, sounds(track).size)
+                }
+            }
+        }
+        val short = blocks {
+            add(500, -46.0)
+            add(5, -10.0)
+            add(500, -46.0)
+        }
+        assertEquals(listOf(range(497, 508)), sounds(short))
+        // In the loudest noise the whole track is the sound.
+        val drowned = blocks {
+            add(500, -28.0)
+            add(5, -10.0)
+            add(500, -28.0)
+        }
+        assertEquals(listOf(range(0, 1005)), sounds(drowned))
     }
 
     @Test
@@ -194,7 +418,7 @@ class SoundFinderTest {
             add(10, -41.0)
             add(100)
         }
-        assertEquals(3, sounds(track).size)
+        assertEquals(2, sounds(track).size)
     }
 
     @Test

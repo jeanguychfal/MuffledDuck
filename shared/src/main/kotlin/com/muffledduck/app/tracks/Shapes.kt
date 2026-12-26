@@ -65,7 +65,6 @@ internal object Shapes {
         return shape
     }
 
-
     /** What [peaks] of the sound of [track] are drawn times: its own scale, smaller if the loudest would not fit. */
     fun scale(track: Track, peaks: FloatArray): Float {
         var loudest = 0f

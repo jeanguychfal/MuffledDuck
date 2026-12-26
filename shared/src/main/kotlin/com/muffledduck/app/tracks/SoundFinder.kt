@@ -9,7 +9,8 @@ private const val SMOOTH_EACH_SIDE = 1
 private const val LOUD_RANK = 20
 private const val NOISE_WINDOW = 20
 private const val SHORTEST_PAUSE = 20
-private const val SHORTEST_RUN = 3
+private const val SHORTEST_RUN = 5
+private const val SHORTEST_PIECE = 20
 private const val MARGIN = 2
 private const val VOLUME_WINDOW = 40
 
@@ -22,6 +23,10 @@ private const val QUIETEST_SOUND = -55.0
 private const val OVER_THE_NOISE = 10.0
 private const val UNDER_THE_LEVEL = 35.0
 private const val NEAREST_THE_LEVEL = 10.0
+
+// A piece tells the noise if it holds a sound this far above its quietest, which is this near the quietest of all.
+private const val SOUND_OVER_PAUSE = 20.0
+private const val NEAR_THE_QUIETEST = 3.0
 
 /**
  * Where the sounds of a track are and how loud each is (ADR 0017), from the energies of [Loudness]. Pure functions. A
@@ -109,27 +114,46 @@ internal object SoundFinder {
             return null
         }
         val lowest = maxOf(loud - UNDER_THE_LEVEL, QUIETEST_SOUND)
-        val threshold = maxOf(noise(powers) + OVER_THE_NOISE, lowest)
+        val noise = noise(powers, smoothed) ?: return lowest
+        val threshold = maxOf(noise + OVER_THE_NOISE, lowest)
         // As loud as the sounds: there is no pause but silence.
         return if (threshold > loud - NEAREST_THE_LEVEL) lowest else threshold
     }
 
+    /** The quietest 0.2 s of a piece and its loudest block, in dB. */
+    private class Piece(val quietest: Double, val loudest: Double)
+
     /**
-     * The quietest 0.2 s, in dB. What has exact silence in it, or near it, says nothing about the noise: it is left
-     * out. Without any other stretch there is no noise.
+     * In dB. Null: there is no noise, only exact silence, or near it, between the sounds. Only a piece without such
+     * silence that holds both a sound and a pause can tell the noise, which is the quietest thing of the track.
      */
-    private fun noise(powers: FloatArray): Double {
-        val silence = power(SILENCE)
-        val heard = sums(DoubleArray(powers.size) { powers[it].toDouble() })
-        val silent = sums(DoubleArray(powers.size) { if (powers[it] < silence) 1.0 else 0.0 })
-        val length = minOf(NOISE_WINDOW, powers.size)
-        var quietest = Double.POSITIVE_INFINITY
-        for (first in 0..powers.size - length) {
-            if (silent[first + length] == silent[first]) {
-                quietest = minOf(quietest, (heard[first + length] - heard[first]) / length)
-            }
+    private fun noise(powers: FloatArray, smoothed: DoubleArray): Double? {
+        val pieces = pieces(powers, smoothed)
+        val quietest = pieces.minOfOrNull { it.quietest } ?: return null
+        val told = pieces.any {
+            it.loudest - it.quietest >= SOUND_OVER_PAUSE && it.quietest - quietest <= NEAR_THE_QUIETEST
         }
-        return if (quietest == Double.POSITIVE_INFINITY) Double.NEGATIVE_INFINITY else db(quietest)
+        return if (told) quietest else null
+    }
+
+    /** The longest stretches without exact silence, but those under 0.2 s. */
+    private fun pieces(powers: FloatArray, smoothed: DoubleArray): List<Piece> {
+        val silence = power(SILENCE)
+        val sums = sums(DoubleArray(powers.size) { powers[it].toDouble() })
+        val pieces = mutableListOf<Piece>()
+        var first = 0
+        for (end in 0..powers.size) {
+            if (end < powers.size && powers[end] >= silence) {
+                continue
+            }
+            if (end - first >= SHORTEST_PIECE) {
+                val quietest = (first..end - NOISE_WINDOW).minOf { (sums[it + NOISE_WINDOW] - sums[it]) / NOISE_WINDOW }
+                val loudest = (first until end).maxOf { smoothed[it] }
+                pieces.add(Piece(db(quietest), db(loudest)))
+            }
+            first = end + 1
+        }
+        return pieces
     }
 
     /** The blocks above [threshold]: close runs are one, and then the short ones are dropped. */

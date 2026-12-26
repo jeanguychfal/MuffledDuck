@@ -281,18 +281,23 @@ class MatchRowTest {
             assertEquals(10_300, sax.tempo)
             back()
             matched()
-            // A drag that holds the sax, which starts at 0:00, and takes it to the right: slower, from the matched tempo.
+            // A drag that holds the sax and takes it to the right: slower, from the matched tempo.
             val width = onNodeWithTag("waveform").fetchSemanticsNode().size.width.toFloat()
+            val view = state.view
+            val start = sax.start
+            // How far after the start of the sax a place across the view is, which has margins of 24 px.
+            fun into(x: Float): Float = view.first + (x - 24) / (width - 48) * (view.end - view.first) - start
+            val from = width * 0.5f
+            val to = width * 0.6f
             onNodeWithTag("waveform").performTouchInput {
-                down(Offset(width * 0.5f, centerY))
+                down(Offset(from, centerY))
                 moveTo(Offset(width * 0.55f, centerY))
-                moveTo(Offset(width * 0.6f, centerY))
+                moveTo(Offset(to, centerY))
                 up()
             }
             waitForIdle()
-            // Across the view, which has margins of 24 px, the moment held goes from one place to the other.
-            val expected = 10_420 * (width * 0.5f - 24) / (width * 0.6f - 24)
-            assertEquals(expected, sax.tempo.toFloat(), 30f)
+            val expected = 10_420 * into(from) / into(to)
+            assertEquals("width $width, view $view, start $start", expected, sax.tempo.toFloat(), 30f)
         }
     }
 

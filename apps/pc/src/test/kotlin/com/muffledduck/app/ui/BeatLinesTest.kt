@@ -333,9 +333,13 @@ class BeatLinesTest {
                 "in the lanes", lanes.columnsThatDiffer(image("lanes_line"), 0 until lanes.height), lanes.width,
                 state.view, listOf(held),
             )
-            // The line of the sax is under it at the release, on the guitar's.
-            val ours = from(0.0, 9.0).map { 2.5 + it * 10_000 / current.tempo }.filter { it <= 16 }
+            // The line of the sax is under it at the release, on the guitar's: all of them moved with the sound.
+            val ours = from(0.0, 9.0).map { 2.5 + it * 10_000 / current.tempo }
             assertTrue(ours.any { abs(it - held) < 0.001 })
+            tracks.closeTool()
+            waitForIdle()
+            val plain = image()
+            assertLines("sax", after.columnsThatDiffer(plain, plain.lower), plain.width, state.view, ours)
         }
     }
 

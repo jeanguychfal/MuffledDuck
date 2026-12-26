@@ -276,20 +276,23 @@ class NativeVolumeTest {
         val sound = recording(ODD_NAME, RATE, FloatArray(RATE))
         val bytes = sound.file.readBytes()
         val damaged = File(folder, "$ODD_NAME damaged.wav").apply { writeText("not a sound") }
+        // On Windows the message of the error cannot hold such a path, and another class is thrown.
+        val unread = listOf("WavError", "std::system_error")
+        val edited = listOf("std::invalid_argument")
         val refused = listOf(
-            File(folder, "$ODD_NAME missing.wav") to emptyList(),
-            damaged to emptyList(),
-            sound.file to listOf(volume(Gain(FrameRange(0, RATE + 1L), 100))),
-            sound.file to listOf(volume(Gain(FrameRange(-1, 100), 100))),
-            sound.file to listOf(volume(Gain(FrameRange(0, 100), 1_801))),
+            Triple(File(folder, "$ODD_NAME missing.wav"), emptyList<Edit>(), unread),
+            Triple(damaged, emptyList(), unread),
+            Triple(sound.file, listOf(volume(Gain(FrameRange(0, RATE + 1L), 100))), edited),
+            Triple(sound.file, listOf(volume(Gain(FrameRange(-1, 100), 100))), edited),
+            Triple(sound.file, listOf(volume(Gain(FrameRange(0, 100), 1_801))), edited),
         )
 
-        for ((file, edits) in refused) {
+        for ((file, edits, classes) in refused) {
             assertNull("$edits", engine.loudness(file, edits))
 
             val lines = log()
             assertEquals("$edits: $lines", 1, lines.size)
-            assertTrue(lines[0], lines[0].startsWith("error: loudness cannot be read: "))
+            assertTrue(lines[0], lines[0] in classes.map { "error: loudness cannot be read: $it" })
             assertTrue(lines[0], ODD_NAME !in lines[0] && temporary.root.path !in lines[0])
         }
         assertArrayEquals(bytes, sound.file.readBytes())

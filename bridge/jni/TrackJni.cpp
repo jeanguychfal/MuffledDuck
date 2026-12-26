@@ -1,4 +1,4 @@
-// JNI glue: NativeTrackEngine.kt <-> readTrack and MixWriter (the tracks). Keep it thin: no logic here.
+// JNI glue: NativeTrackEngine.kt <-> readTrack, readLoudness and MixWriter (the tracks). Keep it thin: no logic here.
 // Compiled into each app's JNI library, as JniBridge.cpp is.
 //
 // The message of a failure can hold a path, so only the class of an exception is logged.
@@ -24,7 +24,9 @@
 
 using muffledduck::bridge::logFailure;
 using muffledduck::bridge::MixWriter;
+using muffledduck::bridge::readLoudness;
 using muffledduck::bridge::readTrack;
+using muffledduck::bridge::TrackLoudness;
 using muffledduck::bridge::TrackShape;
 using muffledduck::bridge::jni::pathFromUtf8;
 namespace edit = muffledduck::edit;
@@ -50,8 +52,26 @@ jint failedStep(const char* errorClass, jint code) noexcept {
     return code;
 }
 
-/// For each edit: kind, first, end, count, then `count` numbers. 2 for Repeat (copies, every), 0 for the others.
-/// Nothing: numbers missing or left over, a negative one, an unknown kind or a count that is not that of the kind.
+/// The `count` / 3 gains of a Volume, from `at` on: first, end, hundredths of dB. Nothing: a negative frame. The
+/// library checks the rest, the gains in dB too: no whole number that is out of range comes back into it as a float.
+std::optional<std::vector<edit::Gain>> gainsFrom(JNIEnv* env, jlongArray numbers, jsize at, jsize count) {
+    std::vector<edit::Gain> gains(static_cast<std::size_t>(count / 3));
+    for (edit::Gain& gain : gains) {
+        jlong values[3] = {};
+        env->GetLongArrayRegion(numbers, at, 3, values);
+        at += 3;
+        if (values[0] < 0 || values[1] < 0) {
+            return std::nullopt;
+        }
+        gain = {{static_cast<std::uint64_t>(values[0]), static_cast<std::uint64_t>(values[1])},
+                static_cast<float>(values[2]) / 100.0f};
+    }
+    return gains;
+}
+
+/// For each edit: kind, first, end, count, then `count` numbers. 2 for Repeat (copies, every), 3 for each gain of a
+/// Volume, 0 for the others. Nothing: numbers missing or left over, a negative one but a gain, an unknown kind or a
+/// count that is not that of the kind.
 std::optional<std::vector<edit::Edit>> editsFrom(JNIEnv* env, jlongArray numbers) {
     const jsize count = env->GetArrayLength(numbers);
     std::vector<edit::Edit> edits;
@@ -63,26 +83,36 @@ std::optional<std::vector<edit::Edit>> editsFrom(JNIEnv* env, jlongArray numbers
         }
         env->GetLongArrayRegion(numbers, at, 4, head);
         at += 4;
-        if (head[0] < 0 || head[0] > static_cast<jlong>(edit::EditKind::Repeat) || head[1] < 0 || head[2] < 0) {
+        if (head[0] < 0 || head[0] > static_cast<jlong>(edit::EditKind::Volume) || head[1] < 0 || head[2] < 0 ||
+            head[3] < 0 || head[3] > count - at) {
             return std::nullopt;
         }
         edit::Edit next{static_cast<edit::EditKind>(head[0]),
                         {static_cast<std::uint64_t>(head[1]), static_cast<std::uint64_t>(head[2])}};
-        const bool repeat = next.kind == edit::EditKind::Repeat;
-        if (head[3] != (repeat ? 2 : 0) || count - at < head[3]) {
-            return std::nullopt;
-        }
-        if (repeat) {
+        const jsize own = static_cast<jsize>(head[3]);  // Not over what is left, so it fits.
+        if (next.kind == edit::EditKind::Volume) {
+            std::optional<std::vector<edit::Gain>> gains =
+                own % 3 == 0 ? gainsFrom(env, numbers, at, own) : std::nullopt;
+            if (!gains) {
+                return std::nullopt;
+            }
+            next.gains = std::move(*gains);
+        } else if (next.kind == edit::EditKind::Repeat) {
             jlong values[2] = {};
+            if (own != 2) {
+                return std::nullopt;
+            }
             env->GetLongArrayRegion(numbers, at, 2, values);
-            at += 2;
             if (values[0] < 0 || values[0] > std::numeric_limits<std::uint32_t>::max() || values[1] < 0) {
                 return std::nullopt;
             }
             next.copies = static_cast<std::uint32_t>(values[0]);
             next.every = static_cast<std::uint64_t>(values[1]);
+        } else if (own != 0) {
+            return std::nullopt;
         }
-        edits.push_back(next);
+        at += own;
+        edits.push_back(std::move(next));
     }
     return edits;
 }
@@ -196,22 +226,61 @@ std::vector<MixWriter::Sound> soundsFrom(JNIEnv* env, jobjectArray paths, jintAr
     return sounds;
 }
 
-/// Null for the Java side: refused.
-jfloatArray shapeOf(JNIEnv* env, jbyteArray path, jlongArray edits, jlongArray facts) {
-    const std::optional<std::vector<edit::Edit>> list = editsFrom(env, edits);
-    if (!list) {
+/// The edits of one sound that is read. Throws std::invalid_argument.
+std::vector<edit::Edit> readEditsFrom(JNIEnv* env, jlongArray numbers) {
+    std::optional<std::vector<edit::Edit>> edits = editsFrom(env, numbers);
+    if (!edits) {
         throw std::invalid_argument("edits refused");
     }
-    const TrackShape shape = readTrack(pathFromUtf8(env, path), *list);
+    return std::move(*edits);
+}
+
+/// Null: no memory for it in Java, which throws there.
+jfloatArray floatArrayOf(JNIEnv* env, const std::vector<float>& values) {
+    const jsize length = static_cast<jsize>(values.size());
+    jfloatArray array = env->NewFloatArray(length);
+    if (array != nullptr) {
+        env->SetFloatArrayRegion(array, 0, length, values.data());
+    }
+    return array;
+}
+
+/// Null for the Java side: refused.
+jfloatArray shapeOf(JNIEnv* env, jbyteArray path, jlongArray edits, jlongArray facts) {
+    const TrackShape shape = readTrack(pathFromUtf8(env, path), readEditsFrom(env, edits));
     const jlong values[4] = {static_cast<jlong>(shape.sampleRate), static_cast<jlong>(shape.recordedFrames),
                              static_cast<jlong>(shape.numFrames), static_cast<jlong>(shape.minFrames)};
     env->SetLongArrayRegion(facts, 0, 4, values);
-    const jsize length = static_cast<jsize>(shape.peaks.size());
-    jfloatArray peaks = env->NewFloatArray(length);
-    if (peaks != nullptr) {
-        env->SetFloatArrayRegion(peaks, 0, length, shape.peaks.data());
+    return floatArrayOf(env, shape.peaks);
+}
+
+jfloatArray loudnessPowersOf(JNIEnv* env, jbyteArray path, jlongArray edits, jintArray facts) {
+    if (env->GetArrayLength(facts) < 1) {
+        throw std::invalid_argument("no room for the rate");
     }
-    return peaks;
+    const TrackLoudness loudness = readLoudness(pathFromUtf8(env, path), readEditsFrom(env, edits));
+    const jint rate = static_cast<jint>(loudness.sampleRate);
+    env->SetIntArrayRegion(facts, 0, 1, &rate);
+    return floatArrayOf(env, loudness.powers);
+}
+
+/// `work()`, or null and one log line: no C++ exception may cross JNI.
+template <typename Work>
+jfloatArray readOrNull(const char* failure, Work&& work) noexcept {
+    try {
+        return work();
+    } catch (const std::invalid_argument&) {
+        logFailure(platform::log(), failure, "std::invalid_argument");
+    } catch (const io::WavError&) {
+        logFailure(platform::log(), failure, "WavError");
+    } catch (const std::system_error&) {
+        logFailure(platform::log(), failure, "std::system_error");
+    } catch (const std::bad_alloc&) {
+        logFailure(platform::log(), failure, "std::bad_alloc");
+    } catch (...) {
+        logFailure(platform::log(), failure, "unknown exception");
+    }
+    return nullptr;
 }
 
 }  // namespace
@@ -222,20 +291,14 @@ JNIEXPORT jfloatArray JNICALL Java_com_muffledduck_app_tracks_NativeTrackEngine_
                                                                                            jbyteArray path,
                                                                                            jlongArray edits,
                                                                                            jlongArray facts) {
-    try {
-        return shapeOf(env, path, edits, facts);
-    } catch (const std::invalid_argument&) {
-        logFailure(platform::log(), "track cannot be read", "std::invalid_argument");
-    } catch (const io::WavError&) {
-        logFailure(platform::log(), "track cannot be read", "WavError");
-    } catch (const std::system_error&) {
-        logFailure(platform::log(), "track cannot be read", "std::system_error");
-    } catch (const std::bad_alloc&) {
-        logFailure(platform::log(), "track cannot be read", "std::bad_alloc");
-    } catch (...) {
-        logFailure(platform::log(), "track cannot be read", "unknown exception");
-    }
-    return nullptr;
+    return readOrNull("track cannot be read", [&] { return shapeOf(env, path, edits, facts); });
+}
+
+JNIEXPORT jfloatArray JNICALL Java_com_muffledduck_app_tracks_NativeTrackEngine_nativeLoudness(JNIEnv* env, jclass,
+                                                                                               jbyteArray path,
+                                                                                               jlongArray edits,
+                                                                                               jintArray facts) {
+    return readOrNull("loudness cannot be read", [&] { return loudnessPowersOf(env, path, edits, facts); });
 }
 
 JNIEXPORT jlong JNICALL Java_com_muffledduck_app_tracks_NativeTrackEngine_nativeOpen(

@@ -108,6 +108,6 @@ Kept by the Production Manager. Status: `Waiting` · `Todo` · `Ready` · `In pr
 | [008-22](../adr/0016-sound-tools.md#tasks) | 008-sound-tools | Plans on 4 threads, only if eight tracks need more than 20 s | 008-19 | Waiting | |
 | [008-24](008-sound-tools/24-beat-bridge.md) | 008-sound-tools | The beats with the real library | 008-23 | Merged | `task/008-sound-tools-24` |
 | [008-25](008-sound-tools/25-match-tool.md) | 008-sound-tools | The Match tool | 008-24 | Merged | `task/008-sound-tools-25` |
-| [008-26](008-sound-tools/26-match-window.md) | 008-sound-tools | The window: Match | 008-25 | In review | `task/008-sound-tools-26` |
+| [008-26](008-sound-tools/26-match-window.md) | 008-sound-tools | The window: Match | 008-25 | In progress | `task/008-sound-tools-26` |
 | [008-27](008-sound-tools/27-beat-lines.md) | 008-sound-tools | The window: beat lines | 008-26 | In progress | `task/008-sound-tools-27` |
 | [008-28](008-sound-tools/28-match-both-apps.md) | 008-sound-tools | Automatic tempo complete in both apps | 008-27 | Waiting | `task/008-sound-tools-28` |

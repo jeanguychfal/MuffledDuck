@@ -63,7 +63,8 @@ public:
     /// for a plan that was refused. Throws std::out_of_range.
     [[nodiscard]] const tempo::SplicePlan& splices(std::size_t sound) const;
 
-    /// How far it is, 0 to 1000: splices to plan, which count nine times, and frames to write. Never goes back.
+    /// How far it is, 0 to 1000: the splices that were still to plan, which count nine times, and the frames to write,
+    /// twice as a mix that does not fit is written again. Never goes back; 1000 once done.
     [[nodiscard]] int permille() const noexcept { return m_permille; }
 
     /// After Done: 0, or by how many dB the mix was turned down.
@@ -79,6 +80,7 @@ private:
         std::uint64_t start = 0;      ///< As in Sound.
         std::uint64_t mixFrames = 0;  ///< Its length in the mix.
         std::uint32_t sampleRate = 0;
+        std::uint64_t known = 0;  ///< What was planned already when this writing began.
     };
 
     /// The file of `sound`, tuned and edited, at its own rate and tempo. Throws mix::SoundReadError with `index`.

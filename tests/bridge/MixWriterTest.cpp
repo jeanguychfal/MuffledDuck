@@ -1040,6 +1040,34 @@ TEST_F(MixWriterTest, HowFarItIsNeverGoesBackWhenTheMixIsTurnedDown) {
     EXPECT_EQ(previous, 1000);
 }
 
+/// The second writing of a mix that is turned down is counted: it does not stand at its end meanwhile.
+TEST_F(MixWriterTest, NoMoreThanAQuarterOfTheStepsStandNearTheEnd) {
+    for (const std::size_t count : {std::size_t{1}, std::size_t{8}}) {
+        for (const float levelDb : {-30.0f, 12.0f}) {
+            for (const bool planned : {false, true}) {
+                SCOPED_TRACE(std::to_string(count) + " at " + std::to_string(levelDb) + (planned ? ", planned" : ""));
+                Sound only = sound("a.wav", music(12 * kRate), 0, levelDb);
+                only.tempo = 9700;
+                if (planned) {
+                    only.splices = planOf(floatsOf(music(12 * kRate)), 9700);
+                }
+                MixWriter writer = writerOf(std::vector<Sound>(count, only));
+                std::vector<int> seen;
+                Step step = Step::More;
+                while (step == Step::More) {
+                    step = writer.step();
+                    seen.push_back(writer.permille());
+                }
+                EXPECT_EQ(writer.turnedDownDb() > 0.0f, levelDb > 0.0f);
+                EXPECT_TRUE(std::is_sorted(seen.begin(), seen.end()));
+                EXPECT_EQ(seen.back(), 1000);
+                const auto near = std::count_if(seen.begin(), seen.end(), [](int value) { return value >= 990; });
+                EXPECT_LE(static_cast<std::size_t>(near), seen.size() / 4) << seen.size();
+            }
+        }
+    }
+}
+
 TEST_F(MixWriterTest, ASoundThatIsNotHeardInTheRangeIsNotPlanned) {
     Sound before = sound("a.wav", music(2 * kRate));
     before.tempo = kSlower;

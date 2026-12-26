@@ -135,7 +135,8 @@ void MixWriter::open() {
             source = std::make_unique<mix::ResampledSource>(std::move(source), sound.sampleRate, m_sampleRate);
         }
         if (atItsTempo != nullptr) {
-            allStretched.push_back({index, atItsTempo, sound.start, source->numFrames(), sound.sampleRate});
+            allStretched.push_back({index, atItsTempo, sound.start, source->numFrames(), sound.sampleRate,
+                                    atItsTempo->splices().until});
         }
         sources.push_back({std::move(source), sound.start, core::dbToGain(sound.levelDb)});
     }
@@ -188,12 +189,19 @@ bool MixWriter::planBefore(std::uint64_t end) {
 }
 
 void MixWriter::countProgress() noexcept {
-    std::uint64_t all = m_range.end - m_range.first;
+    const std::uint64_t length = m_range.end - m_range.first;
+    // Two passes: whether the mix fits is known late. Without the second one, it jumps to the end.
+    std::uint64_t all = 2 * length;
     std::uint64_t done = m_position - m_range.first;
+    if (m_pass == Pass::TurnedDown) {
+        done += length;
+    }
+    // Only what was still to plan: with what was known, a plan at its end would be most of the way at once.
     for (const Stretched& stretched : m_stretched) {
         const std::uint64_t frames = needed(stretched, m_range.end);
-        all += kPlanWeight * frames;
-        done += kPlanWeight * std::min(stretched.source->splices().until, frames);
+        const std::uint64_t known = std::min(stretched.known, frames);
+        all += kPlanWeight * (frames - known);
+        done += kPlanWeight * (std::clamp(stretched.source->splices().until, known, frames) - known);
     }
     // 1000 is for Done: a mix that is turned down is written again.
     m_permille = std::max(m_permille, static_cast<int>(std::min<std::uint64_t>(done * 1000 / all, 999)));

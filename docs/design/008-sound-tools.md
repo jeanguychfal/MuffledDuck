@@ -351,7 +351,7 @@ No permission is needed. The second line shows the first that applies: a take; o
 | One sound only: music without a pause, or loud steady noise, which the app cannot tell from a held note | "One sound, without a pause…", **Even out all** disabled | The same |
 | Sounds too quiet to go all the way | "2 sounds could not be brought all the way." | Tap again, or go on by hand |
 | No room for one copy | "No room…", 0 copies, no step | Trim, or move the track earlier |
-| Error: the file cannot be read | "*name* can no longer be read. Remove it." The track is unchanged | As in 005 |
+| Error: the file cannot be read | "*name* can no longer be read. Remove it." The track is unchanged. With **Volume** open, the second line keeps this message and only **Done** is enabled | As in 005 |
 | A take starts | "Stop recording to edit." The tool stays, disabled; a search for sounds or beats is given up | Stop, go on |
 | Permission refused | None is needed | |
 | Interrupted (call, app in background) | Playback pauses, everything is kept | Everything on return |

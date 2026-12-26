@@ -33,6 +33,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.runDesktopComposeUiTest
 import androidx.compose.ui.unit.dp
 import com.muffledduck.app.edit.FrameRange
+import com.muffledduck.app.tracks.FASTEST_TEMPO
 import com.muffledduck.app.record.Recording
 import com.muffledduck.app.tracks.TICKS_PER_SECOND
 import com.muffledduck.app.tracks.Tool
@@ -261,6 +262,8 @@ class TempoPanelTest {
         val state = TracksState(
             tracks = listOf(track), currentId = 1, tool = Tool.Tempo,
             view = FrameRange(0, 4 * SECOND), unopened = setOf(track.recording.file),
+            // It has a shape: only that it did not open keeps the tempo from it.
+            shapes = mapOf(1 to FloatArray(0)),
         )
         var held = false
         val window = TracksApp()
@@ -521,6 +524,60 @@ class TempoPanelTest {
             waitForIdle()
             assertTrue(state.whole > before)
             assertEquals(FrameRange(0, state.whole), state.view)
+        }
+    }
+
+    // A view never goes past the time line: after the release a zoomed one moves only by the least that keeps it in.
+    @Test
+    fun atTheReleaseAZoomedViewNearTheEndStaysInsideTheTimeLine() = onTheWindow { ui ->
+        with(ui) {
+            tracks.openTempo()
+            tracks.show(FrameRange(5 * SECOND, 10 * SECOND))
+            waitForIdle()
+            drag(this, 8, 7)
+            // 8 s in 7: the track of 10 s now lasts 8.75 s.
+            assertEquals(11_429, current.tempo)
+            assertEquals(8.75, state.whole.toDouble() / SECOND, 0.01)
+            assertEquals(FrameRange(state.whole - 5 * SECOND, state.whole), state.view)
+        }
+    }
+
+    @Test
+    fun atTheReleaseAZoomedViewWithRoomDoesNotMove() = onTheWindow { ui ->
+        with(ui) {
+            tracks.openTempo()
+            tracks.show(FrameRange(SECOND, 5 * SECOND))
+            waitForIdle()
+            drag(this, 4, 2)
+            assertEquals(FASTEST_TEMPO, current.tempo)
+            assertEquals(FrameRange(SECOND, 5 * SECOND), state.view)
+        }
+    }
+
+    @Test
+    fun aDragOutAndBackToItsStartIsNoStepOfUndo() = onTwoTracks { ui ->
+        with(ui) {
+            val sax = state.tracks[1]
+            drag(this, 6, 7, then = {
+                moveTo(Offset(positionIn(this, 6), height / 2f))
+                up()
+            })
+            assertEquals(10_000, current.tempo)
+            // The last step is still the one before the drag: the sax was moved.
+            click("tracks_undo")
+            assertNotEquals(sax.start, state.tracks[1].start)
+        }
+    }
+
+    @Test
+    fun inAZoomedAndScrolledViewWhatWasHeldIsUnderTheFinger() = onTwoTracks { ui ->
+        with(ui) {
+            tracks.show(FrameRange(4 * SECOND, 12 * SECOND))
+            waitForIdle()
+            // 4 s of the track in 5 s.
+            drag(this, 6, 7)
+            assertEquals(8_000, current.tempo)
+            assertEquals(FrameRange(4 * SECOND, 12 * SECOND), state.view)
         }
     }
 

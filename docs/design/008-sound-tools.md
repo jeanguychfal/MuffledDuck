@@ -410,6 +410,7 @@ No permission is needed. The second line shows the first that applies: a take; o
 - **AC27** (Test)**:** At 70, 90, 95, 105, 110 and 150%, a steady note of 55 Hz or more keeps its pitch within 5 cents. At 100%, the samples are those of the track without a tempo.
 - **AC28** (Test)**:** Clicks placed regularly over 2 minutes are each within 0.02 second of their expected time: nothing drifts.
 - **AC29** (Test)**:** A dragged moment is under the finger at the release, within 1 dp or the rounding to 0.01%, unless a limit is met. The drag selects nothing. In the list, a drag still moves the track; that and **Undo** leave the tool open.
+  - A view never goes past the time line. So after the release a zoomed view moves only by the least that keeps it inside, with its zoom kept; when there is room, it does not move (decision of the PM, task 008-18).
 - **AC30** (Test)**:** The slider, **−** **+** and the typed forms give the values described. An unreadable one shows its message and changes nothing.
 - **AC31** (Test)**:** *Trim*, *Cut*, fades, *Repeat*, volumes and autotune give the same samples whether made before or after the tempo, where the same frames of the sound are selected.
 - **AC32** (Test)**:** The waveform, the selection, the notes, the cursor and what is heard agree within 0.02 second of heard time from 90 to 110%, and 0.05 beyond.

@@ -437,7 +437,7 @@ jobs:
       matrix:
         include:
           - { name: tracks screens, tests: tracks }
-          - { name: other screens, tests: ui }
+          - { name: whole app and other screens, tests: ui }
           - { name: the rest, tests: others }
     steps:
       - uses: actions/checkout@v5

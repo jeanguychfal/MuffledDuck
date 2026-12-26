@@ -108,7 +108,7 @@ Between splices: a copy. Within `fade`, centered on `at`, `v = (i + 0.5) / fade`
 |---|---|
 | **When** | 0.3 s after the last change of the window, if it is **idle**: no take, playback, preparation, export, save or opening. So after a tempo is released, and after a project has opened and its notes are found |
 | **What** | The tracks that are heard (not muted) with a tempo other than 100%, the chosen one first, if their plan is not complete |
-| **It gives way** | Anything that ends the idle state gives it up: a take, **▶**, an export, a save, closing. It stops at the end of its step of 5 s of sound (15 ms here, 0.15 s assumed on a phone), and nothing waits for it. It starts again when the window is idle |
+| **It gives way** | Anything that ends the idle state gives it up: a take, **▶**, an export, a save, closing. It stops at the end of its step of 5 s of sound (15 ms here, 0.15 s assumed on a phone). A take, **▶** and an export do not wait for it. **After a save is asked or the window is emptied**, `audio-control` waits for that one step before it touches a file: on Windows a file that is held cannot be replaced or deleted. A take asked in that moment starts up to one step later, and shows **Starting** meanwhile. It starts again when the window is idle |
 | **▶ meanwhile** | Each step puts the plan so far in `SplicePlans`. **▶** goes on from there: at most one step is done twice |
 | **Out of date** | Another tempo, edit or autotune is another key: the work is given up and what was done is lost, at most the plan of one track |
 | **Cost** | The work that **▶** would do, earlier: 0.2 to 0.4 s of one core here for 2 minutes, 2 to 4 s assumed on a phone, for each tempo released and left for 0.3 s. **The real waste:** a project opened and never played, once, 15 to 30 s of one core for eight stretched tracks |
@@ -180,7 +180,10 @@ interface TrackEngine { fun planning(part: MixPart): Planning? }              //
 interface Planning { fun step(): Boolean?; fun close() }                      // true: complete; null: failed. Each step fills SplicePlans
 internal class SplicePlans { fun of(part: MixPart): DoubleArray?; fun keep(part: MixPart, plan: DoubleArray) }   // any thread. The more complete one stays
 // SpliceSearch.kt. Main thread; works on workDispatcher
-internal class SpliceSearch(/* as NoteSearch */) { fun follow(idle: Program?) }   // null: give up. The same program again: nothing
+internal class SpliceSearch(/* as NoteSearch, with engineDispatcher in place of postToMain */) {
+    fun follow(idle: Program?)                                                // null: give up. The same program again: nothing
+    fun release()                                                             // what is asked of engineDispatcher from now on finds no file held
+}
 // TracksState: preparing: Int? = null                                        // percent, from 1 s after ▶ until the sound starts
 data class MixPart(/* last */ val tempo: Int = 10_000)                        // a track alone plays its own file only at 10 000
 // TimeLine.kt

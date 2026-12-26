@@ -185,6 +185,34 @@ class TracksControllerTest {
         assertFalse(state.canUndo)
     }
 
+    // A second finger scrolls or zooms while the first holds the view (008-18).
+    @Test
+    fun aViewMovedWhileItIsHeldStaysAtTheRelease() {
+        open()
+        show(0, 4)
+        play()
+        tracks.holdView(true)
+        show(6, 10)
+        tracks.holdView(false)
+        assertEquals(view(6, 10), state.view)
+        player.positionMs = 1_000
+        pass(33)
+        assertEquals("as after any scroll", view(6, 10), state.view)
+    }
+
+    @Test
+    fun followingGoesOnAfterADragThatIsGivenUp() {
+        open()
+        show(0, 4)
+        play()
+        tracks.holdView(true)
+        player.positionMs = 5_000
+        pass(33)
+        assertEquals(view(0, 4), state.view)
+        tracks.holdView(false)
+        assertEquals(view(4, 8), state.view)
+    }
+
     @Test
     fun withoutASearchAutotuneSaysThatTheSoundCannotBeRead() {
         open()

@@ -62,8 +62,10 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import com.muffledduck.app.edit.FrameRange
 import com.muffledduck.app.tracks.Placing
+import com.muffledduck.app.tracks.SAME_TEMPO
 import com.muffledduck.app.tracks.Shapes
 import com.muffledduck.app.tracks.TICKS_PER_SECOND
+import com.muffledduck.app.tracks.Tempos
 import com.muffledduck.app.tracks.TimeLine
 import com.muffledduck.app.tracks.Track
 import com.muffledduck.app.tracks.TracksState
@@ -127,7 +129,8 @@ private class Touches {
  * scrolls up and down, and to the current lane when another track is current or the current one is changed, as by Undo,
  * once no finger is on the lanes. A drag sideways moves a track: its start is held here until the release, when [onMove] gets it. [onDragged] gets what to show meanwhile, and null when the drag ends. A
  * screen reader moves a track by 1 s with [onNudge]. Times are ticks. [onColumns] is called each time the columns of a
- * shape are computed.
+ * shape are computed. While the end of a track is dragged in the large view, [held] is the time of what is held, where
+ * a dotted line crosses the lanes, and [settled] are the tracks as they are, not as previewed.
  */
 @Composable
 internal fun TrackLanes(
@@ -139,6 +142,8 @@ internal fun TrackLanes(
     onDragged: (Long?) -> Unit,
     modifier: Modifier = Modifier,
     onColumns: () -> Unit = {},
+    held: Long? = null,
+    settled: List<Track> = state.tracks,
 ) {
     var drag by remember { mutableStateOf<LaneDrag?>(null) }
     val touches = remember { Touches() }
@@ -194,6 +199,7 @@ internal fun TrackLanes(
                         DisposableEffect(Unit) { onDispose { end(track.id) } }
                         Lane(
                             track = track,
+                            settled = settled.firstOrNull { it.id == track.id } ?: track,
                             peaks = state.shapes[track.id] ?: NO_PEAKS,
                             view = state.view,
                             start = drag?.takeIf { it.id == track.id }?.start ?: track.start,
@@ -231,6 +237,10 @@ internal fun TrackLanes(
                 }
             }
             CursorLine(cursor, state.view, Modifier.matchParentSize())
+            if (held != null) {
+                val color = MaterialTheme.colorScheme.onSurface
+                Spacer(Modifier.matchParentSize().drawBehind { drawHeld(state.view, held, color) })
+            }
         }
     }
 }
@@ -240,6 +250,7 @@ internal fun TrackLanes(
 @Composable
 private fun Lane(
     track: Track,
+    settled: Track,
     peaks: FloatArray,
     view: FrameRange,
     start: Long,
@@ -258,9 +269,11 @@ private fun Lane(
         Phrases.mixLane, track.recording.name, TimeLine.text(start), TimeLine.text(track.end - track.start),
     )
     val tuned = track.autotune?.on == true
+    val tempo = if (track.tempo != SAME_TEMPO) phrase(Phrases.tempoInLane, Tempos.text(track.tempo)) else null
     val label = listOfNotNull(
         spoken,
         if (tuned) phrase(Phrases.autotuneInLane) else null,
+        tempo,
         if (track.muted) phrase(Phrases.mixMuted) else null,
     ).joinToString(", ")
     val latest = Placing.placed(track, TimeLine.LONGEST)
@@ -270,7 +283,8 @@ private fun Lane(
         Modifier
     }
     val requester = remember { BringIntoViewRequester() }
-    LaunchedEffect(selected, track) {
+    // Not for a preview: the list would scroll away from the track that a beat is being put under.
+    LaunchedEffect(selected, settled) {
         if (selected) {
             snapshotFlow { touches.count }.first { it == 0 }
             // A track just added is not laid out yet.
@@ -372,6 +386,9 @@ private fun Lane(
                 )
                 if (tuned) {
                     Text(phrase(Phrases.mixMutedAfterName, phrase(Phrases.autotuneInLane)), style = style, color = color)
+                }
+                if (tempo != null) {
+                    Text(phrase(Phrases.mixMutedAfterName, tempo), style = style, color = color)
                 }
                 if (track.muted) {
                     Text(phrase(Phrases.mixMutedAfterName, phrase(Phrases.mixMuted)), style = style, color = color)

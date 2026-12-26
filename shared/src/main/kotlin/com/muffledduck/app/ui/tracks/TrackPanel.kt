@@ -91,7 +91,7 @@ private val LEVELS = -30f..12f
  * cases, so that nothing jumps. In [landscape] it is a column that also holds the name and This track only. [dragged] is
  * where a dragged track is shown. [a4Hz] is the tuning of the settings, and [onKey] asks for the key of the autotune.
  * [chosen]: the notes chosen on the large view, while they can be. [onTypeEvery] asks for One every of the Repeat
- * tool.
+ * tool, and [onTypeTempo] for the tempo.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -105,6 +105,7 @@ internal fun TrackPanel(
     onKey: () -> Unit,
     chosen: ChosenNotes? = null,
     onTypeEvery: () -> Unit = {},
+    onTypeTempo: () -> Unit = {},
 ) {
     val track = state.current ?: return
     val start = dragged ?: track.start
@@ -132,6 +133,10 @@ internal fun TrackPanel(
                 RepeatColumn(tracks, state, track, repeat, onTypeEvery)
             } else if (volume != null) {
                 VolumeColumn(tracks, state, volume)
+            } else if (state.tool == Tool.Tempo) {
+                key(track.id) {
+                    TempoColumn(tracks, state, track, onTypeTempo)
+                }
             } else if (selecting) {
                 Edits(tracks, state)
                 Unselect(tracks, state)
@@ -181,6 +186,11 @@ internal fun TrackPanel(
             AutotuneRows(tracks, state, track, a4Hz, onKey)
         }
     }
+    val stretching = @Composable {
+        key(track.id) {
+            TempoRows(tracks, state, track, onTypeTempo)
+        }
+    }
     // Also measured while the Repeat tool is not open, with values as long as usual ones.
     val repeating = @Composable {
         val twoSeconds = 2L * track.sampleRate
@@ -201,6 +211,8 @@ internal fun TrackPanel(
         repeating
     } else if (volume != null) {
         if (selecting) changing else choosing
+    } else if (state.tool == Tool.Tempo) {
+        stretching
     } else if (selecting) {
         editing
     } else {
@@ -208,7 +220,8 @@ internal fun TrackPanel(
     }
     AsTallAsAll(
         shown = shown,
-        others = listOf(placing, editing, tuning, correcting, repeating, choosing, changing).filter { it !== shown },
+        others = listOf(placing, editing, tuning, correcting, repeating, choosing, changing, stretching)
+            .filter { it !== shown },
         modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp).testTag("tracks_panel"),
     )
 }
@@ -457,19 +470,23 @@ private fun repeating(enabled: Boolean, onStep: (goesOn: Boolean) -> Unit): Repe
     val step by rememberUpdatedState(onStep)
     // The release of a button that has repeated is not one more step.
     var repeated by remember { mutableStateOf(false) }
+    // The click of a release comes before the loop below is stopped, at the next recomposition: it says so here.
+    var released by remember { mutableStateOf(false) }
     LaunchedEffect(pressed, enabled) {
         if (!pressed || !enabled) {
             repeated = false
             return@LaunchedEffect
         }
+        released = false
         delay(REPEAT_DELAY_MS)
-        while (true) {
+        while (!released) {
             step(repeated)
             repeated = true
             delay(REPEAT_PERIOD_MS)
         }
     }
     return Repeating(interactions) {
+        released = true
         if (!repeated) {
             step(false)
         }

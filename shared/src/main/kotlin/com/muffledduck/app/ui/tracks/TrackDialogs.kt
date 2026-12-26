@@ -35,13 +35,16 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import com.muffledduck.app.record.NameProblem
 import com.muffledduck.app.record.RecordingNames
 import com.muffledduck.app.tracks.Answer
 import com.muffledduck.app.tracks.Question
+import com.muffledduck.app.tracks.Tempos
 import com.muffledduck.app.tracks.TimeLine
+import com.muffledduck.app.tracks.Tool
 import com.muffledduck.app.tracks.TracksController
 import com.muffledduck.app.tracks.TracksState
 import com.muffledduck.app.tracks.ticks
@@ -140,7 +143,7 @@ internal fun TypedTimeDialog(tracks: TracksController, state: TracksState, id: I
         LaunchedEffect(Unit) { onDismiss() }
         return
     }
-    TypedTime(Phrases.mixStart, "time", runOf(tracks), track.start, { tracks.moveTo(id, it) }, onDismiss)
+    TypedTime(Phrases.mixStart, runOf(tracks), "time", track.start, { tracks.moveTo(id, it) }, onDismiss)
 }
 
 /** One every of the Repeat tool, typed. */
@@ -152,30 +155,64 @@ internal fun TypedEveryDialog(tracks: TracksController, state: TracksState, onDi
         LaunchedEffect(Unit) { onDismiss() }
         return
     }
-    TypedTime(Phrases.repeatEvery, "every", runOf(tracks), track.ticks(repeat.every), tracks::setEvery, onDismiss)
+    TypedTime(Phrases.repeatEvery, runOf(tracks), "every", track.ticks(repeat.every), tracks::setEvery, onDismiss)
 }
 
-/**
- * A time, typed. It closes when one is understood; until then nothing changes. Confirmed as it was shown, it only
- * closes: the time shown is rounded. [kind] keeps apart what is saved of each dialog in one [run].
- */
+/** The tempo of the current track, typed. */
+@Composable
+internal fun TypedTempoDialog(tracks: TracksController, state: TracksState, onDismiss: () -> Unit) {
+    val track = state.current
+    if (track == null || state.tool != Tool.Tempo || state.blocked) {
+        LaunchedEffect(Unit) { onDismiss() }
+        return
+    }
+    Typed(
+        Phrases.toolsTempo, "tracks", runOf(tracks), "tempo", { Tempos.text(track.tempo) }, Tempos::parsed,
+        Phrases.tempoType, { tracks.setTempo(it) }, onDismiss, KeyboardType.Decimal,
+    )
+}
+
+/** A time, typed. */
 @Composable
 private fun TypedTime(
     title: Phrase,
-    kind: String,
     run: Long,
+    kind: String,
     ticks: Long,
     onTyped: (Long) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val shown = rememberSaveable(key = "tracks_shown_${kind}_$run") { TimeLine.text(ticks) }
-    var typed by rememberSaveable(stateSaver = TextFieldValue.Saver, key = "tracks_typed_${kind}_$run") {
-        val time = shown
-        mutableStateOf(TextFieldValue(time, TextRange(0, time.length)))
+    Typed(
+        title, kind, run, "time", { TimeLine.text(ticks) }, TimeLine::parsed, Phrases.tracksTypeTime, onTyped, onDismiss,
+    )
+}
+
+/**
+ * A value, typed. It closes when one is understood; until then nothing changes, and [problem] is said. Confirmed as it
+ * was shown, it only closes: what is shown is rounded. [kind] keeps apart what is saved of each dialog in one [run],
+ * and [tag] begins the tags of its parts.
+ */
+@Composable
+private fun <T : Any> Typed(
+    title: Phrase,
+    kind: String,
+    run: Long,
+    tag: String,
+    initial: () -> String,
+    parse: (String) -> T?,
+    problem: Phrase,
+    onTyped: (T) -> Unit,
+    onDismiss: () -> Unit,
+    keyboard: KeyboardType = KeyboardType.Text,
+) {
+    val shown = rememberSaveable(key = "tracks_shown_${kind}_${tag}_$run") { initial() }
+    var typed by rememberSaveable(stateSaver = TextFieldValue.Saver, key = "tracks_typed_${kind}_${tag}_$run") {
+        val value = shown
+        mutableStateOf(TextFieldValue(value, TextRange(0, value.length)))
     }
-    var unreadable by rememberSaveable(key = "tracks_unreadable_${kind}_$run") { mutableStateOf(false) }
+    var unreadable by rememberSaveable(key = "tracks_unreadable_${kind}_${tag}_$run") { mutableStateOf(false) }
     val confirm = {
-        val read = TimeLine.parsed(typed.text)
+        val read = parse(typed.text)
         if (typed.text == shown) {
             onDismiss()
         } else if (read == null) {
@@ -188,7 +225,7 @@ private fun TypedTime(
     val focus = remember { FocusRequester() }
     AlertDialog(
         onDismissRequest = onDismiss,
-        modifier = Modifier.testTag("time_dialog"),
+        modifier = Modifier.testTag("${tag}_dialog"),
         title = { Text(phrase(title)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
@@ -202,23 +239,23 @@ private fun TypedTime(
                     },
                     singleLine = true,
                     isError = unreadable,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardOptions = KeyboardOptions(keyboardType = keyboard, imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = { confirm() }),
-                    modifier = Modifier.fillMaxWidth().focusRequester(focus).testTag("time_field"),
+                    modifier = Modifier.fillMaxWidth().focusRequester(focus).testTag("${tag}_field"),
                 )
                 if (unreadable) {
-                    Problem(phrase(Phrases.tracksTypeTime), "time_problem")
+                    Problem(phrase(problem), "${tag}_problem")
                 }
             }
             LaunchedEffect(Unit) { focus.requestFocus() }
         },
         confirmButton = {
-            TextButton(onClick = confirm, modifier = Modifier.testTag("time_ok")) {
+            TextButton(onClick = confirm, modifier = Modifier.testTag("${tag}_ok")) {
                 Text(phrase(Phrases.noticeOk))
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss, modifier = Modifier.testTag("time_cancel")) {
+            TextButton(onClick = onDismiss, modifier = Modifier.testTag("${tag}_cancel")) {
                 Text(phrase(Phrases.dialogCancel))
             }
         },

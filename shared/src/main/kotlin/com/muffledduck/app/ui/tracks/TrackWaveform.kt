@@ -52,6 +52,7 @@ import com.muffledduck.app.edit.WaveformGeometry
 import com.muffledduck.app.tracks.Shapes
 import com.muffledduck.app.tracks.TICKS_PER_SECOND
 import com.muffledduck.app.tracks.TimeLine
+import com.muffledduck.app.tracks.Tool
 import com.muffledduck.app.tracks.Track
 import com.muffledduck.app.tracks.TracksState
 import com.muffledduck.app.tracks.frameAt
@@ -98,7 +99,9 @@ private val TracksState.touchable: Boolean get() = ready && current != null
 /**
  * The current track at its place in time, under the times of the two ends of the view, with the selection, its grips and
  * the cursor. The view and [onTap] are in ticks, the selection and [onSelect] in frames of the track. [onColumns] is
- * called each time the columns of the shape are computed.
+ * called each time the columns of the shape are computed. [state] is what is drawn, the preview of a drag included;
+ * gestures go by [real], which is the window as it is. While the end of the track is dragged, [held] is the time of
+ * what is held.
  */
 @Composable
 internal fun TrackWaveform(
@@ -112,8 +115,16 @@ internal fun TrackWaveform(
     onColumns: () -> Unit = {},
     onVolumeDrag: (Int?) -> Unit = {},
     onVolumeChange: (Int) -> Unit = {},
+    real: TracksState = state,
+    held: Long? = null,
+    onTempoDrag: (TempoHold?) -> Unit = {},
+    onTempoChange: (Int) -> Unit = {},
+    onHoldView: (Boolean) -> Unit = {},
 ) {
-    val current = rememberUpdatedState(state)
+    val current = rememberUpdatedState(real)
+    val previewTempo = rememberUpdatedState(onTempoDrag)
+    val changeTempo = rememberUpdatedState(onTempoChange)
+    val holdView = rememberUpdatedState(onHoldView)
     val previewVolume = rememberUpdatedState(onVolumeDrag)
     val changeVolume = rememberUpdatedState(onVolumeChange)
     val actions = rememberUpdatedState(Actions(onTap, onSelect, onRemoveSelection, onShow))
@@ -140,10 +151,17 @@ internal fun TrackWaveform(
         Box(
             Modifier.fillMaxWidth().weight(1f)
                 .gestures(current, cursor, actions) { down, start, track, at ->
+                    val hold: (Boolean) -> Unit = { holdView.value(it) }
+                    if (start.tool == Tool.Tempo) {
+                        val tempo = TempoDrag(start, track, down, { previewTempo.value(it) }, { changeTempo.value(it) })
+                        return@gestures HoldingView(tempo, hold)
+                    }
                     val grip = gripAt(start, down.position)
                     val drag = Drag(start, track, at, down, grip)
                     if (grip == null && start.canChangeVolume && isInSelection(start, down.position.x)) {
-                        VolumeDrag(drag, down, { previewVolume.value(it) }, { changeVolume.value(it) })
+                        HoldingView(VolumeDrag(drag, down, { previewVolume.value(it) }, { changeVolume.value(it) }), hold)
+                    } else if (start.tool == Tool.Volume) {
+                        HoldingView(drag, hold)
                     } else {
                         drag
                     }
@@ -167,6 +185,9 @@ internal fun TrackWaveform(
                     Modifier.fillMaxSize().drawBehind {
                         drawVolumes(state, track, scale, cursorColor)
                         drawJoints(state, track, cursorColor)
+                        if (held != null) {
+                            drawHeld(state.view, held, cursorColor)
+                        }
                         drawCursor(state.view, at.value, cursorColor)
                         drawGrips(state, track, primary)
                     },
@@ -174,6 +195,18 @@ internal fun TrackWaveform(
             }
             Spoken(state, cursor, actions, first = soundActions(state, cursor, actions))
         }
+    }
+}
+
+/** [drag], during which the view is held still: [onHold] with true from the finger going down to its end. */
+private class HoldingView(private val drag: FingerDrag, private val onHold: (Boolean) -> Unit) : FingerDrag by drag {
+    init {
+        onHold(true)
+    }
+
+    override fun end() {
+        drag.end()
+        onHold(false)
     }
 }
 
@@ -313,6 +346,16 @@ private fun DrawScope.drawJoints(state: TracksState, track: Track, color: Color)
     }
 }
 
+/** The dotted line at the time of what a drag holds: across the large view, and across the lanes. */
+internal fun DrawScope.drawHeld(view: FrameRange, ticks: Long, color: Color) {
+    if (ticks !in view.first..view.end) {
+        return
+    }
+    val x = geometry(view).xOf(ticks)
+    val dots = PathEffect.dashPathEffect(floatArrayOf(DOT.toPx(), DOT.toPx()))
+    drawLine(color, Offset(x, 0f), Offset(x, size.height), BORDER.toPx(), pathEffect = dots)
+}
+
 /** The selection that the grips change: none while the Repeat tool is open, where it is the part and its copies. */
 private val TracksState.gripped: FrameRange? get() = selection.takeIf { repeat == null }
 
@@ -365,9 +408,9 @@ private fun AwaitPointerEventScope.gripAt(state: TracksState, position: Offset):
     return nearest
 }
 
-/** The sound that a gesture started on is still there, at the same place. */
+/** The sound that a gesture started on is still there, at the same place and on the same time line. */
 internal fun Track.isStill(now: Track?): Boolean =
-    now != null && now.id == id && now.numFrames == numFrames && now.start == start
+    now != null && now.id == id && now.numFrames == numFrames && now.start == start && now.tempo == tempo
 
 /** What one finger, or the mouse, does from where it went down to where it is released. */
 internal interface FingerDrag {
@@ -658,6 +701,8 @@ internal fun Spoken(
     val ticks by cursor.collectAsState()
     val track = state.current
     val touchable = state.touchable
+    // With the Tempo tool there is no selection, so none is offered.
+    val selects = state.tool != Tool.Tempo
     val label = phrase(name, TimeLine.text(track?.let { it.end - it.start } ?: 0))
     val selection = state.selection
     val description = if (track == null || selection == null) {
@@ -693,7 +738,7 @@ internal fun Spoken(
                 }
                 touchable
             }
-            customActions = first + listOf(
+            val selecting = listOf(
                 action(startHere) {
                     actions.value.select(
                         Selections.startHere(state.selection, it.frameAt(cursor.value), it.numFrames, it.minFrames),
@@ -706,6 +751,7 @@ internal fun Spoken(
                 },
                 action(remove) { actions.value.removeSelection() },
             )
+            customActions = if (selects) first + selecting else first
         },
     )
 }

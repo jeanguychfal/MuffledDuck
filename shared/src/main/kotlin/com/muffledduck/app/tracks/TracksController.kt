@@ -535,11 +535,35 @@ class TracksController(
         }
     }
 
+    /** Null unless a finger holds the view still; then whether the view was with the cursor when it went down. */
+    private var heldWithCursor: Boolean? = null
+
+    /**
+     * While a finger drags the waveform with a tool, the view turns no page: the release gives what was shown. After
+     * it, a view that was with the cursor follows it again.
+     */
+    fun holdView(held: Boolean) {
+        val s = _state.value
+        if (held) {
+            heldWithCursor = _cursor.value in s.view.first..s.view.end
+            return
+        }
+        val followed = heldWithCursor == true
+        heldWithCursor = null
+        if (followed && s.playing) {
+            turnPage()
+        }
+    }
+
     fun show(view: FrameRange) {
         val s = ready() ?: return
         val whole = s.whole
         val length = (view.end - view.first).coerceIn(minOf(TICKS_PER_SECOND.toLong(), whole), whole)
         _state.value = s.copy(view = Viewport.moveTo(FrameRange(0, length), view.first, whole))
+        // Moved while held: it is with the cursor only if the user left it there, as after any scroll.
+        if (heldWithCursor != null) {
+            heldWithCursor = _cursor.value in _state.value.view.first.._state.value.view.end
+        }
     }
 
     /** An edit of the selection of the current track. */
@@ -1429,14 +1453,20 @@ class TracksController(
     /** The cursor follows the sound, and the view with it unless it was scrolled away. */
     private fun follow(ticks: Long) {
         val s = _state.value
-        val leaves = s.playing && _cursor.value in s.view.first..s.view.end
+        val leaves = heldWithCursor == null && s.playing && _cursor.value in s.view.first..s.view.end
         // The sound still heard can be longer than the time line became.
         _cursor.value = ticks.coerceIn(0, s.whole)
         if (leaves) {
-            val view = Viewport.following(s.view, _cursor.value, s.whole)
-            if (view != s.view) {
-                _state.value = s.copy(view = view)
-            }
+            turnPage()
+        }
+    }
+
+    /** The view goes to the page the cursor is on. */
+    private fun turnPage() {
+        val s = _state.value
+        val view = Viewport.following(s.view, _cursor.value, s.whole)
+        if (view != s.view) {
+            _state.value = s.copy(view = view)
         }
     }
 

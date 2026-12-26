@@ -647,9 +647,9 @@ class ScreenshotTest {
         fivePhrases.firstOrNull { second >= it.first && second < it.second }?.third ?: 0f
 
     /** Like the fake, but with shapes that look like takes: notes that die away, each sound at its own pace. */
-    private fun tracksApp(): Pair<TestApp, RecordController> {
+    private fun tracksApp(names: List<String> = tracksNames): Pair<TestApp, RecordController> {
         val app = TestApp(Settings(theme = ThemeMode.Dark))
-        tracksNames.forEachIndexed { age, name ->
+        names.forEachIndexed { age, name ->
             val file = File(app.folder, "$name.wav")
             FakeRecorderEngine.writeWav(file, 10_000)
             file.setLastModified(1_700_000_000_000L - age * 100_000L)
@@ -713,9 +713,10 @@ class ScreenshotTest {
         tuned: Boolean = false,
         after: (RecordController) -> Unit = {},
         opened: () -> Unit = {},
+        names: List<String> = tracksNames,
         prepare: (TestApp, RecordController) -> Unit,
     ) {
-        val (app, record) = tracksApp()
+        val (app, record) = tracksApp(names)
         compose.setContent {
             val screen = @Composable {
                 MuffledDuckApp(
@@ -784,7 +785,7 @@ class ScreenshotTest {
             // In landscape, the column of the panel scrolls to it.
             compose.onNodeWithTag("tracks_tools").performScrollTo().performClick()
             compose.waitForIdle()
-            for (tag in listOf("tools_repeat", "tools_volume", "tools_autotune")) {
+            for (tag in listOf("tools_repeat", "tools_volume", "tools_tempo", "tools_autotune")) {
                 compose.onNodeWithTag(tag).assertIsDisplayed()
             }
         },
@@ -807,6 +808,41 @@ class ScreenshotTest {
                 _, record ->
             repeat(record)
         }
+
+    // Tempo (008, AC35).
+
+    private val panelOfTempo = listOf("tempo_minus", "tempo_value", "tempo_plus", "tempo_slider", "tempo_done")
+
+    /** A name that a lane cannot hold with what follows it. */
+    private val longName = "the saxophone solo of the second chorus"
+
+    /** The second track, with a long name, with its autotune and then a tempo: both are said in its lane. */
+    private fun tracksTempo(file: String, largeText: Boolean = false) = captureTracks(
+        file,
+        waveform = if (largeText) null else 120f,
+        largeText = largeText,
+        whole = if (largeText) emptyList() else listOf("tracks_back", "tracks_info", "navigator") + panelOfTempo,
+        tuned = true,
+        names = tracksNames.map { if (it == "sax solo") longName else it },
+        after = { record ->
+            record.tracks.closeTool()
+            record.tracks.openTempo()
+            record.tracks.setTempo(10_420)
+        },
+    ) { app, record ->
+        sing(app)
+        record.openTracks(longName)
+        record.tracks.openAutotune(440f)
+    }
+
+    @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
+    fun tracksTempoSmallPortrait() = tracksTempo("tracks_tempo_small_portrait")
+    @Test @Config(qualifiers = RecordToolTest.SMALL_LANDSCAPE)
+    fun tracksTempoSmallLandscape() = tracksTempo("tracks_tempo_small_landscape")
+    @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
+    fun tracksTempoLargeTextSmallPortrait() = tracksTempo("tracks_tempo_large_text_small_portrait", largeText = true)
+    @Test @Config(qualifiers = RecordToolTest.SMALL_LANDSCAPE)
+    fun tracksTempoLargeTextSmallLandscape() = tracksTempo("tracks_tempo_large_text_small_landscape", largeText = true)
 
     // Volume (008, AC24).
 

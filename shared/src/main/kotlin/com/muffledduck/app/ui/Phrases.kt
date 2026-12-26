@@ -377,4 +377,20 @@ object Phrases {
     val volumeEvenOutPart = Phrase("Even out the selected part")
     val volumeNextSound = Phrase("Choose the next sound")
     val volumeSoundBefore = Phrase("Choose the sound before")
+
+    // The Tempo tool (008). The percentages are those of Tempos.text.
+    val toolsTempo = Phrase("Tempo")
+    val toolsTempoAt = Phrase("Tempo \u00b7 %1\$s%%")
+    val tempoInLane = Phrase("tempo %1\$s%%")
+    val tempoValue = Phrase("%1\$s%%")
+    val tempoSlower = Phrase("Slower")
+    val tempoFaster = Phrase("Faster")
+    val tempoDragHint = Phrase("Drag a beat under the same beat of another track.")
+    val tempoLong = Phrase("%1\$s long instead of %2\$s")
+    val tempoType = Phrase("Type a percentage from 70 to 150.")
+    val tempoPreparing = Phrase("Preparing the sound\u2026 %1\$d%%")
+
+    // Spoken only.
+    val tempoChange = Phrase("Tempo of %1\$s, %2\$s%%, change")
+    val tempoOf = Phrase("Tempo of %1\$s, %2\$s%%")
 }

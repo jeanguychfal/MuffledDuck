@@ -91,8 +91,7 @@ class RepeatPanelTest {
             gone("tracks_repeat", "tracks_autotune", "tools_repeat", "tools_autotune")
             onNodeWithTag("tracks_tools").assertContentDescriptionEquals("Tools for guitar_E2")
             click("tracks_tools")
-            enabled("tools_repeat", "tools_volume", "tools_autotune")
-            gone("tools_tempo")
+            enabled("tools_repeat", "tools_volume", "tools_tempo", "tools_autotune")
             assertNull(state.tool)
         }
     }

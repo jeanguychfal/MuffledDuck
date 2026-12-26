@@ -504,10 +504,10 @@ internal fun SecondLine(state: TracksState, chosen: ChosenNotes? = null, dragged
         // Also once the error itself is cleared.
         color = MaterialTheme.colorScheme.error
         volumeText(state, volume)
-    } else if (finding != null) {
-        phrase(Phrases.autotuneFinding, finding)
     } else if (preparing != null) {
         phrase(Phrases.tempoPreparing, preparing)
+    } else if (finding != null) {
+        phrase(Phrases.autotuneFinding, finding)
     } else if (volume?.finding == true) {
         phrase(Phrases.volumeFinding)
     } else if (clarity == Clarity.None) {

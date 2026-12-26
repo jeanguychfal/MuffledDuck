@@ -392,7 +392,7 @@ private fun AwaitPointerEventScope.gripAt(state: TracksState, position: Offset):
 
 /** The sound that a gesture started on is still there, at the same place and on the same time line. */
 internal fun Track.isStill(now: Track?): Boolean =
-    now != null && now.id == id && now.numFrames == numFrames && now.start == start
+    now != null && now.id == id && now.numFrames == numFrames && now.start == start && now.tempo == tempo
 
 /** What one finger, or the mouse, does from where it went down to where it is released. */
 internal interface FingerDrag {
@@ -684,7 +684,7 @@ internal fun Spoken(
     val track = state.current
     val touchable = state.touchable
     // With the Tempo tool there is no selection, so none is offered.
-    val selects = true
+    val selects = state.tool != Tool.Tempo
     val label = phrase(name, TimeLine.text(track?.let { it.end - it.start } ?: 0))
     val selection = state.selection
     val description = if (track == null || selection == null) {

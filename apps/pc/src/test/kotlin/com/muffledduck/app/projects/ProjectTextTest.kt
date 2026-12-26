@@ -569,7 +569,8 @@ class ProjectTextTest {
         tracks = listOf(
             document.tracks[0],
             document.tracks[1].copy(
-                edits = document.tracks[1].edits + volumes(gain(0, 100, -250), gain(100, 101, 1800), gain(5000, 9000, -3000)),
+                edits = document.tracks[1].edits +
+                    volumes(gain(0, 100, -250), gain(100, 101, 1800), gain(5000, 9000, -3000)),
             ),
         ),
     )

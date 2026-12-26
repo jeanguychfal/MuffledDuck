@@ -184,17 +184,17 @@ class SoundFinderTest {
 
     @Test
     fun theLevelIsThatOfThe20thLoudestRatherThanOfOneSpike() {
-        // A spike 8 dB over a long sound must not hide the soft one, nor make it heard: the level is the long sound's.
+        // The level is the long sound's, not the spike's: the soft one, 41 dB under the spike, is 33 under the level.
         val track = blocks {
             add(100)
             add(1, 0.0)
             add(100)
             add(100, -8.0)
             add(100)
-            add(100, -46.0)
+            add(10, -41.0)
             add(100)
         }
-        assertEquals(2, sounds(track).size)
+        assertEquals(3, sounds(track).size)
     }
 
     @Test
@@ -213,12 +213,26 @@ class SoundFinderTest {
     fun aSoundUnderMinus55IsNone() {
         val track = blocks {
             add(100)
-            add(100, -30.0)
+            add(100, -40.0)
             add(100)
             add(100, -58.0)
             add(100)
         }
         assertEquals(1, sounds(track).size)
+    }
+
+    @Test
+    fun aShortSoundWhoseLevelIsUnderMinus55IsNone() {
+        // 5 blocks alone: the level is the loudest less 10.
+        fun short(db: Double) = sounds(
+            blocks {
+                add(100)
+                add(5, db)
+                add(100)
+            },
+        )
+        assertEquals(0, short(-46.0).size)
+        assertEquals(1, short(-44.0).size)
     }
 
     @Test
@@ -400,6 +414,7 @@ class SoundFinderTest {
 
         fun gain(first: Long, end: Long, centibels: Int = 100) = Gain(FrameRange(first, end), centibels)
 
+        assertTrue(taken(edit(gain(5, 6))))
         assertTrue(taken(edit(gain(0, 1), gain(1, 2, -3000), gain(5, 1_000_000, 1800))))
         assertTrue(!taken(Edit(EditKind.Volume, FrameRange(0, 10_000))))
         assertTrue(!taken(edit(gain(0, 10, 0))))

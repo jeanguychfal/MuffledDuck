@@ -98,3 +98,4 @@ line here when the task is merged, so parallel tasks do not conflict.
 | [008-11](008-11.md) | shared | The Volume tool: one sound, a part, or all sounds evened out, with undo | Every way into a search must look whether a take is on, not only the button that starts it |
 | [008-15](008-15.md) | shared | The tempo of a track, the time that follows from it, and project files of version 5 | A length rounded to whole frames is not the length on the time line: bring the view and the cursor back inside after every such change |
 | [008-12](008-12.md) | shared, app | The Volume panel, and the drag of a volume on the waveform | `waitUntil` never times out in the PC tests: the condition must give up itself, or the job hangs |
+| [008-29](008-29.md) | shared | The end of a fade is no longer taken for the noise by the sound finder | A rule made for one kind of track must be tried on all the others: the first fix for fades lost phrases in trimmed takes |

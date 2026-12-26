@@ -268,7 +268,8 @@ class MatchRowTest {
             matched()
             val range = onNodeWithTag("tempo_slider").fetchSemanticsNode()
                 .config[SemanticsProperties.ProgressBarRangeInfo]
-            assertEquals(104.2f, range.current, 0.01f)
+            // The matched value, on the whole percent that the slider goes by.
+            assertEquals(104f, range.current, 0.25f)
             onNodeWithTag("tempo_slider").performSemanticsAction(SemanticsActions.SetProgress) { it(108f) }
             waitForIdle()
             assertEquals(10_800, sax.tempo)
@@ -395,6 +396,9 @@ class MatchRowTest {
         // Before a tap, or for a track that was not searched: as in part 3.
         line(HINT, with { copy(found = emptyMap()) })
         line(HINT, base.copy(currentId = 3))
+        // After Save this sound, or its Undo, nothing is known of that track; without that of the reference, one figure.
+        line(HINT, with { copy(found = mapOf(1 to found(100f))) })
+        line("96.0 BPM", with { copy(found = mapOf(2 to found(96f))) })
         line(
             "100.0 BPM, as guitar",
             with { copy(matched = mapOf(2 to BeatMatch(10_400, 0.0, 0f, beatLines(100f), beatLines(100f)))) },

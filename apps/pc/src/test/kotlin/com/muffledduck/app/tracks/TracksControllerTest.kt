@@ -1947,6 +1947,71 @@ class TracksControllerTest {
         }
     }
 
+    @Test
+    fun nothingIsPreparedWhileAnotherRecordingOpensInItsPlace() {
+        open()
+        atTempo(9_000)
+        export()
+        holdPosts = true
+        tracks.open(sax)
+        run()
+        assertTrue(state.opening)
+        pass(1_000)
+        assertTrue(engine.plannings.isEmpty())
+        deliverPosts()
+    }
+
+    @Test
+    fun nothingIsPreparedWhileTheSoundsOfTheVolumeToolAreFound() {
+        open()
+        atTempo(9_000)
+        holdPosts = true
+        tracks.openVolume()
+        run()
+        assertEquals(true, state.volume?.finding)
+        pass(1_000)
+        assertTrue(engine.plannings.isEmpty())
+        deliverPosts()
+        pass(300)
+        assertEquals(1, engine.plannings.size)
+    }
+
+    @Test
+    fun nothingIsPreparedWhileTheNotesAreSearched() {
+        withProjects()
+        open()
+        atTempo(9_000)
+        holdPosts = true
+        tracks.openAutotune(440f)
+        run()
+        assertNotNull(state.finding)
+        pass(1_000)
+        assertTrue(engine.plannings.isEmpty())
+        deliverPosts()
+        pass(300)
+        assertNotNull("with its autotune", engine.plannings.single().tuning)
+    }
+
+    @Test
+    fun aSoundThatDidNotOpenIsNotPrepared() {
+        withProjects()
+        open()
+        atTempo(9_000)
+        tracks.save()
+        run()
+        tracks.saveNamed("set")
+        run()
+        engine.unreadable.add(current.recording.file)
+        tracks.leave()
+        run()
+        lines.clear()
+        tracks.openProject("set")
+        run()
+        assertEquals(1, state.unopened.size)
+        pass(1_000)
+        assertTrue(engine.plannings.isEmpty())
+    }
+
     /** Runs the next search on a thread of its own, in a step that lasts until the latch opens. */
     private fun heldStep(): CountDownLatch {
         val inStep = CountDownLatch(1)

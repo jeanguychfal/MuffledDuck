@@ -945,7 +945,7 @@ class TracksController(
     private fun toPrepare(s: TracksState): Program? {
         val current = s.current ?: return null
         val stretched = s.tracks
-            .filter { !it.muted && it.tempo != SAME_TEMPO && it.recording.file !in s.unopened }
+            .filter { it.tempo != SAME_TEMPO && it.recording.file !in s.unopened }
             // Without its notes it would be heard without its correction: play refuses it.
             .filterNot { it.autotune?.on == true && s.pitchMaps.of(it) == null }
         if (stretched.isEmpty()) {

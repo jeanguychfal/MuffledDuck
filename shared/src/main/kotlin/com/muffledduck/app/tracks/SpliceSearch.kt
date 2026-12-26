@@ -2,7 +2,6 @@ package com.muffledduck.app.tracks
 
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -31,8 +30,6 @@ internal class SpliceSearch(
     /** What is being searched, or was; null: given up. Main thread. */
     private var followed: List<MixPart>? = null
 
-    private var waiting: Job? = null
-
     /** A search was started since the last [release]. Main thread. */
     private var mayHold = false
 
@@ -54,12 +51,11 @@ internal class SpliceSearch(
         }
         followed = wanted
         val mine = ++wish
-        waiting?.cancel()
         if (wanted == null) {
             return
         }
         mayHold = true
-        waiting = scope.launch {
+        scope.launch {
             delay(WAIT_MS)
             scope.launch(workDispatcher) { search(mine, wanted) }
         }

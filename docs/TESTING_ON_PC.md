@@ -212,13 +212,16 @@ of a drum, or of hand claps, some hard and some soft.
       time. **No click where the phrase begins and ends**, and the other phrases sound as before.
 - [ ] Drag sideways to choose the soft half of a long phrase, and make it louder with **+**: it follows. Listen at its
       two ends and write down whether a step is heard.
-- [ ] Raise a soft phrase by 12 dB: write down whether the noise that comes up with it is a problem. **Undo**.
-- [ ] With the drum or the claps, **Even out all**: the soft hits become as loud as the hard ones. That is meant;
-      write down whether it is what you want. **Undo**, then tap one soft hit and raise only that one.
-- [ ] **Save** the take as a project. Tap the very loud phrase and raise it with **+** until **▶** shows "Too loud:
-      turned down by … dB.", with a number of 12 or less, then tap **Done**, **⋮**, **Save this sound…**, **Replace it in this project**,
-      **Save**. The text says "Level raised by … dB, to sound the same.", and **▶** sounds as before, without
-      distortion. **Undo** brings back the former sound and level.
+- [ ] Tap a soft phrase that you have not changed yet and raise it by 12 dB with **+**: write down whether the noise
+      that comes up with it is a problem. **Undo**.
+- [ ] Tap **←** and, if asked, **Don't save**. Open the take of drums or claps, tap **Tools**, **Volume**, then **Even
+      out all**: the soft hits become as loud as the hard ones. That is meant; write down whether it is what you want.
+      **Undo**, then tap one soft hit and raise only that one.
+- [ ] Tap **←** and, if asked, **Don't save**. Open the take of phrases again, **Save** it as a project, then tap
+      **Tools**, **Volume**. Tap the very loud phrase and raise it with **+** until **▶** shows "Too loud: turned down
+      by … dB.", with a number of 12 or less, then tap **Done**, **⋮**, **Save this sound…**, **Replace it in this
+      project**, **Save**. The text says "Level raised by … dB, to sound the same.", and **▶** sounds as before,
+      without distortion. **Undo** brings back the former sound and level.
 
 ### Import: checks by hand on the PC
 

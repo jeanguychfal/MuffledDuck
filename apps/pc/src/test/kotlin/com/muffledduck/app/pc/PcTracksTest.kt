@@ -997,16 +997,15 @@ class PcTracksTest {
             assertTrue("${apart.size} frames", apart.size > RATE / 2)
             assertTrue(apart.all { original[it] == samples[it] })
 
+            app.undo("Even out all") { it.edits.isEmpty() }
+            assertEquals(found.volumes, app.volume().volumes)
+            assertArrayEquals(original, samplesOf(app.recording(app.export()).file))
+
             // Measured again, in the file that was exported.
             app.open(exported.name)
             val measured = app.openVolume().volumes
             assertEquals(SOUNDS.size, measured.size)
             assertTrue("$measured", measured.max() - measured.min() <= 1f)
-
-            app.open("phrases")
-            app.openVolume()
-            app.undo("Even out all") { it.edits.isEmpty() }
-            assertArrayEquals(original, samplesOf(app.recording(app.export()).file))
         }
         assertArrayEquals(source, File(folder, "phrases.wav").readBytes())
         assertTrue(lines.toString(), lines.none { "phrases" in it || temporary.root.path in it })

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <vector>
 
 namespace muffledduck::edit {
 
@@ -10,14 +11,22 @@ struct FrameRange {
     std::uint64_t end = 0;
 };
 
-enum class EditKind { Trim, Cut, FadeIn, FadeOut, Repeat };
+enum class EditKind { Trim, Cut, FadeIn, FadeOut, Repeat, Volume };
 
-/// One edit of a track (ADR 0012 and 0016).
+/// A change of volume of a part of the sound (ADR 0017).
+struct Gain {
+    FrameRange range;
+    float db = 0.0f;
+};
+
+/// One edit of a track (ADR 0012, 0016 and 0017).
 struct Edit {
     EditKind kind = EditKind::Trim;
-    FrameRange range;          ///< In frames of the sound that the edits before it leave.
-    std::uint32_t copies = 0;  ///< Repeat only.
-    std::uint64_t every = 0;   ///< Repeat only: from the start of one copy to that of the next.
+    /// In frames of the sound that the edits before it leave. Volume: from its first gain to the end of its last.
+    FrameRange range;
+    std::uint32_t copies = 0;   ///< Repeat only.
+    std::uint64_t every = 0;    ///< Repeat only: from the start of one copy to that of the next.
+    std::vector<Gain> gains{};  ///< Volume only: in order, and none over another.
 };
 
 /// The longest sound that edits may make: 31 minutes.

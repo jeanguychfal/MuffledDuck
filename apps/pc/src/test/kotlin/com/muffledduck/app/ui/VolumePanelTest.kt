@@ -25,6 +25,7 @@ import com.muffledduck.app.tracks.Track
 import com.muffledduck.app.tracks.TracksState
 import com.muffledduck.app.tracks.VolumeState
 import com.muffledduck.app.ui.tracks.previewed
+import com.muffledduck.app.ui.tracks.volumeText
 import com.muffledduck.app.tracks.Shapes
 import com.muffledduck.app.tracks.TICKS_PER_SECOND
 import com.muffledduck.app.tracks.Tool
@@ -359,6 +360,23 @@ class VolumePanelTest {
             selection = FrameRange(0, 3 * RATE), volume = volume,
         )
         assertEquals(listOf(-200f, -7f), previewed(state, 3).volume!!.volumes)
+    }
+
+    /** The second line of a tool that has no sounds to tell of. */
+    private fun textWithoutSounds(unreadable: Boolean, givenUp: Boolean): String {
+        val volume = VolumeState(false, emptyList(), emptyList(), null, 0, 0, unreadable, givenUp)
+        val track = Track(1, Recording("s", File("s.wav"), 1, 1000), 48_000, 4 * RATE, 2_400, 1f)
+        return volumeText(TracksState(tracks = listOf(track), currentId = 1, volume = volume), volume)
+    }
+
+    @Test
+    fun anUnreadableSoundIsNotSaidToHaveNoSound() {
+        assertEquals("s can no longer be read. Remove it.", textWithoutSounds(unreadable = true, givenUp = false))
+    }
+
+    @Test
+    fun aSearchGivenUpIsNotSaidToHaveFoundNoSound() {
+        assertEquals("Stop recording to edit.", textWithoutSounds(unreadable = false, givenUp = true))
     }
 
     // Without dragging, with spoken labels alone (AC24)

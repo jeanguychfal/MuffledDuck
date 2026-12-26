@@ -164,11 +164,15 @@ private fun Pauses() {
 }
 
 /**
- * What the second line says with the tool open: the sounds that could not be brought all the way, else how far the
- * selection is from the shared volume, else how many sounds there are.
+ * What the second line says with the tool open: that the sound cannot be read, else the sounds that could not be
+ * brought all the way, else how far the selection is from the shared volume, else how many sounds there are.
  */
 internal fun volumeText(state: TracksState, volume: VolumeState): String {
-    // A search that a take gave up is made after it: nothing is said of sounds that are not known.
+    // Without its sounds, nothing is said of them: not that there is none.
+    if (volume.unreadable) {
+        return phrase(Phrases.tracksSoundGone, state.current?.recording?.name.orEmpty())
+    }
+    // A search that a take gave up is made after it.
     if (volume.givenUp) {
         return phrase(Phrases.stopToEdit)
     }

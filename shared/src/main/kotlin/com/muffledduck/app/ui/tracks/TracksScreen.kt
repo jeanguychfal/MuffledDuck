@@ -467,10 +467,10 @@ private fun SecondLine(state: TracksState, chosen: ChosenNotes? = null, draggedB
     } else if (state.cannotOpen.isNotEmpty()) {
         color = MaterialTheme.colorScheme.error
         phrase(Phrases.tracksCannotOpen, state.cannotOpen.joinToString(", "))
-    } else if (volume?.unreadable == true && track != null) {
-        // Also once the error itself is cleared: it is never said that no sound was found.
+    } else if (volume?.unreadable == true) {
+        // Also once the error itself is cleared.
         color = MaterialTheme.colorScheme.error
-        phrase(Phrases.tracksSoundGone, track.recording.name)
+        volumeText(state, volume)
     } else if (finding != null) {
         phrase(Phrases.autotuneFinding, finding)
     } else if (volume?.finding == true) {

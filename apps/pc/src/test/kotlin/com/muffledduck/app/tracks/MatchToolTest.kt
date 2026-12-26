@@ -561,6 +561,9 @@ class MatchToolTest {
         tracks.toggle(recording(DRUMS))
         tracks.addPicked()
         run()
+        // Nothing is left on its way, and the splices of the window as it is are planned.
+        pass(1_000)
+        engine.plannings.clear()
         worker.held = true
         openTempo()
         pass(1_000)

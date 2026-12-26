@@ -11,6 +11,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.onNodeWithTag
@@ -23,10 +24,13 @@ import com.muffledduck.app.edit.EditKind
 import com.muffledduck.app.edit.FrameRange
 import com.muffledduck.app.fakes.FakeTrackEngine
 import com.muffledduck.app.tracks.Autotune
+import com.muffledduck.app.tracks.MAX_EDITS
 import com.muffledduck.app.tracks.TICKS_PER_SECOND
 import com.muffledduck.app.tracks.TimeLine
 import com.muffledduck.app.tracks.Tool
+import com.muffledduck.app.tracks.ticks
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -288,6 +292,63 @@ class RepeatPanelTest {
             gone("time_dialog")
             ofTwoSeconds(this)
             gone("time_dialog")
+        }
+    }
+
+    @Test
+    fun theShownOneEveryConfirmedChangesNothing() = onTheWindow { ui ->
+        with(ui) {
+            // Neither the part nor, then, the distance is a whole number of hundredths.
+            tracks.select(FrameRange(0, 96_123))
+            waitForIdle()
+            click("tracks_repeat")
+            for (frames in listOf(96_123L, 100_123L)) {
+                tracks.setEvery(current.ticks(frames))
+                waitForIdle()
+                assertEquals(frames, every)
+                val before = current
+                click("repeat_every")
+                click("time_ok")
+                gone("time_dialog")
+                assertEquals(before, current)
+                assertEquals(frames, every)
+            }
+        }
+    }
+
+    @Test
+    fun theTypedDialogDoesNotComeBackAfterUndoHasClosedTheTool() = onTheWindow { ui ->
+        with(ui) {
+            ofTwoSeconds(this)
+            click("repeat_every")
+            tracks.undo()
+            waitForIdle()
+            assertNull(state.tool)
+            gone("time_dialog")
+            tracks.openRepeat()
+            waitForIdle()
+            assertEquals(Tool.Repeat, state.tool)
+            gone("time_dialog")
+        }
+    }
+
+    @Test
+    fun repeatIsDisabledWhenNoMoreEditsCanBeMade() = onTheWindow { ui ->
+        with(ui) {
+            val part = FrameRange(0, RATE)
+            repeat(MAX_EDITS) {
+                tracks.select(part)
+                tracks.apply(EditKind.FadeIn)
+            }
+            tracks.select(part)
+            waitForIdle()
+            assertEquals(MAX_EDITS, current.edits.size)
+            assertFalse(state.canRepeat)
+            onNodeWithTag("tracks_repeat").performScrollTo().assertIsDisplayed().assertIsNotEnabled()
+            click("tracks_unselect")
+            click("tracks_tools")
+            onNodeWithTag("tools_repeat").assertIsDisplayed().assertIsNotEnabled()
+            enabled("tools_autotune")
         }
     }
 

@@ -48,7 +48,7 @@ internal fun MatchButton(tracks: TracksController, state: TracksState) {
     val label = reference?.let { phrase(Phrases.matchTracks, it.recording.name) }
     OutlinedButton(
         onClick = tracks::match,
-        enabled = state.ready,
+        enabled = state.canMatch,
         contentPadding = NARROW_PADDING,
         modifier = Modifier.testTag("tempo_match").semantics { label?.let { contentDescription = it } },
     ) {
@@ -64,13 +64,16 @@ internal fun MatchButton(tracks: TracksController, state: TracksState) {
 internal fun ReferenceChoice(tracks: TracksController, state: TracksState, modifier: Modifier = Modifier) {
     val reference = state.tracks.firstOrNull { it.id == state.match?.reference } ?: return
     var open by remember { mutableStateOf(false) }
+    if (!state.ready) {
+        LaunchedEffect(Unit) { open = false }
+    }
     val label = phrase(Phrases.matchReferenceChange, reference.recording.name)
     Box(modifier) {
         TextButton(
             onClick = { open = true },
-            enabled = true,
+            enabled = state.ready,
             contentPadding = NARROW_PADDING,
-            modifier = Modifier.testTag("tracks_reference").semantics {},
+            modifier = Modifier.testTag("tracks_reference").semantics { contentDescription = label },
         ) {
             // A long name is shortened, and the triangle stays.
             Text(
@@ -81,7 +84,7 @@ internal fun ReferenceChoice(tracks: TracksController, state: TracksState, modif
             )
             Triangle()
         }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+        DropdownMenu(expanded = open && state.ready, onDismissRequest = { open = false }) {
             for (track in state.tracks) {
                 val present = track.id == reference.id
                 DropdownMenuItem(
@@ -90,8 +93,8 @@ internal fun ReferenceChoice(tracks: TracksController, state: TracksState, modif
                         open = false
                         tracks.setReference(track.id)
                     },
-                    modifier = Modifier.testTag("reference_${track.id}").semantics { selected = false },
-                    enabled = true,
+                    modifier = Modifier.testTag("reference_${track.id}").semantics { selected = present },
+                    enabled = track.recording.file !in state.unopened,
                     trailingIcon = if (present) {
                         { Check() }
                     } else {

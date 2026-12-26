@@ -297,7 +297,6 @@ class MatchRowTest {
             }
             waitForIdle()
             val expected = 10_420 * into(from) / into(to)
-            println("DRAG width $width view $view start $start current ${current.id} sax ${sax.id} tempo ${sax.tempo} expected $expected")
             assertEquals("width $width, view $view, start $start", expected, sax.tempo.toFloat(), 30f)
         }
     }

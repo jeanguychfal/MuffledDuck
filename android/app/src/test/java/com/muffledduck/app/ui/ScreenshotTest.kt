@@ -910,8 +910,12 @@ class ScreenshotTest {
     private fun tracksMatchNoBeat(size: String) =
         captureMatch("tracks_match_no_beat_$size", said = { beats.noBeat.add(it) }) { it.tracks.match() }
 
-    /** Zoomed in on 6 s: the beat lines of both tracks, far enough apart to be held (AC49). */
+    /**
+     * Zoomed in on 6 s: the beat lines of both tracks, far enough apart to be held (AC49). The sax starts seven beats of
+     * the guitar after it: matched, the two halves make one line.
+     */
     private fun tracksMatchLines(size: String) = captureMatch("tracks_match_lines_$size") {
+        it.tracks.moveTo(it.tracks.state.value.tracks[1].id, (7 * 60 / 100.4 * TICKS_PER_SECOND).toLong())
         it.tracks.match()
         it.tracks.show(FrameRange(9L * TICKS_PER_SECOND, 15L * TICKS_PER_SECOND))
     }

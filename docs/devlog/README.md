@@ -91,3 +91,4 @@ line here when the task is merged, so parallel tasks do not conflict.
 | [008-06](008-06.md) | shared/ui | The **Tools** menu and the Repeat panel, on the same waveform | A tool that moves to another place breaks screen tests that only CI runs: search for every way to its old button first |
 | [008-04](008-04.md) | edit, bridge | Repeat plays and exports with the real library; fades of 5 ms at every joint, however short the gap | A test that waits for a state must wait for the last thing that is set, not the first |
 | [008-08](008-08.md) | edit | `GainLayer`: a gain for each range, without a click; `LoudnessMeter`: the energy of every 10 ms as the ear hears it | Time a filter on exact silence too: its states become subnormal numbers, 20 times slower on a PC |
+| [008-09](008-09.md) | shared | Volumes as data, `SoundFinder`, and project files of version 4 | Try a rule about noise where there is none: exact silence made the softest phrase pass for the noise |

@@ -23,6 +23,11 @@ Write the tests first: those that the ADRs list for this part, and the criteria 
 
 Follow the table of events of 0017. Bound every typed or dragged value before converting it, and test a huge one: that was the fault found in task 05.
 
+From the reviews of 008-08 and 008-09:
+
+- An edit with no gain, or with a gain of 0, is refused by the library: leave out a sound that stays as it is, and make no edit when none is left. `range` goes from the first gain's start to the last one's end.
+- In `PT/tracks/SoundFinderTest.kt`, which is part of this task too: tests that fail when these move: -75 dB, the 10 dB over the noise and the 10 dB under the level of step 4, the window of 20 blocks, `top` from `s`, `floor = m`.
+
 ## Done when
 
 - [ ] Criteria covered: AC15, AC16, AC17, AC23

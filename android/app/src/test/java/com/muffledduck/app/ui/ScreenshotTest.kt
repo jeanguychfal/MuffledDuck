@@ -34,9 +34,11 @@ import com.muffledduck.app.edit.FrameRange
 import com.muffledduck.app.edit.ImportPhase
 import com.muffledduck.app.edit.PartlyRead
 import com.muffledduck.app.fakes.FakePickedSound
+import com.muffledduck.app.fakes.FakeBeatEngine
 import com.muffledduck.app.fakes.FakeRecorderEngine
 import com.muffledduck.app.fakes.FakeRecordingSharer
 import com.muffledduck.app.fakes.FakeTrackEngine
+import com.muffledduck.app.fakes.beatLines
 import com.muffledduck.app.fakes.pitchMap
 import com.muffledduck.app.model.Instrument
 import com.muffledduck.app.record.RecordController
@@ -646,6 +648,9 @@ class ScreenshotTest {
     private fun phraseAt(second: Float): Float =
         fivePhrases.firstOrNull { second >= it.first && second < it.second }?.third ?: 0f
 
+    /** Finds the same beats in every recording, until a test says otherwise. */
+    private val beats = FakeBeatEngine()
+
     /** Like the fake, but with shapes that look like takes: notes that die away, each sound at its own pace. */
     private fun tracksApp(names: List<String> = tracksNames): Pair<TestApp, RecordController> {
         val app = TestApp(Settings(theme = ThemeMode.Dark))
@@ -672,7 +677,7 @@ class ScreenshotTest {
             CoroutineScope(Dispatchers.Unconfined), Dispatchers.Unconfined, postToMain = { it() },
             previewFile = app.preview,
             importEngine = app.importing, importCopies = app.importCopies, importDispatcher = Dispatchers.IO,
-            trackEngine = engine, pitchEngine = app.pitch,
+            trackEngine = engine, pitchEngine = app.pitch, beatEngine = beats,
         )
         record.start()
         return app to record
@@ -811,7 +816,9 @@ class ScreenshotTest {
 
     // Tempo (008, AC35).
 
-    private val panelOfTempo = listOf("tempo_minus", "tempo_value", "tempo_plus", "tempo_slider", "tempo_done")
+    private val panelOfTempo = listOf(
+        "tempo_minus", "tempo_value", "tempo_plus", "tempo_match", "tempo_slider", "tracks_reference", "tempo_done",
+    )
 
     /** A name that a lane cannot hold with what follows it. */
     private val longName = "the saxophone solo of the second chorus"
@@ -843,6 +850,86 @@ class ScreenshotTest {
     fun tracksTempoLargeTextSmallPortrait() = tracksTempo("tracks_tempo_large_text_small_portrait", largeText = true)
     @Test @Config(qualifiers = RecordToolTest.SMALL_LANDSCAPE)
     fun tracksTempoLargeTextSmallLandscape() = tracksTempo("tracks_tempo_large_text_small_landscape", largeText = true)
+
+    // Match (008, AC51). The large text is that of the Tempo pictures above.
+
+    /**
+     * The guitar at 100.4 BPM and the sax, which is current, at 96.35: the sax is matched at 104.2 %. [said] changes
+     * what the fake finds, [after] is done with the Tempo tool open.
+     */
+    private fun captureMatch(
+        file: String,
+        said: (sax: File) -> Unit = {},
+        dialog: Boolean = false,
+        opened: () -> Unit = {},
+        after: (RecordController) -> Unit = {},
+    ) = captureTracks(
+        file,
+        whole = listOf("tracks_back", "tracks_info", "navigator") + panelOfTempo,
+        dialog = dialog,
+        opened = opened,
+    ) { app, record ->
+        record.openTracks("sax solo")
+        val recordings = listOf("guitar_E2" to 100.4f, "sax solo" to 96.35f)
+        for ((name, bpm) in recordings) {
+            val recorded = File(app.folder, "$name.wav")
+            beats.lines[recorded] = beatLines(bpm, recordedFrames = app.tracking.formats.getValue(recorded).numFrames)
+        }
+        said(File(app.folder, "sax solo.wav"))
+        record.tracks.openTempo()
+        after(record)
+    }
+
+    private fun tracksMatchBefore(size: String) = captureMatch("tracks_match_before_$size")
+
+    private fun tracksMatchMenu(size: String) = captureMatch(
+        "tracks_match_menu_$size", dialog = true,
+        opened = {
+            compose.onNodeWithTag("tracks_reference").performClick()
+            compose.waitForIdle()
+        },
+    )
+
+    private fun tracksMatchDone(size: String) =
+        captureMatch("tracks_match_done_$size") { it.tracks.match() }
+
+    private fun tracksMatchCorrected(size: String) = captureMatch("tracks_match_corrected_$size") {
+        it.tracks.match()
+        it.tracks.changeTempo(30, goesOn = false)
+    }
+
+    private fun tracksMatchAverage(size: String) = captureMatch(
+        "tracks_match_average_$size",
+        said = { beats.answer = { _, _, match -> match.copy(apart = 0.12f) } },
+    ) { it.tracks.match() }
+
+    private fun tracksMatchNoBeat(size: String) =
+        captureMatch("tracks_match_no_beat_$size", said = { beats.noBeat.add(it) }) { it.tracks.match() }
+
+    @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
+    fun tracksMatchBeforeSmallPortrait() = tracksMatchBefore("small_portrait")
+    @Test @Config(qualifiers = RecordToolTest.SMALL_LANDSCAPE)
+    fun tracksMatchBeforeSmallLandscape() = tracksMatchBefore("small_landscape")
+    @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
+    fun tracksMatchMenuSmallPortrait() = tracksMatchMenu("small_portrait")
+    @Test @Config(qualifiers = RecordToolTest.SMALL_LANDSCAPE)
+    fun tracksMatchMenuSmallLandscape() = tracksMatchMenu("small_landscape")
+    @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
+    fun tracksMatchDoneSmallPortrait() = tracksMatchDone("small_portrait")
+    @Test @Config(qualifiers = RecordToolTest.SMALL_LANDSCAPE)
+    fun tracksMatchDoneSmallLandscape() = tracksMatchDone("small_landscape")
+    @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
+    fun tracksMatchCorrectedSmallPortrait() = tracksMatchCorrected("small_portrait")
+    @Test @Config(qualifiers = RecordToolTest.SMALL_LANDSCAPE)
+    fun tracksMatchCorrectedSmallLandscape() = tracksMatchCorrected("small_landscape")
+    @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
+    fun tracksMatchAverageSmallPortrait() = tracksMatchAverage("small_portrait")
+    @Test @Config(qualifiers = RecordToolTest.SMALL_LANDSCAPE)
+    fun tracksMatchAverageSmallLandscape() = tracksMatchAverage("small_landscape")
+    @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
+    fun tracksMatchNoBeatSmallPortrait() = tracksMatchNoBeat("small_portrait")
+    @Test @Config(qualifiers = RecordToolTest.SMALL_LANDSCAPE)
+    fun tracksMatchNoBeatSmallLandscape() = tracksMatchNoBeat("small_landscape")
 
     // Volume (008, AC24).
 

@@ -45,6 +45,9 @@ private val ROW = 48.dp
 /** As wide as "103.75%", so that the two buttons beside the number stay where they are. */
 private val VALUE_WIDTH = 76.dp
 
+/** In portrait, what the choice of the reference takes of the line of the slider, at most. */
+private val REFERENCE_WIDTH = 168.dp
+
 /** 0.1 %, the step of minus and plus. */
 private const val STEP = 10
 
@@ -59,8 +62,8 @@ private val PERCENTS = (SLOWEST_TEMPO / PERCENT).toFloat()..(FASTEST_TEMPO / PER
 internal fun TracksState.stretches(track: Track): Boolean = track.id in shapes && track.recording.file !in unopened
 
 /**
- * The controls of the Tempo tool in portrait: the number between minus and plus, and Done, then the slider. With large
- * text the words of the slider have a line of their own. [onType] asks for the tempo.
+ * The controls of the Tempo tool in portrait: the number between minus and plus, Match and Done, then the slider and
+ * the choice of the reference. With large text the choice has a line of its own. [onType] asks for the tempo.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -72,16 +75,18 @@ internal fun TempoRows(tracks: TracksController, state: TracksState, track: Trac
         ) {
             val middle = Modifier.align(Alignment.CenterVertically)
             Box(middle) { Value(tracks, state, track, onType) }
-            Box(middle) { TempoDone(tracks) }
+            Row(middle, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                MatchButton(tracks, state)
+                TempoDone(tracks)
+            }
         }
         if (LocalDensity.current.fontScale > LARGE_TEXT) {
-            Words()
             TempoSlider(tracks, state, track, Modifier.fillMaxWidth().padding(end = 8.dp))
+            ReferenceChoice(tracks, state, Modifier.align(Alignment.End).padding(end = 8.dp))
         } else {
             Row(Modifier.fillMaxWidth().heightIn(min = ROW), verticalAlignment = Alignment.CenterVertically) {
-                Word(phrase(Phrases.tempoSlower))
                 TempoSlider(tracks, state, track, Modifier.weight(1f).padding(horizontal = 8.dp))
-                Word(phrase(Phrases.tempoFaster), Modifier.padding(end = 8.dp))
+                ReferenceChoice(tracks, state, Modifier.widthIn(max = REFERENCE_WIDTH).padding(end = 8.dp))
             }
         }
     }
@@ -94,6 +99,8 @@ internal fun TempoColumn(tracks: TracksController, state: TracksState, track: Tr
         Value(tracks, state, track, onType)
         Words()
         TempoSlider(tracks, state, track, Modifier.fillMaxWidth().padding(horizontal = 2.dp))
+        MatchButton(tracks, state)
+        ReferenceChoice(tracks, state)
         TempoDone(tracks)
     }
 }
@@ -134,8 +141,8 @@ private fun Words() {
 }
 
 @Composable
-private fun Word(text: String, modifier: Modifier = Modifier) {
-    Text(text, modifier = modifier, style = MaterialTheme.typography.bodyMedium)
+private fun Word(text: String) {
+    Text(text, style = MaterialTheme.typography.bodyMedium)
 }
 
 /** What one use of the slider has set, from the first value to the release. */

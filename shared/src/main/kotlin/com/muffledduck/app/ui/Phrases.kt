@@ -393,4 +393,26 @@ object Phrases {
     // Spoken only.
     val tempoChange = Phrase("Tempo of %1\$s, %2\$s%%, change")
     val tempoOf = Phrase("Tempo of %1\$s, %2\$s%%")
+
+    // Automatic tempo (008, part 4). "No room: …" is repeatNoRoom.
+    val match = Phrase("Match")
+    val matchReference = Phrase("to %1\$s")
+    val matchFinding = Phrase("Finding the beats\u2026 %1\$d%%")
+    val matchBpm = Phrase("%1\$.1f BPM")
+    val matchBpmAs = Phrase("%1\$.1f BPM, as %2\$s")
+    val matchBpmBeside = Phrase("%1\$.1f BPM, %2\$s %3\$.1f")
+    val matchOnAverage = Phrase("Matched on average: beats up to %1\$.2f s apart.")
+    val matchNoBeatIn = Phrase("No clear beat in %1\$s. Set the tempo by hand.")
+    val matchNoBeatInReference = Phrase("No clear beat in %1\$s. Match to another track.")
+    val matchNoBeat = Phrase("No clear beat found. Set the tempo by hand.")
+    val matchDone = Phrase("%1\$s matched.")
+    val matchDoneCount = Phrase("%1\$d tracks matched.")
+    val matchByHand = Phrase("%1\$s was set by hand.")
+
+    /** In a line that says more than this. */
+    val matchNoBeatAmong = Phrase("No clear beat in %1\$s.")
+
+    // Spoken only.
+    val matchTracks = Phrase("Match the tracks to %1\$s")
+    val matchReferenceChange = Phrase("Match to %1\$s, change")
 }

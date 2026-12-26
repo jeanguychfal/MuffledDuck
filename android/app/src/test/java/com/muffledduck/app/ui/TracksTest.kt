@@ -29,6 +29,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import com.muffledduck.app.createRecordController
 import com.muffledduck.app.edit.FrameRange
+import com.muffledduck.app.fakes.FakeBeatEngine
 import com.muffledduck.app.fakes.FakeRecorderEngine
 import com.muffledduck.app.fakes.FakeRecordingSharer
 import com.muffledduck.app.record.RecordController
@@ -86,7 +87,7 @@ class TracksTest {
         app.audio, app.recorder, app.folder, app.calls, app.player, FakeRecordingSharer(),
         CoroutineScope(Dispatchers.Unconfined),
         if (engineThread == null) Dispatchers.Unconfined else StandardTestDispatcher(engineThread),
-        postToMain = { it() }, previewFile = app.preview, trackEngine = app.tracking,
+        postToMain = { it() }, previewFile = app.preview, trackEngine = app.tracking, beatEngine = FakeBeatEngine(),
     )
 
     private var held: TestCoroutineScheduler? = null
@@ -506,6 +507,24 @@ class TracksTest {
         }
         assertEquals(12_500.0, state.current!!.tempo.toDouble(), 100.0)
         assertNull(state.selection)
+    }
+
+    /** 008, AC51: the phone's back gives the search for the beats up, as Done does. */
+    @Test
+    fun backDuringTheSearchForBeatsChangesNothing() {
+        val thread = TestCoroutineScheduler()
+        held = thread
+        show("sax solo")
+        ui { tracks.openTempo() }
+        ui { tracks.match() }
+        assertNotNull(state.match?.percent)
+        val before = state.tracks
+        back()
+        assertNull(state.tool)
+        thread.runCurrent()
+        compose.waitForIdle()
+        assertNull(state.match?.percent)
+        assertEquals(before, state.tracks)
     }
 
     @Test

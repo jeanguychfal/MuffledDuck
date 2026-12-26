@@ -64,6 +64,7 @@ Averages `m` over 40 blocks (0.4 s), one starting at each block, inside the rang
 
 `out = in * gain` in each range, with a change of `R = min(10 ms, half the range)` inside it at both ends: `1 + (gain - 1) * (0.5 - 0.5 cos(pi u))`, `u = (i + 0.5) / R`. None at the first and last frame of the sound. A tone raised by 18 dB, 50 to 440 Hz: no step above 1.00 times its own at the new volume.
 The range is found by bisection: 8000 gains cost nothing more.
+A range under 5 ms, which only a project file made by hand can hold, does click: its change has no room.
 
 ### The tool (`VolumeTool`)
 

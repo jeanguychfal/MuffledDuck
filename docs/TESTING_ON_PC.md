@@ -243,7 +243,7 @@ takes of 2 minutes for eight tracks.
       the track is at 103.5%. Type "200": "Type a percentage from 70 to 150." and nothing changes.
 - [ ] Try 90% and 110%, then 70% and 150%, each with **▶**: write down how each sounds. After each **▶**, if "Preparing
       the sound…" shows, note the seconds until the sound (**5 at most** for one track).
-- [ ] Tap **Undo** until the tempo is the one you had dragged, then **Done**. The list says "tempo …%" under "sax". **⋮**,
+- [ ] Tap **Undo** until the tempo is the one you had dragged, then **Done**. The track is named "sax · tempo …%". **⋮**,
       **Export…**: the new recording sounds as **▶** did.
 - [ ] **Save** the tracks as a project. Close the app completely (on the phone, swipe it away from the recent apps), start
       it again and open the project: the tempo is there and **▶** sounds the same.

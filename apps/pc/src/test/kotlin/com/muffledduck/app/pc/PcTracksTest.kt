@@ -166,6 +166,18 @@ internal object EndedDuringExport {
             SwingUtilities.invokeAndWait { record.tracks.setLevel(record.tracks.state.value.currentId!!, -3) }
             check(record.awaitSafetyCopy(5_000))
             Runtime.getRuntime().halt(KILLED)
+        } else if (args[0] == "tempo, kill") {
+            // At 80 % and exported, then the app killed as above.
+            SwingUtilities.invokeAndWait {
+                record.tracks.openTempo()
+                record.tracks.setTempo(8_000)
+                record.tracks.closeTool()
+                record.tracks.export("Mix", only = false)
+            }
+            waitFor { record.tracks.state.value.exportedAs == "Mix" }
+            SwingUtilities.invokeAndWait { record.tracks.setLevel(record.tracks.state.value.currentId!!, -3) }
+            check(record.awaitSafetyCopy(5_000))
+            Runtime.getRuntime().halt(KILLED)
         } else if (args[0] == "search") {
             SwingUtilities.invokeLater { record.tracks.openAutotune(440f) }
             waitFor {
@@ -1291,6 +1303,34 @@ class PcTracksTest {
         }
         sources.forEach { (file, bytes) -> assertArrayEquals(bytes, file.readBytes()) }
         assertTrue(lines.toString(), lines.none { "beats" in it || "Été" in it || temporary.root.path in it })
+    }
+
+    @Test
+    fun killedWithATempoNotSavedContinueGivesTheSameTracks() {
+        val data = temporary.newFolder("data")
+        val recordings = temporary.newFolder("recordings")
+        val source = File(recordings, "private.wav")
+        marked(source, BEATS_FRAMES, BEATS_HERTZ, MARKS)
+        val original = source.readBytes()
+
+        endDuringExport("tempo, kill", data, recordings, expectedStatus = KILLED)
+        val exported = File(recordings, "Mix.wav").readBytes()
+        assertStretched(samplesOf(exported), 8_000)
+
+        Run(recordings, data).use { app ->
+            app.start()
+            app.waitFor("the work that waits") { app.record.projects.state.value.waiting != null }
+            app.onMain { app.tracks.continueWork() }
+            app.waitFor("the work back") { app.tracks.state.value.tracks.size == 1 }
+            assertEquals(8_000, app.state().current!!.tempo)
+            assertEquals(-3, app.state().current!!.levelDb)
+            // At the level it was exported at.
+            app.onMain { app.tracks.setLevel(app.tracks.state.value.currentId!!, 0) }
+            assertArrayEquals(exported, app.recording(app.export()).file.readBytes())
+        }
+        assertArrayEquals(original, source.readBytes())
+        val logged = logged(data)
+        assertTrue(logged, "private" !in logged && recordings.path !in logged)
     }
 
     @Test

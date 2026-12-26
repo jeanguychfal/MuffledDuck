@@ -99,7 +99,11 @@ private const val NAME_LEAST = 5
 @Composable
 internal fun TracksScreen(context: ToolContext, landscape: Boolean) {
     val tracks = context.record.tracks
-    val state by tracks.state.collectAsState()
+    val controlled by tracks.state.collectAsState()
+    // By how many dB the volume under the finger is being dragged; the window alone knows.
+    var draggedDb by remember { mutableStateOf<Int?>(null) }
+    // What is shown: the preview of that drag, over what the controller knows.
+    val state = remember(controlled, draggedDb) { previewed(controlled, draggedDb) }
     // Where the track that is being dragged is shown.
     var dragged by remember { mutableStateOf<Long?>(null) }
     // By how many semitones the notes under the finger are being dragged.
@@ -173,7 +177,7 @@ internal fun TracksScreen(context: ToolContext, landscape: Boolean) {
                             top = { SecondLine(state, chosen = chosen, draggedBy = { draggedBy }) },
                             lanes = { Lanes(tracks, state) { dragged = it } },
                             navigator = { NavigatorRow(tracks, state) },
-                            large = { LargeView(tracks, state, bars, onDragged = { draggedBy = it }) },
+                            large = { LargeView(tracks, state, bars, onDragged = { draggedBy = it }, onVolume = { draggedDb = it }) },
                             navigatorLast = true,
                         )
                         VerticalDivider()
@@ -196,7 +200,7 @@ internal fun TracksScreen(context: ToolContext, landscape: Boolean) {
                     },
                     lanes = { Lanes(tracks, state) { dragged = it } },
                     navigator = { NavigatorRow(tracks, state) },
-                    large = { LargeView(tracks, state, bars, onDragged = { draggedBy = it }) },
+                    large = { LargeView(tracks, state, bars, onDragged = { draggedBy = it }, onVolume = { draggedDb = it }) },
                     play = { PlayRow(tracks, state) },
                     panel = {
                         Column(Modifier.verticalScroll(rememberScrollState()).testTag("tracks_scroll")) { panel() }
@@ -421,7 +425,7 @@ private fun TopBar(
 
 /**
  * The first that applies: a take, opening, how far a long save or an export is, an error, finding the notes, no clear
- * note, saved, the chosen notes, exported, too loud, the text of the Repeat tool, the selection, few clear notes; then the project and whether it has
+ * note, saved, the chosen notes, exported, too loud, the text of the Repeat or the Volume tool, the selection, few clear notes; then the project and whether it has
  * changes, or the hint. In a project without changes, the hint of the autotune takes the place of the project's name.
  * What is about the notes is said only while the autotune is open.
  */
@@ -437,6 +441,7 @@ private fun SecondLine(state: TracksState, chosen: ChosenNotes? = null, draggedB
     val track = state.current
     val finding = state.finding
     val repeat = state.repeat
+    val volume = state.volume
     val clarity = state.clarity.takeIf { state.tool == Tool.Autotune }
     var color = MaterialTheme.colorScheme.onSurface
     val text = if (state.blocked) {
@@ -462,8 +467,14 @@ private fun SecondLine(state: TracksState, chosen: ChosenNotes? = null, draggedB
     } else if (state.cannotOpen.isNotEmpty()) {
         color = MaterialTheme.colorScheme.error
         phrase(Phrases.tracksCannotOpen, state.cannotOpen.joinToString(", "))
+    } else if (volume?.unreadable == true && track != null) {
+        // Also once the error itself is cleared: it is never said that no sound was found.
+        color = MaterialTheme.colorScheme.error
+        phrase(Phrases.tracksSoundGone, track.recording.name)
     } else if (finding != null) {
         phrase(Phrases.autotuneFinding, finding)
+    } else if (volume?.finding == true) {
+        phrase(Phrases.volumeFinding)
     } else if (clarity == Clarity.None) {
         phrase(Phrases.autotuneNoClearNote)
     } else if (saved != null) {
@@ -474,6 +485,8 @@ private fun SecondLine(state: TracksState, chosen: ChosenNotes? = null, draggedB
         listOfNotNull(phrase(Phrases.tracksExportedAs, exported), turnedDown).joinToString(" ")
     } else if (turnedDown != null) {
         turnedDown
+    } else if (volume != null) {
+        volumeText(state, volume)
     } else if (repeat != null && track != null) {
         repeatText(track, repeat)
     } else if (selection != null && track != null) {
@@ -580,7 +593,13 @@ private fun Lanes(tracks: TracksController, state: TracksState, onDragged: (Long
 }
 
 @Composable
-private fun LargeView(tracks: TracksController, state: TracksState, bars: List<ShownBar>, onDragged: (Int?) -> Unit) {
+private fun LargeView(
+    tracks: TracksController,
+    state: TracksState,
+    bars: List<ShownBar>,
+    onDragged: (Int?) -> Unit,
+    onVolume: (Int?) -> Unit,
+) {
     // The state of the controller as it is: a drag gives up when a selection is not one of its own.
     if (state.notesShown) {
         TrackNotes(
@@ -591,6 +610,8 @@ private fun LargeView(tracks: TracksController, state: TracksState, bars: List<S
         TrackWaveform(
             state, tracks.cursor, tracks::tap, tracks::select, tracks::removeSelection, tracks::show,
             Modifier.fillMaxSize(),
+            onVolumeDrag = onVolume,
+            onVolumeChange = tracks::changeVolume,
         )
     }
 }

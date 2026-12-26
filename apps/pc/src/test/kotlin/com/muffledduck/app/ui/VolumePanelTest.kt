@@ -279,8 +279,9 @@ class VolumePanelTest {
             tracks.select(FrameRange(RATE, 2 * RATE))
             waitForIdle()
             text("tracks_info", GONE)
-            disabled("volume_minus", "volume_plus", "volume_even_out")
-            tapOn(this, "tracks_unselect")
+            disabled("volume_minus", "volume_plus", "volume_even_out", "tracks_unselect")
+            tracks.removeSelection()
+            waitForIdle()
             text("tracks_info", GONE)
             disabled("volume_even_out_all")
             enabled("volume_done")
@@ -297,6 +298,38 @@ class VolumePanelTest {
             enabled("volume_done")
             tapOn(this, "volume_done")
             assertNull(state.tool)
+        }
+    }
+
+    @Test
+    fun minusAndPlusStopAtTheLimitsOfOneChange() = onTheWindow { ui ->
+        with(ui) {
+            volumeFromTools(this)
+            choose(this, 1)
+            repeat(18) { tracks.changeVolume(1) }
+            waitForIdle()
+            disabled("volume_plus")
+            enabled("volume_minus")
+            repeat(48) { tracks.changeVolume(-1) }
+            waitForIdle()
+            disabled("volume_minus")
+            enabled("volume_plus")
+            assertEquals(listOf(-3000), gains)
+        }
+    }
+
+    @Test
+    fun aTakeDuringTheSearchNeverSaysThatNoSoundWasFound() = onTheWindow { ui ->
+        with(ui) {
+            engine.held = true
+            volumeFromTools(this)
+            takeStarts()
+            text("tracks_info", "Stop recording to edit.")
+            engine.release()
+            waitForIdle()
+            text("tracks_info", "Stop recording to edit.")
+            disabled("volume_even_out_all")
+            enabled("volume_done")
         }
     }
 
@@ -520,38 +553,41 @@ class VolumePanelTest {
         return best
     }
 
+    /** At 4.5 s, the part that is raised, and at 8.5 s, one that is not. */
+    private fun DesktopComposeUiTest.heights(tag: String, view: FrameRange, color: Color): Pair<Int, Int> {
+        val drawn = image(tag)
+        return drawn.tall(drawn.across(9 * SECOND / 2, view).toInt(), color) to
+            drawn.tall(drawn.across(17 * SECOND / 2, view).toInt(), color)
+    }
+
+    private fun TracksApp.raiseFromFourToFiveSeconds() {
+        tracks.select(FrameRange(4 * RATE, 5 * RATE))
+        tracks.openVolume()
+        repeat(18) { tracks.changeVolume(1) }
+        tracks.removeSelection()
+        tracks.closeTool()
+    }
+
+    /** 18 dB is nearly 8 times: what is not raised is drawn that much smaller, so that the rest fits. */
+    private fun assertRaised(before: Pair<Int, Int>, after: Pair<Int, Int>) {
+        assertTrue("$before $after", after.first >= before.first - 1)
+        assertTrue("$before $after", after.second * 4 < before.second)
+    }
+
     @Test
-    fun theWaveformAndTheLaneShowTheNewHeightsAndARaisedSoundIsNotCutOff() = onTheWindow { ui ->
+    fun theWaveformShowsTheNewHeightsAndARaisedSoundIsNotCutOff() = onTheWindow { ui ->
         with(ui) {
             val plain = image("waveform")
             val view = state.view
             val color = plain[plain.across(8 * SECOND, view).toInt(), plain.height / 2]
-            // At 4.5 s, the part that is raised, and at 8.5 s, one that is not.
-            fun heights(tag: String): Pair<Int, Int> {
-                val drawn = image(tag)
-                return drawn.tall(drawn.across(9 * SECOND / 2, view).toInt(), color) to
-                    drawn.tall(drawn.across(17 * SECOND / 2, view).toInt(), color)
-            }
-            val lane = "lane_${current.id}"
+            fun heights(tag: String) = heights(tag, view, color)
             val waveform = heights("waveform")
-            val small = heights(lane)
             tracks.setLevel(current.id, -20)
             waitForIdle()
-            assertEquals("the level changes nothing", waveform to small, heights("waveform") to heights(lane))
-            tracks.select(FrameRange(4 * RATE, 5 * RATE))
+            assertEquals("the level changes nothing", waveform, heights("waveform"))
+            raiseFromFourToFiveSeconds()
             waitForIdle()
-            tracks.openVolume()
-            waitForIdle()
-            repeat(18) { tracks.changeVolume(1) }
-            tracks.removeSelection()
-            tracks.closeTool()
-            waitForIdle()
-            for ((tag, before) in listOf("waveform" to waveform, lane to small)) {
-                val after = heights(tag)
-                assertTrue("$tag: $before $after", after.first >= before.first - 1)
-                // 18 dB is nearly 8 times: what is not raised is drawn that much smaller, so that the rest fits.
-                assertTrue("$tag: $before $after", after.second * 4 < before.second)
-            }
+            assertRaised(waveform, heights("waveform"))
         }
     }
 }

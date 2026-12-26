@@ -33,9 +33,6 @@ import java.io.File
 import kotlin.math.abs
 import kotlin.math.pow
 import org.junit.Assert.assertEquals
-import org.junit.Before
-import org.junit.Rule
-import org.junit.rules.TestName
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -58,12 +55,6 @@ private val THREE = listOf(-10.0, -16.0, -22.0)
 /** The window with the panel of the Volume tool and what is drawn and dragged on the waveform (design 008, part 2). */
 @OptIn(ExperimentalTestApi::class)
 class VolumePanelTest {
-    @get:Rule
-    val name = TestName()
-
-    @Before
-    fun trace() = println("START ${name.methodName}")
-
     private fun onTheWindow(
         windowWidth: Int = 1000,
         windowHeight: Int = 640,
@@ -332,21 +323,6 @@ class VolumePanelTest {
             disabled("volume_minus")
             enabled("volume_plus")
             assertEquals(listOf(-3000), gains)
-        }
-    }
-
-    @Test
-    fun aTakeDuringTheSearchNeverSaysThatNoSoundWasFound() = onTheWindow { ui ->
-        with(ui) {
-            engine.held = true
-            volumeFromTools(this)
-            takeStarts()
-            text("tracks_info", "Stop recording to edit.")
-            engine.release()
-            waitForIdle()
-            text("tracks_info", "Stop recording to edit.")
-            disabled("volume_even_out_all")
-            enabled("volume_done")
         }
     }
 

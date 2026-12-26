@@ -360,6 +360,51 @@ class VolumeToolTest {
         assertEquals(found(THREE[0]), state.selection)
     }
 
+    // What the second line compares with the shared volume
+
+    @Test
+    fun theVolumeOfTheSelectionFollowsEveryChangeAndItsUndo() {
+        openTool()
+        assertNull("no selection", volume.selected)
+        val range = found(THREE[0])
+        select(range)
+        val before = volume.volumes[0]
+        assertEquals(before, volume.selected!!, 0.01f)
+        tracks.changeVolume(-4)
+        assertEquals(before - 4, volume.selected!!, 0.01f)
+        tracks.evenOut()
+        assertEquals(volume.shared!!, volume.selected!!, 0.1f)
+        undo()
+        assertEquals(before - 4, volume.selected!!, 0.01f)
+        undo()
+        assertEquals(before, volume.selected!!, 0.01f)
+        tracks.removeSelection()
+        assertNull(volume.selected)
+    }
+
+    @Test
+    fun aPartChosenByHandHasTheVolumeItHasAsOneSound() {
+        openTool()
+        // Across the first two sounds, and the silence between them.
+        val range = blocks(150, 350)
+        select(range)
+        val loudness = Loudness(RATE.toInt(), energies(FakeTrackEngine.Read(guitar.file, emptyList()), 10 * RATE))
+        assertEquals(SoundFinder.volume(loudness, range)!!, volume.selected!!, 0f)
+    }
+
+    @Test
+    fun aPartThatCannotBeMeasuredOrWithoutASharedVolumeHasNone() {
+        openTool()
+        select(blocks(700, 800))
+        assertNull("silence", volume.selected)
+        tracks.closeTool()
+        sounds = emptyList()
+        tracks.removeSelection()
+        openVolume()
+        select(blocks(10, 60))
+        assertNull("no sound found", volume.selected)
+    }
+
     // Minus, plus and a drag
 
     @Test

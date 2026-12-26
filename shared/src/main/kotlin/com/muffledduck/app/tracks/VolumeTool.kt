@@ -25,7 +25,8 @@ private const val NOTHING = -200f
  * The Volume tool while it is open. [sounds] are frames of the current track's edited sound, [volumes] theirs as they
  * are now, in dB, and [shared] that of the opening, which Even out brings them to; null without any sound.
  * [changedBy]: the dB of minus, plus and drag since the part was selected. [notAllTheWay]: the sounds that the last
- * Even out could not bring to [shared]. [unreadable]: the file cannot be read, so nothing can be changed.
+ * Even out could not bring to [shared]. [unreadable]: the file cannot be read, so nothing can be changed. [selected]:
+ * the volume of the selection as one sound; null without a selection or a shared volume, or for silence.
  */
 data class VolumeState(
     val finding: Boolean,
@@ -35,6 +36,7 @@ data class VolumeState(
     val changedBy: Int,
     val notAllTheWay: Int,
     val unreadable: Boolean = false,
+    val selected: Float? = null,
 )
 
 /**
@@ -236,8 +238,12 @@ internal class VolumeTool(
         val volume = if (open == null || track == null) {
             VolumeState(finding, emptyList(), emptyList(), null, 0, 0, unreadable = !finding && !givenUp)
         } else {
-            val volumes = volumes(now(open, track), open.sounds)
-            VolumeState(false, open.sounds, volumes, open.shared, own?.db ?: 0, notAllTheWay)
+            val loudness = now(open, track)
+            val selected = s.selection?.takeIf { open.shared != null }?.let { SoundFinder.volume(loudness, it) }
+            VolumeState(
+                false, open.sounds, volumes(loudness, open.sounds), open.shared, own?.db ?: 0, notAllTheWay,
+                selected = selected,
+            )
         }
         window.show(s.copy(tool = Tool.Volume, volume = volume))
     }

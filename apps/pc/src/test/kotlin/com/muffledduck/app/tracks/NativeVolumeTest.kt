@@ -197,6 +197,22 @@ class NativeVolumeTest {
         }
     }
 
+    /** ADR 0017: the end of a fade is not taken for the noise. */
+    @Test
+    fun aSoundFadedOutAndRaisedLosesNoOtherSound() {
+        val gap = FloatArray(RATE / 2)
+        val samples = gap + tone(RATE, 440.0, level(-12), RATE) + gap + tone(2 * RATE, 440.0, level(-14), RATE) +
+            gap + tone(RATE, 440.0, level(-30), RATE) + gap
+        val second = FrameRange(2L * RATE, 4L * RATE)
+        val fade = Edit(EditKind.FadeOut, FrameRange(second.end - RATE, second.end))
+        val sound = recording("faded", RATE, samples)
+
+        val loudness = loudness(sound.file, fade, volume(Gain(second, 1800)))
+        val found = SoundFinder.sounds(loudness, samples.size.toLong())
+
+        assertEquals("$found", 3, found.size)
+    }
+
     /** AC22. */
     @Test
     fun silenceAndQuietNoiseHaveNoSoundAndLoudNoiseIsOne() {

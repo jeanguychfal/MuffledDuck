@@ -10,7 +10,6 @@ private const val LOUD_RANK = 20
 private const val NOISE_WINDOW = 20
 private const val SHORTEST_PAUSE = 20
 private const val SHORTEST_RUN = 5
-private const val SHORTEST_PIECE = 20
 private const val MARGIN = 2
 private const val VOLUME_WINDOW = 40
 
@@ -24,9 +23,12 @@ private const val OVER_THE_NOISE = 10.0
 private const val UNDER_THE_LEVEL = 35.0
 private const val NEAREST_THE_LEVEL = 10.0
 
-// A piece tells the noise if it holds a sound this far above its quietest, which is this near the quietest of all.
-private const val SOUND_OVER_PAUSE = 20.0
-private const val NEAR_THE_QUIETEST = 3.0
+// A stretch of 0.2 s can be noise if its two halves are this near, and a sound of its piece is this far above it.
+private const val STEADY = 1.5
+private const val SOUND_OVER_NOISE = 20.0
+
+// Quiet with a sound on one side only is noise if the other side has some this near its level.
+private const val ONE_LEVEL = 3.0
 
 /**
  * Where the sounds of a track are and how loud each is (ADR 0017), from the energies of [Loudness]. Pure functions. A
@@ -121,41 +123,75 @@ internal object SoundFinder {
         return if (threshold > loud - NEAREST_THE_LEVEL) lowest else threshold
     }
 
-    /** The quietest 0.2 s of a piece and its loudest block, in dB. */
-    private class Piece(val quietest: Double, val loudest: Double)
-
     /**
-     * In dB. Null: there is no noise, only exact silence, or near it, between the sounds. Only a piece without such
-     * silence that holds both a sound and a pause can tell the noise, which is the quietest thing of the track.
+     * In dB. Null: nothing can be told to be the noise. A piece is a longest stretch without exact silence, or near
+     * it, and the noise is in one: a steady 0.2 s, either between two sounds of the piece, or with quiet of one level
+     * before and after its sounds. The end of a fade has a sound on one side only, and no quiet of its level.
      */
     private fun noise(powers: FloatArray, smoothed: DoubleArray): Double? {
-        val pieces = pieces(powers, smoothed)
-        val quietest = pieces.minOfOrNull { it.quietest } ?: return null
-        val told = pieces.any {
-            it.loudest - it.quietest >= SOUND_OVER_PAUSE && it.quietest - quietest <= NEAR_THE_QUIETEST
-        }
-        return if (told) quietest else null
-    }
-
-    /** The longest stretches without exact silence, but those under 0.2 s. */
-    private fun pieces(powers: FloatArray, smoothed: DoubleArray): List<Piece> {
         val silence = power(SILENCE)
         val sums = sums(DoubleArray(powers.size) { powers[it].toDouble() })
-        val pieces = mutableListOf<Piece>()
+        var quietest = Double.POSITIVE_INFINITY
         var first = 0
         for (end in 0..powers.size) {
             if (end < powers.size && powers[end] >= silence) {
                 continue
             }
-            if (end - first >= SHORTEST_PIECE) {
-                val quietest = (first..end - NOISE_WINDOW).minOf { (sums[it + NOISE_WINDOW] - sums[it]) / NOISE_WINDOW }
-                val loudest = (first until end).maxOf { smoothed[it] }
-                pieces.add(Piece(db(quietest), db(loudest)))
+            // A piece under 0.2 s has no stretch to look at.
+            if (end - first >= NOISE_WINDOW) {
+                quietest = minOf(quietest, noiseOfPiece(sums, smoothed, first, end))
             }
             first = end + 1
         }
-        return pieces
+        return if (quietest == Double.POSITIVE_INFINITY) null else db(quietest)
     }
+
+    /**
+     * The noise that the piece from [first] to [end] tells, as a mean energy; infinite: none. [sums] are those of the
+     * powers. Energies are compared by their ratios: a logarithm for each block would double the time of a search.
+     */
+    private fun noiseOfPiece(sums: DoubleArray, smoothed: DoubleArray, first: Int, end: Int): Double {
+        // At n, the loudest block from n to the end of the piece.
+        val loudestFrom = DoubleArray(end - first + 1)
+        for (block in end - 1 downTo first) {
+            loudestFrom[block - first] = maxOf(loudestFrom[block - first + 1], smoothed[block])
+        }
+        var loudestBefore = 0.0
+        var between = Double.POSITIVE_INFINITY
+        var soundAfterOnly = Double.POSITIVE_INFINITY
+        var soundBeforeOnly = Double.POSITIVE_INFINITY
+        val half = NOISE_WINDOW / 2
+        val steady = ratio(STEADY)
+        val over = ratio(SOUND_OVER_NOISE)
+        for (from in first..end - NOISE_WINDOW) {
+            if (from > first) {
+                loudestBefore = maxOf(loudestBefore, smoothed[from - 1])
+            }
+            val start = sums[from + half] - sums[from]
+            val rest = sums[from + NOISE_WINDOW] - sums[from + half]
+            if (start > rest * steady || rest > start * steady) {
+                continue
+            }
+            val level = (start + rest) / NOISE_WINDOW
+            val before = loudestBefore >= level * over
+            val after = loudestFrom[from + NOISE_WINDOW - first] >= level * over
+            if (before && after) {
+                between = minOf(between, level)
+            } else if (after) {
+                soundAfterOnly = minOf(soundAfterOnly, level)
+            } else if (before) {
+                soundBeforeOnly = minOf(soundBeforeOnly, level)
+            }
+        }
+        // False while one side has nothing: infinity is near nothing.
+        val oneLevel = ratio(ONE_LEVEL)
+        val bothSides = soundAfterOnly < Double.POSITIVE_INFINITY && soundBeforeOnly < Double.POSITIVE_INFINITY &&
+            soundAfterOnly <= soundBeforeOnly * oneLevel && soundBeforeOnly <= soundAfterOnly * oneLevel
+        return if (bothSides) minOf(between, soundAfterOnly, soundBeforeOnly) else between
+    }
+
+    /** How many times the energy [db] are. */
+    private fun ratio(db: Double): Double = 10.0.pow(db / 10)
 
     /** The blocks above [threshold]: close runs are one, and then the short ones are dropped. */
     private fun runs(smoothed: DoubleArray, threshold: Double): List<IntRange> {

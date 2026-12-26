@@ -317,53 +317,163 @@ class SoundFinderTest {
         }
     }
 
+    /** 1 s at -12 dB, [pause], and the last sound at [last]: a pause of -40 dB is told by both sounds around it. */
+    private fun around(pause: Int, first: Double, last: Double) = sounds(
+        blocks {
+            add(100, first)
+            add(pause, -40.0)
+            add(100, last)
+        },
+    )
+
     @Test
-    fun aSoundTellsTheNoiseWhenItIs20dBAboveItsQuietest() {
-        // The loud piece of 0.1 s sets the level, and is too short to tell anything of the noise.
-        fun found(top: Double) = sounds(
-            blocks {
-                add(100, -40.0)
-                add(100, top)
-                add(100, -40.0)
-                add(100)
-                add(10, -5.0)
-                add(100)
-            },
-        )
-        assertEquals(listOf(range(97, 203), range(397, 413)), found(-19.9))
-        assertEquals(listOf(range(0, 303), range(397, 413)), found(-20.1))
+    fun aPauseIsNoiseWhenASound20dBOverItIsBeforeItAndAfterIt() {
+        assertEquals(2, around(60, -12.0, -19.9).size)
+        assertEquals(1, around(60, -12.0, -20.1).size)
+        assertEquals(2, around(60, -19.9, -12.0).size)
+        assertEquals(1, around(60, -20.1, -12.0).size)
     }
 
     @Test
-    fun theNoiseIsThatOfTheQuietestPieceIfASoundIsWithin3dBOfIt() {
-        fun found(noise: Double) = sounds(
+    fun theTwoHalvesOfAPauseDifferBy1Point5dBAtMost() {
+        // Without the noise the soft sound apart is heard too.
+        fun found(step: Double) = sounds(
             blocks {
-                add(100, noise)
-                add(100, -10.0)
-                add(100, noise)
+                add(100, -12.0)
+                add(10, -40.0)
+                add(10, -40.0 + step)
+                add(100, -12.0)
                 add(100)
-                add(100, -40.0)
-                add(100)
-            },
-        )
-        assertEquals(listOf(range(97, 203)), found(-37.1))
-        assertEquals(listOf(range(0, 303), range(397, 503)), found(-36.9))
-    }
-
-    @Test
-    fun aPieceUnder20BlocksSaysNothingAboutTheNoise() {
-        fun found(length: Int) = sounds(
-            blocks {
-                add(100, -36.0)
-                add(100, -10.0)
-                add(100, -36.0)
-                add(100)
-                add(length, -44.0)
+                add(100, -33.0)
                 add(100)
             },
         ).size
-        assertEquals(1, found(19))
-        assertEquals(2, found(20))
+        assertEquals(1, found(1.4))
+        assertEquals(2, found(1.6))
+        assertEquals(1, found(-1.4))
+        assertEquals(2, found(-1.6))
+    }
+
+    @Test
+    fun quietOfOneLevelOnBothSidesOfASoundIsNoise() {
+        fun found(before: Double, after: Double) = sounds(
+            blocks {
+                add(60, before)
+                add(100, -12.0)
+                add(60, after)
+            },
+        )
+        val phrase = listOf(range(57, 163))
+        val all = listOf(range(0, 220))
+        // 3 dB apart at most, whichever side is the louder.
+        assertEquals(phrase, found(-40.0, -42.9))
+        assertEquals(all, found(-40.0, -43.1))
+        assertEquals(phrase, found(-42.9, -40.0))
+        assertEquals(all, found(-43.1, -40.0))
+        assertEquals(phrase, found(-42.0, -42.0))
+    }
+
+    @Test
+    fun theNoiseOfTwoSidesIsTheQuieter() {
+        // A sound apart, 11 dB above -42.9 and 9 above -40: found with the quieter side only.
+        fun found(before: Double, after: Double) = sounds(
+            blocks {
+                add(60, before)
+                add(100, -12.0)
+                add(60, after)
+                add(100)
+                add(100, -31.5)
+                add(100)
+            },
+        ).size
+        assertEquals(2, found(-40.0, -42.9))
+        assertEquals(2, found(-42.9, -40.0))
+    }
+
+    @Test
+    fun noiseOnOneSideOfASoundOnlyIsPartOfIt() {
+        fun found(noiseFirst: Boolean) = sounds(
+            blocks {
+                add(if (noiseFirst) 100 else 0, -42.0)
+                add(100, -10.0)
+                add(if (noiseFirst) 0 else 100, -42.0)
+            },
+        )
+        assertEquals(listOf(range(0, 200)), found(true))
+        assertEquals(listOf(range(0, 200)), found(false))
+    }
+
+    /** A pause of [blocks] between two sounds, and apart from them a soft one that only noise would hide. */
+    private fun paused(blocks: Int) = sounds(
+        blocks {
+            add(100, -12.0)
+            add(blocks, -40.0)
+            add(100, -12.0)
+            add(100)
+            add(100, -33.0)
+            add(100)
+        },
+    ).size
+
+    @Test
+    fun aPauseTellsTheNoiseFrom20BlocksOn() {
+        // Without the noise, the pause and the soft sound are both heard: one sound of the pause and its two, and it.
+        assertEquals(2, paused(18))
+        assertEquals(2, paused(19))
+        assertEquals(1, paused(20))
+        assertEquals(2, paused(22))
+    }
+
+    @Test
+    fun theNoiseIsTheQuietestThatAnyPieceTells() {
+        val track = blocks {
+            add(100, -12.0)
+            add(60, -30.5)
+            add(100, -12.0)
+            add(100)
+            add(100, -12.0)
+            add(60, -40.0)
+            add(100, -12.0)
+            add(100)
+            add(100, -25.0)
+            add(100)
+        }
+        // With the noise at -30 dB the sound of -25 would be lost.
+        assertEquals(5, sounds(track).size)
+    }
+
+    @Test
+    fun theEndOfASoundThatFallsBetweenSilencesIsNotTheNoise() {
+        // 0.2 s and more at one level, 22 dB down: a sound before it only.
+        val found = sounds(
+            blocks {
+                add(100, -12.0)
+                add(100, -34.0)
+                add(100)
+                add(100, -30.0)
+            },
+        )
+        assertEquals(2, found.size)
+        assertEquals(range(0, 203), found[0])
+    }
+
+    @Test
+    fun soundsThatDieAwayInExactSilenceAreAllFound() {
+        val random = Random(29)
+        repeat(200) { run ->
+            val count = 3 + random.nextInt(4)
+            val track = blocks {
+                add(50)
+                repeat(count) {
+                    val level = -35 + 25 * random.nextDouble()
+                    // dB a second.
+                    val fall = 5 + 35 * random.nextDouble()
+                    repeat(50 + random.nextInt(150)) { add(1, level - fall * it / 100) }
+                    add(30 + random.nextInt(70))
+                }
+            }
+            assertEquals("run $run", count, sounds(track).size)
+        }
     }
 
     @Test
@@ -507,22 +617,18 @@ class SoundFinderTest {
 
     @Test
     fun exactSilenceIsUnderMinus75() {
-        // A stretch without a sound at -74.9 dB is the quietest of the track: the noise of the phrases then tells
-        // nothing. At -75.1 it is silence, and the noise is theirs.
+        // One block in the pause: at -75.1 dB it parts the piece, and neither half has sounds on both sides.
         fun found(quiet: Double) = sounds(
             blocks {
-                add(100, -40.0)
                 add(100, -10.0)
-                add(100, -40.0)
+                add(30, -40.0)
+                add(1, quiet)
+                add(30, -40.0)
                 add(100, -10.0)
-                add(100, -40.0)
-                add(100)
-                add(100, quiet)
-                add(100)
             },
-        ).size
-        assertEquals(2, found(-75.1))
-        assertEquals(1, found(-74.9))
+        )
+        assertEquals(listOf(range(0, 103), range(158, 261)), found(-74.9))
+        assertEquals(listOf(range(0, 261)), found(-75.1))
     }
 
     @Test
@@ -593,8 +699,8 @@ class SoundFinderTest {
     }
 
     @Test
-    fun theNoiseIsTheQuietestOfAllAndNotThatOfThePieceThatTellsIt() {
-        // The piece that tells it is 2.9 dB louder: a sound 11 dB above the quietest is found all the same.
+    fun quietWithoutASoundInItsPieceSaysNothingAboutTheNoise() {
+        // The noise is -37.1, not the quieter piece alone: the sound 8 dB above it is not found.
         val track = blocks {
             add(100, -37.1)
             add(100, -10.0)
@@ -605,7 +711,7 @@ class SoundFinderTest {
             add(100, -40.0)
             add(100)
         }
-        assertEquals(2, sounds(track).size)
+        assertEquals(listOf(range(97, 203)), sounds(track))
     }
 
     // The volume of a range.

@@ -20,11 +20,8 @@ private const val PER_DB = 100
 /** In dB: a sound this near the shared volume is left as it is. */
 private const val NEAR_ENOUGH = 0.25f
 
-/** In dB: the volume of a sound that volume after volume has brought to nothing. */
+/** In dB: shown for a sound that volume after volume has brought to no volume, down or beyond any number. */
 private const val NOTHING = -200f
-
-/** In dB: what is shown for a sound that volume after volume has raised beyond any number. */
-private const val BEYOND = 200f
 
 /**
  * The Volume tool while it is open. [sounds] are frames of the current track's edited sound, [volumes] theirs as they
@@ -228,9 +225,7 @@ internal class VolumeTool(
             ?.takeIf { it.sampleRate == track.sampleRate && it.powers.size.toLong() == blocks(it, track.numFrames) }
             ?: return null
         val sounds = SoundFinder.sounds(loudness, track.numFrames)
-        val shared = SoundFinder.shared(
-            sounds.mapNotNull { sound -> SoundFinder.volume(loudness, sound)?.takeIf { it.isFinite() } },
-        )
+        val shared = SoundFinder.shared(sounds.mapNotNull { SoundFinder.volume(loudness, it) })
         return Opening(track.id, track.recording.file, track.edits, loudness, sounds, shared)
     }
 
@@ -267,10 +262,7 @@ internal class VolumeTool(
         SoundFinder.changed(open.loudness, track.edits.drop(open.edits.size).flatMap { it.gains })
 
     private fun volumes(loudness: Loudness, sounds: List<FrameRange>): List<Float> =
-        sounds.map { sound ->
-            val volume = SoundFinder.volume(loudness, sound) ?: NOTHING
-            if (volume.isFinite()) volume else BEYOND
-        }
+        sounds.map { SoundFinder.volume(loudness, it) ?: NOTHING }
 
     /** One step that brings each of the [ranges] to the shared volume: no edit if all are there or silent. */
     private fun even(ranges: List<FrameRange>) {
@@ -281,8 +273,7 @@ internal class VolumeTool(
         val gains = ranges.mapNotNull { range ->
             val volume = SoundFinder.volume(loudness, range) ?: return@mapNotNull null
             val by = shared - volume
-            // Energies beyond any number have no volume to bring anywhere.
-            if (!by.isFinite() || abs(by) <= NEAR_ENOUGH) {
+            if (abs(by) <= NEAR_ENOUGH) {
                 return@mapNotNull null
             }
             val wanted = (by * PER_DB).roundToInt()

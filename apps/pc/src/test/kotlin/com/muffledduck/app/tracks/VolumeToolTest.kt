@@ -590,6 +590,16 @@ class VolumeToolTest {
     }
 
     @Test
+    fun theSilenceAfterASoundIsNotEvenedOut() {
+        sounds = THREE + Sound(210, 280, -139.0)
+        openTool()
+        select(blocks(215, 275))
+        tracks.evenOut()
+        assertTrue(current.edits.isEmpty())
+        assertEquals(0, volume.notAllTheWay)
+    }
+
+    @Test
     fun aSoundThatCannotGoAllTheWayIsCounted() {
         sounds = listOf(Sound(100, 200, -10.0), Sound(300, 400, -10.0), Sound(500, 600, -40.0))
         openTool()

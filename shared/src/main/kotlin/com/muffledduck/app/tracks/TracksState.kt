@@ -74,6 +74,8 @@ data class TracksState(
     val only: Boolean = false,
     /** From the tap on play, the preparation of the sound included. */
     val playing: Boolean = false,
+    /** The sound is waited for since more than 1 s: how far its preparation is, in percent; null: it is not. */
+    val preparing: Int? = null,
     val opening: Boolean = false,
     /** An edit, an undo or an addition is being worked out. */
     val busy: Boolean = false,
@@ -157,6 +159,9 @@ data class TracksState(
             return ready && tool != Tool.Repeat && track.edits.size < MAX_EDITS && length >= track.minFrames &&
                 track.id in shapes && track.recording.file !in unopened
         }
+
+    /** The Tempo tool can be opened on the current track. */
+    val canTempo: Boolean get() = ready && current != null && tool != Tool.Tempo
 
     /** The Volume tool can be opened on the current track. */
     val canVolume: Boolean

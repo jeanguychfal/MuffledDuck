@@ -158,6 +158,8 @@ class TracksController(
             // Its shape now stands for the sound that was written, which has no edits. After a Repeat it was
             // worked out in memory, and is not exact at the joints.
             rewritten?.let { shapeEdits[it] = emptyList() }
+            // The track as before the save: what is counted in its frames is not yet at the tempo of 1.
+            val former = state.current
             // The sounds that are not opened have their copies' files too.
             state = next.copy(unopened = next.unopened + next.unopened.mapNotNull { copies[it]?.file })
             volumeTool.moved(copies)
@@ -168,7 +170,7 @@ class TracksController(
             val repeat = next.repeat
             if (rewritten != null && repeat != null) {
                 // The sound that the tool was opened on is gone: it closes as with Done.
-                next.current?.let { _cursor.value = it.ticksAt(repeat.part.first) }
+                former?.let { _cursor.value = it.ticksAt(repeat.part.first) }
                 repeatTool.close()
             }
             updateUsed()
@@ -587,8 +589,10 @@ class TracksController(
         val step = history.pop() ?: return
         // The shapes that are not there, or are of other edits.
         // A sound that did not open is flat already: only a step that changes its sound, or brings it back, reads it.
+        // A shape of another length is of another sound, as after *Save this sound* at a tempo.
         val missing = step.tracks.filter { track ->
-            shapeEdits[track.id] != track.edits &&
+            (shapeEdits[track.id] != track.edits ||
+                s.tracks.any { it.id == track.id && it.recordedFrames != track.recordedFrames }) &&
                 (track.recording.file !in project.unopened ||
                     s.tracks.none { it.id == track.id && it.edits == track.edits })
         }

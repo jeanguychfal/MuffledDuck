@@ -3095,4 +3095,42 @@ class ProjectWindowTest {
         saveSound(replace = true)
         assertEquals(FrameRange(0, 2_400), state.selection)
     }
+
+    @Test
+    fun undoOfSaveThisSoundBringsBackTheTempoAndTheShape() {
+        jamAt(8_000)
+        val former = current
+        saveSound(replace = true)
+        tracks.undo()
+        run()
+        assertEquals(former, current)
+        assertEquals((480_000 + 63) / 64, state.shapes.getValue(current.id).size)
+        assertEquals(former.recording.file, engine.reads.last().file)
+    }
+
+    @Test
+    fun theShapeComesBackAlsoWhenUndoPassesAnEditMadeAfterTheSave() {
+        jamAt(8_000)
+        saveSound(replace = true)
+        engine.formats[current.recording.file] = FakeTrackEngine.Format(48_000, 600_000)
+        trim(FRAMES_OF_2_S)
+        tracks.undo()
+        run()
+        tracks.undo()
+        run()
+        assertEquals(8_000, current.tempo)
+        assertEquals((480_000 + 63) / 64, state.shapes.getValue(current.id).size)
+    }
+
+    @Test
+    fun saveThisSoundWithRepeatOpenLeavesTheCursorWhereThePartIsHeard() {
+        jamAt(8_000)
+        tracks.select(FrameRange(RATE, 2 * RATE))
+        run()
+        tracks.openRepeat()
+        run()
+        saveSound(replace = true)
+        assertNull(state.repeat)
+        assertEquals(SECOND * 5 / 4, tracks.cursor.value)
+    }
 }

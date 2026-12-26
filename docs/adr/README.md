@@ -20,6 +20,7 @@ becomes `Superseded by NNNN`. Start from [TEMPLATE.md](TEMPLATE.md).
 | [0013](0013-autotune-sound.md) | Autotune finds the notes once (our YIN, then the best path), and moves single periods of the recording (PSOLA) while it is read, below the edits. No corrected sound is kept | tune, bridge | Accepted by the PM, PO review at delivery |
 | [0014](0014-autotune-in-the-app.md) | Autotune is plain data in the track; the app keeps the notes found, and pure functions decide where each one goes. Objections to the design. Task list of 007 | shared, android, apps/pc, bridge | Accepted by the PM, PO review at delivery |
 | [0015](0015-project-folders.md) | A project is a folder with a small text file and its own sounds, saved by one atomic replacement; Undo is pointed at the copies; the safety copy has a thread of its own. Task list of 006 | shared, android, apps/pc | Accepted |
+| [0020](0020-nightly-checks.md) | A pull request is checked in 5 minutes; the Android emulator and the Windows tests run at night; a push to `main` only publishes | CI | Accepted |
 
 Decisions made before this index (YIN, our own FFT, Oboe, miniaudio, lock-free buffers) are explained in
 [plan v1](../brainstorm/plan-v1-realtime.md) and [ARCHITECTURE.md](../ARCHITECTURE.md).

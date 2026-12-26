@@ -101,7 +101,7 @@ Kept by the Production Manager. Status: `Waiting` · `Todo` · `Ready` · `In pr
 | [008-13](008-sound-tools/13-volume-both-apps.md) | 008-sound-tools | Volume complete in both apps | 008-20 | In progress | `task/008-sound-tools-13` |
 | [008-15](008-sound-tools/15-tempo-data.md) | 008-sound-tools | Tempo as data, and project file version 5 | 008-13 | Merged | `task/008-sound-tools-15` |
 | [008-16](008-sound-tools/16-tempo-bridge.md) | 008-sound-tools | Tempo with the real library | 008-14, 008-15 | In progress | `task/008-sound-tools-16` |
-| [008-17](008-sound-tools/17-tempo-tool.md) | 008-sound-tools | The Tempo tool | 008-14, 008-15 | In review | `task/008-sound-tools-17` |
+| [008-17](008-sound-tools/17-tempo-tool.md) | 008-sound-tools | The Tempo tool | 008-14, 008-15 | Merged | `task/008-sound-tools-17` |
 | [008-18](008-sound-tools/18-tempo-window.md) | 008-sound-tools | The window: Tempo | 008-17 | In progress | `task/008-sound-tools-18` |
 | [008-21](008-sound-tools/21-splice-search.md) | 008-sound-tools | Splices prepared before play | 008-16, 008-17 | Waiting | `task/008-sound-tools-21` |
 | [008-19](008-sound-tools/19-tempo-both-apps.md) | 008-sound-tools | Tempo complete in both apps | 008-16, 008-18, 008-21 | Waiting | `task/008-sound-tools-19` |

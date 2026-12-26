@@ -20,6 +20,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import com.muffledduck.app.edit.EditKind
 import com.muffledduck.app.edit.FrameRange
+import com.muffledduck.app.tracks.Shapes
 import com.muffledduck.app.tracks.TICKS_PER_SECOND
 import com.muffledduck.app.tracks.Tool
 import kotlin.math.abs
@@ -588,6 +589,21 @@ class VolumePanelTest {
             raiseFromFourToFiveSeconds()
             waitForIdle()
             assertRaised(waveform, heights("waveform"))
+        }
+    }
+
+    @Test
+    fun theLaneShowsTheNewHeightsAndOneWithoutAVolumeIsDrawnAtItsOwnScale() = onTheWindow { ui ->
+        with(ui) {
+            val waveform = image("waveform")
+            val view = state.view
+            val color = waveform[waveform.across(8 * SECOND, view).toInt(), waveform.height / 2]
+            val lane = "lane_${current.id}"
+            val before = heights(lane, view, color)
+            assertEquals(current.scale, Shapes.scale(current, state.shapes.getValue(current.id)), 0f)
+            raiseFromFourToFiveSeconds()
+            waitForIdle()
+            assertRaised(before, heights(lane, view, color))
         }
     }
 }

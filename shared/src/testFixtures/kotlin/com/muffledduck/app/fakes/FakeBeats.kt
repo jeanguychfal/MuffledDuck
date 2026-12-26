@@ -22,7 +22,7 @@ fun beatLines(bpm: Float = 120f, sampleRate: Int = 48_000, recordedFrames: Long 
 
 /**
  * A BeatEngine without native code. A search for rises takes [steps] steps, the last one done. It refuses a file that is
- * gone, and fails when the file goes during the search, or is in [failing]. A recording has the lines that [lines] has
+ * gone, and fails when the file goes during the search, or is in [failing]; its beats fail if it is in [beatsFailing]. A recording has the lines that [lines] has
  * for it, or those of 120 BPM; one in [noBeat] has no clear beat. A match brings the track to the BPM of the reference,
  * halved or doubled to be near 100%, and leaves its start; [answer] can change that, or give null: not sure.
  */
@@ -30,6 +30,9 @@ class FakeBeatEngine : BeatEngine {
     val lines = mutableMapOf<File, BeatLines>()
     val noBeat = mutableSetOf<File>()
     val failing = mutableSetOf<File>()
+
+    /** The recordings whose [beats] fail, though their rises are made. */
+    val beatsFailing = mutableSetOf<File>()
     var steps = 4
 
     /** Before each step, with the number of those taken in this search. */
@@ -69,6 +72,9 @@ class FakeBeatEngine : BeatEngine {
     override fun beats(rises: FloatArray, sampleRate: Int, pieces: List<Piece>): FoundBeats? {
         val it = recorded[rises[0].toInt()]
         beatsCalls.add(it.file to pieces)
+        if (it.file in beatsFailing) {
+            return null
+        }
         val found = if (it.file in noBeat) {
             BeatLines(LongArray(0), 0f)
         } else {

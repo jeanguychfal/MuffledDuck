@@ -82,7 +82,7 @@ internal object BeatTime {
     }
 
     /**
-     * The frames of the recording that are heard at [lines], seconds of the edited sound. A line where there is no sound
+     * The frames of the recording that are heard at [lines], seconds of the edited sound, in order. A line where there is no sound
      * of the recording is left out, and so is one in a part that an earlier [pieces] has already: a copy shows the lines
      * of what it repeats.
      */
@@ -100,7 +100,8 @@ internal object BeatTime {
                 frames[count++] = recorded
             }
         }
-        return frames.copyOf(count)
+        // A copy can have a part that the original has lost, so the order of the sound is not that of the recording.
+        return frames.copyOf(count).apply { sort() }
     }
 
     /** The first value of the rises at [frame] or after it. */

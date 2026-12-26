@@ -151,6 +151,40 @@ class NativeBeatsTest {
         assertArrayEquals(longArrayOf(3L * RATE / 2, 5L * RATE / 2, 7L * RATE / 2), lines)
     }
 
+    /** A copy can hold what was cut or trimmed from the original: its lines are still given in order of the recording. */
+    @Test
+    fun theLinesAreInOrderOfTheRecordingWhenACopyHoldsWhatTheOriginalHasLost() {
+        val frames = 5L * RATE
+        val half = RATE / 2L
+        val repeat = Edit(EditKind.Repeat, FrameRange(0, 4 * half), copies = 1, every = 4 * half)
+        fun lines(second: Edit, count: Int): LongArray {
+            val pieces = EditedTime.pieces(frames, listOf(repeat, second))
+            return BeatTime.recordingFrames(DoubleArray(count) { 0.5 * it }, RATE, pieces)
+        }
+
+        // 0.5 to 1.5 s of the original cut: only the copy has them.
+        val cut = lines(Edit(EditKind.Cut, FrameRange(half, 3 * half)), 12)
+        assertArrayEquals(LongArray(10) { it * half }, cut)
+
+        // The first second of the original trimmed away.
+        val trim = lines(Edit(EditKind.Trim, FrameRange(2 * half, 8 * half)), 6)
+        assertArrayEquals(LongArray(4) { it * half }, trim)
+    }
+
+    /** At 44100 Hz a value of the rises is 220.5 frames: a piece begins and moves between two values. */
+    @Test
+    fun theRisesMoveByTheNearestValueWhenAValueIsNotAWholeNumberOfFrames() {
+        val rises = FloatArray(1000) { (it + 1).toFloat() }
+        // 1000 frames are 4.54 values, and the second piece begins at value 45.35.
+        val pieces = EditedTime.pieces(5L * 44_100, listOf(Edit(EditKind.Cut, FrameRange(10_000, 11_000))))
+
+        val moved = BeatTime.through(rises, 44_100, pieces)
+
+        assertEquals(995, moved.size)
+        assertArrayEquals(rises.copyOfRange(0, 46), moved.copyOfRange(0, 46), 0f)
+        assertArrayEquals(rises.copyOfRange(51, 1000), moved.copyOfRange(46, 995), 0f)
+    }
+
     // ---- Beats ----
 
     @Test

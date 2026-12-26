@@ -832,7 +832,7 @@ class TempoPanelTest {
                 tracks.openTempo()
                 tracks.setTempo(10_375)
                 waitForIdle()
-                for (tag in listOf("tempo_minus", "tempo_value", "tempo_plus", "tempo_done", "tempo_slider")) {
+                for (tag in listOf("tempo_minus", "tempo_value", "tempo_plus", "tempo_match", "tempo_done", "tempo_slider", "tracks_reference")) {
                     onNodeWithTag(tag).performScrollTo().assertIsDisplayed()
                 }
                 assertTrue(onNodeWithTag("tempo_slider").fetchSemanticsNode().size.width >= 100)

@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import com.muffledduck.app.createRecordController
 import com.muffledduck.app.edit.EditKind
 import com.muffledduck.app.edit.FrameRange
+import com.muffledduck.app.fakes.FakeBeatEngine
 import com.muffledduck.app.fakes.FakeRecorderEngine
 import com.muffledduck.app.fakes.FakeRecordingSharer
 import com.muffledduck.app.fakes.pitchMap
@@ -175,6 +176,7 @@ internal class TracksApp(withProjects: Boolean = false) {
     val disk = HookDisk()
     val engine = Gate()
     val importThread = Gate()
+    val beats = FakeBeatEngine()
 
     val record = createRecordController(
         app.audio, app.recorder, app.folder, app.calls, app.player, FakeRecordingSharer(),
@@ -184,7 +186,7 @@ internal class TracksApp(withProjects: Boolean = false) {
         projectsFolder = app.projects.takeIf { withProjects },
         safetyFile = app.safety.takeIf { withProjects },
         disk = disk,
-        trackEngine = app.tracking, pitchEngine = app.pitch,
+        trackEngine = app.tracking, pitchEngine = app.pitch, beatEngine = beats,
     )
     val tracks = record.tracks
     private val context = ToolContext(app.audio, app.store, record)

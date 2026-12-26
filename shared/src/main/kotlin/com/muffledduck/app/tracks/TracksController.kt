@@ -57,8 +57,20 @@ class TracksController(
     /** What was read of a recording; no shape: it cannot be read. */
     private class Reading(val recording: Recording, val shape: SoundShape?)
 
-    private val _state = MutableStateFlow(TracksState(hasProjects = projects != null))
-    val state: StateFlow<TracksState> = _state.asStateFlow()
+    /** The state of the window, whose every change [after] sees before the next line of the caller. */
+    private class Seen(first: TracksState, private val after: (TracksState) -> Unit) {
+        val flow = MutableStateFlow(first)
+
+        var value: TracksState
+            get() = flow.value
+            set(next) {
+                flow.value = next
+                after(next)
+            }
+    }
+
+    private val _state = Seen(TracksState(hasProjects = projects != null), ::prepare)
+    val state: StateFlow<TracksState> = _state.flow.asStateFlow()
 
     private val _cursor = MutableStateFlow(0L)
 
@@ -93,6 +105,8 @@ class TracksController(
     @Volatile private var number = 0
 
     private val search = NoteSearch(pitchEngine, scope, workDispatcher, postToMain, log)
+
+    private val splices = SpliceSearch(engine, scope, workDispatcher, engineDispatcher, log)
 
     /** The files whose notes could not be searched for a window opened from a file. */
     private val unsearchable = mutableSetOf<File>()
@@ -936,6 +950,33 @@ class TracksController(
     }
 
     private fun ready(): TracksState? = _state.value.takeIf { it.ready }
+
+    /**
+     * After each change of [s]: while the window is idle, the splices of what is heard at a tempo are planned ahead;
+     * anything else gives that up. Before files are replaced or deleted, audio-control waits for the search to let go.
+     */
+    private fun prepare(s: TracksState) {
+        val idle = !s.blocked && !s.playing && !s.opening && !s.busy && !s.exporting && !s.saving &&
+            s.finding == null && s.volume?.finding != true
+        splices.follow(if (idle) toPrepare(s) else null)
+        // Not for a take, which needs that thread, nor for play and export, which only read.
+        if (s.saving || s.tracks.isEmpty()) {
+            splices.release()
+        }
+    }
+
+    /** What is heard at a tempo, the current track first; null: nothing. Not a sound that cannot be heard. */
+    private fun toPrepare(s: TracksState): Program? {
+        val current = s.current ?: return null
+        val stretched = s.tracks
+            .filter { it.tempo != SAME_TEMPO && it.recording.file !in s.unopened }
+            // Without its notes it would be heard without its correction: play refuses it.
+            .filterNot { it.autotune?.on == true && s.pitchMaps.of(it) == null }
+        if (stretched.isEmpty()) {
+            return null
+        }
+        return programOf(stretched.sortedBy { it.id != current.id }, current, only = false, selection = null, s.pitchMaps)
+    }
 
     private fun nothingToLose(): Boolean = project.nothingToLose()
 

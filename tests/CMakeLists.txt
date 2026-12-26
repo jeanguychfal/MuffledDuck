@@ -77,8 +77,8 @@ md_add_module_tests(engine
 target_compile_definitions(md_tests_engine PRIVATE MD_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/golden")
 
 md_add_module_tests(bridge
-  SOURCES ClipRendererTest.cpp MixWriterTest.cpp PitchFinderTest.cpp SoundImportTest.cpp ToneRendererTest.cpp
-    TrackSoundTest.cpp TunerHostTest.cpp
+  SOURCES ClipRendererTest.cpp MixWriterTest.cpp PitchFinderTest.cpp RisesFinderTest.cpp SoundImportTest.cpp
+    ToneRendererTest.cpp TrackSoundTest.cpp TunerHostTest.cpp
   LINK muffledduck::bridge)
 target_compile_definitions(md_tests_bridge PRIVATE MD_SOUNDS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/sounds")
 

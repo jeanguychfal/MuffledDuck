@@ -1,0 +1,109 @@
+package com.muffledduck.app.tracks
+
+import java.io.File
+import kotlin.math.roundToInt
+import kotlin.math.roundToLong
+
+/** Finds the beats of recordings, and puts those of one track on those of another (ADR 0019). Worker thread. */
+interface BeatEngine {
+    /** The rises of a recording. The rate and the length are the track's. Null: refused, and the reason is logged. */
+    fun open(file: File, sampleRate: Int, recordedFrames: Long): RisesSearch?
+
+    /**
+     * The beats of a track: the [rises] of its recording, moved through the [pieces] that its edits leave of it. Without
+     * a clear beat, it has no line. Null: failed, and the reason is logged.
+     */
+    fun beats(rises: FloatArray, sampleRate: Int, pieces: List<Piece>): FoundBeats?
+
+    /** The tempo and start that put the beats of [track] on those of [reference]. Null: not sure, or failed and logged. */
+    fun match(reference: PlacedBeats, track: PlacedBeats): BeatMatch?
+}
+
+/** The rises of a recording being made. Worker thread. */
+interface RisesSearch {
+    /** How far it is, per mille; 1000: done. Null: failed, and the reason is logged. */
+    fun step(): Int?
+
+    /** After [step] gave 1000. */
+    fun result(): FloatArray
+
+    /** Always called. */
+    fun close()
+}
+
+/**
+ * The lines to draw for the beats of a track. [frames] are of its recording, in order; a line in a copy is that of the
+ * part it repeats. [bpm] is that of these lines at 100%, in the count of the reference. Without a clear beat: no line,
+ * and 0.
+ */
+class BeatLines(val frames: LongArray, val bpm: Float)
+
+/** The beats of a track. [grids] is for [BeatEngine.match] only; [strongest] is what is shown before a match. */
+class FoundBeats(val grids: DoubleArray, val strongest: BeatLines)
+
+/** The beats of a track, and how it is heard now: [tempo] in hundredths of a percent, [startSeconds] on the time line. */
+class PlacedBeats(val beats: FoundBeats, val tempo: Int, val startSeconds: Double)
+
+/**
+ * What a match gives the track: a [tempo] in hundredths of a percent and a start. [apart] is the largest distance in
+ * seconds between the beats of the two, averaged over 9. [reference] and [track] are the lines that the match used.
+ */
+data class BeatMatch(
+    val tempo: Int,
+    val startSeconds: Double,
+    val apart: Float,
+    val reference: BeatLines,
+    val track: BeatLines,
+)
+
+/** Where the beats of the edited sound come from in the recording. Pure functions. */
+internal object BeatTime {
+    /** As beat::kRisesPerSecond (C++). */
+    const val RISES_PER_SECOND = 200
+
+    /**
+     * The rises of a recording as they are in its edited sound, repeated for copies and 0 in a gap. A piece moves by a
+     * whole number of values, so no rise is lost or doubled.
+     */
+    fun through(rises: FloatArray, sampleRate: Int, pieces: List<Piece>): FloatArray {
+        val last = pieces.lastOrNull() ?: return FloatArray(0)
+        val moved = FloatArray(((last.first + last.length) * RISES_PER_SECOND / sampleRate).toInt())
+        for (piece in pieces) {
+            val offset = ((piece.recorded - piece.first) * RISES_PER_SECOND.toDouble() / sampleRate).roundToInt()
+            val from = valueFrom(piece.first, sampleRate)
+            val end = minOf(valueFrom(piece.first + piece.length, sampleRate), moved.size)
+            for (i in from until end) {
+                if (i + offset in rises.indices) {
+                    moved[i] = rises[i + offset]
+                }
+            }
+        }
+        return moved
+    }
+
+    /**
+     * The frames of the recording that are heard at [lines], seconds of the edited sound. A line where there is no sound
+     * of the recording is left out, and so is one in a part that an earlier [pieces] has already: a copy shows the lines
+     * of what it repeats.
+     */
+    fun recordingFrames(lines: DoubleArray, sampleRate: Int, pieces: List<Piece>): LongArray {
+        val frames = LongArray(lines.size)
+        var count = 0
+        for (seconds in lines) {
+            val frame = (seconds * sampleRate).roundToLong()
+            val at = pieces.indexOfFirst { frame >= it.first && frame < it.first + it.length }
+            if (at < 0) {
+                continue
+            }
+            val recorded = pieces[at].recorded + frame - pieces[at].first
+            if ((0 until at).none { recorded >= pieces[it].recorded && recorded < pieces[it].recorded + pieces[it].length }) {
+                frames[count++] = recorded
+            }
+        }
+        return frames.copyOf(count)
+    }
+
+    /** The first value of the rises at [frame] or after it. */
+    private fun valueFrom(frame: Long, sampleRate: Int): Int =
+        ((frame * RISES_PER_SECOND + sampleRate - 1) / sampleRate).toInt()
+}

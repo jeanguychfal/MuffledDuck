@@ -12,6 +12,7 @@ else()
 endif()
 
 add_library(muffledduck_jni SHARED
+  ${PROJECT_SOURCE_DIR}/bridge/jni/BeatJni.cpp
   ${PROJECT_SOURCE_DIR}/bridge/jni/ImportJni.cpp
   ${PROJECT_SOURCE_DIR}/bridge/jni/JniBridge.cpp
   ${PROJECT_SOURCE_DIR}/bridge/jni/PitchJni.cpp

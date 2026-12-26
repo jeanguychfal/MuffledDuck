@@ -3,7 +3,7 @@ package com.muffledduck.app.tracks
 import com.muffledduck.app.edit.EditKind
 
 /** A part of the recording that is left: [length] frames from [recorded] on, at [first] in the edited sound. */
-internal data class Piece(val recorded: Long, val first: Long, val length: Long)
+data class Piece(val recorded: Long, val first: Long, val length: Long)
 
 /** Where the recording goes in the edited sound (ADR 0014). Pure functions. */
 internal object EditedTime {

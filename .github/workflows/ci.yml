@@ -472,11 +472,11 @@ jobs:
       needs.changes.outputs.full == 'true' || inputs.scope == 'pc-windows'
       || (github.event_name == 'push' && github.ref == 'refs/heads/main')
     runs-on: windows-2022
-    timeout-minutes: 30
+    timeout-minutes: 60  # 28 minutes for the tests on a slow night (run 51925129946)
     outputs:
       url: ${{ steps.zip.outputs.artifact-url }}
     env:
-      # They take 18 minutes on this machine, 3 on Linux.
+      # They take 18 to 26 minutes on this machine, 3 on Linux.
       TESTS: ${{ needs.changes.outputs.nightly == 'true' || inputs.scope == 'pc-windows' }}
       MD_VERSION_NAME: 0.1.${{ github.run_number }}
     steps:

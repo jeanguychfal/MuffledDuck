@@ -16,12 +16,15 @@ import com.muffledduck.app.record.RecordingSharer
 import com.muffledduck.app.record.TakePhase
 import com.muffledduck.app.tracks.Autotune
 import com.muffledduck.app.tracks.Edit
+import com.muffledduck.app.tracks.MatchSaid
+import com.muffledduck.app.tracks.NativeBeatEngine
 import com.muffledduck.app.tracks.NativePitchEngine
 import com.muffledduck.app.tracks.NativeTrackEngine
 import com.muffledduck.app.tracks.NoteFix
 import com.muffledduck.app.tracks.TICKS_PER_SECOND
 import com.muffledduck.app.tracks.Tempos
 import com.muffledduck.app.tracks.Tool
+import com.muffledduck.app.tracks.beatsPerMinute
 import com.muffledduck.app.tracks.Track
 import com.muffledduck.app.tracks.TracksController
 import com.muffledduck.app.tracks.TracksProblem
@@ -37,9 +40,11 @@ import javax.swing.SwingUtilities
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
+import kotlin.math.exp
 import kotlin.math.log10
 import kotlin.math.log2
 import kotlin.math.pow
+import kotlin.math.round
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.random.Random
@@ -50,6 +55,7 @@ import kotlinx.coroutines.cancel
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
@@ -107,6 +113,16 @@ private const val BEATS_FRAMES = 4 * RATE
 private const val BEATS_HERTZ = 440.0
 
 private const val OTHER_FRAMES = 3 * RATE
+
+/** A beat of the reference and of the other track of the tests of Match: 100 and 107 a minute. */
+private const val BEAT = 0.6
+private const val FASTER_BEAT = 60.0 / 107
+private const val FIRST_BEAT = 0.5
+private const val OTHER_FIRST_BEAT = 0.3
+
+/** Where the first beat of the reference is heard, and the other track's before it is matched: 80 ms beside it. */
+private const val REFERENCE_AT_MS = 2_000L
+private const val OTHER_AT_MS = 2_280L
 
 /** The status of a child that ends itself in the middle of an export, as a killed process would. */
 private const val KILLED = 3
@@ -286,7 +302,7 @@ class PcTracksTest {
             audio, engine, folder, CallMonitor { false }, PcFilePlayer(scope, ::log, clips), RecordingSharer {}, scope,
             engineThread.asCoroutineDispatcher(), postToMain, ::log,
             previewFile = preview, importEngine = NativeImportEngine(), trackEngine = NativeTrackEngine(),
-            pitchEngine = NativePitchEngine(),
+            pitchEngine = NativePitchEngine(), beatEngine = NativeBeatEngine(),
             projectsFolder = data?.let { File(folder, "Projects") },
             safetyFile = data?.let { File(it, "unsaved.muffledduck") },
         )
@@ -1483,6 +1499,193 @@ class PcTracksTest {
             val still = (end - lastChange).toDouble() / (end - start)
             assertTrue("$still of the wait without a change: $shown", still < 0.3)
         }
+    }
+
+    // Match
+
+    @Test
+    fun matchInOneTapPutsTheBeatsOnTheReferenceAndCanBeUndoneCorrectedAndSaved() {
+        val folder = folder()
+        val data = temporary.newFolder("data")
+        hits(File(folder, "one.wav"), BEAT, FIRST_BEAT, 24)
+        hits(File(folder, "two.wav"), FASTER_BEAT, OTHER_FIRST_BEAT, 24)
+        // A held note: no beat.
+        marked(File(folder, "three.wav"), 10 * RATE, 523.0, emptyList())
+        val sources = folder.listFiles()!!.associateWith { it.readBytes() }
+        lateinit var exported: ByteArray
+        lateinit var saved: List<Track>
+        Run(folder, data).use { app ->
+            app.start()
+            app.open("one")
+            app.add("two")
+            app.add("three")
+            app.onMain {
+                val (one, two, three) = app.tracks.state.value.tracks
+                app.tracks.moveTo(one.id, ms(REFERENCE_AT_MS))
+                app.tracks.moveTo(two.id, ms(OTHER_AT_MS))
+                app.tracks.moveTo(three.id, ms(1_000))
+                app.tracks.choose(two.id)
+            }
+            val before = app.state().tracks
+            val (one, two, three) = before
+            val unmatched = app.recording(app.export()).file.readBytes()
+
+            app.match()
+            val matched = app.state().tracks
+            assertEquals("the reference", one, matched[0])
+            assertEquals("without a beat", three, matched[2])
+            assertEquals(BEAT, FASTER_BEAT * 10_000 / matched[1].tempo, 0.000_6)
+            assertFalse("not moved", two.start == matched[1].start)
+            val done = app.state().match!!.said as MatchSaid.Done
+            assertEquals(listOf(two.id), done.matched)
+            assertEquals(listOf(three.id), done.noBeat)
+            assertNull(done.apart)
+            assertTrue(app.state().beatsPerMinute!!.asReference)
+
+            // In the written files, each beat and half beat of the track is on one of the reference.
+            val mix = app.recording(app.export()).file.readBytes()
+            assertOnTheGrid(app.alone(one.id), one.start)
+            val alone = app.alone(two.id)
+            assertOnTheGrid(alone, matched[1].start)
+            // And the mix is the three tracks, each at its start.
+            val placed = listOf(app.alone(one.id), alone, app.alone(three.id)).zip(matched.map {
+                // The mix begins where the first track does.
+                ((it.start - matched.minOf { track -> track.start }) * RATE.toDouble() / TICKS_PER_SECOND).roundToInt()
+            })
+            val together = samplesOf(mix)
+            assertEquals(placed.maxOf { (samples, at) -> at + samples.size }, together.size)
+            assertTrue("the mix is not the three tracks", together.indices.all { i ->
+                abs(together[i] - placed.sumOf { (samples, at) -> samples.getOrElse(i - at) { 0 } }) <= 3
+            })
+
+            app.undo("the match, in one step") { it.tempo == 10_000 }
+            assertEquals(before, app.state().tracks)
+            assertArrayEquals(unmatched, app.recording(app.export()).file.readBytes())
+
+            app.match()
+            assertEquals(matched, app.state().tracks)
+
+            // Corrected by hand, from the matched value; one Undo goes back to it.
+            app.onMain { app.tracks.changeTempo(100, goesOn = false) }
+            assertEquals(matched[1].tempo + 100, app.state().current!!.tempo)
+            assertFalse(app.state().beatsPerMinute!!.asReference)
+            app.undo("the correction") { it.tempo == matched[1].tempo }
+            app.onMain { app.tracks.changeTempo(100, goesOn = false) }
+            val corrected = app.state().tracks
+
+            // Another track is the current one: Match leaves the corrected one alone, says so, and makes no step.
+            app.onMain { app.tracks.choose(one.id) }
+            app.match()
+            val second = app.state().match!!.said as MatchSaid.Done
+            assertEquals(listOf(two.id), second.byHand)
+            assertEquals(emptyList<Int>(), second.matched)
+            assertEquals(corrected, app.state().tracks)
+            app.undo("the correction: the second Match has no step") { it.id == two.id && it.tempo == matched[1].tempo }
+            assertEquals(matched, app.state().tracks)
+
+            app.onMain {
+                app.tracks.choose(two.id)
+                app.tracks.changeTempo(20, goesOn = false)
+                app.tracks.closeTool()
+            }
+            saved = app.state().tracks
+            exported = app.recording(app.export()).file.readBytes()
+            app.saveAsProject("Jam")
+        }
+        Run(folder, data).use { app ->
+            app.start()
+            app.onMain { app.tracks.openProject("Jam") }
+            app.waitFor("the project") { app.tracks.state.value.project == "Jam" && app.tracks.state.value.canExport }
+            assertEquals(saved.map { it.tempo to it.start }, app.state().tracks.map { it.tempo to it.start })
+            assertArrayEquals(exported, app.recording(app.export()).file.readBytes())
+            // After opening, a tempo other than 100 % counts as set by hand. The current track is the one without a
+            // beat, so that the first is the reference.
+            app.onMain { app.tracks.choose(app.tracks.state.value.tracks[2].id) }
+            app.match()
+            assertEquals(listOf(saved[1].id), (app.state().match!!.said as MatchSaid.Done).byHand)
+            assertEquals(saved.map { it.tempo to it.start }, app.state().tracks.map { it.tempo to it.start })
+        }
+        sources.forEach { (file, bytes) -> assertArrayEquals(bytes, file.readBytes()) }
+        assertTrue(lines.toString(), lines.none { "Jam" in it || temporary.root.path in it })
+    }
+
+    @Test
+    fun aTakeDuringTheSearchForBeatsGivesItUpAndTheNextTapMatches() {
+        val folder = folder()
+        hits(File(folder, "one.wav"), BEAT, FIRST_BEAT, 24)
+        hits(File(folder, "two.wav"), FASTER_BEAT, OTHER_FIRST_BEAT, 24)
+        Run(folder).use { app ->
+            app.start()
+            app.open("one")
+            app.add("two")
+            app.onMain { app.tracks.moveTo(app.tracks.state.value.tracks[1].id, ms(280)) }
+            val before = app.state().tracks
+            val undoable = app.state().undoable
+            app.onMain {
+                app.tracks.openTempo()
+                app.tracks.match()
+                // In the same turn of the main thread: the search cannot have ended.
+                assertNotNull(app.tracks.state.value.match!!.percent)
+                app.record.record()
+            }
+            app.takeStarted()
+            assertNull(app.state().match!!.percent)
+            app.stopTake()
+            assertEquals(before, app.state().tracks)
+            assertNull(app.state().match!!.said)
+            assertEquals(undoable, app.state().undoable)
+
+            app.match()
+            assertFalse("not matched", before == app.state().tracks)
+        }
+    }
+
+    /** One tap on Match, with the Tempo tool, to what it says. */
+    private fun Run.match() {
+        onMain {
+            tracks.openTempo()
+            tracks.match()
+        }
+        waitFor("the match", 60_000) { tracks.state.value.match?.let { it.percent == null && it.said != null } == true }
+        assertNull(state().problem)
+    }
+
+    /** Every hit of [samples], of a track at [start], is within 10 ms of a beat or half beat of the reference. */
+    private fun assertOnTheGrid(samples: IntArray, start: Long) {
+        val first = REFERENCE_AT_MS / 1_000.0 + FIRST_BEAT
+        val off = marksOf(samples).map {
+            val heard = start.toDouble() / TICKS_PER_SECOND + it.toDouble() / RATE
+            val halves = (heard - first) / (BEAT / 2)
+            (halves - round(halves)) * (BEAT / 2)
+        }
+        assertTrue("too few hits: ${off.size}", off.size > 60)
+        assertTrue("off by up to ${off.maxOf { abs(it) }} s", off.all { abs(it) < 0.01 })
+    }
+
+    /** Hits of [seconds] of sound: a low one on each beat of [beat] s from [first] on, a soft high one halfway. */
+    private fun hits(file: File, beat: Double, first: Double, seconds: Int) {
+        val samples = DoubleArray(seconds * RATE)
+        fun hit(at: Double, level: Double, hz: Double, dies: Double) {
+            val from = (at * RATE).roundToInt()
+            for (i in 0 until minOf((8 * dies * RATE).toInt(), samples.size - from)) {
+                samples[from + i] += level * cos(2 * PI * hz * i / RATE) * exp(-i / (dies * RATE))
+            }
+        }
+        var at = first
+        while (at < seconds - 0.5) {
+            hit(at, 0.42, 150.0, 0.02)
+            hit(at + beat / 2, 0.27, 3_000.0, 0.008)
+            at += beat
+        }
+        val bytes = ByteArray(samples.size * 3)
+        samples.forEachIndexed { i, sample ->
+            val value = (8_388_607 * sample).roundToInt()
+            bytes[3 * i] = value.toByte()
+            bytes[3 * i + 1] = (value shr 8).toByte()
+            bytes[3 * i + 2] = (value shr 16).toByte()
+        }
+        file.writeBytes(header(RATE, samples.size.toLong()) + bytes)
+        older(file)
     }
 
     /** The samples of the export of the track [id] alone. The current track stays. */

@@ -364,6 +364,142 @@ class VolumeToolTest {
         assertEquals(found(THREE[0]), state.selection)
     }
 
+    // What the second line compares with the shared volume
+
+    @Test
+    fun theVolumeOfTheSelectionFollowsEveryChangeAndItsUndo() {
+        openTool()
+        assertNull("no selection", volume.selected)
+        val range = found(THREE[0])
+        select(range)
+        val before = volume.volumes[0]
+        assertEquals(before, volume.selected!!, 0.01f)
+        tracks.changeVolume(-4)
+        assertEquals(before - 4, volume.selected!!, 0.01f)
+        tracks.evenOut()
+        assertEquals(volume.shared!!, volume.selected!!, 0.1f)
+        undo()
+        assertEquals(before - 4, volume.selected!!, 0.01f)
+        undo()
+        assertEquals(before, volume.selected!!, 0.01f)
+        tracks.removeSelection()
+        assertNull(volume.selected)
+    }
+
+    @Test
+    fun aPartChosenByHandHasTheVolumeItHasAsOneSound() {
+        openTool()
+        // Across the first two sounds, and the silence between them.
+        val range = blocks(150, 350)
+        select(range)
+        val loudness = Loudness(RATE.toInt(), energies(FakeTrackEngine.Read(guitar.file, emptyList()), 10 * RATE))
+        assertEquals(SoundFinder.volume(loudness, range)!!, volume.selected!!, 0f)
+    }
+
+    @Test
+    fun aPartThatCannotBeMeasuredOrWithoutASharedVolumeHasNone() {
+        openTool()
+        select(blocks(700, 800))
+        assertNull("silence", volume.selected)
+        tracks.closeTool()
+        sounds = emptyList()
+        tracks.removeSelection()
+        openVolume()
+        select(blocks(10, 60))
+        assertNull("no sound found", volume.selected)
+    }
+
+    // The preview of a drag is what the release gives
+
+    /** Drags by [db] on [range] of the tool as it is, and checks that the release changes nothing more. */
+    private fun previewThenRelease(range: FrameRange, db: Int) {
+        select(range)
+        val preview = checkNotNull(tracks.previewVolume(db))
+        tracks.changeVolume(db)
+        assertEquals(volume, preview.volume)
+        assertArrayEquals(state.shapes[current.id], preview.shape, 0f)
+    }
+
+    @Test
+    fun aSoundThatTheSelectionCoversInPartIsPreviewedAsItWillBe() {
+        openTool()
+        val middle = found(THREE[1])
+        // All of it but its first 10 ms, then its second half.
+        previewThenRelease(FrameRange(middle.first + 3 * BLOCK, middle.end), 10)
+        assertTrue("its line moves", volume.volumes[1] > -15f)
+        previewThenRelease(FrameRange((middle.first + middle.end) / 2, middle.end), 10)
+    }
+
+    @Test
+    fun aPreviewFollowsTheChangesBeforeItToTheLimitsAndBackToNone() {
+        openTool()
+        val range = blocks(150, 350)
+        previewThenRelease(range, 4)
+        previewThenRelease(range, -4)
+        previewThenRelease(range, 30)
+        previewThenRelease(range, -60)
+        tracks.evenOutAll()
+        previewThenRelease(found(THREE[0]), -3)
+    }
+
+    @Test
+    fun aPreviewChangesNothingAndThereIsNoneForNoChange() {
+        openTool()
+        assertNull("no selection", tracks.previewVolume(1))
+        select(found(THREE[1]))
+        val before = state
+        tracks.previewVolume(5)
+        assertEquals(before, state)
+        assertNull(tracks.previewVolume(0))
+        tracks.closeTool()
+        assertNull("closed", tracks.previewVolume(5))
+    }
+
+    @Test
+    fun aSoundTooSoftToHaveAVolumeIsPreviewedWithoutOne() {
+        sounds = listOf(Sound(100, 200, -10.0), Sound(300, 400, -40.0))
+        openTool()
+        val soft = found(sounds[1])
+        select(soft)
+        tracks.changeVolume(-30)
+        tracks.removeSelection()
+        previewThenRelease(soft, -10)
+        assertEquals(-200f, volume.volumes[1], 0f)
+    }
+
+    @Test
+    fun aPartWithoutAVolumeIsSilent() {
+        openTool()
+        select(blocks(700, 800))
+        assertTrue(volume.silent)
+        select(found(THREE[0]))
+        assertFalse(volume.silent)
+        sounds = listOf(Sound(100, 200, -60.0))
+        tracks.closeTool()
+        openVolume()
+        select(blocks(100, 200))
+        assertFalse("no shared volume, but a volume", volume.silent)
+        tracks.changeVolume(-30)
+        assertTrue("lowered out of hearing", volume.silent)
+    }
+
+    @Test
+    fun aPartLoweredUnderSilenceAndSelectedAnewCanBeRaisedBack() {
+        sounds = listOf(Sound(100, 200, -10.0), Sound(300, 400, -40.0))
+        openTool()
+        val soft = found(sounds[1])
+        for (db in listOf(-30, -10)) {
+            select(soft)
+            tracks.changeVolume(db)
+            tracks.removeSelection()
+        }
+        select(soft)
+        assertTrue(volume.silent)
+        previewThenRelease(soft, 18)
+        assertFalse(volume.silent)
+        assertTrue("heard again: ${volume.volumes[1]}", volume.volumes[1] > -75f)
+    }
+
     // Minus, plus and a drag
 
     @Test

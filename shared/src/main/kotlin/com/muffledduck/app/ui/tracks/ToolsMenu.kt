@@ -65,6 +65,15 @@ internal fun ToolsButton(tracks: TracksController, state: TracksState, track: Tr
                 modifier = Modifier.testTag("tools_repeat"),
                 enabled = state.canRepeat,
             )
+            DropdownMenuItem(
+                text = { Text(phrase(Phrases.toolsVolume)) },
+                onClick = {
+                    open = false
+                    tracks.openVolume()
+                },
+                modifier = Modifier.testTag("tools_volume"),
+                enabled = state.canVolume,
+            )
             val autotune = phrase(Phrases.autotuneOf, track.recording.name)
             DropdownMenuItem(
                 text = { Text(phrase(if (on) Phrases.toolsAutotuneOn else Phrases.autotune)) },

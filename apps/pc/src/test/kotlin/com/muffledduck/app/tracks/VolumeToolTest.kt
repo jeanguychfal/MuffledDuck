@@ -121,6 +121,12 @@ class VolumeToolTest {
             assertTrue(file.setLastModified(1_700_000_000_000L - age * 100_000L))
         }
         engine.powers = ::energies
+        launch()
+        guitar = recording(GUITAR)
+        sax = recording(SAX)
+    }
+
+    private fun launch() {
         record = createRecordController(
             audio, recorder, folder, FakeCallMonitor(), player, FakeRecordingSharer(), scope, dispatcher,
             postToMain = { it() }, log = { logged.add(it) }, previewFile = File(temporary.newFolder(), "preview.wav"),
@@ -133,8 +139,6 @@ class VolumeToolTest {
         audio.setForeground(true)
         record.start()
         run()
-        guitar = recording(GUITAR)
-        sax = recording(SAX)
     }
 
     private fun run() = scope.runCurrent()
@@ -637,6 +641,47 @@ class VolumeToolTest {
         assertEquals("the selection comes back", volume.sounds[2], state.selection)
     }
 
+    /** The whole track raised so far that its energies do not fit in a Float any more. */
+    private fun raiseBeyondAnyNumber() {
+        repeat(25) {
+            select(blocks(0, 1000))
+            tracks.changeVolume(HIGHEST_CHANGE_DB)
+        }
+    }
+
+    @Test
+    fun energiesBeyondAnyNumberAreLeftAsTheyAre() {
+        openTool()
+        val shared = volume.shared!!
+        raiseBeyondAnyNumber()
+        assertTrue("finite: ${volume.volumes}", volume.volumes.all { it.isFinite() })
+        assertEquals(shared, volume.shared!!, 0f)
+        tracks.evenOutAll()
+        assertEquals(25, current.edits.size)
+        tracks.evenOut()
+        assertEquals(25, current.edits.size)
+    }
+
+    @Test
+    fun openedOnEnergiesBeyondAnyNumberThereIsNoSharedVolume() {
+        openTool()
+        raiseBeyondAnyNumber()
+        tracks.closeTool()
+        openVolume()
+        assertTrue("finite: ${volume.volumes}", volume.volumes.all { it.isFinite() })
+        assertTrue("finite: ${volume.shared}", volume.shared?.isFinite() != false)
+        tracks.evenOutAll()
+        select(blocks(0, 1000))
+        tracks.evenOut()
+        assertEquals(25, current.edits.size)
+    }
+
+    @Test
+    fun theLimitsOfAChangeAreThoseThatTheWindowReads() {
+        assertEquals(-30, LOWEST_CHANGE_DB)
+        assertEquals(18, HIGHEST_CHANGE_DB)
+    }
+
     // The limits of the edits of a track
 
     @Test
@@ -995,6 +1040,22 @@ class VolumeToolTest {
     }
 
     @Test
+    fun aFileOfAnotherLengthCannotBeRead() {
+        for (frames in listOf(5 * RATE, 20 * RATE)) {
+            open()
+            engine.formats[guitar.file] = FakeTrackEngine.Format(48_000, frames)
+            openVolume()
+            assertEquals("$frames", TracksProblem.SoundGone(GUITAR), state.problem)
+            assertTrue("$frames", volume.unreadable)
+            assertEquals("$frames", emptyList<FrameRange>(), volume.sounds)
+            engine.formats.clear()
+            tracks.leave()
+            tracks.answer(Answer.Close)
+            run()
+        }
+    }
+
+    @Test
     fun aMissingSoundChosenWithTheToolOpenIsNotRead() {
         open()
         add(sax)
@@ -1161,6 +1222,72 @@ class VolumeToolTest {
         record.stop()
         run()
         assertEquals(THREE.map(::found), volume.sounds)
+    }
+
+    @Test
+    fun anUndoThatEndsDuringATakeReadsTheSoundOnlyAfterIt() {
+        open()
+        select(blocks(800, 900))
+        tracks.apply(EditKind.FadeIn)
+        run()
+        openVolume()
+        tracks.undo()
+        assertTrue("the shape is being read", state.busy)
+        take()
+        assertTrue(current.edits.isEmpty())
+        assertEquals("not read during the take", 1, engine.loudnessReads.size)
+        assertFalse(volume.finding)
+        assertTrue(volume.givenUp)
+        assertFalse(volume.unreadable)
+        record.stop()
+        run()
+        assertEquals(2, engine.loudnessReads.size)
+        assertFalse(volume.givenUp)
+        assertEquals(THREE.map(::found), volume.sounds)
+    }
+
+    @Test
+    fun saveThisSoundThatEndsDuringATakeReadsTheSoundOnlyAfterIt() {
+        open()
+        save("Jam")
+        openVolume()
+        select(volume.sounds[0])
+        tracks.changeVolume(-6)
+        tracks.saveSound(replace = true, copyName = "")
+        take()
+        assertTrue("the sound is written", current.edits.isEmpty())
+        assertEquals("not read during the take", 1, engine.loudnessReads.size)
+        assertTrue(volume.givenUp)
+        record.stop()
+        run()
+        assertEquals(2, engine.loudnessReads.size)
+        assertEquals(current.recording.file, engine.loudnessReads.last().file)
+        assertFalse(volume.givenUp)
+    }
+
+    @Test
+    fun givenUpByATakeIsNotTheSameAsNoSoundFound() {
+        open()
+        tracks.openVolume()
+        take()
+        assertEquals(VolumeState(false, emptyList(), emptyList(), null, 0, 0, givenUp = true), volume)
+    }
+
+    // The safety copy
+
+    @Test
+    fun theSafetyCopyHasTheVolumesAndGivesThemBack() {
+        openTool()
+        select(volume.sounds[0])
+        tracks.changeVolume(2)
+        val edits = current.edits
+        scope.advanceTimeBy(5_000)
+        run()
+        assertTrue(safety.readText().contains("edit=volume "))
+        launch()
+        tracks.continueWork()
+        run()
+        assertEquals(edits, current.edits)
     }
 
     // With projects

@@ -10,9 +10,11 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
-/** What one change goes from and to, in dB; [Gain] counts in hundredths. */
-private const val LOWEST_DB = -30
-private const val HIGHEST_DB = 18
+/** What one change goes from and to, in dB: [VolumeState.changedBy] stays within them. */
+const val LOWEST_CHANGE_DB = -30
+const val HIGHEST_CHANGE_DB = 18
+
+/** [Gain] counts in hundredths of dB. */
 private const val PER_DB = 100
 
 /** In dB: a sound this near the shared volume is left as it is. */
@@ -21,11 +23,15 @@ private const val NEAR_ENOUGH = 0.25f
 /** In dB: the volume of a sound that volume after volume has brought to nothing. */
 private const val NOTHING = -200f
 
+/** In dB: what is shown for a sound that volume after volume has raised beyond any number. */
+private const val BEYOND = 200f
+
 /**
  * The Volume tool while it is open. [sounds] are frames of the current track's edited sound, [volumes] theirs as they
  * are now, in dB, and [shared] that of the opening, which Even out brings them to; null without any sound.
  * [changedBy]: the dB of minus, plus and drag since the part was selected. [notAllTheWay]: the sounds that the last
  * Even out could not bring to [shared]. [unreadable]: the file cannot be read, so nothing can be changed.
+ * [givenUp]: a take stopped the search, which is made after it: the sounds are not known yet.
  */
 data class VolumeState(
     val finding: Boolean,
@@ -35,6 +41,7 @@ data class VolumeState(
     val changedBy: Int,
     val notAllTheWay: Int,
     val unreadable: Boolean = false,
+    val givenUp: Boolean = false,
 )
 
 /**
@@ -94,6 +101,12 @@ internal class VolumeTool(
         val mine = wish
         val file = track.recording.file
         val closed = file in s.unopened
+        if (s.blocked) {
+            // No file is read during a take.
+            givenUp = true
+            show()
+            return
+        }
         show(finding = true)
         scope.launch(engineDispatcher) {
             if (mine != wish) {
@@ -122,8 +135,8 @@ internal class VolumeTool(
         val range = s.selection ?: return
         val mine = own ?: Own(VolumeUse(track.id, range, ++uses), track.edits, s.shapes.getValue(track.id), 0)
         // Bounded before it is added: any number can be asked.
-        val total = (mine.db + db.coerceIn(LOWEST_DB - HIGHEST_DB, HIGHEST_DB - LOWEST_DB))
-            .coerceIn(LOWEST_DB, HIGHEST_DB)
+        val total = (mine.db + db.coerceIn(LOWEST_CHANGE_DB - HIGHEST_CHANGE_DB, HIGHEST_CHANGE_DB - LOWEST_CHANGE_DB))
+            .coerceIn(LOWEST_CHANGE_DB, HIGHEST_CHANGE_DB)
         if (total == mine.db || (total != 0 && !fits(mine.edits, 1))) {
             return
         }
@@ -212,12 +225,18 @@ internal class VolumeTool(
     /** Engine thread. Null: the file cannot be read, or is not what [track] was made of. */
     private fun find(track: Track): Opening? {
         val loudness = engine.loudness(track.recording.file, track.edits)
-            ?.takeIf { it.sampleRate == track.sampleRate }
+            ?.takeIf { it.sampleRate == track.sampleRate && it.powers.size.toLong() == blocks(it, track.numFrames) }
             ?: return null
         val sounds = SoundFinder.sounds(loudness, track.numFrames)
-        val shared = SoundFinder.shared(volumes(loudness, sounds))
+        val shared = SoundFinder.shared(
+            sounds.mapNotNull { sound -> SoundFinder.volume(loudness, sound)?.takeIf { it.isFinite() } },
+        )
         return Opening(track.id, track.recording.file, track.edits, loudness, sounds, shared)
     }
+
+    /** The blocks of a sound of [numFrames] frames; the last one may be shorter. */
+    private fun blocks(loudness: Loudness, numFrames: Long): Long =
+        (numFrames + loudness.blockFrames - 1) / loudness.blockFrames
 
     private fun searched(track: Track, found: Opening?) {
         if (found == null) {
@@ -234,7 +253,8 @@ internal class VolumeTool(
         val open = opening
         val track = s.current
         val volume = if (open == null || track == null) {
-            VolumeState(finding, emptyList(), emptyList(), null, 0, 0, unreadable = !finding && !givenUp)
+            val unreadable = !finding && !givenUp
+            VolumeState(finding, emptyList(), emptyList(), null, 0, 0, unreadable, givenUp)
         } else {
             val volumes = volumes(now(open, track), open.sounds)
             VolumeState(false, open.sounds, volumes, open.shared, own?.db ?: 0, notAllTheWay)
@@ -247,7 +267,10 @@ internal class VolumeTool(
         SoundFinder.changed(open.loudness, track.edits.drop(open.edits.size).flatMap { it.gains })
 
     private fun volumes(loudness: Loudness, sounds: List<FrameRange>): List<Float> =
-        sounds.map { SoundFinder.volume(loudness, it) ?: NOTHING }
+        sounds.map { sound ->
+            val volume = SoundFinder.volume(loudness, sound) ?: NOTHING
+            if (volume.isFinite()) volume else BEYOND
+        }
 
     /** One step that brings each of the [ranges] to the shared volume: no edit if all are there or silent. */
     private fun even(ranges: List<FrameRange>) {
@@ -258,11 +281,12 @@ internal class VolumeTool(
         val gains = ranges.mapNotNull { range ->
             val volume = SoundFinder.volume(loudness, range) ?: return@mapNotNull null
             val by = shared - volume
-            if (abs(by) <= NEAR_ENOUGH) {
+            // Energies beyond any number have no volume to bring anywhere.
+            if (!by.isFinite() || abs(by) <= NEAR_ENOUGH) {
                 return@mapNotNull null
             }
             val wanted = (by * PER_DB).roundToInt()
-            val centibels = wanted.coerceIn(LOWEST_DB * PER_DB, HIGHEST_DB * PER_DB)
+            val centibels = wanted.coerceIn(LOWEST_CHANGE_DB * PER_DB, HIGHEST_CHANGE_DB * PER_DB)
             if (centibels != wanted) {
                 notAllTheWay++
             }

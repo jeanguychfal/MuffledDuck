@@ -191,7 +191,6 @@ data class TracksState(
     private fun volumeFits(track: Track): Boolean =
         track.edits.size < MAX_EDITS && track.edits.sumOf { it.gains.size } < MAX_GAINS
 
-
     /** An open Repeat tool can always be closed by it, even with no step to take back. */
     val canUndo: Boolean get() = ready && (undoable || tool == Tool.Repeat)
 

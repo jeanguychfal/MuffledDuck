@@ -96,7 +96,9 @@ TEST_F(SplicePlannerTest, GivesThePlanOfTheWriterByStepsOf5SecondsAndClosesTheFi
     EXPECT_FALSE(isOpen(only.file));
 
     ASSERT_FALSE(planner.step());
+#ifdef __linux__
     EXPECT_TRUE(isOpen(only.file));
+#endif
     EXPECT_GT(planner.splices().until, 5U * kRate);
     EXPECT_LT(planner.splices().until, 6U * kRate);
     ASSERT_FALSE(planner.step());

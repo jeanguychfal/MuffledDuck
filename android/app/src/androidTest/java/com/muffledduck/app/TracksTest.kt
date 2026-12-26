@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.pm.ActivityInfo
 import android.util.Log
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.TouchInjectionScope
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.click
@@ -34,9 +35,11 @@ import java.nio.ByteOrder
 import java.util.Collections
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import kotlin.random.Random
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
@@ -66,6 +69,26 @@ private val ROWS = 55..66
 
 /** 4 minutes of the melody: its search is still running a while after it has started. */
 private const val LONG_MELODIES = 100
+
+/**
+ * The sounds of the test of Volume: where each begins, in ms, its highest sample, in dB under the maximum, and its
+ * pitch. No two are alike, so that a change made on another one than asked for is seen. Each lasts [SOUND_MS].
+ */
+private val SOUNDS = listOf(
+    PlayedSound(300, -8.5, 220.0),
+    PlayedSound(1_200, -20.0, 277.0),
+    PlayedSound(2_100, -14.0, 349.0),
+    PlayedSound(3_000, -11.0, 440.0),
+)
+
+private const val SOUND_MS = 500
+
+private const val PHRASES_FRAMES = RATE * 38 / 10
+
+private class PlayedSound(val ms: Int, val peakDb: Double, val hertz: Double) {
+    /** Its frames. */
+    val frames: IntRange get() = ms * RATE / 1000 until (ms + SOUND_MS) * RATE / 1000
+}
 
 /**
  * The window of the tracks through the whole app, on a device: the real library, files, player and microphone. The
@@ -258,6 +281,51 @@ class TracksTest {
             repeat(times) { out.write(once) }
         }
     }
+
+    /** A mono 24-bit recording of [SOUNDS], with a noise 60 dB under the maximum, also in their pauses. */
+    private fun phrases(name: String) {
+        val random = Random(8)
+        val samples = DoubleArray(PHRASES_FRAMES) { 8_388.0 * (2 * random.nextDouble() - 1) }
+        val ramp = RATE / 100
+        SOUNDS.forEach { sound ->
+            val length = sound.frames.count()
+            val scale = 8_388_607 * 10.0.pow(sound.peakDb / 20)
+            for (i in 0 until length) {
+                val level = minOf(1.0, i.toDouble() / ramp, (length - i).toDouble() / ramp)
+                samples[sound.frames.first + i] = scale * level * sin(2 * PI * sound.hertz * i / RATE)
+            }
+        }
+        val dataSize = PHRASES_FRAMES * 3
+        val header = ByteBuffer.allocate(44).order(ByteOrder.LITTLE_ENDIAN)
+        header.put("RIFF".toByteArray()).putInt(36 + dataSize).put("WAVE".toByteArray())
+        header.put("fmt ".toByteArray()).putInt(16).putShort(1).putShort(1).putInt(RATE)
+        header.putInt(RATE * 3).putShort(3).putShort(24)
+        header.put("data".toByteArray()).putInt(dataSize)
+        val bytes = ByteArray(dataSize)
+        samples.forEachIndexed { i, sample ->
+            val value = sample.roundToInt()
+            bytes[3 * i] = value.toByte()
+            bytes[3 * i + 1] = (value shr 8).toByte()
+            bytes[3 * i + 2] = (value shr 16).toByte()
+        }
+        File(folder, "$name.wav").writeBytes(header.array() + bytes)
+    }
+
+    /** The samples of a mono 24-bit file of the library: 44 bytes of header, then 3 bytes a frame. */
+    private fun samplesOf(bytes: ByteArray): IntArray = IntArray((bytes.size - 44) / 3) { i ->
+        val at = 44 + 3 * i
+        (bytes[at].toInt() and 0xff) or ((bytes[at + 1].toInt() and 0xff) shl 8) or (bytes[at + 2].toInt() shl 16)
+    }
+
+    /** One of the actions that a screen reader offers on the waveform. */
+    private fun act(label: String) {
+        compose.settle()
+        val actions = compose.onNodeWithTag("waveform").fetchSemanticsNode().config[SemanticsActions.CustomActions]
+        onMain { actions.single { it.label == label }.action() }
+        compose.settle()
+    }
+
+    private fun gains(): List<Int> = current().edits.lastOrNull()?.gains.orEmpty().map { it.centibels }
 
     private fun openRecordTab(): ActivityScenario<MainActivity> {
         val scenario = ActivityScenario.launch(MainActivity::class.java)
@@ -738,6 +806,112 @@ class TracksTest {
             original.frames(2 * RATE + joint, 5 * RATE),
             exported.frames(4 * RATE + joint, 7 * RATE),
         )
+    }
+
+    /** Volume (008): chosen and changed with the buttons and a drag, evened out, heard, exported and saved. */
+    @Test
+    fun theSoundsAreChangedEvenedOutHeardExportedAndSavedInAProject() {
+        phrases("phrases")
+        val source = File(folder, "phrases.wav")
+        val original = source.readBytes()
+        filesBefore = files() - "phrases.wav"
+        val project = File(app.filesDir, "projects/Evened")
+
+        try {
+            openEditTab().use { scenario ->
+                tap("edit_row_phrases", "the window") { state().tracks.size == 1 && exists("waveform") }
+                tap("tracks_tools", "the menu of the tools") { exists("tools_volume") }
+                tap("tools_volume", "the sounds found") {
+                    exists("volume_done") && state().volume?.finding == false
+                }
+                val found = checkNotNull(state().volume)
+                assertEquals(found.sounds.toString(), SOUNDS.size, found.sounds.size)
+                found.sounds.zip(SOUNDS).forEach { (range, sound) ->
+                    assertEquals("$range", sound.frames.first.toDouble(), range.first.toDouble(), RATE / 20.0)
+                    assertEquals("$range", sound.frames.last + 1.0, range.end.toDouble(), RATE / 20.0)
+                }
+
+                // The second sound, without dragging.
+                act("Choose the next sound")
+                act("Choose the next sound")
+                waitUntil("the second sound chosen") { state().selection == found.sounds[1] }
+                tap("volume_plus", "1 dB louder") { gains() == listOf(100) }
+                tap("volume_plus", "2 dB louder") { gains() == listOf(200) }
+                compose.onNodeWithTag("volume_value").assertTextEquals("+2 dB")
+
+                // Then a finger that goes 36 dp up inside it: 6 dB more, in the same step.
+                compose.settle()
+                compose.onNodeWithTag("waveform").performTouchInput {
+                    val middle = (found.sounds[1].first + found.sounds[1].end) / 2f
+                    val from = Offset(width * middle / PHRASES_FRAMES, height / 2f)
+                    swipe(from, from - Offset(0f, 36.dp.toPx()), 300)
+                }
+                waitUntil("8 dB louder after the drag") { gains() == listOf(800) }
+                assertEquals(1, edits())
+                assertEquals(found.sounds[1], state().selection)
+
+                // The open tool survives a rotation.
+                val made = state()
+                rotate(scenario, ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE, "layout_landscape")
+                waitUntil("the tool in landscape") { exists("volume_done") }
+                assertEquals(made, state())
+                rotate(scenario, ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, "layout_portrait")
+
+                tap("tracks_unselect", "no selection") { state().selection == null }
+                tap("volume_even_out_all", "all sounds at the shared volume") { edits() == 2 }
+                val even = checkNotNull(state().volume)
+                even.volumes.forEach { assertEquals("$even", found.shared!!, it, 0.05f) }
+                tap("volume_done", "the usual panel") { state().tool == null && !exists("volume_done") }
+
+                // What is heard, and exported.
+                onMain { tracks.tap(0) }
+                val positions = Collections.synchronizedSet(mutableSetOf<Long>())
+                val watching = CoroutineScope(Dispatchers.Unconfined)
+                watching.launch { tracks.cursor.collect { positions.add(it) } }
+                compose.tapOn("play_phrases")
+                poll("the sounds heard to their end") { positions.any { it > 0 } && !state().playing }
+                watching.cancel()
+                assertNull(state().problem)
+                val heard = preview.readBytes()
+
+                export()
+                waitUntil("the new recording") { state().exportedAs != null }
+                val saved = record.recordings.value!!.single { it.name == state().exportedAs }
+                val exported = saved.file.readBytes()
+                assertArrayEquals("what was heard is what is exported", heard, exported)
+                assertArrayEquals("the original has changed", original, source.readBytes())
+                // Each sound, up or down as one piece, by what its volume was from the shared one.
+                val before = samplesOf(original)
+                val after = samplesOf(exported)
+                assertEquals(before.size, after.size)
+                SOUNDS.forEachIndexed { index, sound ->
+                    val factor = 10.0.pow((found.shared!! - found.volumes[index]) / 20.0)
+                    val worst = sound.frames.maxOf { abs(after[it] - factor * before[it]) }
+                    val largest = sound.frames.maxOf { abs(before[it]) }
+                    assertTrue("sound $index off by $worst steps", worst <= 2 + factor * largest * 0.001)
+                }
+
+                val edits = current().edits
+                onMain { tracks.save() }
+                waitUntil("the dialog of the name") { state().naming != null }
+                onMain { tracks.saveNamed("Evened") }
+                waitUntil("the project saved") { !state().saving && state().savedAs == "Evened" }
+                tap("tracks_undo", "the undo of Even out all") { edits() == 1 && !state().busy }
+                tap("tracks_undo", "the undo of the buttons and the drag") { edits() == 0 && !state().busy }
+                closeTheWindow()
+                onMain { tracks.openProject("Evened") }
+                waitUntil("the project opened") { state().project == "Evened" && exists("waveform") }
+                assertEquals(edits, current().edits)
+
+                export()
+                waitUntil("the second recording") { state().exportedAs != null }
+                val again = record.recordings.value!!.single { it.name == state().exportedAs }
+                assertArrayEquals("not the same file from the project", exported, again.file.readBytes())
+            }
+        } finally {
+            closeTheWindow()
+            project.deleteRecursively()
+        }
     }
 
     /** Part 2: the drawing and the buttons of the notes, with the real library. */

@@ -1,7 +1,7 @@
 # Testing on a PC
 
 Two parts: [the MuffledDuck app on Windows](#the-muffledduck-app-on-windows), with the checks by hand on the
-PC and on the phone (those of the tracks and of the import apart, for each, and those of the autotune and of Repeat for both), then [the developer programs](#developer-programs) (tuner and spectrum).
+PC and on the phone (those of the tracks and of the import apart, for each, and those of the autotune, of Repeat and of Volume for both), then [the developer programs](#developer-programs) (tuner and spectrum).
 
 ## The MuffledDuck app on Windows
 
@@ -192,6 +192,36 @@ not in the take, and a take of one hand clap, shorter than 2 seconds.
       Cut one copy, tap **Undo**, then fade out another: the other copies sound as before.
 - [ ] The hand clap, without a selection: **Tools**, **Repeat**, tap the time of **One every** and type 2, then set
       4 copies. Each clap is as sharp as the first, every 2 seconds, with silence between.
+
+### Volume: checks by hand, on the PC and on the phone
+
+CI proves Volume on sounds made by a program only: whether a real take sounds even, and whether the sounds found are
+the ones you hear, is judged here, by ear. Do them on each, with headphones. Have a take of 1 to 2 minutes, played or
+sung in phrases with a short pause between them, some clearly softer than others and at least one very loud; and a take
+of a drum, or of hand claps, some hard and some soft.
+
+- [ ] In the **Edit** tab, open the take of phrases, tap **Tools**, then **Volume**. Within about 1 second (on the
+      phone, write the wait down), each sound has a short line across it, a dashed line crosses the waveform, and the
+      text under the top bar says how many sounds there are. **They are the phrases you hear:** write down each one that
+      is missed, cut in two or joined to the next.
+- [ ] Note which phrases are soft and which are loud, then tap **Even out all** and **▶**: **they all sound about
+      equally loud**. The lines across the sounds are now at the height of the dashed line; the highest points of the
+      waveform need not be. **Undo** gives the take back as it was; **▶** again to compare.
+- [ ] Tap a phrase: it is selected. Drag it up, then down, with one finger or the mouse inside the selection: it gets
+      taller and shorter as you move, and **▶** plays it louder and softer. **−** and **+** do the same, 1 dB at a
+      time. **No click where the phrase begins and ends**, and the other phrases sound as before.
+- [ ] Drag sideways to choose the soft half of a long phrase, and make it louder with **+**: it follows. Listen at its
+      two ends and write down whether a step is heard.
+- [ ] Tap a soft phrase that you have not changed yet and raise it by 12 dB with **+**: write down whether the noise
+      that comes up with it is a problem. **Undo**.
+- [ ] Tap **←** and, if asked, **Don't save**. Open the take of drums or claps, tap **Tools**, **Volume**, then **Even
+      out all**: the soft hits become as loud as the hard ones. That is meant; write down whether it is what you want.
+      **Undo**, then tap one soft hit and raise only that one.
+- [ ] Tap **←** and, if asked, **Don't save**. Open the take of phrases again, **Save** it as a project, then tap
+      **Tools**, **Volume**. Tap the very loud phrase and raise it with **+** until **▶** shows "Too loud: turned down
+      by … dB.", with a number of 12 or less, then tap **Done**, **⋮**, **Save this sound…**, **Replace it in this
+      project**, **Save**. The text says "Level raised by … dB, to sound the same.", and **▶** sounds as before,
+      without distortion. **Undo** brings back the former sound and level.
 
 ### Import: checks by hand on the PC
 

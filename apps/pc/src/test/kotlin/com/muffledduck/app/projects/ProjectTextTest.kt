@@ -4,6 +4,7 @@ import com.muffledduck.app.edit.EditKind
 import com.muffledduck.app.edit.FrameRange
 import com.muffledduck.app.tracks.Autotune
 import com.muffledduck.app.tracks.Edit
+import com.muffledduck.app.tracks.Gain
 import com.muffledduck.app.tracks.MAX_FIXES
 import com.muffledduck.app.tracks.MusicalKey
 import com.muffledduck.app.tracks.NoteFix
@@ -273,10 +274,10 @@ class ProjectTextTest {
 
     @Test
     fun aNewerVersionIsToldApart() {
-        assertEquals(ReadText.Newer, read(with("version=1", "version=4")))
         assertEquals(ReadText.Newer, read(with("version=1", "version=5")))
+        assertEquals(ReadText.Newer, read(with("version=1", "version=99")))
         // What a newer version holds is not judged.
-        assertEquals(ReadText.Newer, read("MuffledDuck project\nversion=4\nsomething\n[new]\nend\n"))
+        assertEquals(ReadText.Newer, read("MuffledDuck project\nversion=5\nsomething\n[new]\nend\n"))
         assertEquals(ReadText.Newer, read("MuffledDuck unsaved work\nversion=7\nend\n", TextKind.Unsaved))
         assertDamaged(with("version=1", "version=0"))
         assertDamaged(with("version=1", "version=1.5"))
@@ -335,9 +336,9 @@ class ProjectTextTest {
     @Test
     fun theFileIsAtMost4MB() {
         val start = example.removeSuffix("end\n") + "[filler]\n"
-        val room = ProjectText.MAX_BYTES - start.length - "end\n".length
+        val room = 4_000_000 - start.length - "end\n".length
         val atLimit = start + "k=" + "x".repeat(room - 3) + "\nend\n"
-        assertEquals(ProjectText.MAX_BYTES, atLimit.length)
+        assertEquals(4_000_000, atLimit.length)
         assertEquals(document, document(atLimit))
         assertDamaged(atLimit.replace("k=x", "k=xx"))
     }
@@ -415,7 +416,11 @@ class ProjectTextTest {
         assertDamaged(second("trim 0 100 200"))
         assertDamaged(second("trim  0 100"))
         for (kind in EditKind.entries) {
-            val edit = if (kind == EditKind.Repeat) repeat(1, 2401, 2, 2500) else Edit(kind, FrameRange(1, 7))
+            val edit = when (kind) {
+                EditKind.Repeat -> repeat(1, 2401, 2, 2500)
+                EditKind.Volume -> volumes(Gain(FrameRange(1, 7), 250))
+                else -> Edit(kind, FrameRange(1, 7))
+            }
             val one = document.copy(tracks = listOf(document.tracks[0].copy(edits = listOf(edit))))
             assertEquals(one, document(ProjectText.write(one, TextKind.Project).decodeToString()))
         }
@@ -548,6 +553,176 @@ class ProjectTextTest {
         assertRead(edited(48_000, 10_000, copies, Edit(EditKind.Trim, FrameRange(15_000, 16_000))))
         assertDamaged(edited(48_000, 10_000, copies, Edit(EditKind.Trim, FrameRange(15_000, 16_001))))
         assertRead(edited(48_000, 10_000, copies, repeat(13_600, 16_000, 1, 2400)))
+    }
+
+    private fun volumes(vararg gains: Gain): Edit =
+        Edit(EditKind.Volume, FrameRange(gains.first().range.first, gains.last().range.end), gains = gains.toList())
+
+    private fun gain(first: Long, end: Long, centibels: Int = 100) = Gain(FrameRange(first, end), centibels)
+
+    /** [count] gains of one frame, from [from] on, a frame between them. */
+    private fun many(count: Int, from: Long = 0): Edit =
+        volumes(*Array(count) { gain(from + 2L * it, from + 2L * it + 1, if (it % 2 == 0) -3000 else 1800) })
+
+    /** [document] with volumes after the edits of its second track. */
+    private val evened: ProjectDocument = document.copy(
+        tracks = listOf(
+            document.tracks[0],
+            document.tracks[1].copy(
+                edits = document.tracks[1].edits +
+                    volumes(gain(0, 100, -250), gain(100, 101, 1800), gain(5000, 9000, -3000)),
+            ),
+        ),
+    )
+
+    @Test
+    fun aVolumeIsWrittenAndReadInAFileOfVersion4() {
+        val text = written(evened)
+        assertTrue(text.startsWith("MuffledDuck project\nversion=4\n"))
+        assertTrue(text.contains("edit=fadein 0 22050\nedit=volume 0 100 -250 100 101 1800 5000 9000 -3000\n"))
+        val read = read(text) as ReadText.Read
+        assertEquals(evened, read.document)
+        assertEquals(0, read.ignored)
+        val copy = unsaved.copy(tracks = evened.tracks)
+        val safety = ProjectText.write(copy, TextKind.Unsaved).decodeToString()
+        assertTrue(safety.startsWith("MuffledDuck unsaved work\nversion=4\n"))
+        assertEquals(copy, document(safety, TextKind.Unsaved))
+    }
+
+    @Test
+    fun aVolumeWithARepeatAndAnAutotuneIsOfVersion4() {
+        val both = document.copy(
+            tracks = listOf(
+                repeated.tracks[1].copy(sound = 0, autotune = tuned),
+                evened.tracks[1],
+            ),
+        )
+        val text = written(both)
+        assertTrue(text.startsWith("MuffledDuck project\nversion=4\n"))
+        assertEquals(both, document(text))
+    }
+
+    /** Files of versions 2 and 3 as the app wrote them before volumes: read, and written byte for byte. */
+    @Test
+    fun filesOfVersions2And3AreWrittenAsBefore() {
+        val track = "[track]\nsound=2\nrate=44100\nframes=1543500\nscale=2500\nstart=70560000\nlevel=0\nmuted=yes\n" +
+            "edit=trim 4410 1500000\nedit=cut 88200 132300\nedit=fadein 0 22050\n"
+        val tunedLines = "autotune=off\nkey=11 minor\nstrength=85\na4=441500\nfix=500 62\nfix=90000 original\nfix=0 0\n"
+        assertTrue(example.contains(track))
+        val two = example.replace("version=1", "version=2").replace(track, track + tunedLines)
+        val three = example.replace("version=1", "version=3").replace(track, track + "edit=repeat 4410 8820 3 5000\n")
+        assertEquals(two, written(with(tuned)))
+        assertEquals(two, written(document(two)))
+        assertEquals(three, written(repeated))
+        assertEquals(three, written(document(three)))
+    }
+
+    @Test
+    fun aVolumeInAFileOfAnOlderVersionIsDamaged() {
+        val text = written(evened)
+        for (version in 1..3) {
+            assertDamaged(with("version=4", "version=$version", text))
+        }
+    }
+
+    @Test
+    fun aVolumeHasWholeGains() {
+        val text = written(evened)
+        for (line in listOf(
+            "edit=volume", "edit=volume ", "edit=volume 0 100", "edit=volume 0 100 -250 200",
+            "edit=volume 0 100 -250 200 300", "edit=volume 0  100 -250", "edit=volume 0 100 -250 ",
+            "edit=volume x 100 -250", "edit=volume 0 x -250", "edit=volume 0 100 x", "edit=volume 0 100 -2.5",
+            "edit=volume 0 100 +250",
+        )) {
+            assertDamaged(with("edit=volume 0 100 -250 100 101 1800 5000 9000 -3000", line, text))
+        }
+    }
+
+    @Test
+    fun aGainIsFromMinus30To18dBAndNot0() {
+        for (centibels in listOf(-3000, -1, 1, 1800)) {
+            assertRead(edited(48_000, 10_000, volumes(gain(0, 100, centibels))))
+        }
+        for (centibels in listOf(-3001, 0, 1801)) {
+            assertDamaged(edited(48_000, 10_000, volumes(gain(0, 100, centibels))))
+            assertDamaged(edited(48_000, 10_000, volumes(gain(0, 100), gain(200, 300, centibels))))
+        }
+    }
+
+    @Test
+    fun theRangesOfGainsAreInOrderNotEmptyNotOverlappingAndInsideTheSound() {
+        // However short.
+        assertRead(edited(48_000, 10_000, volumes(gain(9999, 10_000))))
+        assertRead(edited(48_000, 10_000, volumes(gain(0, 100), gain(100, 10_000))))
+        assertDamaged(edited(48_000, 10_000, volumes(gain(0, 100), gain(99, 200))))
+        assertDamaged(edited(48_000, 10_000, volumes(gain(200, 300), gain(0, 100))))
+        assertDamaged(edited(48_000, 10_000, volumes(gain(100, 100))))
+        assertDamaged(edited(48_000, 10_000, volumes(gain(101, 100))))
+        assertDamaged(edited(48_000, 10_000, volumes(gain(0, 100), gain(200, 200))))
+        assertDamaged(edited(48_000, 10_000, volumes(gain(-1, 100))))
+        assertDamaged(edited(48_000, 10_000, volumes(gain(0, 10_001))))
+    }
+
+    @Test
+    fun theGainsAreInsideTheSoundThatTheEditsBeforeLeave() {
+        val trim = Edit(EditKind.Trim, FrameRange(0, 5000))
+        assertRead(edited(48_000, 10_000, trim, volumes(gain(0, 5000))))
+        assertDamaged(edited(48_000, 10_000, trim, volumes(gain(0, 5001))))
+        val copies = repeat(0, 2400, 2, 3000)
+        assertRead(edited(48_000, 10_000, copies, volumes(gain(15_000, 16_000))))
+        assertDamaged(edited(48_000, 10_000, copies, volumes(gain(15_000, 16_001))))
+        // And a volume changes no length.
+        val volume = volumes(gain(100, 200))
+        assertRead(edited(48_000, 10_000, volume, Edit(EditKind.Trim, FrameRange(0, 10_000))))
+        assertDamaged(edited(48_000, 10_000, volume, Edit(EditKind.Trim, FrameRange(0, 10_001))))
+        assertRead(edited(48_000, 10_000, volume, Edit(EditKind.Cut, FrameRange(0, 9999))))
+    }
+
+    @Test
+    fun aTrackHasAtMost8000GainsInAllItsEdits() {
+        assertRead(edited(48_000, 100_000, many(8000)))
+        assertDamaged(edited(48_000, 100_000, many(8001)))
+        assertRead(edited(48_000, 100_000, many(4000), many(4000)))
+        assertDamaged(edited(48_000, 100_000, many(4000), many(4001)))
+        val track = document.tracks[0].copy(recordedFrames = 100_000, edits = listOf(many(8000)))
+        assertRead(written(document.copy(tracks = listOf(track, track))))
+    }
+
+    @Test
+    fun theFullestVolumesAndFixesAreWithinTheSizeOfAFile() {
+        // The longest numbers: 31 minutes at the highest rate.
+        val frames = 1860L * 192_000
+        val track = document.tracks[0].copy(
+            sampleRate = 192_000,
+            recordedFrames = frames,
+            edits = listOf(many(8000, from = frames - 16_000)),
+            autotune = Autotune(fixes = List(MAX_FIXES) { NoteFix(frames - it, null) }),
+        )
+        val full = document.copy(tracks = List(8) { track })
+        val text = written(full)
+        assertTrue(text.length > 4_000_000)
+        assertEquals(full, document(text))
+    }
+
+    @Test
+    fun aFileOfVersion4IsAtMost8MB() {
+        fun filled(version: Int, size: Int): String {
+            val start = written(evened).replace("version=4", "version=$version").removeSuffix("end\n") + "[filler]\n"
+            return start + "k=" + "x".repeat(size - start.length - 3 - "end\n".length) + "\nend\n"
+        }
+        assertEquals(8_000_000, ProjectText.MAX_BYTES)
+        assertEquals(evened, document(filled(4, 8_000_000)))
+        assertDamaged(filled(4, 8_000_001))
+        assertDamaged(filled(5, 8_000_001))
+        assertEquals(ReadText.Newer, read(filled(5, 8_000_000)))
+        // An older version stays at 4 MB.
+        val old = example.removeSuffix("end\n") + "[filler]\n"
+        for (version in 1..3) {
+            val text = old.replace("version=1", "version=$version")
+            val atLimit = text + "k=" + "x".repeat(4_000_000 - text.length - 7) + "\nend\n"
+            assertRead(atLimit)
+            assertDamaged(atLimit.replace("k=x", "k=xx"))
+        }
     }
 
     private fun written(changed: ProjectDocument): String =
@@ -743,12 +918,12 @@ class ProjectTextTest {
         assertRead(sections + "[x]\n".repeat(2008 - 5) + "end\n")
         assertDamaged(sections + "[x]\n".repeat(2008 - 5 + 1) + "end\n")
         for (line in listOf("[]\n", "a=\n", "\n")) {
-            val room = ProjectText.MAX_BYTES - example.length
+            val room = 4_000_000 - example.length
             assertDamaged(sections + line.repeat(room / line.length) + "end\n")
         }
         assertDamaged(with("version=1", "version=1\n" + "a=\n".repeat(1_000_000)))
         // A newer version may hold more.
-        assertEquals(ReadText.Newer, read("MuffledDuck project\nversion=4\n" + "a=\n".repeat(100_000) + "end\n"))
+        assertEquals(ReadText.Newer, read("MuffledDuck project\nversion=5\n" + "a=\n".repeat(100_000) + "end\n"))
     }
 
     @Test
@@ -769,6 +944,7 @@ class ProjectTextTest {
     fun randomChangesOfBytesGetAnAnswer() {
         changedAtRandom(example.encodeToByteArray(), Random(20261224))
         changedAtRandom(ProjectText.write(repeated, TextKind.Project), Random(20261225))
+        changedAtRandom(ProjectText.write(evened, TextKind.Project), Random(20261226))
     }
 
     private fun changedAtRandom(original: ByteArray, random: Random) {

@@ -5,9 +5,11 @@ import com.muffledduck.app.edit.FrameRange
 import com.muffledduck.app.settings.Settings
 import com.muffledduck.app.tracks.Autotune
 import com.muffledduck.app.tracks.Edit
+import com.muffledduck.app.tracks.Gain
 import com.muffledduck.app.tracks.MAX_COPIES
 import com.muffledduck.app.tracks.MAX_EDITS
 import com.muffledduck.app.tracks.MAX_FIXES
+import com.muffledduck.app.tracks.MAX_GAINS
 import com.muffledduck.app.tracks.MusicalKey
 import com.muffledduck.app.tracks.NoteFix
 import com.muffledduck.app.tracks.TimeLine
@@ -31,17 +33,20 @@ sealed interface ReadText {
 /**
  * The text of the project file, of the safety copy and of the journal of a save (ADR 0015): lines of "key=value" in
  * UTF-8, in sections, ended by "end". What is read is untrusted. Pure, any thread. A file is of the lowest version
- * that holds what is in it (ADR 0016): 3 with a Repeat, else 2 with an autotune, else 1.
+ * that holds what is in it (ADR 0016): 4 with a Volume, else 3 with a Repeat, else 2 with an autotune, else 1.
  *
  * Writing checks nothing: a document past a limit is written, and read as damaged.
  */
 object ProjectText {
-    const val MAX_BYTES = 4_000_000
+    /** Of a file of any version. Before [VOLUMES] a file is at most [EARLIER_MAX_BYTES]. */
+    const val MAX_BYTES = 8_000_000
+    private const val EARLIER_MAX_BYTES = 4_000_000
 
-    /** A file without autotune nor Repeat is of [PLAIN], which a version of the app without them reads. */
+    /** A file without autotune, Repeat nor Volume is of [PLAIN], which a version of the app without them reads. */
     private const val PLAIN = 1L
     private const val TUNED = 2L
     private const val REPEATED = 3L
+    private const val VOLUMES = 4L
     private const val PROJECT = "MuffledDuck project"
     private const val UNSAVED = "MuffledDuck unsaved work"
     private const val JOURNAL = "MuffledDuck journal"
@@ -82,6 +87,7 @@ object ProjectText {
     private const val LONGEST_SECONDS = 31 * 60L
     private val rates = 8_000L..192_000L
     private val levels = -30L..12L
+    private val gainLimits = -3000L..1800L
 
     private val kinds = mapOf(
         EditKind.Trim to "trim",
@@ -89,6 +95,7 @@ object ProjectText {
         EditKind.FadeIn to "fadein",
         EditKind.FadeOut to "fadeout",
         EditKind.Repeat to "repeat",
+        EditKind.Volume to "volume",
     )
 
     /**
@@ -141,7 +148,7 @@ object ProjectText {
 
     fun read(bytes: ByteArray, kind: TextKind): ReadText =
         try {
-            val content = sections(bytes, if (kind == TextKind.Unsaved) UNSAVED else PROJECT, REPEATED)
+            val content = sections(bytes, if (kind == TextKind.Unsaved) UNSAVED else PROJECT, VOLUMES)
             if (content == null) {
                 ReadText.Newer
             } else {
@@ -201,14 +208,27 @@ object ProjectText {
     }
 
     private fun version(document: ProjectDocument): Long = when {
-        document.tracks.any { track -> track.edits.any { it.kind == EditKind.Repeat } } -> REPEATED
+        document.has(EditKind.Volume) -> VOLUMES
+        document.has(EditKind.Repeat) -> REPEATED
         document.tracks.any { it.autotune != null } -> TUNED
         else -> PLAIN
     }
 
+    private fun ProjectDocument.has(kind: EditKind): Boolean = tracks.any { track -> track.edits.any { it.kind == kind } }
+
     private fun StringBuilder.edit(edit: Edit) {
-        val line = "${kinds.getValue(edit.kind)} ${edit.range.first} ${edit.range.end}"
-        value("edit", if (edit.kind == EditKind.Repeat) "$line ${edit.copies} ${edit.every}" else line)
+        val kind = kinds.getValue(edit.kind)
+        val line = "$kind ${edit.range.first} ${edit.range.end}"
+        value(
+            "edit",
+            when (edit.kind) {
+                EditKind.Repeat -> "$line ${edit.copies} ${edit.every}"
+                // Its range is that of its gains.
+                EditKind.Volume ->
+                    "$kind " + edit.gains.joinToString(" ") { "${it.range.first} ${it.range.end} ${it.centibels}" }
+                EditKind.Trim, EditKind.Cut, EditKind.FadeIn, EditKind.FadeOut -> line
+            },
+        )
     }
 
     private fun StringBuilder.autotune(autotune: Autotune) {
@@ -325,6 +345,7 @@ object ProjectText {
         if (version > newest) {
             return null
         }
+        check(version >= VOLUMES || bytes.size <= EARLIER_MAX_BYTES) { "more than $EARLIER_MAX_BYTES bytes" }
         val most = if (version >= TUNED) MAX_TUNED_LINES else MAX_LINES
         check(content.count { it == '\n' } <= most) { "more than $most lines" }
         val lines = content.split('\n').map { it.removeSuffix("\r") }
@@ -416,10 +437,13 @@ object ProjectText {
         val lines = section.all("edit")
         check(lines.size <= MAX_EDITS) { "${lines.size} edits" }
         var length = frames
+        var gains = 0
         val edits = lines.map { line ->
             val edit = edit(line, length, rate, version)
             length = lengthAfter(length, edit)
             check(length <= LONGEST_SECONDS * rate) { "an edit makes the sound too long" }
+            gains += edit.gains.size
+            check(gains <= MAX_GAINS) { "more than $MAX_GAINS gains" }
             edit
         }
         return SavedTrack(
@@ -473,11 +497,16 @@ object ProjectText {
 
     /**
      * "kind first end", within a sound of [length] frames at [rate]; "repeat first end copies every", in a file of
-     * version [REPEATED] or later.
+     * version [REPEATED] or later; "volume first end gain first end gain …" from [VOLUMES] on.
      */
     private fun edit(line: String, length: Long, rate: Long, version: Long): Edit {
-        val words = line.split(' ')
+        // No more words than the longest edit has: a line of spaces would only use memory.
+        val words = line.split(' ', limit = 3 * MAX_GAINS + 2)
         val kind = kinds.entries.firstOrNull { it.value == words[0] }?.key ?: damaged("an unknown edit")
+        if (kind == EditKind.Volume) {
+            check(version >= VOLUMES) { "a volume in a file of version $version" }
+            return volume(words, length)
+        }
         val repeat = kind == EditKind.Repeat
         check(!repeat || version >= REPEATED) { "a repeat in a file of version $version" }
         check(words.size == if (repeat) 5 else 3) { "an edit of ${words.size} words" }
@@ -495,12 +524,27 @@ object ProjectText {
         return Edit(kind, range, copies, every)
     }
 
+    /** The gains of the [words] of a volume, in order within a sound of [length] frames. */
+    private fun volume(words: List<String>, length: Long): Edit {
+        check(words.size >= 4 && words.size % 3 == 1) { "a volume of ${words.size} words" }
+        var after = 0L
+        val gains = (1 until words.size step 3).map { at ->
+            val first = number("the start of a gain", words[at], after..length - 1)
+            val end = number("the end of a gain", words[at + 1], first + 1..length)
+            val centibels = number("a gain", words[at + 2], gainLimits).toInt()
+            check(centibels != 0) { "a gain of 0 dB" }
+            after = end
+            Gain(FrameRange(first, end), centibels)
+        }
+        return Edit(EditKind.Volume, FrameRange(gains.first().range.first, gains.last().range.end), gains = gains)
+    }
+
     private fun lengthAfter(length: Long, edit: Edit): Long {
         val selected = edit.range.end - edit.range.first
         return when (edit.kind) {
             EditKind.Trim -> selected
             EditKind.Cut -> length - selected
-            EditKind.FadeIn, EditKind.FadeOut -> length
+            EditKind.FadeIn, EditKind.FadeOut, EditKind.Volume -> length
             EditKind.Repeat -> length + edit.copies * edit.every
         }
     }

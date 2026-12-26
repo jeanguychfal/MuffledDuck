@@ -35,6 +35,12 @@ interface TrackEngine {
     /** Null: cannot be read, or an edit is refused; the reason is logged. */
     fun read(file: File, edits: List<Edit>): SoundShape?
 
+    /**
+     * How loud each 10 ms of the sound with its [edits] is. Null: cannot be read, or an edit is refused; the reason
+     * is logged. The default goes with the JNI of this call (task 008-10).
+     */
+    fun loudness(file: File, edits: List<Edit>): Loudness? = null
+
     /** Null: refused, which counts as "not written". */
     fun write(program: Program, target: File, durable: Boolean): MixWriting?
 }

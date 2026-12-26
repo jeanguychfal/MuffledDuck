@@ -2535,6 +2535,103 @@ class ProjectWindowTest {
         assertNothingSaved(TracksProblem.TooLoud, { engine.turnedDownDb = 0.2f }, { engine.turnedDownDb = 0f })
     }
 
+    /** The writing at 0 dB passes the maximum by [db], as long as the sound is not turned down. */
+    private fun passesTheMaximumBy(db: Float) {
+        engine.onStep = {
+            engine.turnedDownDb = if (engine.writes.last().program.parts.first().levelDb == 0) db else 0f
+        }
+    }
+
+    @Test
+    fun aSoundThatPassesTheMaximumIsWrittenTurnedDownAndTheLevelRaised() {
+        trimmedJam()
+        val former = current
+        passesTheMaximumBy(3.2f)
+        val writes = engine.writes.size
+        saveSound(replace = true)
+
+        // Turned down by the whole number of dB above, in the same file.
+        val (first, second) = engine.writes.drop(writes)
+        assertEquals(listOf(0, -4), listOf(first, second).map { it.program.parts.single().levelDb })
+        assertEquals(first.target, second.target)
+        assertNull(state.problem)
+        assertEquals("Jam", state.savedAs)
+        assertEquals(4, state.raisedByDb)
+        assertEquals(-3 + 4, current.levelDb)
+        val read = ProjectText.read(projectFile().readBytes(), TextKind.Project) as ReadText.Read
+        assertEquals(1, read.document.tracks.first().levelDb)
+        assertFalse(state.unsaved)
+
+        tracks.undo()
+        run()
+        assertEquals(former.levelDb, current.levelDb)
+        assertEquals(former.edits, current.edits)
+        assertEquals(former.recording.file, current.recording.file)
+    }
+
+    @Test
+    fun aSoundThatIsNotTooLoudIsWrittenOnceAndKeepsItsLevel() {
+        trimmedJam()
+        val writes = engine.writes.size
+        saveSound(replace = true)
+        assertEquals(writes + 1, engine.writes.size)
+        assertEquals(-3, current.levelDb)
+        assertEquals(0, state.raisedByDb)
+    }
+
+    @Test
+    fun aLaterSaveSaysNothingOfTheLevel() {
+        trimmedJam()
+        passesTheMaximumBy(0.5f)
+        saveSound(replace = true)
+        assertEquals(1, state.raisedByDb)
+        tracks.setLevel(current.id, 0)
+        tracks.save()
+        run()
+        assertEquals(0, state.raisedByDb)
+    }
+
+    @Test
+    fun theLevelGoesUpTo12DbAndNoFurther() {
+        trimmedJam()
+        tracks.setLevel(current.id, 8)
+        passesTheMaximumBy(3.2f)
+        saveSound(replace = true)
+        assertNull(state.problem)
+        assertEquals(12, current.levelDb)
+        tracks.undo()
+        run()
+        tracks.setLevel(current.id, 9)
+        run()
+        val before = current
+        val files = projectFiles()
+        val project = projectFile().readBytes()
+        saveSound(replace = true)
+        assertEquals(TracksProblem.TooLoud, state.problem)
+        assertEquals(before, current)
+        assertEquals(files, projectFiles())
+        assertArrayEquals(project, projectFile().readBytes())
+    }
+
+    @Test
+    fun aFailureOfTheSecondWritingChangesNothing() {
+        assertNothingSaved(
+            TracksProblem.NotSaved,
+            {
+                engine.onStep = {
+                    val down = engine.writes.last().program.parts.first().levelDb != 0
+                    engine.turnedDownDb = if (down) 0f else 3f
+                    engine.writeSucceeds = !down
+                }
+            },
+            {
+                engine.onStep = {}
+                engine.writeSucceeds = true
+                engine.turnedDownDb = 0f
+            },
+        )
+    }
+
     @Test
     fun aDiskWithoutSpaceSavesNoSound() {
         assertNothingSaved(

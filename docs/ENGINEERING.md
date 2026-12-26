@@ -25,6 +25,8 @@
 - Android: JVM tests for logic (fakes for the engines), Robolectric for Compose UI and Roborazzi
   screenshots, and device tests (`androidTest/`) for JNI, the microphone and the app lifecycle,
   run on an emulator in CI, at night.
+- Screen tests of the PC never call `waitUntil` of Compose: in 1.7.3 it never times out there, so a condition that
+  never holds hangs the CI job. Call `waitFor` (`TracksScreenTest.kt`), which fails.
 
 ## C++ coding standard
 

@@ -90,6 +90,8 @@ data class TracksState(
     val exportedAs: String? = null,
     /** Rounded up; 0: not turned down. */
     val turnedDownDb: Int = 0,
+    /** With [savedAs]: by how many dB *Save this sound* raised the level, to write its sound turned down; 0: not. */
+    val raisedByDb: Int = 0,
     /** False: there is no folder of projects, and nothing is saved. */
     val hasProjects: Boolean = false,
     /** The project of the window; null before the first save. */

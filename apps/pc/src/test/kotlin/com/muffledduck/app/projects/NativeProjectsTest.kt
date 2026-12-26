@@ -380,13 +380,16 @@ class NativeProjectsTest {
     }
 
     @Test
-    fun aFloatSoundAboveTheMaximumIsRefusedAndNothingChanges() {
+    fun aFloatSoundAboveTheMaximumWhoseLevelCannotFollowIsRefused() {
         floatRecording("loud", 48_000, 48_000, 1.5f)
         start()
         add(listOf("loud"))
         saveFirst("Jam")
         val track = tracks.state.value.tracks.single()
         edit(track, EditKind.FadeIn, 0, 9_600)
+        // 1.5 is 3.5 dB above the maximum: the level would have to go up by 4, past 12.
+        tracks.setLevel(track.id, 9)
+        scope.runCurrent()
         val files = File(projects, "Jam").list()!!.sorted()
         val project = File(projects, "Jam/project.muffledduck").readBytes()
 
@@ -397,6 +400,39 @@ class NativeProjectsTest {
         assertEquals(1, tracks.state.value.current!!.edits.size)
         assertEquals(files, File(projects, "Jam").list()!!.sorted())
         assertArrayEquals(project, File(projects, "Jam/project.muffledduck").readBytes())
+    }
+
+    /** AC21: what is heard keeps the 4 steps of AC17 of 006, and Undo gives back the sound and the level. */
+    @Test
+    fun aFloatSoundAboveTheMaximumIsSavedTurnedDownAndSoundsAsBefore() {
+        floatRecording("loud", 48_000, 48_000, 1.5f)
+        start()
+        add(listOf("loud"))
+        saveFirst("Jam")
+        val track = tracks.state.value.tracks.single()
+        edit(track, EditKind.FadeIn, 0, 9_600)
+        tracks.setLevel(track.id, -5)
+        scope.runCurrent()
+        val before = export("before")
+
+        tracks.saveSound(true, "")
+        scope.runCurrent()
+
+        val saved = tracks.state.value
+        assertNull(saved.problem)
+        assertEquals(4, saved.raisedByDb)
+        assertEquals(-1, saved.current!!.levelDb)
+        val written = samples(saved.current!!.recording.file.readBytes())
+        val highest = written.maxOf { kotlin.math.abs(it) } / 8_388_608.0
+        assertTrue("$highest", highest < 0.99 && highest > 0.85)
+        val most = apart(before, export("after"))
+        assertTrue("$most steps", most <= 4)
+
+        tracks.undo()
+        scope.runCurrent()
+        assertEquals(-5, tracks.state.value.current!!.levelDb)
+        assertEquals(1, tracks.state.value.current!!.edits.size)
+        assertArrayEquals(before, export("undone"))
     }
 
     /** A mono 32-bit float WAV that holds [level] throughout. */

@@ -14,6 +14,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.DesktopComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.TouchInjectionScope
@@ -152,6 +153,19 @@ internal class HookDisk(private val real: Disk = SystemDisk()) : Disk by real {
 }
 
 /**
+ * Draws frames until [condition] holds, and fails with [what] after [within] ms. In place of `waitUntil` of Compose
+ * 1.7.3, which never times out on the PC.
+ */
+@OptIn(ExperimentalTestApi::class)
+internal fun ComposeUiTest.waitFor(what: String, within: Long = 5000, condition: () -> Boolean) {
+    val end = System.nanoTime() + within * 1_000_000
+    waitUntil {
+        check(System.nanoTime() < end) { what }
+        condition()
+    }
+}
+
+/**
  * The window in the whole app, with the real controllers. The gestures on its drawings have tests of their own.
  * [withProjects]: there is a folder of projects, without which the window saves nothing.
  */
@@ -272,12 +286,7 @@ internal class TracksApp(withProjects: Boolean = false) {
     fun DesktopComposeUiTest.takeStarts(within: Long = 5000) {
         record.record()
         // After a playback, the recorder starts a moment later.
-        // waitUntil of Compose 1.7.3 never times out on the PC: the condition gives up itself.
-        val end = System.nanoTime() + within * 1_000_000
-        waitUntil {
-            check(System.nanoTime() < end) { "no take started" }
-            app.recorder.taking
-        }
+        waitFor("no take started", within) { app.recorder.taking }
         app.recorder.hear(1000)
         record.pollOnce(0)
         waitForIdle()

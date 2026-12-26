@@ -17,6 +17,7 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.runDesktopComposeUiTest
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import com.muffledduck.app.ui.waitFor
 import com.muffledduck.app.edit.FrameRange
 import com.muffledduck.app.fakes.FakeRecorderEngine
 import com.muffledduck.app.record.TakePhase
@@ -131,7 +132,7 @@ class PcWindowTest {
         waitForIdle()
 
         onNodeWithTag("import_button").performClick()
-        waitUntil { asked == 1 }
+        waitFor("no file is asked for") { asked == 1 }
         waitForIdle()
         assertTrue(app.importing.sourceFiles.isEmpty())
         onNodeWithTag("edit_home").assertIsDisplayed()
@@ -140,7 +141,7 @@ class PcWindowTest {
         chosen = file
         resize(360, 480)
         onNodeWithTag("import_button").performClick()
-        waitUntil { app.record.tracks.state.value.tracks.isNotEmpty() }
+        waitFor("no track is opened") { app.record.tracks.state.value.tracks.isNotEmpty() }
 
         assertEquals(listOf(file), app.importing.sourceFiles)
         assertEquals(2, asked)

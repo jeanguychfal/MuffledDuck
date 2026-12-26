@@ -443,6 +443,18 @@ class VolumeToolTest {
     }
 
     @Test
+    fun aSecondPreviewOfOnePartDoesNotCountTheFirstChangeTwice() {
+        openTool()
+        val range = found(THREE[1])
+        previewThenRelease(range, 5)
+        val preview = checkNotNull(tracks.previewVolume(3))
+        tracks.changeVolume(3)
+        assertEquals(volume, preview.volume)
+        assertArrayEquals(state.shapes[current.id], preview.shape, 0f)
+        assertEquals(listOf(gain(range, 800)), current.edits)
+    }
+
+    @Test
     fun aPreviewChangesNothingAndThereIsNoneForNoChange() {
         openTool()
         assertNull("no selection", tracks.previewVolume(1))

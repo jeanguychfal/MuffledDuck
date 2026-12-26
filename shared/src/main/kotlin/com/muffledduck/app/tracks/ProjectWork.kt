@@ -152,7 +152,8 @@ internal class ProjectWork(private val projects: File?) {
      *
      * *Save this sound*: [written] is the sound worked out from the edits of the track [of], under its own shown name
      * for a copy. With [replace] it takes the place of the track's sound, which no other track may use. That track
-     * then has the autotune [kept].
+     * then has the autotune [kept], and its level is up by [raisedByDb], asked each time the document is made: that
+     * is known once the sound is written.
      */
     fun request(
         name: String?,
@@ -162,6 +163,7 @@ internal class ProjectWork(private val projects: File?) {
         of: Int? = null,
         replace: Boolean = false,
         kept: Autotune? = null,
+        raisedByDb: () -> Int = { 0 },
     ): SaveRequest {
         val target = requireNotNull(name ?: this.name) { "no project to save into" }
         require((written == null) == (of == null)) { "a written sound and its track go together" }
@@ -201,7 +203,11 @@ internal class ProjectWork(private val projects: File?) {
         val revision = revision
         val project = this.name
         val request = SaveRequest(target, isNew, entries, savedAtMs.takeUnless { isNew }) { refs ->
-            ProjectDocument(work, revision, 0, refs, saved, project = project)
+            val up = raisedByDb()
+            val levelled = saved.mapIndexed { index, track ->
+                if (written != null && tracks[index].id == of) track.copy(levelDb = track.levelDb + up) else track
+            }
+            ProjectDocument(work, revision, 0, refs, levelled, project = project)
         }
         pending = Pending(request, tracks, of, written)
         return request
@@ -247,6 +253,7 @@ internal class ProjectWork(private val projects: File?) {
                 track.copy(
                     recording = new, recordedFrames = saved.recordedFrames, edits = emptyList(),
                     numFrames = saved.recordedFrames, autotune = saved.autotune, tempo = saved.tempo,
+                    levelDb = saved.levelDb,
                 )
             } else {
                 files[track.recording.file]?.let { track.copy(recording = it) } ?: track

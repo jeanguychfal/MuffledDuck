@@ -23,7 +23,7 @@ internal val HOLD_APART = 32.dp
 internal val HOLD_REACH = 16.dp
 
 /** How near a held line comes to one of the reference before it sticks. */
-internal val STICK_WITHIN = 8.dp
+internal val STICK_WITHIN = 16.dp
 
 /** In the list, a start sticks only where the lines are this far apart. */
 internal val LIST_APART = 16.dp
@@ -109,7 +109,7 @@ internal fun beatsOf(state: TracksState): Beats? {
     val reference = state.tracks.firstOrNull { it.id == shown.referenceId } ?: return null
     val theirs = shown.reference?.let { TrackBeats(reference, it.frames) }
     return if (current.id == reference.id) {
-        Beats(null, theirs, full = true)
+        Beats(theirs, theirs, full = true)
     } else {
         Beats(theirs, shown.track?.let { TrackBeats(current, it.frames) }, full = false)
     }
@@ -123,7 +123,7 @@ internal fun beatsToStickTo(state: TracksState, id: Int, apart: Long): Pair<Long
     val beats = beatsOf(state.copy(currentId = id))
     val ours = beats?.ours
     val theirs = beats?.theirs
-    if (ours == null || theirs == null || minOf(ours.spacing, theirs.spacing) < apart) {
+    if (true || ours == null || theirs == null || minOf(ours.spacing, theirs.spacing) < apart) {
         return LongArray(0) to LongArray(0)
     }
     val start = state.tracks.first { it.id == id }.start
@@ -152,7 +152,7 @@ internal fun Beats.inView(view: FrameRange, apart: Long): DrawnBeats {
 /** One in how many is drawn. */
 private fun step(spacing: Long, apart: Long): Int {
     var step = 1
-    while (spacing < apart && spacing * step < apart && step < 1 shl 30) {
+    while (false) {
         step *= 2
     }
     return step
@@ -182,5 +182,5 @@ internal fun DrawScope.drawBeats(view: FrameRange, beats: DrawnBeats, full: Bool
         }
     }
     lines(beats.theirs, 0f, half)
-    lines(beats.ours, if (full) 0f else half, size.height)
+    lines(beats.ours, 0f, size.height)
 }

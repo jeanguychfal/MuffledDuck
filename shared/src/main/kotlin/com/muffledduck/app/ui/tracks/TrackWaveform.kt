@@ -191,7 +191,7 @@ internal fun TrackWaveform(
                     peaks, track.numFrames, shown, scale, TIME_MARGIN, onColumns,
                     Modifier.onlySound(shown, track.numFrames, TIME_MARGIN),
                 )
-                val beats = remember(state.tracks, state.currentId, state.tool, state.match) { beatsOf(state) }
+                val beats = remember(state.currentId, state.tool, state.match) { beatsOf(state) }
                 if (beats != null) {
                     // Apart from what follows the cursor: the lines are worked out only when they can change.
                     val view = state.view

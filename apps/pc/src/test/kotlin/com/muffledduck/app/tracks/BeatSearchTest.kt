@@ -145,6 +145,21 @@ class BeatSearchTest {
         assertNotNull(search.risesOf(second.file))
     }
 
+    /** The file being searched may be the one that a save writes: its search says nothing, and begins anew. */
+    @Test
+    fun aSaveDuringASearchDropsItAndTheNextOneBeginsAnew() {
+        engine.onStep = { if (it == 1) search.moved(emptyMap(), rewritten = first.file) }
+        search.follow(listOf(first))
+        run()
+        assertNull(search.risesOf(first.file))
+        assertFalse(search.busy)
+        engine.onStep = {}
+        search.follow(listOf(first))
+        run()
+        assertEquals(2, engine.opens.size)
+        assertNotNull(search.risesOf(first.file))
+    }
+
     @Test
     fun oneWorkAtATimeAndGivenUpItSaysNothing() {
         val said = mutableListOf<String?>()

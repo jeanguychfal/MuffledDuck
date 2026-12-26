@@ -101,7 +101,17 @@ private const val SPOKEN_STEP = TICKS_PER_SECOND.toLong()
 /**
  * The track that is being moved: where it was and how long the view was when the drag started, and where it is shown.
  */
-private data class LaneDrag(val id: Int, val from: Long, val length: Long, val start: Long)
+private class LaneDrag(
+    val id: Int,
+    val from: Long,
+    val length: Long,
+    val start: Long,
+    /** Its beat lines, from its start, and those of the reference that they stick to; see [Placing.snapped]. */
+    val lines: LongArray,
+    val onto: LongArray,
+) {
+    fun at(start: Long) = LaneDrag(id, from, length, start, lines, onto)
+}
 
 /** The finger or the mouse on one lane, from where it first touched. */
 private class Finger {
@@ -176,16 +186,21 @@ internal fun TrackLanes(
             if (finger.waiting && finger.moved && drag == null) {
                 finger.waiting = false
                 val view = current.value.view
-                drag = LaneDrag(track.id, track.start, maxOf(1, view.end - view.first), track.start)
+                val length = maxOf(1, view.end - view.first)
+                val apart = (with(density) { LIST_APART.toPx() }.toDouble() / latestWidth.value * length).toLong()
+                val (lines, onto) = beatsToStickTo(current.value, track.id, apart)
+                drag = LaneDrag(track.id, track.start, length, track.start, lines, onto)
                 dragged.value(track.start)
             }
             val held = drag?.takeIf { it.id == track.id } ?: return
             val wide = latestWidth.value
             val by = (finger.travel.toDouble() / wide * held.length).roundToLong()
             val within = (with(density) { SNAP.toPx() }.toDouble() / wide * held.length).toLong()
-            val start = Placing.snapped(track, held.from + by, current.value.tracks, cursor.value, within)
+            val start = Placing.snapped(
+                track, held.from + by, current.value.tracks, cursor.value, within, held.lines, held.onto,
+            )
             if (start != held.start) {
-                drag = held.copy(start = start)
+                drag = held.at(start)
                 dragged.value(start)
             }
         }

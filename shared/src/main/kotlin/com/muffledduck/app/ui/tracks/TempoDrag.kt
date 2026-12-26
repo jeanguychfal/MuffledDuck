@@ -3,6 +3,8 @@ package com.muffledduck.app.ui.tracks
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.PointerInputChange
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import com.muffledduck.app.tracks.Tempos
 import com.muffledduck.app.tracks.TimeLine
 import com.muffledduck.app.tracks.Tool
@@ -33,7 +35,8 @@ internal fun previewed(state: TracksState, hold: TempoHold?): TracksState {
 
 /**
  * A drag while the Tempo tool is open (design 008): what was under the finger when it went [down] follows it, and the
- * start of [track] stays. Shown with [onPreview], and made with [onChange] at the release. Without a drag sideways,
+ * start of [track] stays. If one of the lines [holds] is within 16 dp of the finger, that line is what is held: it
+ * moves by what the finger does, and sticks within 8 dp to one of [sticks]. Both are in ticks, in order. Shown with [onPreview], and made with [onChange] at the release. Without a drag sideways,
  * this is a tap. [start] is the window at that moment.
  */
 internal class TempoDrag(
@@ -42,6 +45,8 @@ internal class TempoDrag(
     private val down: PointerInputChange,
     private val onPreview: (TempoHold?) -> Unit,
     private val onChange: (Int) -> Unit,
+    private val holds: LongArray = LongArray(0),
+    private val sticks: LongArray = LongArray(0),
 ) : FingerDrag {
     private var moved = false
     private var dragging = false
@@ -59,11 +64,19 @@ internal class TempoDrag(
             return
         }
         val from = scope.ticksAt(start, down.position.x)
+        val line = holds.nearest(from, scope.ticksOf(start, HOLD_REACH))?.takeIf { it > track.start }
+        val at = line ?: from
         // At or before the start, nothing is held.
-        val next = if (from <= track.start || state.tool != Tool.Tempo || !state.stretches(track)) {
+        val next = if (at <= track.start || state.tool != Tool.Tempo || !state.stretches(track)) {
             null
         } else {
-            TempoHold(track, from, Tempos.dragged(track, from, scope.ticksAt(state, position.x)))
+            var under = scope.ticksAt(state, position.x) + (at - from)
+            // Back where it started, the finger has done nothing: a line must not stick from there.
+            val gone = abs(position.x - down.position.x) >= with(scope) { BACK.toPx() }
+            if (line != null && gone) {
+                under = sticks.nearest(under, scope.ticksOf(state, STICK_WITHIN)) ?: under
+            }
+            TempoHold(track, at, if (gone) Tempos.dragged(track, at, under) else track.tempo)
         }
         if (next != hold) {
             hold = next
@@ -87,6 +100,23 @@ internal class TempoDrag(
     override fun end() {
         onPreview(null)
     }
+}
+
+/** A finger this near to where it went down is back there. */
+private val BACK = 1.dp
+
+/** The one of these, in order, that is nearest to [ticks], if it is within [within]. */
+private fun LongArray.nearest(ticks: Long, within: Long): Long? {
+    val found = binarySearch(ticks)
+    val after = if (found >= 0) found else -found - 1
+    val near = listOfNotNull(getOrNull(after - 1), getOrNull(after)).minByOrNull { abs(it - ticks) }
+    return near?.takeIf { abs(it - ticks) <= within }
+}
+
+/** How long [length] of the large view of [state] is in time. */
+internal fun AwaitPointerEventScope.ticksOf(state: TracksState, length: Dp): Long {
+    val drawn = maxOf(1f, size.width - 2 * TIME_MARGIN.toPx())
+    return (length.toPx().toDouble() / drawn * (state.view.end - state.view.first)).toLong()
 }
 
 /**

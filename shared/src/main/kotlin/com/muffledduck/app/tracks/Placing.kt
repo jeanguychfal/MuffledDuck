@@ -9,8 +9,9 @@ internal object Placing {
     fun placed(track: Track, start: Long): Long = start.coerceIn(0, latestStart(track))
 
     /**
-     * [placed], then on the nearest of 0, the [cursor] and the starts and ends of [others], if one is within
-     * [within].
+     * [placed], then on the nearest of 0, the [cursor], the starts and ends of [others] and the starts at which a line of
+     * the track is on one of [onto], if one is within [within]. [lines] are those of [track], from its start; [onto]
+     * those of the reference of Match, in order (ADR 0019).
      */
     fun snapped(
         track: Track,
@@ -24,8 +25,16 @@ internal object Placing {
         val at = placed(track, start)
         val latest = latestStart(track)
         val points = others.filter { it.id != track.id }.flatMap { listOf(it.start, it.end) } + 0L + cursor
-        val nearest = points.filter { it in 0..latest }.minByOrNull { abs(it - at) }
+        val beats = lines.asList().mapNotNull { line -> onto.nearest(at + line)?.let { it - line } }
+        val nearest = (points + beats).filter { it in 0..latest }.minByOrNull { abs(it - at) }
         return if (nearest != null && abs(nearest - at) <= within) nearest else at
+    }
+
+    /** The one of these, in order, that is nearest to [ticks]; null: there is none. */
+    private fun LongArray.nearest(ticks: Long): Long? {
+        val found = binarySearch(ticks)
+        val after = if (found >= 0) found else -found - 1
+        return listOfNotNull(getOrNull(after - 1), getOrNull(after)).minByOrNull { abs(it - ticks) }
     }
 
     /**

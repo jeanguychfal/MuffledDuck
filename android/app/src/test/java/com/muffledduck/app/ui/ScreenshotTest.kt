@@ -910,6 +910,16 @@ class ScreenshotTest {
     private fun tracksMatchNoBeat(size: String) =
         captureMatch("tracks_match_no_beat_$size", said = { beats.noBeat.add(it) }) { it.tracks.match() }
 
+    /** Zoomed in on 6 s: the beat lines of both tracks, far enough apart to be held (AC49). */
+    private fun tracksMatchLines(size: String) = captureMatch("tracks_match_lines_$size") {
+        it.tracks.match()
+        it.tracks.show(FrameRange(9L * TICKS_PER_SECOND, 15L * TICKS_PER_SECOND))
+    }
+
+    @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
+    fun tracksMatchLinesSmallPortrait() = tracksMatchLines("small_portrait")
+    @Test @Config(qualifiers = RecordToolTest.SMALL_LANDSCAPE)
+    fun tracksMatchLinesSmallLandscape() = tracksMatchLines("small_landscape")
     @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
     fun tracksMatchBeforeSmallPortrait() = tracksMatchBefore("small_portrait")
     @Test @Config(qualifiers = RecordToolTest.SMALL_LANDSCAPE)

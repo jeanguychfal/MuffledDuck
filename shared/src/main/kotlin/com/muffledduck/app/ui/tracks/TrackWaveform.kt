@@ -20,6 +20,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -130,6 +131,7 @@ internal fun TrackWaveform(
     val actions = rememberUpdatedState(Actions(onTap, onSelect, onRemoveSelection, onShow))
     val primary = MaterialTheme.colorScheme.primary
     val cursorColor = MaterialTheme.colorScheme.onSurface
+    val lineColor = MaterialTheme.colorScheme.secondary
     val at = cursor.collectAsState()
     val track = state.current
     Column(modifier) {
@@ -153,7 +155,14 @@ internal fun TrackWaveform(
                 .gestures(current, cursor, actions) { down, start, track, at ->
                     val hold: (Boolean) -> Unit = { holdView.value(it) }
                     if (start.tool == Tool.Tempo) {
-                        val tempo = TempoDrag(start, track, down, { previewTempo.value(it) }, { changeTempo.value(it) })
+                        val beats = beatsOf(start)
+                        val drawn = beats?.inView(start.view, ticksOf(start, LINE_APART))
+                        val apart = ticksOf(start, HOLD_APART)
+                        val tempo = TempoDrag(
+                            start, track, down, { previewTempo.value(it) }, { changeTempo.value(it) },
+                            holds = drawn?.ours?.takeIf { (beats.ours?.spacing ?: 0) >= apart } ?: LongArray(0),
+                            sticks = drawn?.theirs ?: LongArray(0),
+                        )
                         return@gestures HoldingView(tempo, hold)
                     }
                     val grip = gripAt(start, down.position)
@@ -181,6 +190,19 @@ internal fun TrackWaveform(
                     peaks, track.numFrames, shown, scale, TIME_MARGIN, onColumns,
                     Modifier.onlySound(shown, track.numFrames, TIME_MARGIN),
                 )
+                val beats = remember(state.tracks, state.currentId, state.tool, state.match) { beatsOf(state) }
+                if (beats != null) {
+                    // Apart from what follows the cursor: the lines are worked out only when they can change.
+                    val view = state.view
+                    Spacer(
+                        Modifier.fillMaxSize().drawWithCache {
+                            val drawn = maxOf(1f, size.width - 2 * TIME_MARGIN.toPx())
+                            val apart = (LINE_APART.toPx().toDouble() / drawn * (view.end - view.first)).toLong()
+                            val lines = beats.inView(view, apart)
+                            onDrawBehind { drawBeats(view, lines, beats.full, lineColor) }
+                        },
+                    )
+                }
                 Spacer(
                     Modifier.fillMaxSize().drawBehind {
                         drawVolumes(state, track, scale, cursorColor)

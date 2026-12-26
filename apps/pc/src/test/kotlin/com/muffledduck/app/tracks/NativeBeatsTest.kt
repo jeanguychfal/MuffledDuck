@@ -102,7 +102,9 @@ class NativeBeatsTest {
 
             val lines = log()
             assertEquals(1, lines.size)
-            assertTrue(lines[0], lines[0].contains("rises cannot be made") && lines[0].contains("WavError"))
+            // On Windows the message of the error cannot hold such a path, and another class is thrown.
+            val classes = setOf("WavError", "std::system_error").map { "error: rises cannot be made: $it" }
+            assertTrue(lines[0], lines[0] in classes)
             assertTrue(lines[0], ODD_NAME !in lines[0] && folder.path !in lines[0])
         }
         assertNull(engine.open(file, -1, 32_000))

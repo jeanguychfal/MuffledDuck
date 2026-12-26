@@ -432,7 +432,7 @@ private fun TopBar(
  * What is about the notes is said only while the autotune is open.
  */
 @Composable
-private fun SecondLine(state: TracksState, chosen: ChosenNotes? = null, draggedBy: () -> Int? = { null }) {
+internal fun SecondLine(state: TracksState, chosen: ChosenNotes? = null, draggedBy: () -> Int? = { null }) {
     val problem = state.problem
     val exported = state.exportedAs
     val saved = state.savedAs?.let { phrase(Phrases.saveDone, it) }

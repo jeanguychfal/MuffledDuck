@@ -1700,16 +1700,21 @@ class TracksControllerTest {
      * Real threads, no real wait. While [search] is in a step of a file, [then] must leave audio-control free: what
      * is asked of it next is done before the step ends. A take must never wait for a search, nor ▶ nor an export.
      */
-    private fun freeDuringAStep(beats: Boolean, then: () -> Unit) {
+    private fun freeDuringAStep(beats: Boolean, then: () -> Unit) = duringAStepOfASearch(beats, waits = false, then)
+
+    /** With [waits], the opposite: what is asked of audio-control after [then] comes once the step has ended. */
+    private fun duringAStepOfASearch(beats: Boolean, waits: Boolean, then: () -> Unit, before: () -> Unit = {}) {
         withProjects()
         open()
+        before()
         val inStep = CountDownLatch(1)
         val mayEnd = CountDownLatch(1)
         val hold = {
             inStep.countDown()
             assertTrue(mayEnd.await(10, TimeUnit.SECONDS))
         }
-        val audioThread = thread()
+        var runningThread: Thread? = null
+        val audioThread = thread().also { it.submit { runningThread = Thread.currentThread() }.get() }
         if (beats) {
             beatEngine.onStep = { if (it == 0) hold() }
             worker.to = thread().asCoroutineDispatcher()
@@ -1728,11 +1733,41 @@ class TracksControllerTest {
         then()
         run()
         try {
-            audioThread.submit {}.get(5, TimeUnit.SECONDS)
+            val next = audioThread.submit {}
+            if (!waits) {
+                next.get(5, TimeUnit.SECONDS)
+                return
+            }
+            val end = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
+            while (runningThread!!.state != Thread.State.BLOCKED && !next.isDone && System.nanoTime() < end) {
+                Thread.yield()
+            }
+            assertFalse("it does not wait for the step", next.isDone)
+            mayEnd.countDown()
+            next.get(10, TimeUnit.SECONDS)
         } finally {
             mayEnd.countDown()
         }
     }
+
+    /** So that the file of the search can be replaced, on Windows too. */
+    @Test
+    fun aSaveWaitsForTheBeatSearchToLetGoOfItsFile() =
+        duringAStepOfASearch(beats = true, waits = true, then = { tracks.save() }) {
+            tracks.save()
+            run()
+            tracks.saveNamed("Jam")
+            run()
+            tracks.setMuted(checkNotNull(state.currentId), true)
+        }
+
+    /** So that the file of the search can be deleted, on Windows too. */
+    @Test
+    fun closingWaitsForTheBeatSearchToLetGoOfItsFile() =
+        duringAStepOfASearch(beats = true, waits = true, then = {
+            tracks.leave()
+            assertTrue(state.tracks.isEmpty())
+        })
 
     @Test
     fun aTakeDoesNotWaitForTheSplicesSearch() = freeDuringAStep(beats = false) { tracks.setBlocked(true) }

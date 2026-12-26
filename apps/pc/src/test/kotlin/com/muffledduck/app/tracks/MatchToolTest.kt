@@ -1042,6 +1042,69 @@ class MatchToolTest {
         assertEquals("the step of the save has it too", setOf(sax), state.byHand)
     }
 
+    // What was found belongs to a sound: none of it is shown over another one.
+
+    private fun saveThisSound() {
+        tracks.saveSound(replace = true, copyName = "")
+        run()
+        assertNull(state.problem)
+    }
+
+    @Test
+    fun afterSaveThisSoundOnTheReferenceNoFigureAndNoLineOfItsOldSoundIsLeft() {
+        val (guitar, sax, drums) = open(GUITAR, SAX, DRUMS)
+        setTempo(guitar, 9_000)
+        tracks.choose(sax)
+        openTempo()
+        tracks.setReference(guitar)
+        tap()
+        val old = checkNotNull(state.shownLines?.reference)
+        save("Jam")
+        assertTrue("a save of the project keeps them", state.shownLines?.reference === old)
+        tracks.choose(guitar)
+        saveThisSound()
+        openTempo()
+        for (id in listOf(sax, drums)) {
+            tracks.choose(id)
+            assertNull(state.beatsPerMinute?.referenceBpm)
+            assertNull(state.shownLines?.reference)
+            assertNotNull("its own stay", state.shownLines?.track)
+        }
+        assertTrue(match.matched.isEmpty())
+    }
+
+    @Test
+    fun afterUndoOfSaveThisSoundNothingOfTheWrittenSoundIsShownOverTheRecording() {
+        val (_, sax) = open(GUITAR, SAX)
+        setTempo(sax, 9_000)
+        save("Jam")
+        saveThisSound()
+        val written = beatLines(86f)
+        beats.lines[track(sax).recording.file] = written
+        openTempo()
+        beats.answer = { _, _, _ -> null }
+        tap()
+        assertTrue(state.shownLines?.track === written)
+        tracks.undo()
+        run()
+        assertEquals(9_000, track(sax).tempo)
+        assertNull(state.beatsPerMinute)
+        assertNull(state.shownLines?.track)
+
+        // And by a new save, after it: what is found is of the sound that is there.
+        tracks.closeTool()
+        saveThisSound()
+        openTempo()
+        assertNull(state.beatsPerMinute)
+        assertNull(state.shownLines?.track)
+        val again = beatLines(87f)
+        beats.lines[track(sax).recording.file] = again
+        tracks.closeTool()
+        openTempo()
+        tap()
+        assertTrue(state.shownLines?.track === again)
+    }
+
     @Test
     fun theRisesFollowTheCopiesThatASaveMakes() {
         open(GUITAR, SAX)
@@ -1211,6 +1274,53 @@ class MatchToolTest {
         tracks.choose(drums)
         tap()
         assertEquals(10_000, track(sax).tempo)
+    }
+}
+
+/** What no command of the controller can do while a tap waits: the tracks change under it. */
+@OptIn(ExperimentalCoroutinesApi::class)
+class MatchApplyTest {
+    @get:Rule
+    val temporary = TemporaryFolder()
+
+    private class Window(override var state: TracksState) : ToolWindow {
+        var changes = 0
+
+        override fun change(changed: List<Changed>, selection: FrameRange?, view: FrameRange, use: Any?) {
+            changes++
+        }
+
+        override fun show(state: TracksState) {
+            this.state = state
+        }
+
+        override fun pause() {}
+    }
+
+    @Test
+    fun aMatchOfTracksThatAreNoLongerThoseIsDropped() {
+        val scope = TestScope(StandardTestDispatcher())
+        val work = StandardTestDispatcher(scope.testScheduler)
+        val engine = FakeBeatEngine()
+        val search = BeatSearch(engine, scope, work, work, { it() }) {}
+        val tracks = listOf(96f, 100f).mapIndexed { index, bpm ->
+            val recording = Recording("$index", temporary.newFile("$index.wav"), 0, null)
+            engine.lines[recording.file] = beatLines(bpm)
+            Track(index + 1, recording, 48_000, FRAMES, 2_400, 1f)
+        }
+        val window = Window(TracksState(tracks = tracks, currentId = 2, tool = Tool.Tempo))
+        val match = MatchTool(window, search)
+        search.onSearched = match::advance
+        match.opened()
+        search.follow(match.wanted(window.state))
+        scope.runCurrent()
+        match.match()
+        window.state = window.state.copy(tracks = listOf(tracks[0], tracks[1].copy(levelDb = -3)))
+        scope.runCurrent()
+        assertEquals(1, engine.matches.size)
+        assertEquals(0, window.changes)
+        assertNull(window.state.match?.percent)
+        assertNull(window.state.match?.said)
     }
 }
 

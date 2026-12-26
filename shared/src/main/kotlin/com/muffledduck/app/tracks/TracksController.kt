@@ -197,7 +197,6 @@ class TracksController(
             // The sounds that are not opened have their copies' files too.
             state = next.copy(unopened = next.unopened + next.unopened.mapNotNull { copies[it]?.file })
             volumeTool.moved(copies)
-            rewritten?.let { matchTool.rewritten(it) }
             if (rewritten != null && state.tool == Tool.Volume) {
                 // The sound has its volumes built in: as an opening.
                 volumeTool.open()

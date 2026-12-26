@@ -131,6 +131,12 @@ internal class MatchTool(private val window: ToolWindow, private val search: Bea
 
     private var press = 0
 
+    /**
+     * Of each track in [MatchState.found], the rises it was found in: they stand for the sound of its file. They follow
+     * the copies that a save makes; a sound that is written anew, or brought back by Undo, has others or none.
+     */
+    private var foundIn: Map<Int, FloatArray> = emptyMap()
+
     /** The Tempo tool has opened. */
     fun opened() {
         val s = window.state
@@ -191,12 +197,13 @@ internal class MatchTool(private val window: ToolWindow, private val search: Bea
         waiting = false
         kept = null
         chosen = false
+        foundIn = emptyMap()
         search.clear()
     }
 
     /** [next] with what follows from it, from [previous] on. Pure but for what is kept of the reference. */
     fun shown(previous: TracksState, next: TracksState): TracksState {
-        var match = next.match ?: return next
+        var match = ofTheSounds(next.match ?: return next, next.tracks)
         val before = previous.match
         val changed = previous.tracks != next.tracks || previous.currentId != next.currentId ||
             previous.tool != next.tool
@@ -216,16 +223,22 @@ internal class MatchTool(private val window: ToolWindow, private val search: Bea
         return next.copy(match = match.copy(reference = reference, chosen = chosen && reference == kept))
     }
 
-    /** After a save that wrote the sound of the track [id] anew: what was found in it is of another sound. */
-    fun rewritten(id: Int) {
-        val s = window.state
-        val match = s.match ?: return
-        window.show(
-            s.copy(
-                match = match.copy(
-                    found = match.found - id, matched = match.matched - id, unsure = match.unsure - id,
-                ),
-            ),
+    /**
+     * [match] without what was found in another sound than the one that its track has in [tracks]. The lines of a match
+     * are of two sounds: with that of the reference, all go.
+     */
+    private fun ofTheSounds(match: MatchState, tracks: List<Track>): MatchState {
+        val stale = tracks
+            .filter { it.id in match.found && search.risesOf(it.recording.file) !== foundIn[it.id] }
+            .map { it.id }
+            .toSet()
+        if (stale.isEmpty()) {
+            return match
+        }
+        return match.copy(
+            found = match.found - stale,
+            matched = if (match.reference in stale) emptyMap() else match.matched - stale,
+            unsure = match.unsure - stale,
         )
     }
 
@@ -390,6 +403,9 @@ internal class MatchTool(private val window: ToolWindow, private val search: Bea
         val tried = (done?.run { matched + noBeat + noRoom } ?: emptyList()).toSet()
         val old = if (sameReference) before.matched.filterKeys { it !in tried } else emptyMap()
         val unsure = if (sameReference) before.unsure - tried else emptySet()
+        foundIn = asked.tracks
+            .filter { it.id in worked.found }
+            .associate { it.id to asked.rises.getValue(it.recording.file) }
         window.show(
             after.copy(
                 byHand = after.byHand - worked.matched.keys,

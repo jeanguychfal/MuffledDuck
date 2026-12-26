@@ -55,6 +55,7 @@ private const val SAX = "sax solo"
 private const val DRUMS = "drums"
 private const val RATE = 48_000L
 private const val SECOND = TICKS_PER_SECOND.toLong()
+private const val FRAMES_OF_2_S = 2 * RATE
 
 /**
  * The window and its projects (ADR 0015): save, open, leave and the safety copy, with the real store on real files and
@@ -3027,5 +3028,71 @@ class ProjectWindowTest {
         assertNull(current.autotune)
         assertNull(document().tracks.single().autotune)
         assertTrue(projectFile().readText().contains("\nversion=1\n"))
+    }
+
+    // Tempo
+
+    /** "Jam" of the guitar and the sax, with the guitar at [tempo], open. No tool sets one yet: in the file. */
+    private fun jamAt(tempo: Int) {
+        savedJam()
+        val saved = document()
+        val tracks = saved.tracks.mapIndexed { i, track -> if (i == 0) track.copy(tempo = tempo) else track }
+        projectFile().writeBytes(ProjectText.write(saved.copy(tracks = tracks), TextKind.Project))
+        openProject()
+        assertEquals(tempo, current.tempo)
+    }
+
+    @Test
+    fun aProjectWithATempoOpensWithItAndKeepsIt() {
+        jamAt(8_000)
+        assertEquals(SECOND * 25 / 2, current.end)
+        assertFalse(state.unsaved)
+        change(-6)
+        pass(1_000)
+        assertEquals(8_000, copyDocument().tracks[0].tempo)
+        save()
+        assertEquals(listOf(8_000, SAME_TEMPO), document().tracks.map { it.tempo })
+        leave()
+        openProject()
+        assertEquals(8_000, current.tempo)
+    }
+
+    @Test
+    fun continueBringsBackTheTempo() {
+        jamAt(8_000)
+        change(-6)
+        pass(1_000)
+        start()
+        continueWork()
+        assertEquals(8_000, current.tempo)
+    }
+
+    @Test
+    fun saveThisSoundBuildsTheTempoIn() {
+        jamAt(8_000)
+        assertTrue("a tempo alone", state.canSaveSound)
+        val former = current
+        tracks.select(FrameRange(RATE, 2 * RATE))
+        run()
+        saveSound(replace = true)
+
+        assertEquals(8_000, engine.writes.last().program.parts.single().tempo)
+        assertEquals(SAME_TEMPO, current.tempo)
+        assertEquals(600_000L, current.numFrames)
+        assertEquals(600_000L, current.recordedFrames)
+        assertEquals("the same length", former.end, current.end)
+        assertEquals("the same part, where it was heard", FrameRange(60_000, 120_000), state.selection)
+        assertEquals((600_000 + 63) / 64, state.shapes.getValue(current.id).size)
+        assertEquals(SAME_TEMPO, document().tracks[0].tempo)
+        assertEquals(600_000L, document().tracks[0].recordedFrames)
+    }
+
+    @Test
+    fun aShortSelectionIsStillOneAfterASoundIsMadeFaster() {
+        jamAt(15_000)
+        tracks.select(FrameRange(0, 2_400))
+        run()
+        saveSound(replace = true)
+        assertEquals(FrameRange(0, 2_400), state.selection)
     }
 }

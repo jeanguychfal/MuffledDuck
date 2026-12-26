@@ -10,6 +10,11 @@ const val MAX_EDITS = 1000
 const val MAX_GAINS = 8000
 const val MAX_COPIES = 99
 
+/** The tempo of a track, in hundredths of a percent (ADR 0018): that of the recording, and the limits. */
+const val SAME_TEMPO = 10_000
+const val SLOWEST_TEMPO = 7_000
+const val FASTEST_TEMPO = 15_000
+
 /** A change of volume of [range], in hundredths of dB. */
 data class Gain(val range: FrameRange, val centibels: Int)
 
@@ -30,7 +35,8 @@ data class Edit(
 /**
  * A recording placed in the window: what project files will save, but the [id] and the [scale]. [recordedFrames] are
  * the file's, [numFrames] the edited sound's; [minFrames] is the shortest selection. [scale] is what the peaks are
- * drawn times. [start] is in ticks.
+ * drawn times. [start] is in ticks. [tempo] is applied after the edits: it changes how long the sound is heard, and
+ * nothing that is counted in frames.
  */
 data class Track(
     val id: Int,
@@ -46,6 +52,7 @@ data class Track(
     val muted: Boolean = false,
     /** Null: never had one. */
     val autotune: Autotune? = null,
+    val tempo: Int = SAME_TEMPO,
 ) {
     /** In ticks. */
     val end: Long get() = ticksAt(numFrames)
@@ -56,11 +63,11 @@ data class Track(
  * how long a sound is heard changes these.
  */
 
-/** The ticks that [frames] of the sound of this track last. */
-fun Track.ticks(frames: Long): Long = TimeLine.ticks(frames, sampleRate)
+/** The ticks that [frames] of the sound of this track last, at its tempo. */
+fun Track.ticks(frames: Long): Long = TimeLine.heard(TimeLine.ticks(frames, sampleRate), tempo)
 
-/** The frames of the sound of this track that [ticks] last; negative too. */
-fun Track.frames(ticks: Long): Long = TimeLine.frames(ticks, sampleRate)
+/** The frames of the sound of this track that are heard in [ticks]; negative too. */
+fun Track.frames(ticks: Long): Long = TimeLine.frames(TimeLine.recorded(ticks, tempo), sampleRate)
 
 /** Where [frame] of the sound of this track is on the time line. */
 fun Track.ticksAt(frame: Long): Long = start + ticks(frame)

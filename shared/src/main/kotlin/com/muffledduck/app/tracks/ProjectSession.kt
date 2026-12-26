@@ -1,6 +1,7 @@
 package com.muffledduck.app.tracks
 
 import com.muffledduck.app.edit.FrameRange
+import com.muffledduck.app.edit.Selections
 import com.muffledduck.app.projects.FileNames
 import com.muffledduck.app.projects.Made
 import com.muffledduck.app.projects.Make
@@ -362,7 +363,7 @@ internal class ProjectSession(
         val written = worked?.let { sound ->
             val program = alone(sound.track)
             val closed = sound.track.recording.file in unopened
-            val bytes = WAV_HEADER_BYTES + sound.track.numFrames * BYTES_PER_FRAME
+            val bytes = writtenBytes(sound.track)
             ProjectSound(
                 sound.recording,
                 Make.Write(bytes) { target ->
@@ -405,6 +406,7 @@ internal class ProjectSession(
             track.recording.file, track.sampleRate, track.recordedFrames, track.edits, startFrame = 0, levelDb = 0,
             name = track.recording.name,
             tuning = NoteRules.tuning(track.autotune, window.state.pitchMaps.of(track)),
+            tempo = track.tempo,
         )
         return Program(listOf(part), track.sampleRate, 0, Long.MAX_VALUE)
     }
@@ -448,8 +450,9 @@ internal class ProjectSession(
         val followed = moved.files.mapNotNull { (from, to) -> s.pitchMaps[from]?.let { to.file to it } }
         val rewritten = step?.let { made -> moved.tracks.first { it.id == made.trackId }.recording.file }
         val maps = s.pitchMaps + followed
+        val written = step?.let { builtIn(next, it) } ?: next
         window.saved(
-            next.copy(pitchMaps = rewritten?.let { maps - it } ?: maps), moved.files, rewritten = step?.trackId,
+            written.copy(pitchMaps = rewritten?.let { maps - it } ?: maps), moved.files, rewritten = step?.trackId,
         )
         protect()
         if (then != null) {
@@ -459,6 +462,29 @@ internal class ProjectSession(
                 window.state = window.state.copy(savedAs = next.savedAs, problem = next.problem)
             }
         }
+    }
+
+    /**
+     * [next] after *Save this sound*, whose [step] has the tracks of before. A tempo is now in the sound: its shape
+     * and its selection are those of the frames of the written file.
+     */
+    private fun builtIn(next: TracksState, step: Step): TracksState {
+        val former = step.tracks.first { it.id == step.trackId }
+        if (former.tempo == SAME_TEMPO) {
+            return next
+        }
+        val track = next.tracks.first { it.id == step.trackId }
+        val peaks = next.shapes[track.id] ?: return next
+        val selection = next.selection?.takeIf { next.currentId == track.id }?.let {
+            Selections.dragged(
+                TimeLine.heard(it.first, former.tempo), TimeLine.heard(it.end, former.tempo),
+                track.numFrames, track.minFrames,
+            )
+        }
+        return next.copy(
+            shapes = next.shapes + (track.id to stretched(peaks, track.numFrames, former.tempo)),
+            selection = selection ?: next.selection,
+        )
     }
 
     private fun opened(name: String, opened: ProjectOpening) {
@@ -516,5 +542,26 @@ internal class ProjectSession(
         protect()
         // Before they can be heard with their correction.
         window.searchNotes()
+    }
+}
+
+/** The bytes of the file that *Save this sound* writes of [track]. */
+internal fun writtenBytes(track: Track): Long =
+    WAV_HEADER_BYTES + TimeLine.heard(track.numFrames, track.tempo) * BYTES_PER_FRAME
+
+/**
+ * The shape of a sound of [numFrames] frames, written at [tempo] from the sound of [peaks]: each group of 64 frames is
+ * at least the loudest of the peaks its frames come from. The next reading of the file gives the exact shape.
+ */
+internal fun stretched(peaks: FloatArray, numFrames: Long, tempo: Int): FloatArray {
+    val last = peaks.size - 1L
+    return FloatArray(((numFrames + 63) / 64).toInt()) { group ->
+        val from = TimeLine.recorded(group * 64L, tempo) / 64
+        val to = TimeLine.recorded(minOf(group * 64L + 63, numFrames - 1), tempo) / 64
+        var loudest = 0f
+        for (source in minOf(from, last)..minOf(to, last)) {
+            loudest = maxOf(loudest, peaks[source.toInt()])
+        }
+        loudest
     }
 }

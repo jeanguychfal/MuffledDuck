@@ -12,6 +12,7 @@ namespace {
 
 constexpr std::size_t kReadFrames = 65536;
 constexpr std::uint32_t kMinSampleRate = 8000;  // under 3364 Hz the shelf would be above half the rate
+constexpr double kTinyState = 1e-30;            // 600 dB under full scale
 
 /// A second order filter (direct form II transposed), with a0 = 1.
 struct Biquad {
@@ -28,6 +29,17 @@ struct Biquad {
         state1 = b1 * in - a1 * out + state2;
         state2 = b2 * in - a2 * out;
         return out;
+    }
+
+    /// Sets tiny states to 0. In exact silence they would die away into subnormal numbers, which are many times slower
+    /// to work with.
+    void flushTinyStates() noexcept {
+        if (std::abs(state1) < kTinyState) {
+            state1 = 0.0;
+        }
+        if (std::abs(state2) < kTinyState) {
+            state2 = 0.0;
+        }
     }
 };
 
@@ -79,6 +91,8 @@ std::vector<float> loudnessOf(core::ISampleSource& sound, std::uint32_t sampleRa
                 const double weighted = second.process(first.process(static_cast<double>(sample)));
                 sum += weighted * weighted;
             }
+            first.flushTinyStates();
+            second.flushTinyStates();
             powers.push_back(static_cast<float>(sum / static_cast<double>(frames.size())));
         }
     }

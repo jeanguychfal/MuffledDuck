@@ -225,6 +225,54 @@ TEST_P(GainLayerTest, AnyOrderOfReadingGivesTheSameSamples) {
     }
 }
 
+TEST_P(GainLayerTest, TwoVolumesOverTheSameFramesBothCount) {
+    const std::vector<float> original = noise(m_rate);
+    const std::vector<Gain> first{{{1000, 20000}, 12.0f}};
+    const std::vector<Gain> second{{{5000, 30000}, -20.0f}};
+    EditSession session = sessionOf(original);
+    ASSERT_TRUE(session.apply(volume(first)));
+    ASSERT_TRUE(session.apply(volume(second)));
+
+    const std::vector<float> result = readAll(session.sound());
+
+    expectNear(result, expected(expected(original, first), second));
+    EXPECT_FLOAT_EQ(result[10000], static_cast<float>(original[10000] * linear(12.0f) * linear(-20.0f)));
+    EXPECT_EQ(readAll(session.sound(), 77), result);
+    ASSERT_TRUE(session.undo());
+    expectNear(readAll(session.sound()), expected(original, first));
+}
+
+TEST_P(GainLayerTest, ChangesWhatACutHasLeft) {
+    const std::vector<float> original = noise(m_rate);
+    EditSession session = sessionOf(original);
+    ASSERT_TRUE(session.apply(EditKind::Cut, {10000, 20000}));
+    const std::vector<float> cut = readAll(session.sound());
+    const std::vector<Gain> gains{{{8000, 14000}, 9.0f}};  // over the joint
+    ASSERT_TRUE(session.apply(volume(gains)));
+
+    const std::vector<float> result = readAll(session.sound());
+
+    expectNear(result, expected(cut, gains));
+    EXPECT_FLOAT_EQ(result[12000], static_cast<float>(original[22000] * linear(9.0f)));
+}
+
+TEST_P(GainLayerTest, ChangesOneCopyOfARepeat) {
+    const std::vector<float> original = noise(m_rate);
+    EditSession session = sessionOf(original);
+    ASSERT_TRUE(session.apply(Edit{EditKind::Repeat, {10000, 20000}, 2, 12000}));
+    const std::vector<float> repeated = readAll(session.sound());
+    ASSERT_EQ(repeated.size(), original.size() + 24000);
+    // The first copy, and past the end of the recording's own length.
+    const std::vector<Gain> gains{{{22000, 32000}, -12.0f}, {{m_rate + 1000, m_rate + 9000}, 6.0f}};
+    ASSERT_TRUE(session.apply(volume(gains)));
+
+    const std::vector<float> result = readAll(session.sound());
+
+    expectNear(result, expected(repeated, gains));
+    EXPECT_FLOAT_EQ(result[27000], static_cast<float>(original[15000] * linear(-12.0f)));
+    EXPECT_EQ(result[15000], original[15000]);  // the part itself
+}
+
 TEST_P(GainLayerTest, Takes8000Gains) {
     const std::vector<float> original = noise(8000 * 20);
     std::vector<Gain> gains;

@@ -147,21 +147,47 @@ internal fun sameTempo(bpm: Float, reference: Float): Boolean =
 
 /**
  * Those of [view], one in 2, 4, 8… where they would be less than [apart] ticks from one another. Of the current track,
- * the ones drawn are those beside the drawn ones of the reference, so that matched lines still make one line.
+ * the ones drawn are those nearest to the drawn ones of the reference, so that matched lines still make one line, also
+ * after a cut or a copy. Before and after the reference, every so many from the last of these.
  */
 internal fun Beats.inView(view: FrameRange, apart: Long): DrawnBeats {
     val theirStep = theirs?.let { step(it.spacing, apart) } ?: 1
-    var anchor = 0
-    if (theirs != null && ours != null && theirs.size > 0 && ours.size > 0) {
-        // The first drawn line of the reference from the first of ours on.
-        val first = (theirs.lowerBound(ours.at(0)) + theirStep - 1) / theirStep * theirStep
-        val beside = if (first < theirs.size) first else (theirs.size - 1) / theirStep * theirStep
-        anchor = ours.nearest(theirs.at(beside))
+    val drawnOurs = when {
+        ours == null || ours.size == 0 -> LongArray(0)
+        theirs == null || theirs.size == 0 -> ours.drawn(view, step(ours.spacing, apart), 0)
+        else -> ours.beside(theirs, theirStep, view, step(ours.spacing, apart))
     }
-    return DrawnBeats(
-        theirs?.drawn(view, theirStep, 0) ?: LongArray(0),
-        ours?.let { it.drawn(view, step(it.spacing, apart), anchor) } ?: LongArray(0),
-    )
+    return DrawnBeats(theirs?.drawn(view, theirStep, 0) ?: LongArray(0), drawnOurs)
+}
+
+/** The lines of [view] that are drawn beside one in [theirStep] of [theirs], which has lines; [step] elsewhere. */
+private fun TrackBeats.beside(theirs: TrackBeats, theirStep: Int, view: FrameRange, step: Int): LongArray {
+    // A line of the two is one beat of both within half of their distance.
+    val half = spacing / 2
+    val first = theirs.at(0)
+    val last = theirs.at((theirs.size - 1) / theirStep * theirStep)
+    val lines = ArrayList<Long>()
+    fun take(from: Long, to: Long, anchor: Int) {
+        if (from <= to) {
+            drawn(FrameRange(from, to), step, anchor).forEach { lines.add(it) }
+        }
+    }
+    if (first - half > view.first) {
+        take(view.first, minOf(view.end, first - half - 1), nearest(first))
+    }
+    var index = (theirs.lowerBound(maxOf(0, view.first - minOf(half, view.end))) / theirStep) * theirStep
+    while (index < theirs.size && theirs.at(index) - view.end <= half) {
+        val at = theirs.at(index)
+        val line = at(nearest(at))
+        if (abs(line - at) <= half && line in view.first..view.end && line != lines.lastOrNull()) {
+            lines.add(line)
+        }
+        index += theirStep
+    }
+    if (view.end - half > last) {
+        take(maxOf(view.first, last + half + 1), view.end, nearest(last))
+    }
+    return lines.toLongArray()
 }
 
 /** One in how many is drawn. */

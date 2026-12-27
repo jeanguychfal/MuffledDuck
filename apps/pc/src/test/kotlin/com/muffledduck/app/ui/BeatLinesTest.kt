@@ -129,6 +129,31 @@ class BeatLinesTest {
         assertEquals("too far from the finger", null, held(start + 500, start + 399))
     }
 
+    /**
+     * The current track has 1.5 s of silence between two copies: two lines fewer than the reference over that time, an
+     * odd number of its drawn steps. Its lines after the gap are still drawn on those of the reference.
+     */
+    @Test
+    fun theThinnedLinesAreStillOneLineAfterACopyWithSilence() {
+        val theirs = TrackBeats(track(), LongArray(20) { it * RATE / 2L })
+        val repeat = Edit(EditKind.Repeat, FrameRange(1L * RATE, 2L * RATE), 1, 5L * RATE / 2)
+        val ours = TrackBeats(track(edits = listOf(repeat)), LongArray(20) { it * RATE / 2L })
+        val drawn = Beats(theirs, ours, full = false).inView(FrameRange(0, 9 * SECOND), 2 * SECOND)
+        assertArrayEquals(ticks(0.0, 2.0, 4.0, 6.0, 8.0), drawn.theirs)
+        // At 2 s it is silent.
+        assertArrayEquals(ticks(0.0, 4.0, 6.0, 8.0), drawn.ours)
+    }
+
+    /** Before and after the lines of the reference, its own go on at the same distance. */
+    @Test
+    fun theThinnedLinesGoOnBeforeAndAfterTheReference() {
+        val theirs = TrackBeats(track(start = 4 * SECOND), LongArray(5) { it * RATE / 2L })
+        val ours = TrackBeats(track(), LongArray(20) { it * RATE / 2L })
+        val drawn = Beats(theirs, ours, full = false).inView(FrameRange(0, 9 * SECOND), 2 * SECOND)
+        assertArrayEquals(ticks(4.0, 6.0), drawn.theirs)
+        assertArrayEquals(ticks(0.0, 2.0, 4.0, 6.0, 8.0), drawn.ours)
+    }
+
     // The window
 
     private fun onTracks(

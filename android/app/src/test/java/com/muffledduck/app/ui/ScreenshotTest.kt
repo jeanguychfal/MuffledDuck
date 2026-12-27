@@ -1,8 +1,14 @@
 package com.muffledduck.app.ui
 
 import android.app.Application
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
@@ -13,6 +19,7 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -33,8 +40,8 @@ import com.muffledduck.app.createRecordController
 import com.muffledduck.app.edit.FrameRange
 import com.muffledduck.app.edit.ImportPhase
 import com.muffledduck.app.edit.PartlyRead
-import com.muffledduck.app.fakes.FakePickedSound
 import com.muffledduck.app.fakes.FakeBeatEngine
+import com.muffledduck.app.fakes.FakePickedSound
 import com.muffledduck.app.fakes.FakeRecorderEngine
 import com.muffledduck.app.fakes.FakeRecordingSharer
 import com.muffledduck.app.fakes.FakeTrackEngine
@@ -42,16 +49,31 @@ import com.muffledduck.app.fakes.beatLines
 import com.muffledduck.app.fakes.pitchMap
 import com.muffledduck.app.model.Instrument
 import com.muffledduck.app.record.RecordController
+import com.muffledduck.app.record.Recording
 import com.muffledduck.app.settings.Settings
 import com.muffledduck.app.settings.ThemeMode
 import com.muffledduck.app.tracks.Edit
+import com.muffledduck.app.tracks.FoundBeats
 import com.muffledduck.app.tracks.FoundNote
+import com.muffledduck.app.tracks.MatchSaid
+import com.muffledduck.app.tracks.MatchState
 import com.muffledduck.app.tracks.MusicalKey
 import com.muffledduck.app.tracks.PitchMap
 import com.muffledduck.app.tracks.SoundShape
 import com.muffledduck.app.tracks.TICKS_PER_SECOND
+import com.muffledduck.app.tracks.Tool
+import com.muffledduck.app.tracks.Track
 import com.muffledduck.app.tracks.TrackEngine
 import com.muffledduck.app.tracks.TracksController
+import com.muffledduck.app.tracks.TracksState
+import com.muffledduck.app.ui.tracks.SecondLine
+import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.exp
+import kotlin.math.sin
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -65,13 +87,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import java.io.File
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
-import kotlin.math.PI
-import kotlin.math.abs
-import kotlin.math.exp
-import kotlin.math.sin
 
 /**
  * Every tool in portrait and landscape, rendered on the JVM. Images go to
@@ -941,6 +956,58 @@ class ScreenshotTest {
     fun tracksMatchNoBeatSmallPortrait() = tracksMatchNoBeat("small_portrait")
     @Test @Config(qualifiers = RecordToolTest.SMALL_LANDSCAPE)
     fun tracksMatchNoBeatSmallLandscape() = tracksMatchNoBeat("small_landscape")
+
+    /**
+     * Every message of Match on a screen 360 dp wide, with the phone's font, under the hint of the tool: none is higher
+     * than it, so none moves the waveform. A screen reader says the full form of one that is shortened.
+     */
+    @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
+    fun tracksMatchMessagesSmallPortrait() {
+        val tracks = listOf("guitar_E2", "sax solo", "drums", "voice", "keys", "bass").mapIndexed { index, name ->
+            Track(index + 1, Recording(name, File("$name.wav"), 1, 4_000), 48_000, 480_000, 0, 1f)
+        }
+        fun found(bpm: Float) = FoundBeats(DoubleArray(0), beatLines(bpm))
+        val match = MatchState(reference = 1, found = mapOf(1 to found(100.4f), 2 to found(96.35f)))
+        val base = TracksState(tracks = tracks, currentId = 2, tool = Tool.Tempo, match = match)
+        fun said(said: MatchSaid) = base.copy(match = match.copy(said = said))
+        fun done(
+            matched: List<Int> = emptyList(),
+            apart: Float? = null,
+            noBeat: List<Int> = emptyList(),
+            byHand: List<Int> = emptyList(),
+            noRoom: List<Int> = emptyList(),
+        ) = said(MatchSaid.Done(matched, apart, noBeat, byHand, noRoom))
+        val states = listOf(
+            base.copy(match = MatchState()),
+            base,
+            base.copy(match = match.copy(percent = 40)),
+            said(MatchSaid.NoBeat),
+            said(MatchSaid.NoBeatInReference(1)),
+            done(noBeat = listOf(2)),
+            done(matched = listOf(2), apart = 0.12f),
+            done(matched = listOf(2, 3, 4)),
+            done(matched = listOf(2, 3, 4, 5)),
+            done(noRoom = listOf(3)),
+            done(matched = listOf(2), byHand = listOf(3, 4, 5, 6)),
+            done(matched = listOf(2), noBeat = listOf(3, 4, 5, 6)),
+            done(matched = listOf(2, 3, 4), apart = 0.3f, noBeat = listOf(5), byHand = listOf(6)),
+        )
+        compose.setContent {
+            MuffledDuckTheme(ThemeMode.Dark) {
+                Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+                    states.forEach {
+                        SecondLine(it)
+                        HorizontalDivider()
+                    }
+                }
+            }
+        }
+        compose.waitForIdle()
+        val heights = compose.onAllNodesWithTag("tracks_info").fetchSemanticsNodes().map { it.size.height }
+        assertEquals(states.size, heights.size)
+        assertEquals("none is higher than the hint", List(states.size) { heights.first() }, heights)
+        captureRoot("tracks_match_messages_small_portrait")
+    }
 
     // Volume (008, AC24).
 

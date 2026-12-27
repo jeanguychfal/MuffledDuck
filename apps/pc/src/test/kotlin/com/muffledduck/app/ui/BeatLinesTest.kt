@@ -21,6 +21,7 @@ import com.muffledduck.app.tracks.lengthAfter
 import com.muffledduck.app.ui.tracks.Beats
 import com.muffledduck.app.ui.tracks.TrackBeats
 import com.muffledduck.app.ui.tracks.inView
+import com.muffledduck.app.ui.tracks.sameTempo
 import java.io.File
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -102,6 +103,16 @@ class BeatLinesTest {
         val drawn = Beats(theirs, ours, full = false).inView(FrameRange(0, 10 * SECOND), 2 * SECOND)
         assertArrayEquals(ticks(0.0, 2.0, 4.0, 6.0, 8.0), drawn.theirs)
         assertArrayEquals(ticks(2.0, 4.0, 6.0, 8.0), drawn.ours)
+    }
+
+    @Test
+    fun twoTempoAreOneGridWithinATenthOfABpmOrHalfOrDouble() {
+        for (bpm in listOf(100f, 100.1f, 99.9f, 50f, 200.1f)) {
+            assertTrue("$bpm", sameTempo(bpm, 100f))
+        }
+        for (bpm in listOf(100.2f, 99.8f, 104f, 150f, 25f, 400f)) {
+            assertTrue("$bpm", !sameTempo(bpm, 100f))
+        }
     }
 
     // The window
@@ -393,6 +404,15 @@ class BeatLinesTest {
             // From 2.4 s to about 4.95 s: the lines are then 0.05 s from those of the guitar, at whole seconds.
             dragLane(this, 2.55)
             assertEquals(5.0, startSeconds, 0.001)
+        }
+    }
+
+    /** At 62 and 60 BPM, two lines can be brought together, but not the others. */
+    @Test
+    fun inTheListNothingSticksToTheLinesOfAnotherTempo() = onTracks(60f, 62f, saxStart = 12 * SECOND / 5) { ui ->
+        with(ui) {
+            dragLane(this, 2.55)
+            assertEquals(4.95, startSeconds, 0.03)
         }
     }
 

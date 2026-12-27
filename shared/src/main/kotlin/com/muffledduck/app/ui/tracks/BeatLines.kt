@@ -7,11 +7,13 @@ import androidx.compose.ui.unit.dp
 import com.muffledduck.app.edit.FrameRange
 import com.muffledduck.app.edit.WaveformGeometry
 import com.muffledduck.app.tracks.EditedTime
+import com.muffledduck.app.tracks.SAME_TEMPO
 import com.muffledduck.app.tracks.Track
 import com.muffledduck.app.tracks.TracksState
 import com.muffledduck.app.tracks.shownLines
 import com.muffledduck.app.tracks.ticks
 import com.muffledduck.app.tracks.ticksAt
+import kotlin.math.abs
 
 /** Where lines would be nearer than this, only one in 2, 4, 8… is drawn (design 008). */
 internal val LINE_APART = 8.dp
@@ -29,12 +31,18 @@ internal val STICK_WITHIN = 8.dp
 internal val LIST_APART = 16.dp
 private val LINE_WIDTH = 1.dp
 
+/** Two BPM this near are the same, to a float's precision (ADR 0019). */
+private const val AS_NEAR = 0.1001f
+
 /**
  * The beat lines of [track] on the time line, in ticks and in order. [frames] are of its recording, in order: a line is
  * in each copy of the part that it is in, and nowhere where its sound is cut. Found by bisection: there can be
  * thousands.
  */
-internal class TrackBeats(private val track: Track, private val frames: LongArray) {
+internal class TrackBeats(private val track: Track, private val frames: LongArray, bpm: Float = 0f) {
+    /** The beats a minute of the lines as heard, in the count of the reference. */
+    val heardBpm: Float = bpm * track.tempo / SAME_TEMPO
+
     private val pieces = EditedTime.pieces(track.recordedFrames, track.edits)
 
     /** For each piece, the first of [frames] in it, and how many lines the pieces before it have. */
@@ -107,28 +115,35 @@ internal fun beatsOf(state: TracksState): Beats? {
     val shown = state.shownLines ?: return null
     val current = state.current ?: return null
     val reference = state.tracks.firstOrNull { it.id == shown.referenceId } ?: return null
-    val theirs = shown.reference?.let { TrackBeats(reference, it.frames) }
+    val theirs = shown.reference?.let { TrackBeats(reference, it.frames, it.bpm) }
     return if (current.id == reference.id) {
         Beats(null, theirs, full = true)
     } else {
-        Beats(theirs, shown.track?.let { TrackBeats(current, it.frames) }, full = false)
+        Beats(theirs, shown.track?.let { TrackBeats(current, it.frames, it.bpm) }, full = false)
     }
 }
 
 /**
  * What a drag of the track [id] in the list can stick to: its lines, from its start, and those of the reference. None
- * without both, or where one of them has lines nearer than [apart] ticks; none either for the reference.
+ * without both, where one of them has lines nearer than [apart] ticks, or where the two are not at the same tempo; none
+ * either for the reference.
  */
 internal fun beatsToStickTo(state: TracksState, id: Int, apart: Long): Pair<LongArray, LongArray> {
     val beats = beatsOf(state.copy(currentId = id))
     val ours = beats?.ours
     val theirs = beats?.theirs
-    if (ours == null || theirs == null || minOf(ours.spacing, theirs.spacing) < apart) {
+    if (ours == null || theirs == null || minOf(ours.spacing, theirs.spacing) < apart ||
+        !sameTempo(ours.heardBpm, theirs.heardBpm)
+    ) {
         return LongArray(0) to LongArray(0)
     }
     val start = state.tracks.first { it.id == id }.start
     return LongArray(ours.size) { ours.at(it) - start } to LongArray(theirs.size) { theirs.at(it) }
 }
+
+/** [bpm] is that of [reference] within 0.1, or half or double of it: the lines of the two then make one grid. */
+internal fun sameTempo(bpm: Float, reference: Float): Boolean =
+    floatArrayOf(0.5f, 1f, 2f).any { abs(bpm * it - reference) <= AS_NEAR }
 
 /**
  * Those of [view], one in 2, 4, 8… where they would be less than [apart] ticks from one another. Of the current track,

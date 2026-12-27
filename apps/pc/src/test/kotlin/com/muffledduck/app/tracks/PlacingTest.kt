@@ -85,7 +85,9 @@ class PlacingTest {
         assertEquals("the second on the second", ms(28_000), snapped(28_050))
         assertEquals("too far", ms(19_101), snapped(19_101))
         assertEquals("the cursor is nearer", ms(19_050), snapped(19_040, cursor = ms(19_050)))
-        assertEquals("a line is nearer", ms(19_000), snapped(19_010, cursor = ms(19_050)))
+        assertEquals("the cursor comes first", ms(19_050), snapped(19_010, cursor = ms(19_050)))
+        assertEquals("so does an end", ms(19_050), snapped(19_010, others = listOf(track(2, 1, start = ms(18_050)))))
+        assertEquals("the line when the cursor is too far", ms(19_000), snapped(19_010, cursor = ms(19_111)))
         assertEquals("0 still counts", 0, snapped(50))
         // A line can ask for a start before 0:00.
         assertEquals(ms(50), Placing.snapped(track, ms(50), emptyList(), 100 * SECOND, ms(10), lines, longArrayOf(ms(900))))

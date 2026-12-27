@@ -89,7 +89,6 @@ class TracksTest {
         importDispatcher = beatThread?.let { StandardTestDispatcher(it) } ?: Dispatchers.Unconfined,
     )
 
-
     private var held: TestCoroutineScheduler? = null
     private var beatThread: TestCoroutineScheduler? = null
     private val record by lazy { recordOn(held) }

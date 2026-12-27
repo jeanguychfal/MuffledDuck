@@ -25,6 +25,7 @@ import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 
 /** A thread that runs its work where it is asked: a safety copy that is written at once. */
 class DirectExecutor : AbstractExecutorService() {
@@ -46,7 +47,7 @@ class DirectExecutor : AbstractExecutorService() {
  * and of the screens start from. A folder is made by [newFolder] when it is first asked for.
  */
 class TestRig(
-    val scope: CoroutineScope = CoroutineScope(Dispatchers.Unconfined),
+    val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
     /** The audio-control thread of the [AudioController]. */
     audioThread: CoroutineDispatcher = Dispatchers.Unconfined,
     private val newFolder: (String) -> File = { name -> Files.createTempDirectory(name).toFile() },

@@ -1,16 +1,8 @@
 package com.muffledduck.app.edit
 
-import com.muffledduck.app.audio.AudioController
-import com.muffledduck.app.createRecordController
-import com.muffledduck.app.fakes.FakeCallMonitor
-import com.muffledduck.app.fakes.FakeFilePlayer
-import com.muffledduck.app.fakes.FakeImportEngine
+import com.muffledduck.app.TestRig
 import com.muffledduck.app.fakes.FakePickedSound
 import com.muffledduck.app.fakes.FakeRecorderEngine
-import com.muffledduck.app.fakes.FakeRecordingSharer
-import com.muffledduck.app.fakes.FakeToneEngine
-import com.muffledduck.app.fakes.FakeTrackEngine
-import com.muffledduck.app.fakes.FakeTunerEngine
 import com.muffledduck.app.fakes.HandDispatcher
 import com.muffledduck.app.record.RecordController
 import com.muffledduck.app.record.Recording
@@ -59,13 +51,21 @@ class ImportControllerTest {
     @get:Rule
     val temporary = TemporaryFolder()
 
-    private val engine = FakeImportEngine()
-    private val recorder = FakeRecorderEngine()
     private val scope = TestScope(StandardTestDispatcher())
     private val dispatcher = StandardTestDispatcher(scope.testScheduler)
     private val io = HandDispatcher()
-    private val audio =
-        AudioController(FakeTunerEngine(), FakeToneEngine(), scope, autoPoll = false, engineDispatcher = dispatcher)
+
+    /** The folder of the copies is not there before an import makes it. */
+    private val rig = TestRig(scope, dispatcher) { name ->
+        if (name == "import") {
+            File(temporary.root, "cache").apply { mkdirs() }.resolve(name)
+        } else {
+            temporary.newFolder(name)
+        }
+    }
+    private val engine = rig.importing
+    private val recorder = rig.recorder
+    private val audio = rig.audio
     private val lines = mutableListOf<String>()
 
     /** Outcomes posted to the main thread wait here while [holdPosts] is set. */
@@ -73,8 +73,8 @@ class ImportControllerTest {
     private var holdPosts = false
     private val postToMain: (() -> Unit) -> Unit = { work -> if (holdPosts) posted.add(work) else work() }
 
-    private lateinit var folder: File
-    private lateinit var copies: File
+    private val folder: File get() = rig.folder
+    private val copies: File get() = rig.importCopies
     private lateinit var record: RecordController
     private lateinit var importer: ImportController
 
@@ -82,15 +82,11 @@ class ImportControllerTest {
 
     @Before
     fun setUp() {
-        folder = temporary.newFolder("recordings")
-        copies = File(temporary.newFolder("cache"), "import")
         val old = File(folder, "$OLD.wav")
         FakeRecorderEngine.writeWav(old, 10_000)
         assertTrue(old.setLastModified(1_700_000_000_000L))
-        record = createRecordController(
-            audio, recorder, folder, FakeCallMonitor(), FakeFilePlayer(), FakeRecordingSharer(), scope, dispatcher,
-            postToMain, log = lines::add, trackEngine = FakeTrackEngine(), importEngine = engine, importCopies = copies,
-            importDispatcher = io,
+        record = rig.create(
+            engineDispatcher = dispatcher, importDispatcher = io, postToMain = postToMain, log = lines::add,
         )
         importer = record.importer
         record.start()

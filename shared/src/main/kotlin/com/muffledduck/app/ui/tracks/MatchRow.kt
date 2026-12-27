@@ -166,6 +166,21 @@ private fun shortened(name: String, most: Int = NAME_MOST): String {
 private fun TracksState.named(id: Int, most: Int = NAME_MOST): String? =
     tracks.firstOrNull { it.id == id }?.let { shortened(it.recording.name, most) }
 
+/**
+ * The name of one track in [most] letters; null where another track of the window would read the same, as two takes of a
+ * day do once their times are cut off.
+ */
+private fun TracksState.told(id: Int, most: Int): String? {
+    val name = tracks.firstOrNull { it.id == id }?.recording?.name ?: return null
+    val short = shortened(name, most)
+    return short.takeIf {
+        short == name || tracks.none { it.id != id && shortened(it.recording.name, most) == short }
+    }
+}
+
+/** As [told] below [NAME_MOST]; at it, the name as every line has it: for a sentence that has no count to give way to. */
+private fun TracksState.shorter(id: Int, most: Int): String? = if (most < NAME_MOST) told(id, most) else named(id)
+
 /** "a, b, c"; or, where more than [names] of them are left out of it, "a, b and 3 more". */
 private fun TracksState.named(ids: List<Int>, names: Int): String {
     val all = ids.mapNotNull { named(it) }
@@ -187,14 +202,14 @@ internal fun matchForms(state: TracksState, track: Track): List<String> {
         null -> emptyList()
         MatchSaid.NoBeat -> listOf(phrase(Phrases.matchNoBeat))
         is MatchSaid.NoBeatInReference -> NAME_LENGTHS.mapNotNull { most ->
-            state.named(last.id, most)?.let { phrase(Phrases.matchNoBeatInReference, it) }
+            state.shorter(last.id, most)?.let { phrase(Phrases.matchNoBeatInReference, it) }
         }
         is MatchSaid.Done -> DONE_FORMS.mapNotNull { (names, most) -> doneText(state, last, names, most) }
     }
-    return forms.ifEmpty { NAME_LENGTHS.mapNotNull { beatsText(state, track, it) } }.distinct()
+    return forms.ifEmpty { (NAME_LENGTHS + 0).mapNotNull { beatsText(state, track, it) } }.distinct()
 }
 
-/** The beats of [track], with names of [most] letters at most. */
+/** The beats of [track], with names of [most] letters at most; 0: with the count in place of its own name. */
 private fun beatsText(state: TracksState, track: Track, most: Int): String? {
     val match = state.match ?: return null
     val beats = state.beatsPerMinute
@@ -202,9 +217,19 @@ private fun beatsText(state: TracksState, track: Track, most: Int): String? {
         // Set by hand, as was asked: the line of any track at its tempo.
         val none = track.id !in state.byHand &&
             (track.id in match.unsure || match.found[track.id]?.strongest?.frames?.isEmpty() == true)
-        return if (none) phrase(Phrases.matchNoBeatIn, shortened(track.recording.name, most)) else null
+        if (!none) {
+            return null
+        }
+        return if (most == 0) {
+            "${phrase(Phrases.matchNoBeatInOne)} ${phrase(Phrases.matchSetByHand)}"
+        } else {
+            state.shorter(track.id, most)?.let { phrase(Phrases.matchNoBeatIn, it) }
+        }
     }
-    val reference = beats.reference?.let { state.named(it, most) }
+    if (most == 0) {
+        return null
+    }
+    val reference = beats.reference?.let { state.shorter(it, most) ?: return null }
     val theirs = beats.referenceBpm
     return if (reference == null || theirs == null) {
         phrase(Phrases.matchBpm, beats.bpm)
@@ -220,9 +245,11 @@ private fun beatsText(state: TracksState, track: Track, most: Int): String? {
  * add to the beats of the current track, as when it alone was matched.
  */
 private fun doneText(state: TracksState, done: MatchSaid.Done, names: Int, most: Int): String? {
-    // The names of a kind; that of a kind of one track is [most] letters long at most.
-    fun named(ids: List<Int>, atMost: Int): String =
-        ids.singleOrNull()?.let { state.named(it, most) } ?: state.named(ids, atMost)
+    // The names of a kind; that of a kind of one track is [most] letters long at most. Null: the name tells nothing.
+    fun named(ids: List<Int>, atMost: Int): String? {
+        val one = ids.singleOrNull() ?: return state.named(ids, atMost)
+        return state.told(one, most)
+    }
     val others = done.noBeat.isNotEmpty() || done.byHand.isNotEmpty() || done.noRoom.isNotEmpty()
     val sentences = mutableListOf<String>()
     val matched = done.matched.size
@@ -234,7 +261,7 @@ private fun doneText(state: TracksState, done: MatchSaid.Done, names: Int, most:
                 phrase(Phrases.matchDoneCount, matched)
             } else {
                 // Up to three are named where there is room, then one and the number of the others.
-                phrase(Phrases.matchDone, named(done.matched, if (names == MOST_LEFT_OUT) NAMED_MOST else names))
+                phrase(Phrases.matchDone, named(done.matched, if (names == MOST_LEFT_OUT) NAMED_MOST else names) ?: return null)
             },
         )
     }
@@ -245,7 +272,7 @@ private fun doneText(state: TracksState, done: MatchSaid.Done, names: Int, most:
         sentences.add(
             if (names > 0) {
                 val text = if (alone) Phrases.matchNoBeatIn else Phrases.matchNoBeatAmong
-                phrase(text, named(done.noBeat, names))
+                phrase(text, named(done.noBeat, names) ?: return null)
             } else {
                 val count = if (done.noBeat.size == 1) {
                     phrase(Phrases.matchNoBeatInOne)
@@ -266,8 +293,9 @@ private fun doneText(state: TracksState, done: MatchSaid.Done, names: Int, most:
             sentences.add(phrase(Phrases.matchByHandSeveral, state.named(done.byHand, names)))
         } else {
             // One sentence each.
-            done.byHand.mapNotNullTo(sentences) { id ->
-                state.named(id, if (byHand == 1) most else NAME_MOST)?.let { phrase(Phrases.matchByHand, it) }
+            for (id in done.byHand) {
+                val name = if (byHand == 1) state.told(id, most) else state.named(id)
+                sentences.add(phrase(Phrases.matchByHand, name ?: return null))
             }
         }
     }

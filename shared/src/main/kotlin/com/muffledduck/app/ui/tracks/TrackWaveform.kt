@@ -131,8 +131,7 @@ internal fun TrackWaveform(
     val actions = rememberUpdatedState(Actions(onTap, onSelect, onRemoveSelection, onShow))
     val primary = MaterialTheme.colorScheme.primary
     val cursorColor = MaterialTheme.colorScheme.onSurface
-    // Not the colour of the waveform, which they cross, nor that of the selection.
-    val lineColor = MaterialTheme.colorScheme.tertiary
+    val beatColors = beatColors()
     val at = cursor.collectAsState()
     val track = state.current
     Column(modifier) {
@@ -200,7 +199,7 @@ internal fun TrackWaveform(
                             val drawn = maxOf(1f, size.width - 2 * TIME_MARGIN.toPx())
                             val apart = (LINE_APART.toPx().toDouble() / drawn * (view.end - view.first)).toLong()
                             val lines = beats.inView(view, apart)
-                            onDrawBehind { drawBeats(view, lines, beats.full, lineColor) }
+                            onDrawBehind { drawBeats(view, lines, beats.full, beatColors) }
                         },
                     )
                 }

@@ -1,18 +1,30 @@
 package com.muffledduck.app.ui
 
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PixelMap
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.DesktopComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.TouchInjectionScope
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.runDesktopComposeUiTest
+import androidx.compose.ui.unit.dp
 import com.muffledduck.app.edit.EditKind
 import com.muffledduck.app.edit.FrameRange
 import com.muffledduck.app.fakes.beatLines
 import com.muffledduck.app.record.Recording
+import com.muffledduck.app.settings.ThemeMode
 import com.muffledduck.app.tracks.BeatLines
 import com.muffledduck.app.tracks.BeatMatch
 import com.muffledduck.app.tracks.Edit
@@ -20,7 +32,10 @@ import com.muffledduck.app.tracks.TICKS_PER_SECOND
 import com.muffledduck.app.tracks.Track
 import com.muffledduck.app.tracks.lengthAfter
 import com.muffledduck.app.ui.tracks.Beats
+import com.muffledduck.app.ui.tracks.DrawnBeats
 import com.muffledduck.app.ui.tracks.TrackBeats
+import com.muffledduck.app.ui.tracks.beatColors
+import com.muffledduck.app.ui.tracks.drawBeats
 import com.muffledduck.app.ui.tracks.heldLine
 import com.muffledduck.app.ui.tracks.inView
 import com.muffledduck.app.ui.tracks.sameTempo
@@ -152,6 +167,43 @@ class BeatLinesTest {
         val drawn = Beats(theirs, ours, full = false).inView(FrameRange(0, 9 * SECOND), 2 * SECOND)
         assertArrayEquals(ticks(4.0, 6.0), drawn.theirs)
         assertArrayEquals(ticks(0.0, 2.0, 4.0, 6.0, 8.0), drawn.ours)
+    }
+
+    // The lines cross the waveform: they are told from it by brightness, in both themes (WCAG 2: at least 3 to 1).
+    @Test
+    fun aBeatLineIsToldFromTheWaveAndTheBackgroundByItsBrightness() {
+        fun contrast(one: Color, other: Color): Float {
+            val (dim, bright) = listOf(one.luminance(), other.luminance()).sorted()
+            return (bright + 0.05f) / (dim + 0.05f)
+        }
+        for (theme in listOf(ThemeMode.Dark, ThemeMode.Light)) {
+            runDesktopComposeUiTest {
+                var wave = Color.Unspecified
+                var background = Color.Unspecified
+                setContent {
+                    MuffledDuckTheme(theme) {
+                        wave = MaterialTheme.colorScheme.secondary
+                        background = MaterialTheme.colorScheme.surface
+                        val colors = beatColors()
+                        // The line is on the middle of the pixel 124.
+                        Spacer(
+                            Modifier.size(249.dp, 40.dp).testTag("lines").drawBehind {
+                                drawRect(wave)
+                                val drawn = DrawnBeats(longArrayOf(SECOND), LongArray(0))
+                                drawBeats(FrameRange(0, 2 * SECOND), drawn, false, colors)
+                            },
+                        )
+                    }
+                }
+                val picture = onNodeWithTag("lines").captureToImage().toPixelMap()
+                val line = picture[124, 5]
+                val edge = picture[123, 5]
+                assertTrue("$theme: the line and its edge", contrast(line, edge) >= 3)
+                assertTrue("$theme: the edge and the wave", contrast(edge, picture[115, 5]) >= 3)
+                assertTrue("$theme: the line and the background", contrast(line, background) >= 3)
+                assertEquals(theme.name, wave.toArgb(), picture[115, 5].toArgb())
+            }
+        }
     }
 
     // The window

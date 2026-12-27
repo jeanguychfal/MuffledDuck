@@ -1,5 +1,7 @@
 package com.muffledduck.app.ui.tracks
 
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -30,6 +32,7 @@ internal val STICK_WITHIN = 8.dp
 /** In the list, a start sticks only where the lines are this far apart. */
 internal val LIST_APART = 16.dp
 private val LINE_WIDTH = 1.dp
+private val EDGE_WIDTH = 1.dp
 
 /** Two BPM this near are the same, to a float's precision (ADR 0019). */
 private const val AS_NEAR = 0.1001f
@@ -209,17 +212,28 @@ private fun TrackBeats.drawn(view: FrameRange, step: Int, anchor: Int): LongArra
 }
 
 /**
+ * A beat line, with an [edge] on each side in the colour of the background: no one colour is bright enough against both
+ * the waveform and the background, so the edge sets the line off the waveform and the line stands out from the edge.
+ */
+internal class BeatColors(val line: Color, val edge: Color)
+
+@Composable
+internal fun beatColors(): BeatColors =
+    BeatColors(MaterialTheme.colorScheme.tertiary, MaterialTheme.colorScheme.surface)
+
+/**
  * The lines of the large view (design 008): the reference in the upper half, the current track in the lower; the
  * reference alone, when it is the current track, over the full height.
  */
-internal fun DrawScope.drawBeats(view: FrameRange, beats: DrawnBeats, full: Boolean, color: Color) {
+internal fun DrawScope.drawBeats(view: FrameRange, beats: DrawnBeats, full: Boolean, colors: BeatColors) {
     val geometry = WaveformGeometry(view, size.width, TIME_MARGIN.toPx())
     val half = size.height / 2
     fun lines(ticks: LongArray, top: Float, bottom: Float) {
         for (at in ticks) {
             val x = geometry.xOf(at)
-            drawLine(color, Offset(x, top), Offset(x, bottom),
-                LINE_WIDTH.toPx())
+            val width = LINE_WIDTH.toPx()
+            drawLine(colors.edge, Offset(x, top), Offset(x, bottom), width + 2 * EDGE_WIDTH.toPx())
+            drawLine(colors.line, Offset(x, top), Offset(x, bottom), width)
         }
     }
     lines(beats.theirs, 0f, half)

@@ -32,12 +32,13 @@
 ## 2. Branches and pull requests
 
 - `main` is what ships: **every push to `main` publishes a new release**, with the APK and the Windows zip.
-- Work happens on branches: `feature/<id>` for a feature and `task/<id>-<nn>` for one task of it
+- Work happens on branches: `feature/<id>-<part>` for one usable part of a feature and `task/<id>-<nn>` for one task of it
   ([team/README.md](team/README.md)), `claude/<topic>` for anything else.
-- A push to a branch tests only what changed (next section). Task pull requests go into their feature
-  branch and add no CI run.
+- A push to a branch tests only what changed (next section). Task pull requests go into the branch of
+  their part and add no CI run.
 - GitHub deletes a branch when its pull request is merged (a setting of the repository). A branch merged with `git`
   alone stays: every task goes through a pull request.
+- Each part has its own pull request into `main`, under 2,000 lines of app code ([team/README.md](team/README.md#parts)).
 - The pull request into `main` runs the checks that fit in 5 minutes. Merge it once CI is green. The slow ones run at night (section 3).
 - To test before merging, use the comment **Try MuffledDuck** on the pull request: it links to the APK and the Windows app of the last
   build, as zips. Sign in to GitHub in the browser first. The same files, and the APK of a branch that changed the app, are in the run's

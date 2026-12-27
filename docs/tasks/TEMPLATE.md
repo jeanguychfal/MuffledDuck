@@ -1,6 +1,6 @@
 # Task <NNN>-<nn>: <title>
 
-- **Feature branch:** `feature/<id>`
+- **Feature branch:** `feature/<id>-<part>`
 - **Task branch:** `task/<id>-<nn>`
 - **ADR:** <link and section>
 - **Design:** <link and section, or none>
@@ -23,7 +23,7 @@ Only these may change. Tasks that run in parallel never share a file.
 ## Done when
 
 - [ ] <acceptance criterion or ADR point>
-- [ ] Unit tests: <cases>
+- [ ] Tests: <cases, each at the lowest level; a whole-app test only if listed here>
 - [ ] Reviewer approved, dev log written
 
 ## Out of scope

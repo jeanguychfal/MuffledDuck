@@ -48,29 +48,36 @@ container restart; `/feature resume` does the same thing by hand.
 ## Steps
 
 1. **Understand.** Restate the request in two or three sentences. Ask the PO only what changes the result.
-   Give the feature an id, `<NNN>-<slug>`. Create the branch `feature/<id>` from an up-to-date `main`, and
-   add the feature to `docs/PRODUCT.md` and the board.
+   If it is a small change (`docs/team/README.md`, "Small changes"), skip steps 2 to 4: launch one `developer` on a branch
+   from `main` with the request (it has its work reviewed), then go to step 7. Otherwise give the feature an id, `<NNN>-<slug>`,
+   create the branch of its first part, `feature/<id>-<part>`, from an up-to-date `main`, and add the feature to
+   `docs/PRODUCT.md`.
 2. **Design.** Launch `main-designer` for a first design doc, then `technical-architect` for the ADR. Pass
    each one's file and objections to the other with `SendMessage`, so they keep their context. Three rounds at most.
-3. **PO approval.** Present the feature, the decision and its cost, briefly, with links. Show each open
+   Both documents split the feature into the same parts (`docs/team/README.md`, "Parts").
+3. **PO approval.** Present the feature, its parts and their order, the decision and its cost, briefly, with links. Show each open
    disagreement as both positions, your recommendation, and the consequence of each choice. **No
    development before the PO says yes.** Then set the ADR to `Accepted`, log the PO's decisions in
    `docs/PRODUCT.md`, and commit.
-4. **Tasks.** Write `docs/tasks/<id>/<nn>-<slug>.md` from `docs/tasks/TEMPLATE.md`. Tasks are small: one
+4. **Tasks**, for the current part only. Write `docs/tasks/<id>/<nn>-<slug>.md` from `docs/tasks/TEMPLATE.md`. Tasks are small: one
    library or one screen, reviewable in one sitting. Interfaces come first, then tasks that can run in
    parallel. Two tasks that run together never list the same file. Update the board and commit, because
-   developers start from the committed feature branch.
+   developers start from the committed branch of the part.
 5. **Develop.** Check usage, then launch one `developer` per ready task, with its task file path and branch names.
 6. **Integrate.** When a developer reports, check it: the branch exists, the dev log holds an `APPROVED`
-   verdict, and CI on the branch passed if you can see it. Then merge the task branch into the feature
-   branch **through a pull request on GitHub**, never with a local `git merge`: GitHub deletes only the branches merged
+   verdict, and CI on the branch passed if you can see it. Then merge the task branch into the branch of the
+   part **through a pull request on GitHub**, never with a local `git merge`: GitHub deletes only the branches merged
    that way, and a cloud session cannot delete one. Open it if the developer did not, both with `gh api`:
-   `gh api repos/{owner}/{repo}/pulls -f head=<task branch> -f base=<feature branch> -f title=<title>`, then
+   `gh api repos/{owner}/{repo}/pulls -f head=<task branch> -f base=<branch of the part> -f title=<title>`, then
    `gh api -X PUT repos/{owner}/{repo}/pulls/<n>/merge -f merge_method=merge`. Check that the branch is gone. Then pull
-   the feature branch, run the affected tests, and update the board and `docs/devlog/README.md`. A blocked task goes back to the architect or designer, or to the PO.
-7. **Deliver.** When every task is merged, check each acceptance criterion. Tell the PO what works, what was
-   not verified, and how to try it. Ask before opening the pull request into `main`. **Only the PO merges into
-   `main`**: it publishes an APK to their phone.
+   the branch of the part, run the affected tests, count its app code (under 2,000 lines, `docs/team/README.md`), and update the
+   board and `docs/devlog/README.md`. A blocked task goes back to the architect or designer, or to the PO.
+7. **Deliver the part.** When its tasks are merged, check each acceptance criterion of the part. Ask before opening its
+   pull request into `main`. Tell the PO what works, what was not verified, and how to try it on the phone: the
+   comment **Try MuffledDuck** of the pull request links to the APK. **Only the PO accepts a part and merges into
+   `main`**, or tells you to: it publishes a release.
+8. **Next part.** Once the PO has merged, create its branch from the new `main` and go back to step 4. Start no code of a
+   part before the one before it is merged, unless the PO says so.
 
 ## Reporting to the PO
 

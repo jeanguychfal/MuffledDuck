@@ -25,6 +25,8 @@ One design doc, `docs/design/<feature-id>.md`, from `docs/design/TEMPLATE.md`, p
 - each screen in portrait, landscape and on the PC, as ASCII sketches;
 - every state: empty, working, error, permission refused, interrupted by a call;
 - numbered acceptance criteria (`AC1`, `AC2`...) that a reviewer can check as true or false;
+- the parts of the feature, in order (`docs/team/README.md`, "Parts"): each one usable and testable on the phone without
+  the next ones, with its acceptance criteria;
 - what is left out of this version.
 
 ## Rules

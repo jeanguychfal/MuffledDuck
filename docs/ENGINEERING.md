@@ -28,6 +28,18 @@
 - Screen tests of the PC never call `waitUntil` of Compose: in 1.7.3 it never times out there, so a condition that
   never holds hangs the CI job. Call `waitFor` (`TracksScreenTest.kt`), which fails.
 
+### Test budget
+
+- **Each rule once, at the lowest level that can check it**: C++ library, then Kotlin logic, then screen, then whole app.
+  A higher level checks only what it adds (the call reaches the library, the button calls the controller), not the
+  rule again.
+- **Three to five whole-app tests per feature** (`PcTracksTest`, `androidTest/`...), all its parts together: the main path, and
+  what no lower level can see.
+- The PC and the phone run the same `shared/` code: test it in one of the two, not in both. The other tests only its own
+  adapters and layouts.
+- Setup is shared (`tests/support/`, `shared/src/testFixtures/`), never copied into a new test class.
+- As a guide, no more than about one line of test per line of app code. More is fine for a risk that you can name.
+
 ## C++ coding standard
 
 ### Naming
@@ -90,7 +102,7 @@ names the user typed. Portable Kotlin takes `log: (String) -> Unit`; see [ADR 00
 
 ## Workflow
 
-Features follow [team/README.md](team/README.md). For anything else:
+Features follow [team/README.md](team/README.md), with one pull request into `main` per usable part. For anything else:
 
 1. Branch from `main` (`claude/<topic>`).
 2. Small commits with clear messages.

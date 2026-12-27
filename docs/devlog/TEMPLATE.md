@@ -1,24 +1,11 @@
 # <NNN>-<nn>: <title>
 
-- **Task:** <link>
-- **Branch / PR:** <name or link>
+About 15 lines in all. No list of files or test cases: the diff shows them.
 
-## What was done
-
-## Choices made
-
-Only what the ADR and design left open, with the reason.
-
-## Differences from the ADR or design
-
-None, or what and why.
-
-## Tests
-
-Commands run and their results. What was not verified.
-
-## Review
-
-The reviewer's final verdict, copied word for word.
-
-## Lessons
+- **Task / PR:** <links>
+- **Done:** <two or three lines>
+- **Choices:** <what the ADR and design left open, with the reason, or none>
+- **Differences from the ADR or design:** <none, or what and why>
+- **Tests:** <command → result>. Not verified: <what, or nothing>
+- **Review:** <APPROVED or CHANGES REQUIRED, rounds>. The whole verdict is in the pull request.
+- **Lesson:** <for the next developer, or none>

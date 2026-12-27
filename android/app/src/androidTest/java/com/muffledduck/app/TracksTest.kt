@@ -489,7 +489,7 @@ class TracksTest {
                 last = at
             }
         }
-        assertTrue("too few hits: ${off.size}", off.size > 60)
+        assertTrue("too few hits: ${off.size}", off.size > 20)
         assertTrue("off by up to ${off.maxOf { abs(it) }} s", off.all { abs(it) < 0.01 })
     }
 
@@ -1202,10 +1202,11 @@ class TracksTest {
      */
     @Test
     fun matchPutsTheBeatsOnTheReference() {
-        hits("one", BEAT, FIRST_BEAT, 24)
-        hits("two", FASTER_BEAT, OTHER_FIRST_BEAT, 24)
+        hits("one", BEAT, FIRST_BEAT, 9)
+        // Short: the mix is heard twice to its end, in real time.
+        hits("two", FASTER_BEAT, OTHER_FIRST_BEAT, 9)
         // A held note: no beat.
-        marked("three", 10 * RATE, 523.0, emptyList())
+        marked("three", 9 * RATE, 523.0, emptyList())
         val sources = listOf("one", "two", "three").map { File(folder, "$it.wav") }
         val originals = sources.map { it.readBytes() }
         filesBefore = files() - sources.map { it.name }.toSet()

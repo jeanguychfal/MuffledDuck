@@ -1507,8 +1507,8 @@ class PcTracksTest {
     fun matchInOneTapPutsTheBeatsOnTheReferenceAndCanBeUndoneCorrectedAndSaved() {
         val folder = folder()
         val data = temporary.newFolder("data")
-        hits(File(folder, "one.wav"), BEAT, FIRST_BEAT, 24)
-        hits(File(folder, "two.wav"), FASTER_BEAT, OTHER_FIRST_BEAT, 24)
+        hits(File(folder, "one.wav"), BEAT, FIRST_BEAT, 9)
+        hits(File(folder, "two.wav"), FASTER_BEAT, OTHER_FIRST_BEAT, 9)
         // A held note: no beat.
         marked(File(folder, "three.wav"), 10 * RATE, 523.0, emptyList())
         val sources = folder.listFiles()!!.associateWith { it.readBytes() }
@@ -1622,8 +1622,8 @@ class PcTracksTest {
     @Test
     fun aTakeDuringTheSearchForBeatsGivesItUpAndTheNextTapMatches() {
         val folder = folder()
-        hits(File(folder, "one.wav"), BEAT, FIRST_BEAT, 24)
-        hits(File(folder, "two.wav"), FASTER_BEAT, OTHER_FIRST_BEAT, 24)
+        hits(File(folder, "one.wav"), BEAT, FIRST_BEAT, 9)
+        hits(File(folder, "two.wav"), FASTER_BEAT, OTHER_FIRST_BEAT, 9)
         Run(folder).use { app ->
             app.start()
             app.open("one")
@@ -1672,7 +1672,7 @@ class PcTracksTest {
             val beats = (heard - first) / BEAT - if (loud) 0.0 else 0.5
             (beats - round(beats)) * BEAT
         }
-        assertTrue("too few hits: ${off.size}", off.size > 60)
+        assertTrue("too few hits: ${off.size}", off.size > 20)
         assertTrue("off by up to ${off.maxOf { abs(it) }} s", off.all { abs(it) < 0.01 })
     }
 

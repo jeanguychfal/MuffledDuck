@@ -25,9 +25,6 @@ struct PathFrame {
     std::array<float, kMaxCandidates> cost{};
 };
 
-/// The sum of a[i] * b[i], added in 8 separate sums (ADR 0011).
-[[nodiscard]] float dotProduct(const float* a, const float* b, std::size_t size) noexcept;
-
 /// Fills PathFrame::period with the cheapest path through the candidates (ADR 0013, step 2).
 void choosePath(std::span<PathFrame> frames);
 

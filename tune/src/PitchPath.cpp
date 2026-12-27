@@ -1,8 +1,10 @@
 #include "PitchPath.hpp"
 
+#include "muffledduck/core/DotProduct.hpp"
+#include "muffledduck/core/SincFilters.hpp"
+
 #include <algorithm>
 #include <cmath>
-#include <numbers>
 
 namespace muffledduck::tune {
 namespace {
@@ -10,8 +12,6 @@ namespace {
 constexpr double kFramesPerSecond = 100.0;
 constexpr std::size_t kFramesPerStep = 100;
 constexpr std::uint32_t kReducedRate = 16000;
-constexpr std::uint32_t kHalfTaps = 8;  ///< Of the low-pass, for each sample left out.
-constexpr double kCutoff = 0.9;
 constexpr double kMinHz = 69.0;
 constexpr double kMaxHz = 1400.0;
 constexpr float kSilenceRms = 0.0005f;
@@ -24,42 +24,7 @@ constexpr std::size_t kMaxGapFrames = 6;
 constexpr float kGapMax = 0.7f;
 constexpr float kGapMaxRatio = 2.5f;  ///< Between the periods on both sides of a gap.
 
-[[nodiscard]] std::vector<float> makeLowPass(std::uint32_t decimation) {
-    const int half = static_cast<int>(kHalfTaps * decimation);
-    std::vector<float> taps(static_cast<std::size_t>(2 * half + 1));
-    double sum = 0.0;
-    for (int i = -half; i <= half; ++i) {
-        const double x = std::numbers::pi * kCutoff * i / decimation;
-        const double sinc = i == 0 ? 1.0 : std::sin(x) / x;
-        const double value = sinc * (0.5 + 0.5 * std::cos(std::numbers::pi * i / (half + 1)));
-        taps[static_cast<std::size_t>(i + half)] = static_cast<float>(value);
-        sum += value;
-    }
-    for (float& tap : taps) {
-        tap = static_cast<float>(tap / sum);
-    }
-    return taps;
-}
-
 }  // namespace
-
-float dotProduct(const float* a, const float* b, std::size_t size) noexcept {
-    std::array<float, 8> sums{};
-    std::size_t i = 0;
-    for (; i + sums.size() <= size; i += sums.size()) {
-        for (std::size_t k = 0; k < sums.size(); ++k) {
-            sums[k] += a[i + k] * b[i + k];
-        }
-    }
-    float total = 0.0f;
-    for (const float sum : sums) {
-        total += sum;
-    }
-    for (; i < size; ++i) {
-        total += a[i] * b[i];
-    }
-    return total;
-}
 
 PitchPath::PitchPath(core::ISampleSource& sound, std::uint32_t sampleRate)
     : m_sound(sound), m_sampleRate(sampleRate), m_decimation(std::max(1u, sampleRate / kReducedRate)) {
@@ -78,7 +43,7 @@ PitchPath::PitchPath(core::ISampleSource& sound, std::uint32_t sampleRate)
     m_yin.prepare(settings);
 
     if (m_decimation > 1) {
-        m_lowPass = makeLowPass(m_decimation);
+        m_lowPass = core::makeLowPass(m_decimation);
     }
     m_frames.resize(static_cast<std::size_t>(sound.numFrames() / hop()) + 1);
 }
@@ -122,7 +87,7 @@ void PitchPath::readReduced(std::int64_t first, std::int64_t end) {
     }
     m_reduced.resize(static_cast<std::size_t>(end - first));
     for (std::size_t i = 0; i < m_reduced.size(); ++i) {
-        m_reduced[i] = dotProduct(m_block.data() + i * m_decimation, m_lowPass.data(), m_lowPass.size());
+        m_reduced[i] = core::dotProduct(m_block.data() + i * m_decimation, m_lowPass.data(), m_lowPass.size());
     }
 }
 

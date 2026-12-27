@@ -1,10 +1,11 @@
 #include "muffledduck/mix/ResampledSource.hpp"
 
+#include "muffledduck/core/SincFilters.hpp"
+
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstddef>
-#include <numbers>
 #include <numeric>
 #include <stdexcept>
 #include <utility>
@@ -21,30 +22,12 @@ constexpr std::uint64_t kMaxRows = 4096;
 constexpr double kCutoff = 0.95;  // of the input's highest frequency
 constexpr double kKaiserBeta = 8.0;
 
-/// The modified Bessel function of the first kind, order 0. Not every standard library has std::cyl_bessel_i.
-double besselI0(double x) {
-    double sum = 1.0;
-    double term = 1.0;
-    for (int k = 1; term > sum * 1e-17; ++k) {
-        const double factor = x / (2.0 * k);
-        term *= factor * factor;
-        sum += term;
-    }
-    return sum;
-}
-
-double sinc(double x) {
-    if (x == 0.0) {
-        return 1.0;
-    }
-    return std::sin(std::numbers::pi * x) / (std::numbers::pi * x);
-}
-
 /// The weight of an input frame at `distance` frames from the output frame.
 double weight(double distance) {
     const double relative = distance / (kNumPoints / 2.0);
-    const double window = besselI0(kKaiserBeta * std::sqrt(std::max(0.0, 1.0 - relative * relative)));
-    return sinc(kCutoff * distance) * window;  // the constant factor of the window goes with the division by the sum
+    const double window = core::besselI0(kKaiserBeta * std::sqrt(std::max(0.0, 1.0 - relative * relative)));
+    // The constant factor of the window goes with the division by the sum.
+    return core::sinc(kCutoff * distance) * window;
 }
 
 }  // namespace

@@ -1,41 +1,21 @@
 #include "ReducedSound.hpp"
 
 #include "PaddedSound.hpp"
+#include "muffledduck/core/DotProduct.hpp"
+#include "muffledduck/core/SincFilters.hpp"
 
 #include <algorithm>
-#include <cmath>
-#include <numbers>
 
 namespace muffledduck::tempo {
 namespace {
 
 constexpr std::uint32_t kReducedRate = 12000;
-constexpr std::uint32_t kHalfTaps = 8;  ///< Of the low-pass, for each sample left out.
-constexpr double kCutoff = 0.9;
-
-[[nodiscard]] std::vector<float> makeLowPass(std::uint32_t decimation) {
-    const int half = static_cast<int>(kHalfTaps * decimation);
-    std::vector<float> taps(static_cast<std::size_t>(2 * half + 1));
-    double sum = 0.0;
-    for (int i = -half; i <= half; ++i) {
-        const double x = std::numbers::pi * kCutoff * i / decimation;
-        const double sinc = i == 0 ? 1.0 : std::sin(x) / x;
-        const double value = sinc * (0.5 + 0.5 * std::cos(std::numbers::pi * i / (half + 1)));
-        taps[static_cast<std::size_t>(i + half)] = static_cast<float>(value);
-        sum += value;
-    }
-    for (float& tap : taps) {
-        tap = static_cast<float>(tap / sum);
-    }
-    return taps;
-}
-
 }  // namespace
 
 ReducedSound::ReducedSound(core::ISampleSource& sound, std::uint32_t sampleRate)
     : m_sound(sound), m_decimation(std::max(1u, sampleRate / kReducedRate)) {
     if (m_decimation > 1) {
-        m_lowPass = makeLowPass(m_decimation);
+        m_lowPass = core::makeLowPass(m_decimation);
     }
 }
 
@@ -75,7 +55,7 @@ void ReducedSound::reduce(std::int64_t first, std::int64_t end, std::vector<floa
         return;
     }
     for (std::int64_t i = 0; i < end - first; ++i) {
-        out.push_back(dotProduct(m_block.data() + i * decimation, m_lowPass.data(), m_lowPass.size()));
+        out.push_back(core::dotProduct(m_block.data() + i * decimation, m_lowPass.data(), m_lowPass.size()));
     }
 }
 

@@ -372,6 +372,55 @@ class MatchRowTest {
         )
     }
 
+    // One track without a beat, after a tap: its name is shortened more before it gives way to the count.
+
+    /** What is written, at ever narrower widths, of **Match** having found no beat in the first of [names]. */
+    private fun DesktopComposeUiTest.writtenWithoutABeatIn(vararg names: String): Set<String> {
+        val tracks = names.mapIndexed { index, name ->
+            Track(index + 1, Recording(name, File("$index.wav"), 1, 4_000), 48_000, 480_000, 0, 1f)
+        }
+        val match = MatchState(reference = names.size, said = done(noBeat = listOf(1)))
+        val state = TracksState(tracks = tracks, currentId = 1, tool = Tool.Tempo, match = match)
+        var width by mutableStateOf(1000)
+        setContent { MaterialTheme { Box(Modifier.width(width.dp)) { SecondLine(state) } } }
+        return (1000 downTo 120 step 2).map {
+            width = it
+            waitForIdle()
+            assertEquals("No clear beat in ${names.first().shownWhole()}. Set the tempo by hand.", readAloud())
+            written()
+        }.toSet()
+    }
+
+    private fun String.shownWhole() = if (length <= 20) this else take(19).trimEnd() + "…"
+
+    private fun noBeatIn(name: String) = "No clear beat in $name. Set the tempo by hand."
+
+    private val counted = "No clear beat in 1 track. Set the tempo by hand."
+
+    @Test
+    fun aLongNameIsShortenedMoreBeforeTheCount() = runDesktopComposeUiTest(1000, 640) {
+        assertEquals(
+            setOf(noBeatIn("a very long name of…"), noBeatIn("a very long…"), noBeatIn("a very…"), counted),
+            writtenWithoutABeatIn("a very long name of a bass track", "guitar"),
+        )
+    }
+
+    @Test
+    fun aDatedNameIsShortenedMoreBeforeTheCount() = runDesktopComposeUiTest(1000, 640) {
+        assertEquals(
+            setOf(noBeatIn("2026-12-26 14.30.05"), noBeatIn("2026-12-26…"), noBeatIn("2026-12…"), counted),
+            writtenWithoutABeatIn("2026-12-26 14.30.05", "guitar"),
+        )
+    }
+
+    @Test
+    fun twoTakesOfADayThatWouldReadTheSameAreCounted() = runDesktopComposeUiTest(1000, 640) {
+        assertEquals(
+            setOf(noBeatIn("2026-12-26 14.30.05"), counted),
+            writtenWithoutABeatIn("2026-12-26 14.30.05", "2026-12-26 14.45.10"),
+        )
+    }
+
     // Large text: every control is reached, and Done is whole on the first line in portrait (AC51).
 
     private fun largeText(width: Int, height: Int, scale: Float) {

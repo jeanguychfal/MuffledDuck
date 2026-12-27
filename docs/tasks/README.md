@@ -111,7 +111,7 @@ Kept by the Production Manager. Status: `Waiting` · `Todo` · `Ready` · `In pr
 | [008-26](008-sound-tools/26-match-window.md) | 008-sound-tools | The window: Match | 008-25 | Merged | `task/008-sound-tools-26` |
 | [008-27](008-sound-tools/27-beat-lines.md) | 008-sound-tools | The window: beat lines | 008-26 | Merged | `task/008-sound-tools-27` |
 | [008-28](008-sound-tools/28-match-both-apps.md) | 008-sound-tools | Automatic tempo complete in both apps | 008-27 | Merged | `task/008-sound-tools-28` |
-| [009-01](../PRODUCT.md#009-cleanup) | 009-cleanup | Shared test setup | none | Todo | |
-| [009-02](../PRODUCT.md#009-cleanup) | 009-cleanup | One search class | 009-01 | Todo | |
-| [009-03](../PRODUCT.md#009-cleanup) | 009-cleanup | Audio maths once | none | Todo | |
+| [009-01](../PRODUCT.md#009-cleanup) | 009-cleanup | Shared test setup | none | Merged | [PR 100](https://github.com/jeanguychfal/MuffledDuck/pull/100) |
+| [009-02](../PRODUCT.md#009-cleanup) | 009-cleanup | One search class | 009-01 | Merged | `claude/009-search-class` |
+| [009-03](../PRODUCT.md#009-cleanup) | 009-cleanup | Audio maths once | none | Merged | [PR 99](https://github.com/jeanguychfal/MuffledDuck/pull/99) |
 | [009-04](../PRODUCT.md#009-cleanup) | 009-cleanup | Kotlin loops (ADR first) | 009-01, 009-02 | Todo | |

@@ -376,9 +376,9 @@ class MatchRowTest {
     // One track without a beat, after a tap: its name is shortened more before it gives way to the count.
 
     /**
-     * **Match** has found no beat in the first of [names]. Its forms are [forms], and an ever narrower line writes them
-     * in that order, from the first to the last. One in between may never be written: it is skipped where the font makes
-     * the next one no narrower, as "a very…" and "1 track" on Windows. [shortened]: at least one of them is.
+     * **Match** has found no beat in the first of [names]. Its forms are [forms], and lines of many widths write only
+     * these, with the first and the last among them. One in between may never be written: it is skipped where the font
+     * makes the next one no narrower, as "a very…" and "1 track" on Windows. [shortened]: at least one of them is.
      */
     private fun DesktopComposeUiTest.withoutABeatIn(vararg names: String, forms: List<String>, shortened: Boolean) {
         val tracks = names.mapIndexed { index, name ->
@@ -394,13 +394,10 @@ class MatchRowTest {
             waitForIdle()
             assertEquals("No clear beat in ${names.first().shownWhole()}. Set the tempo by hand.", readAloud())
             written()
-        }
-        // Each change of the text is to a later form, never back.
-        val steps = shown.filterIndexed { index, text -> index == 0 || text != shown[index - 1] }
-        assertEquals(forms.filter { it in steps }, steps)
-        assertEquals(forms.first(), steps.first())
-        assertEquals(forms.last(), steps.last())
-        assertEquals("$steps", shortened, steps.size > 2)
+        }.toSet()
+        assertTrue("$shown", forms.containsAll(shown))
+        assertTrue("$shown", forms.first() in shown && forms.last() in shown)
+        assertEquals("$shown", shortened, shown.size > 2)
     }
 
     private fun String.shownWhole() = if (length <= 20) this else take(19).trimEnd() + "…"

@@ -282,7 +282,8 @@ Nothing is asked of the user, and **a wrong split does no harm: choosing a sound
 - **A line is told from the waveform by its brightness**, in both themes: it has an edge on each side in the colour of the background. At least 3 to 1 between the line and its edge, and between the edge and the waveform.
 - **A drag in the list back to where it started** leaves the track where it was, with no step of **Undo**, as in the large view: where the finger went down, and between there and where the drag was recognized.
 - **A line right after the start of the track is not held:** only one at least 16 dp from the start, and none with the finger before the start. The waveform is then held, or nothing.
-- **Thinned lines stay matched after a cut or a copy:** those drawn of the current track are the ones beside the drawn ones of the reference.
+- **Thinned lines stay matched after a cut or a copy:** those drawn of the current track are the ones beside the drawn ones of the reference. Before and
+  after it, and over its silences, every so many.
 
 #### When the app is not sure, it changes nothing
 

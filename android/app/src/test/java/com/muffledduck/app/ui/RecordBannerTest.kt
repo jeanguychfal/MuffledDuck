@@ -15,9 +15,7 @@ import androidx.lifecycle.Lifecycle
 import com.muffledduck.app.AppForeground
 import com.muffledduck.app.audio.AudioNeed
 import com.muffledduck.app.audio.InputSource
-import com.muffledduck.app.createRecordController
 import com.muffledduck.app.fakes.FakeRecorderEngine
-import com.muffledduck.app.fakes.FakeRecordingSharer
 import com.muffledduck.app.record.TakePhase
 import java.io.File
 import java.time.Duration
@@ -352,10 +350,7 @@ class RecordBannerTest {
     fun theRecordingWorksOnTheGivenThread() {
         val engineThread = TestCoroutineScheduler()
         addRecording("old.wav")
-        val record = createRecordController(
-            app.audio, app.recorder, app.folder, app.calls, app.player, FakeRecordingSharer(),
-            CoroutineScope(Dispatchers.Unconfined), StandardTestDispatcher(engineThread), postToMain = { it() },
-        )
+        val record = app.rig.create(engineDispatcher = StandardTestDispatcher(engineThread))
         record.start()
         assertNull(record.recordings.value)
         engineThread.runCurrent()

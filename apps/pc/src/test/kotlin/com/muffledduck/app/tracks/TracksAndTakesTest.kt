@@ -1,27 +1,13 @@
 package com.muffledduck.app.tracks
 
-import com.muffledduck.app.audio.AudioController
 import com.muffledduck.app.audio.AudioNeed
-import com.muffledduck.app.createRecordController
 import com.muffledduck.app.edit.EditKind
 import com.muffledduck.app.edit.FrameRange
-import com.muffledduck.app.fakes.FakeCallMonitor
-import com.muffledduck.app.fakes.FakeFilePlayer
-import com.muffledduck.app.fakes.FakePitchEngine
-import com.muffledduck.app.fakes.FakeRecorderEngine
-import com.muffledduck.app.fakes.FakeRecordingSharer
-import com.muffledduck.app.fakes.FakeToneEngine
-import com.muffledduck.app.fakes.FakeTrackEngine
-import com.muffledduck.app.fakes.FakeTunerEngine
 import com.muffledduck.app.record.RecordController
 import com.muffledduck.app.record.Recording
 import com.muffledduck.app.record.TakePhase
-import java.io.File
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.test.StandardTestDispatcher
-import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
-import kotlinx.coroutines.test.runCurrent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -29,7 +15,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
-import org.junit.rules.TemporaryFolder
 
 private const val GUITAR = "guitar_E2"
 private const val SAX = "sax solo"
@@ -37,55 +22,27 @@ private const val SECOND = TICKS_PER_SECOND.toLong()
 
 /** The window beside the takes and the list, with fakes. */
 @OptIn(ExperimentalCoroutinesApi::class)
-class TracksAndTakesTest {
+class TracksAndTakesTest private constructor(private val window: TestWindow) : TrackWindow by window {
+    constructor() : this(TestWindow(ownAudioThread = true, audioControllerOnIt = true))
+
     @get:Rule
-    val temporary = TemporaryFolder()
+    override val temporary = window.temporary
 
-    private val engine = FakeTrackEngine()
-    private val player = FakeFilePlayer()
-    private val recorder = FakeRecorderEngine()
-    private val pitch = FakePitchEngine()
-    private val scope = TestScope(StandardTestDispatcher())
-    private val dispatcher = StandardTestDispatcher(scope.testScheduler)
-    private val audio =
-        AudioController(FakeTunerEngine(), FakeToneEngine(), scope, autoPoll = false, engineDispatcher = dispatcher)
-
-    private lateinit var folder: File
-    private lateinit var preview: File
-    private lateinit var record: RecordController
-    private lateinit var tracks: TracksController
     private lateinit var guitar: Recording
     private lateinit var sax: Recording
 
-    private val state: TracksState get() = tracks.state.value
-
     @Before
     fun setUp() {
-        folder = temporary.newFolder("recordings")
-        preview = File(temporary.newFolder("cache"), "preview.wav")
-        for (name in listOf(GUITAR, SAX)) {
-            FakeRecorderEngine.writeWav(File(folder, "$name.wav"), 10_000)
-        }
+        writeRecordings(GUITAR, SAX)
         preview.writeText("left by the last run")
-        record = createRecordController(
-            audio, recorder, folder, FakeCallMonitor(), player, FakeRecordingSharer(), scope, dispatcher,
-            postToMain = { it() }, previewFile = preview, importDispatcher = dispatcher, trackEngine = engine,
-            pitchEngine = pitch,
-        )
-        tracks = record.tracks
-        player.durationMs = 20_000
-        audio.setForeground(true)
         audio.setMicPermission(true)
         audio.setNeeds(setOf(AudioNeed.InputLevel))
-        record.start()
+        startApp()
+        player.durationMs = 20_000
         run()
         guitar = recording(GUITAR)
         sax = recording(SAX)
     }
-
-    private fun run() = scope.runCurrent()
-
-    private fun recording(name: String): Recording = record.recordings.value!!.single { it.name == name }
 
     private fun names(): List<String> = record.recordings.value!!.map { it.name }
 
@@ -97,11 +54,6 @@ class TracksAndTakesTest {
         tracks.apply(EditKind.FadeIn)
         run()
         tracks.show(FrameRange(0, 5 * SECOND))
-    }
-
-    private fun play() {
-        tracks.play()
-        run()
     }
 
     /** From Starting to Recording, with 1 s of sound. */

@@ -11,11 +11,9 @@ import androidx.compose.ui.test.performScrollTo
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.github.takahirom.roborazzi.captureScreenRoboImage
-import com.muffledduck.app.createRecordController
 import com.muffledduck.app.edit.EditKind
 import com.muffledduck.app.edit.FrameRange
 import com.muffledduck.app.fakes.FakeRecorderEngine
-import com.muffledduck.app.fakes.FakeRecordingSharer
 import com.muffledduck.app.fakes.FakeTrackEngine
 import com.muffledduck.app.projects.OwnedFile
 import com.muffledduck.app.projects.Place
@@ -35,8 +33,6 @@ import java.io.File
 import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.sin
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -80,13 +76,7 @@ class ProjectScreenshotTest {
     }
 
     private val record: RecordController by lazy {
-        createRecordController(
-            app.audio, app.recorder, app.folder, app.calls, app.player, FakeRecordingSharer(),
-            CoroutineScope(Dispatchers.Unconfined), Dispatchers.Unconfined, postToMain = { it() },
-            previewFile = app.preview, trackEngine = engine,
-            importDispatcher = Dispatchers.Unconfined, pitchEngine = app.pitch,
-            projectsFolder = app.projects, safetyFile = app.safety,
-        )
+        app.rig.create(trackEngine = engine, withProjects = true)
     }
 
     /** A file of the fake recorder, which reads its length, of the size of [seconds] of sound. */

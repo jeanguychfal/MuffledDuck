@@ -30,15 +30,11 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.width
-import com.muffledduck.app.createRecordController
 import com.muffledduck.app.fakes.FakeRecorderEngine
-import com.muffledduck.app.fakes.FakeRecordingSharer
 import com.muffledduck.app.record.TakePhase
 import com.muffledduck.app.ui.record.meterColor
 import java.io.File
 import kotlin.math.pow
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestCoroutineScheduler
@@ -217,10 +213,7 @@ class RecordToolTest {
     fun whileTheTakeIsSavedNothingCanBeTapped() {
         add("old")
         val engineThread = TestCoroutineScheduler()
-        val record = createRecordController(
-            app.audio, app.recorder, app.folder, app.calls, app.player, FakeRecordingSharer(),
-            CoroutineScope(Dispatchers.Unconfined), StandardTestDispatcher(engineThread), postToMain = { it() },
-        )
+        val record = app.rig.create(engineDispatcher = StandardTestDispatcher(engineThread))
         record.start()
         engineThread.runCurrent()
         show(ToolContext(app.audio, app.store, record))

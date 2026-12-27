@@ -24,16 +24,12 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
-import com.muffledduck.app.createRecordController
 import com.muffledduck.app.edit.FrameRange
 import com.muffledduck.app.fakes.FakePickedSound
 import com.muffledduck.app.fakes.FakeRecorderEngine
-import com.muffledduck.app.fakes.FakeRecordingSharer
 import com.muffledduck.app.fakes.HandDispatcher
 import com.muffledduck.app.record.TakePhase
 import java.io.File
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -167,11 +163,7 @@ class EditTabTest {
     @Test
     fun editIsDisabledInTheMenuWhileASoundIsImported() {
         // An import that never ends: its thread is not run.
-        val record = createRecordController(
-            app.audio, app.recorder, app.folder, app.calls, app.player, FakeRecordingSharer(),
-            CoroutineScope(Dispatchers.Unconfined), engineDispatcher = Dispatchers.Unconfined, postToMain = { it() },
-            importDispatcher = HandDispatcher(),
-        )
+        val record = app.rig.create(importDispatcher = HandDispatcher())
         add("take")
         record.start()
         compose.setContent {

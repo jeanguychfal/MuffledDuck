@@ -18,14 +18,10 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
-import com.muffledduck.app.createRecordController
 import com.muffledduck.app.fakes.FakeRecorderEngine
-import com.muffledduck.app.fakes.FakeRecordingSharer
 import com.muffledduck.app.tracks.MusicalKey
 import com.muffledduck.app.tracks.TracksState
 import java.io.File
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestCoroutineScheduler
@@ -52,12 +48,7 @@ class AutotuneTest {
     /** The thread of the search: held until it is run. */
     private val searching = TestCoroutineScheduler()
 
-    private val record = createRecordController(
-        app.audio, app.recorder, app.folder, app.calls, app.player, FakeRecordingSharer(),
-        CoroutineScope(Dispatchers.Unconfined), Dispatchers.Unconfined, postToMain = { it() },
-        previewFile = app.preview, importDispatcher = StandardTestDispatcher(searching),
-        trackEngine = app.tracking, pitchEngine = app.pitch,
-    )
+    private val record = app.rig.create(importDispatcher = StandardTestDispatcher(searching))
     private val tracks get() = record.tracks
     private val state get() = tracks.state.value
     private val autotune get() = state.current!!.autotune

@@ -1,24 +1,11 @@
 package com.muffledduck.app.tracks
 
-import com.muffledduck.app.audio.AudioController
-import com.muffledduck.app.createRecordController
 import com.muffledduck.app.edit.EditKind
 import com.muffledduck.app.edit.FrameRange
 import com.muffledduck.app.fakes.FakeBeatEngine
-import com.muffledduck.app.fakes.FakeCallMonitor
-import com.muffledduck.app.fakes.FakeFilePlayer
-import com.muffledduck.app.fakes.FakeImportEngine
 import com.muffledduck.app.fakes.FakePickedSound
-import com.muffledduck.app.fakes.FakePitchEngine
-import com.muffledduck.app.fakes.FakeRecorderEngine
-import com.muffledduck.app.fakes.FakeRecordingSharer
-import com.muffledduck.app.fakes.FakeToneEngine
-import com.muffledduck.app.fakes.FakeTrackEngine
-import com.muffledduck.app.fakes.FakeTunerEngine
-import com.muffledduck.app.record.RecordController
 import com.muffledduck.app.record.Recording
 import java.io.File
-import java.util.concurrent.AbstractExecutorService
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
@@ -27,10 +14,7 @@ import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.asCoroutineDispatcher
-import kotlinx.coroutines.test.StandardTestDispatcher
-import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
-import kotlinx.coroutines.test.runCurrent
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -42,7 +26,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
-import org.junit.rules.TemporaryFolder
 
 private const val GUITAR = "guitar_E2"
 private const val SAX = "sax solo"
@@ -55,53 +38,20 @@ private const val SECOND = TICKS_PER_SECOND.toLong()
  * it happens at [run]. Every recording is 10 s at 48 kHz.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
-class TracksControllerTest {
+class TracksControllerTest private constructor(private val window: TestWindow) : TrackWindow by window {
+    constructor() : this(TestWindow())
+
     @get:Rule
-    val temporary = TemporaryFolder()
+    override val temporary = window.temporary
 
-    private val engine = FakeTrackEngine()
-    private val player = FakeFilePlayer()
-    private val importing = FakeImportEngine()
-    private val dispatcher = StandardTestDispatcher()
-    private val scope = TestScope(dispatcher)
-    private val audio = AudioController(FakeTunerEngine(), FakeToneEngine(), scope, autoPoll = false)
-    private val lines = mutableListOf<String>()
-
-    /** Outcomes posted to the main thread wait here while [holdPosts] is set. */
-    private val posted = mutableListOf<() -> Unit>()
-    private var holdPosts = false
-
-    private lateinit var folder: File
-    private lateinit var preview: File
-    private lateinit var record: RecordController
-    private lateinit var tracks: TracksController
     private lateinit var guitar: Recording
     private lateinit var sax: Recording
     private lateinit var drums: Recording
 
-    private val state: TracksState get() = tracks.state.value
-    private val cursor: Long get() = tracks.cursor.value
-    private val current: Track get() = checkNotNull(state.current) { "no track" }
-
     @Before
     fun setUp() {
-        folder = temporary.newFolder("recordings")
-        preview = File(temporary.newFolder("cache"), "preview.wav")
-        listOf(GUITAR, SAX, DRUMS).forEachIndexed { age, name ->
-            val file = File(folder, "$name.wav")
-            FakeRecorderEngine.writeWav(file, 10_000)
-            assertTrue(file.setLastModified(1_700_000_000_000L - age * 100_000L))
-        }
-        record = createRecordController(
-            audio, FakeRecorderEngine(), folder, FakeCallMonitor(), player, FakeRecordingSharer(), scope, dispatcher,
-            postToMain = { work -> if (holdPosts) posted.add(work) else work() }, log = lines::add,
-            previewFile = preview, importEngine = importing, importCopies = temporary.newFolder("copies"),
-            importDispatcher = dispatcher, trackEngine = engine,
-        )
-        tracks = record.tracks
-        player.durationMs = 60_000
-        audio.setForeground(true)
-        record.start()
+        writeRecordings(GUITAR, SAX, DRUMS)
+        startApp(pitchEngine = NoPitchEngine)
         run()
         guitar = recording(GUITAR)
         sax = recording(SAX)
@@ -109,32 +59,11 @@ class TracksControllerTest {
         lines.clear()
     }
 
-    private fun run() = scope.runCurrent()
-
-    private fun pass(ms: Long) {
-        scope.advanceTimeBy(ms)
-        run()
-    }
-
-    private fun recording(name: String): Recording = record.recordings.value!!.single { it.name == name }
-
     private fun names(): List<String> = record.recordings.value!!.map { it.name }
 
-    private fun open(recording: Recording = guitar): Int {
-        tracks.open(recording)
-        run()
-        return current.id
-    }
+    private fun open(recording: Recording = guitar): Int = openSound(recording)
 
-    private fun add(vararg recordings: Recording): List<Int> {
-        tracks.openPicker()
-        recordings.forEach { tracks.toggle(it) }
-        tracks.addPicked()
-        run()
-        return state.tracks.takeLast(recordings.size).map { it.id }
-    }
-
-    private fun track(id: Int): Track = state.tracks.single { it.id == id }
+    private fun add(vararg recordings: Recording): List<Int> = addTracks(*recordings)
 
     private fun seconds(from: Long, to: Long) = FrameRange(from * RATE, to * RATE)
 
@@ -145,16 +74,6 @@ class TracksControllerTest {
     private fun apply(kind: EditKind, from: Long, to: Long) {
         select(from, to)
         tracks.apply(kind)
-        run()
-    }
-
-    private fun undo() {
-        tracks.undo()
-        run()
-    }
-
-    private fun play() {
-        tracks.play()
         run()
     }
 
@@ -178,14 +97,6 @@ class TracksControllerTest {
         assertEquals(TracksState(), state)
         assertEquals(0, cursor)
         assertTrue(tracks.used.value.isEmpty())
-    }
-
-    private fun deliverPosts() {
-        holdPosts = false
-        while (posted.isNotEmpty()) {
-            posted.removeAt(0).invoke()
-        }
-        run()
     }
 
     @Test
@@ -1812,21 +1723,6 @@ class TracksControllerTest {
         assertTrue(engine.plannings.isEmpty())
     }
 
-    /** A safety copy that is written where it is asked. */
-    private class Direct : AbstractExecutorService() {
-        override fun execute(command: Runnable) = command.run()
-
-        override fun shutdown() {}
-
-        override fun shutdownNow(): List<Runnable> = emptyList()
-
-        override fun isShutdown() = false
-
-        override fun isTerminated() = false
-
-        override fun awaitTermination(timeout: Long, unit: TimeUnit) = true
-    }
-
     /** A dispatcher that a test can change from virtual time to a thread of its own. */
     private class Switch(var to: CoroutineDispatcher) : CoroutineDispatcher() {
         override fun dispatch(context: CoroutineContext, block: Runnable) = to.dispatch(context, block)
@@ -1834,7 +1730,6 @@ class TracksControllerTest {
 
     private val control = Switch(dispatcher)
     private val worker = Switch(dispatcher)
-    private val pitch = FakePitchEngine()
     private val beatEngine = FakeBeatEngine()
     private val threads = mutableListOf<ExecutorService>()
 
@@ -1845,17 +1740,9 @@ class TracksControllerTest {
 
     /** The window again, with projects, a search for notes and threads of its own. */
     private fun withProjects() {
-        record = createRecordController(
-            audio, FakeRecorderEngine(), folder, FakeCallMonitor(), player, FakeRecordingSharer(), scope, control,
-            postToMain = { work -> if (holdPosts) posted.add(work) else work() }, log = lines::add,
-            previewFile = preview, importEngine = importing, importCopies = temporary.newFolder(),
-            importDispatcher = worker, trackEngine = engine, pitchEngine = pitch,
-            projectsFolder = File(folder, "Projects"),
-            safetyFile = File(temporary.newFolder(), "unsaved.muffledduck"), safetyThread = Direct(),
-            beatEngine = beatEngine,
+        startApp(
+            engineDispatcher = control, importDispatcher = worker, withProjects = true, beatEngine = beatEngine,
         )
-        tracks = record.tracks
-        record.start()
         run()
     }
 

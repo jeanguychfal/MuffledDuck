@@ -91,6 +91,9 @@ private val SHAPE_HEIGHT = 26.dp
 private val FRAME = 2.dp
 private val SNAP = 8.dp
 
+/** A finger this near to where it started is back there. */
+private val BACK = 1.dp
+
 /** A very short sound can still be seen. */
 private val SHORTEST_SOUND = 8.dp
 private const val MUTED_ALPHA = 0.35f
@@ -115,7 +118,10 @@ private class LaneDrag(
 
 /** The finger or the mouse on one lane, from where it first touched. */
 private class Finger {
-    /** Sideways, from where the drag was recognized: the track does not leap by the slop. */
+    /**
+     * Sideways, from where the drag was recognized: the track does not leap by the slop. Between there and where the
+     * finger went down it is 0, and beyond that, the other way, it is from where the finger went down.
+     */
     var travel = 0f
     var takenAway = false
 
@@ -196,9 +202,12 @@ internal fun TrackLanes(
             val wide = latestWidth.value
             val by = (finger.travel.toDouble() / wide * held.length).roundToLong()
             val within = (with(density) { SNAP.toPx() }.toDouble() / wide * held.length).toLong()
-            val start = Placing.snapped(
-                track, held.from + by, current.value.tracks, cursor.value, within, held.lines, held.onto,
-            )
+            // Back where it started, the finger has done nothing: the start must not stick to anything from there.
+            val start = if (abs(finger.travel) < with(density) { BACK.toPx() }) {
+                held.from
+            } else {
+                Placing.snapped(track, held.from + by, current.value.tracks, cursor.value, within, held.lines, held.onto)
+            }
             if (start != held.start) {
                 drag = held.at(start)
                 dragged.value(start)
@@ -341,7 +350,11 @@ private fun Lane(
                                 finger.moved = true
                                 recognized = if (gone > 0) slop else -slop
                             }
-                            finger.travel = gone - recognized
+                            finger.travel = when {
+                                gone * recognized < 0 -> gone
+                                abs(gone) <= abs(recognized) -> 0f
+                                else -> gone - recognized
+                            }
                             if (!change.pressed) {
                                 // As draggable does, the drag goes on with another finger of the lane.
                                 val other = event.changes.firstOrNull { it.pressed } ?: break

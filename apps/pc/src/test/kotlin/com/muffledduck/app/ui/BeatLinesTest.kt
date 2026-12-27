@@ -382,6 +382,29 @@ class BeatLinesTest {
 
     // In the list
 
+    /** The sax starts 4 dp after the cursor: back where it was, it must not stick to it. */
+    @Test
+    fun aDragInTheListBackToItsStartLeavesTheTrackAndIsNoStepOfUndo() = onTracks { ui ->
+        with(ui) {
+            val at = current.start
+            val view = state.view
+            tracks.tap(at - (4.0 / 900 * (view.end - view.first)).toLong())
+            waitForIdle()
+            onNodeWithTag("lane_${current.id}").performTouchInput {
+                down(Offset(width * 0.4f, centerY))
+                moveBy(Offset(viewConfiguration.touchSlop + 1, 0f))
+                moveBy(Offset(100f, 0f))
+                // Back to where it went down.
+                moveTo(Offset(width * 0.4f, centerY))
+                up()
+            }
+            waitForIdle()
+            assertEquals(at, current.start)
+            click("tracks_undo")
+            assertTrue("the step before the drag, a move of the sax", current.start != at)
+        }
+    }
+
     /** The sax is dragged by [seconds] in its lane. */
     private fun TracksApp.dragLane(ui: DesktopComposeUiTest, seconds: Double) = with(ui) {
         val view = state.view

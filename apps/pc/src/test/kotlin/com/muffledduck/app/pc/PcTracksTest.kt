@@ -45,6 +45,7 @@ import java.io.RandomAccessFile
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.TimeUnit
 import javax.swing.SwingUtilities
 import kotlin.math.PI
@@ -302,7 +303,13 @@ class PcTracksTest {
         private val scope = CoroutineScope(main.asCoroutineDispatcher())
         private val engine = NativeTunerEngine()
         private val tone = NativeAudioEngine()
-        private val postToMain: (() -> Unit) -> Unit = { main.execute(it) }
+        private val postToMain: (() -> Unit) -> Unit = {
+            try {
+                main.execute(it)
+            } catch (ended: RejectedExecutionException) {
+                // A search for beats that ends after the app has: there is nothing left to tell.
+            }
+        }
         val clips = SilentClips()
         val preview = File(temporary.root, "preview.wav")
         val audio = AudioController(

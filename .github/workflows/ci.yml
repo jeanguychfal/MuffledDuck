@@ -450,10 +450,13 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v5
 
-      - name: Install a virtual screen and Ninja
+      - name: A virtual screen and Ninja
         run: |
-          sudo apt-get update -q >/dev/null
-          sudo apt-get install -y -q ninja-build xvfb >/dev/null
+          # Only if the machine does not have them: the servers of Ubuntu can take minutes.
+          if ! command -v ninja || ! command -v xvfb-run; then
+            sudo apt-get update -q >/dev/null
+            sudo apt-get install -y -q ninja-build xvfb >/dev/null
+          fi
 
       # docs/adr/0007, "Native library": the tests load it, so it comes first.
       - name: Build the native library

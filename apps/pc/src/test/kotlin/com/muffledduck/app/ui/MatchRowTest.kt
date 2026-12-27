@@ -219,10 +219,14 @@ class MatchRowTest {
 
     // Eight tracks, of which most are left as they were: the line stays short, and takes nothing from the drawings.
 
-    private fun drawingsKeepTheirHeight(said: String, fontScale: Float, leftOut: TracksApp.(List<String>) -> Unit) {
-        val names = listOf("bass", "drums", "voice", "keys", "sax", "oboe", "flute", "horn")
+    private val shortNames = listOf("bass", "drums", "voice", "keys", "sax", "oboe", "flute", "horn")
+
+    /** With these, the sentences are far longer than the hint: they wrap on any font. */
+    private val longNames = listOf("bass", "drums", "voice", "keys", "sax", "oboe", "flute", "horn")
+        .map { "the $it of the second take" }
+
+    private fun drawingsKeepTheirHeight(said: String, names: List<String>, leftOut: TracksApp.(List<String>) -> Unit) {
         val window = TracksApp()
-        window.fontScale = fontScale
         window.run(360, 640, names = names, open = names) {
             with(window) {
                 for (name in names) {
@@ -240,47 +244,47 @@ class MatchRowTest {
                 tap("tempo_match")
                 // What is read aloud is the full sentence, also where a shorter one is shown.
                 assertEquals(said, readAloud())
-                assertEquals("the waveform, and where the lanes end, at $fontScale", before, heights())
-                picture("match_eight_${said.length}_$fontScale")
+                assertEquals("the waveform, and where the lanes end, at all", before, heights())
+                picture("match_eight_${said.length}")
             }
         }
     }
 
-    private fun setByHand(fontScale: Float) =
-        drawingsKeepTheirHeight("drums matched. voice, keys and 4 more were set by hand.", fontScale) {
-            for (track in state.tracks.drop(2)) {
-                tracks.choose(track.id)
-                tracks.setTempo(10_010)
-            }
+    private fun setByHand(names: List<String>, said: String) = drawingsKeepTheirHeight(said, names) {
+        for (track in state.tracks.drop(2)) {
+            tracks.choose(track.id)
+            tracks.setTempo(10_010)
         }
+    }
 
-    private fun withoutABeat(fontScale: Float) =
-        drawingsKeepTheirHeight("drums matched. No clear beat in voice, keys and 4 more.", fontScale) { names ->
-            for (name in names.drop(2)) {
-                beats.noBeat.add(recording(name).file)
-            }
-            // What was searched before is searched again.
-            tracks.closeTool()
-            tracks.openTempo()
+    private fun withoutABeat(names: List<String>, said: String) = drawingsKeepTheirHeight(said, names) {
+        for (name in names.drop(2)) {
+            beats.noBeat.add(recording(name).file)
         }
+        // What was searched before is searched again.
+        tracks.closeTool()
+        tracks.openTempo()
+    }
 
     @Test
-    fun withManyTracksSetByHandTheDrawingsKeepTheirHeight() = setByHand(1f)
+    fun withManyTracksSetByHandTheDrawingsKeepTheirHeight() =
+        setByHand(shortNames, "drums matched. voice, keys and 4 more were set by hand.")
 
     @Test
-    fun withManyTracksSetByHandAndLargerTextTheDrawingsKeepTheirHeight() = setByHand(1.3f)
+    fun withManyTracksOfLongNamesSetByHandTheDrawingsKeepTheirHeight() = setByHand(
+        longNames,
+        "the drums of the se… matched. the voice of the se…, the keys of the sec… and 4 more were set by hand.",
+    )
 
     @Test
-    fun withManyTracksSetByHandAndTheLargestTextTheDrawingsKeepTheirHeight() = setByHand(2f)
+    fun withManyTracksWithoutABeatTheDrawingsKeepTheirHeight() =
+        withoutABeat(shortNames, "drums matched. No clear beat in voice, keys and 4 more.")
 
     @Test
-    fun withManyTracksWithoutABeatTheDrawingsKeepTheirHeight() = withoutABeat(1f)
-
-    @Test
-    fun withManyTracksWithoutABeatAndLargerTextTheDrawingsKeepTheirHeight() = withoutABeat(1.3f)
-
-    @Test
-    fun withManyTracksWithoutABeatAndTheLargestTextTheDrawingsKeepTheirHeight() = withoutABeat(2f)
+    fun withManyTracksOfLongNamesWithoutABeatTheDrawingsKeepTheirHeight() = withoutABeat(
+        longNames,
+        "the drums of the se… matched. No clear beat in the voice of the se…, the keys of the sec… and 4 more.",
+    )
 
     /** What a screen reader says of the second line: its description where it has one, else its text. */
     private fun DesktopComposeUiTest.readAloud(): String {

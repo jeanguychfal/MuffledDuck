@@ -101,6 +101,13 @@ class BeatLinesTest {
     }
 
     @Test
+    fun theLinesFollowATrim() {
+        val trim = Edit(EditKind.Trim, FrameRange(2L * RATE, 8L * RATE))
+        val lines = TrackBeats(track(start = 3 * SECOND, edits = listOf(trim)), frames(0.5, 2.5, 4.5, 7.5, 8.5))
+        assertArrayEquals(ticks(3.5, 5.5, 8.5), lines.all())
+    }
+
+    @Test
     fun whereLinesWouldBeTooNearOnlyOneInTwoFourEightIsDrawnAndOnlyThoseInView() {
         val lines = TrackBeats(track(), LongArray(20) { it * RATE / 2L })
         val beats = Beats(null, lines, full = true)
@@ -418,6 +425,25 @@ class BeatLinesTest {
         }
     }
 
+    @Test
+    fun aSecondFingerGivesAHeldLineUp() = onTracks { ui ->
+        with(ui) {
+            val plain = image()
+            val at = current.start
+            drag(this, 6.6, 8.1) { down(1, Offset(width * 0.8f, height / 2f)) }
+            // Already, with both fingers still down.
+            assertEquals("no preview", emptyList<Int>(), image().columnsThatDiffer(plain, 0 until plain.height))
+            onNodeWithTag("waveform").performTouchInput {
+                up(1)
+                up(0)
+            }
+            waitForIdle()
+            assertEquals(10_000, current.tempo)
+            click("tracks_undo")
+            assertTrue("the step before the drag, a move of the sax", current.start != at)
+        }
+    }
+
     // AC37 and AC49: what is held is shown by the dotted line, and the lines move with the sound only.
     @Test
     fun duringTheDragTheDottedLineIsOnTheHeldLineAndTheReleaseShowsTheSame() = onTracks { ui ->
@@ -541,6 +567,17 @@ class BeatLinesTest {
         with(ui) {
             dragLane(this, 2.55)
             assertEquals(4.95, startSeconds, 0.03)
+        }
+    }
+
+    @Test
+    fun inTheListTheReferenceSticksToNoLine() = onTracks(saxStart = 12 * SECOND / 5) { ui ->
+        with(ui) {
+            tracks.choose(state.tracks[0].id)
+            waitForIdle()
+            // To 4.55 s: its lines would be 0.15 s from those of the sax, and its own.
+            dragLane(this, 4.55)
+            assertEquals(4.55, startSeconds, 0.03)
         }
     }
 

@@ -28,7 +28,6 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.runDesktopComposeUiTest
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
-import com.muffledduck.app.createRecordController
 import com.muffledduck.app.edit.FrameRange
 import com.muffledduck.app.edit.ImportPhase
 import com.muffledduck.app.edit.ImportStep
@@ -37,7 +36,6 @@ import com.muffledduck.app.pc.KeepStateAcrossLayouts
 import com.muffledduck.app.fakes.FakePickedSound
 import com.muffledduck.app.fakes.HandDispatcher
 import com.muffledduck.app.fakes.FakeRecorderEngine
-import com.muffledduck.app.fakes.FakeRecordingSharer
 import com.muffledduck.app.record.RecordController
 import com.muffledduck.app.settings.Settings
 import com.muffledduck.app.settings.ThemeMode
@@ -63,7 +61,6 @@ import java.util.concurrent.TimeUnit
 import javax.imageio.ImageIO
 import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -105,12 +102,8 @@ class EditTabTest {
         }
     }
 
-    private val record: RecordController = createRecordController(
-        app.audio, app.recorder, app.folder, app.calls, app.player, FakeRecordingSharer(),
-        CoroutineScope(Dispatchers.Unconfined), engineThread, postToMain = { it() },
-        previewFile = app.preview,
-        importEngine = app.importing, importCopies = app.importCopies, importDispatcher = importDispatcher,
-        trackEngine = app.tracking,
+    private val record: RecordController = app.rig.create(
+        engineDispatcher = engineThread, importDispatcher = importDispatcher,
     )
     private val tracks = record.tracks
     private val state: TracksState get() = tracks.state.value
@@ -886,13 +879,8 @@ class EditTabProjectsTest {
         recordings.forEachIndexed { age, name -> addRecording(name, age) }
         app.record.start()
         seed()
-        record = createRecordController(
-            app.audio, app.recorder, app.folder, app.calls, app.player, FakeRecordingSharer(),
-            CoroutineScope(Dispatchers.Unconfined), engineThread, postToMain = { it() },
-            previewFile = app.preview,
-            importEngine = app.importing, importCopies = app.importCopies, importDispatcher = importThread,
-            trackEngine = app.tracking,
-            projectsFolder = app.projects, safetyFile = app.safety,
+        record = app.rig.create(
+            engineDispatcher = engineThread, importDispatcher = importThread, withProjects = true,
             showFolder = if (pc) ({ folder: File -> shown.add(folder) }) else null,
         )
         record.start()

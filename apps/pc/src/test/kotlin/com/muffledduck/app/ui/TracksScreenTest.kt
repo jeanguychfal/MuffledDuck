@@ -48,12 +48,10 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.runDesktopComposeUiTest
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
-import com.muffledduck.app.createRecordController
 import com.muffledduck.app.edit.EditKind
 import com.muffledduck.app.edit.FrameRange
 import com.muffledduck.app.fakes.FakeBeatEngine
 import com.muffledduck.app.fakes.FakeRecorderEngine
-import com.muffledduck.app.fakes.FakeRecordingSharer
 import com.muffledduck.app.fakes.pitchMap
 import com.muffledduck.app.pc.KeepStateAcrossLayouts
 import com.muffledduck.app.projects.Disk
@@ -85,8 +83,6 @@ import java.util.Base64
 import javax.imageio.ImageIO
 import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -178,15 +174,9 @@ internal class TracksApp(withProjects: Boolean = false) {
     val importThread = Gate()
     val beats = FakeBeatEngine()
 
-    val record = createRecordController(
-        app.audio, app.recorder, app.folder, app.calls, app.player, FakeRecordingSharer(),
-        CoroutineScope(Dispatchers.Unconfined), engine, postToMain = { it() },
-        previewFile = app.preview,
-        importEngine = app.importing, importCopies = app.importCopies, importDispatcher = importThread,
-        projectsFolder = app.projects.takeIf { withProjects },
-        safetyFile = app.safety.takeIf { withProjects },
-        disk = disk,
-        trackEngine = app.tracking, pitchEngine = app.pitch, beatEngine = beats,
+    val record = app.rig.create(
+        engineDispatcher = engine, importDispatcher = importThread, withProjects = withProjects, disk = disk,
+        beatEngine = beats,
     )
     val tracks = record.tracks
     private val context = ToolContext(app.audio, app.store, record)

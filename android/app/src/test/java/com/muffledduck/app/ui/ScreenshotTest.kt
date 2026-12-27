@@ -36,14 +36,12 @@ import com.github.takahirom.roborazzi.captureScreenRoboImage
 import com.muffledduck.app.Note
 import com.muffledduck.app.PianoLayout
 import com.muffledduck.app.audio.InputSource
-import com.muffledduck.app.createRecordController
 import com.muffledduck.app.edit.FrameRange
 import com.muffledduck.app.edit.ImportPhase
 import com.muffledduck.app.edit.PartlyRead
 import com.muffledduck.app.fakes.FakeBeatEngine
 import com.muffledduck.app.fakes.FakePickedSound
 import com.muffledduck.app.fakes.FakeRecorderEngine
-import com.muffledduck.app.fakes.FakeRecordingSharer
 import com.muffledduck.app.fakes.FakeTrackEngine
 import com.muffledduck.app.fakes.beatLines
 import com.muffledduck.app.fakes.pitchMap
@@ -75,7 +73,6 @@ import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.sin
 import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -438,13 +435,7 @@ class ScreenshotTest {
                 file.setLastModified(1_700_000_000_000 + age * 1000L)
             }
         }
-        val record = createRecordController(
-            app.audio, app.recorder, app.folder, app.calls, app.player, FakeRecordingSharer(),
-            CoroutineScope(Dispatchers.Unconfined), Dispatchers.Unconfined, postToMain = { it() },
-            previewFile = app.preview,
-            importEngine = app.importing, importCopies = app.importCopies, importDispatcher = Dispatchers.IO,
-            trackEngine = app.tracking,
-        )
+        val record = app.rig.create(importDispatcher = Dispatchers.IO)
         record.start()
         return app to record
     }
@@ -693,13 +684,7 @@ class ScreenshotTest {
                 SoundShape(shape.sampleRate, shape.recordedFrames, shape.numFrames, shape.minFrames, peaks)
             }
         }
-        val record = createRecordController(
-            app.audio, app.recorder, app.folder, app.calls, app.player, FakeRecordingSharer(),
-            CoroutineScope(Dispatchers.Unconfined), Dispatchers.Unconfined, postToMain = { it() },
-            previewFile = app.preview,
-            importEngine = app.importing, importCopies = app.importCopies, importDispatcher = work,
-            trackEngine = engine, pitchEngine = app.pitch, beatEngine = beats,
-        )
+        val record = app.rig.create(importDispatcher = work, trackEngine = engine, beatEngine = beats)
         record.start()
         return app to record
     }

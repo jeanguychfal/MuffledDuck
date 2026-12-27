@@ -27,11 +27,9 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
-import com.muffledduck.app.createRecordController
 import com.muffledduck.app.edit.FrameRange
 import com.muffledduck.app.fakes.FakeBeatEngine
 import com.muffledduck.app.fakes.FakeRecorderEngine
-import com.muffledduck.app.fakes.FakeRecordingSharer
 import com.muffledduck.app.fakes.beatLines
 import com.muffledduck.app.record.RecordController
 import com.muffledduck.app.tracks.TICKS_PER_SECOND
@@ -39,7 +37,6 @@ import com.muffledduck.app.tracks.TracksState
 import com.muffledduck.app.ui.edit.EditTool
 import com.muffledduck.app.ui.tracks.TracksScreen
 import java.io.File
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -85,14 +82,13 @@ class TracksTest {
     private val app = TestApp()
     private val beats = FakeBeatEngine()
 
-    private fun recordOn(engineThread: TestCoroutineScheduler?): RecordController = createRecordController(
-        app.audio, app.recorder, app.folder, app.calls, app.player, FakeRecordingSharer(),
-        CoroutineScope(Dispatchers.Unconfined),
-        if (engineThread == null) Dispatchers.Unconfined else StandardTestDispatcher(engineThread),
-        postToMain = { it() }, previewFile = app.preview, trackEngine = app.tracking, beatEngine = beats,
+    private fun recordOn(engineThread: TestCoroutineScheduler?): RecordController = app.rig.create(
+        engineDispatcher = if (engineThread == null) Dispatchers.Unconfined else StandardTestDispatcher(engineThread),
+        beatEngine = beats,
         // Where the beats are searched.
         importDispatcher = beatThread?.let { StandardTestDispatcher(it) } ?: Dispatchers.Unconfined,
     )
+
 
     private var held: TestCoroutineScheduler? = null
     private var beatThread: TestCoroutineScheduler? = null

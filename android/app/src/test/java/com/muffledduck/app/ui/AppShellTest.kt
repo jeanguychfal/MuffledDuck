@@ -7,14 +7,10 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.muffledduck.app.audio.AudioNeed
-import com.muffledduck.app.createRecordController
 import com.muffledduck.app.fakes.FakeRecorderEngine
-import com.muffledduck.app.fakes.FakeRecordingSharer
 import com.muffledduck.app.model.Instrument
 import com.muffledduck.app.settings.Settings
 import java.io.File
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestCoroutineScheduler
@@ -150,12 +146,7 @@ class AppShellTest {
         val app = TestApp()
         // The audio-control thread, held: the save waits there for as long as the test wants.
         val disk = TestCoroutineScheduler()
-        val record = createRecordController(
-            app.audio, app.recorder, app.folder, app.calls, app.player, FakeRecordingSharer(),
-            CoroutineScope(Dispatchers.Unconfined), StandardTestDispatcher(disk), postToMain = { it() },
-            previewFile = app.preview, trackEngine = app.tracking,
-            projectsFolder = app.projects, safetyFile = app.safety,
-        )
+        val record = app.rig.create(engineDispatcher = StandardTestDispatcher(disk), withProjects = true)
         FakeRecorderEngine.writeWav(File(app.folder, "old.wav"), 3000)
         record.start()
         disk.runCurrent()

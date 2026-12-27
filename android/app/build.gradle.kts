@@ -105,6 +105,8 @@ android {
                 it.systemProperty("robolectric.dependency.dir", robolectricAndroid.get().destinationDir.path)
                 // Always write the Roborazzi screenshots (reviewed as a CI artifact, not compared).
                 it.systemProperty("roborazzi.test.record", "true")
+                // An output of the tests: without this, results taken from the build cache come without the pictures.
+                it.outputs.dir(layout.buildDirectory.dir("outputs/roborazzi")).withPropertyName("screenshots")
             }
         }
     }

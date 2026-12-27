@@ -75,7 +75,7 @@ internal class TempoDrag(
             // Back where it started, the finger has done nothing: a line must not stick from there.
             val gone = abs(position.x - down.position.x) >= with(scope) { BACK.toPx() }
             if (line != null && gone) {
-                under = under
+                under = sticks.nearest(under, scope.ticksOf(state, STICK_WITHIN)) ?: under
             }
             TempoHold(track, at, if (gone) Tempos.dragged(track, at, under) else track.tempo)
         }

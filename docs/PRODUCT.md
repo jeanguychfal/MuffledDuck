@@ -19,6 +19,7 @@ Unmix has the most unknowns: its design may start earlier, alongside another fea
 | [006-projects](#006-projects) | Merged into `main` on 2026-12-25 | Save the work as a small project file, organize sounds by project, save an edited sound back |
 | [007-autotune](#007-autotune) | Merged into `main` on 2026-12-25 | Pitch detection |
 | [008-sound-tools](#008-sound-tools) | Merged into `main` on 2026-12-27 | Repeat, Volume, Tempo and Match in the tracks window, phone and PC |
+| [009-cleanup](#009-cleanup) | Next, before any new feature | Nothing changes for the user: less repeated code, faster tasks |
 | Unmix a file into tracks | Not started | [Brainstorm](brainstorm/plan-v2-separation.md) |
 
 ### 001-record-audio
@@ -183,6 +184,17 @@ As for the other edits: heard at once in the mix, covered by **Undo**, and recor
 **The PO listens before the screens of parts 3 and 4 are built:** free recordings from the internet, at other tempos, and with a tick on each beat found.
 They and the files made from them never go into this public repository.
 
+### 009-cleanup
+
+Decided on 2026-12-27, before the next feature. The apps behave the same. One pull request into `main` for each line, in this order:
+
+1. **Shared test setup.** 30 test files each build the whole app controller themselves. One setup in `shared/src/testFixtures/`.
+2. **One search class.** `NoteSearch`, `BeatSearch` and `SpliceSearch` repeat the same cancel, progress and error handling;
+   so do `PitchFinder` and `RisesFinder` in `bridge/`, and their JNI.
+3. **Audio maths once.** `makeLowPass` and `dotProduct` are in `tune` and `tempo`, `besselI0` and `sinc` in `mix` and `tune`.
+4. **Kotlin loops.** In `shared/`, `record`, `tracks`, `projects`, `edit` and `audio` depend on each other in circles. Needs an ADR
+   first, and may take more than one pull request.
+
 ## Backlog
 
 Ideas accepted by the PO for later, not designed yet.
@@ -202,6 +214,7 @@ Newest first. The PM adds a line for each decision.
 
 | Date | Decision | Details |
 |---|---|---|
+| 2026-12-27 | Smaller steps, after pull requests of 20,000 to 36,000 lines: one pull request into `main` per usable part, under 2,000 lines of app code, tried and accepted by the PO on the phone; dev logs of about 15 lines, no ADR or design doc for small changes; each rule tested once, at the lowest level, with a few whole-app tests per feature; a cleanup before the next feature | [team/](team/README.md#parts), [test budget](ENGINEERING.md#test-budget), [009](#009-cleanup) |
 | 2026-12-27 | 008 accepted, and merged at the request of the PO: published as v0.1.858. The PO said nothing of the checks by hand (AC13, AC25, AC36, AC52), nor of the wait for eight tracks at a tempo, on which task 008-22 depends | [008](#008-sound-tools) |
 | 2026-12-25 | 008: the team goes on through all parts without a review by the Product Owner between them. At the end, the Production Manager opens the pull request into `main` and asks for the review once all its tests pass. The Product Owner still merges | [ADR 0016](adr/0016-sound-tools.md#tasks) |
 | 2026-12-25 | 008, listening tests accepted: the sound at other tempos (008-14) "seems fine", the match "is really fine". The Tempo and Match screens may be built | [ADR 0018](adr/0018-tempo-by-splices.md), [ADR 0019](adr/0019-automatic-tempo.md) |

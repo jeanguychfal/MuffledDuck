@@ -25,6 +25,14 @@ Portrait, landscape and PC, as ASCII sketches.
 | Permission refused | | |
 | Interrupted (call, app in background) | | |
 
+## Parts
+
+Each is usable and testable on the phone without the next ones, and is one pull request into `main`.
+
+| Part | What the user can do with it | Acceptance criteria |
+|---|---|---|
+| 1 `<part>` | | AC1 |
+
 ## Acceptance criteria
 
 - **AC1:** ...

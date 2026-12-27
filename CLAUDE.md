@@ -22,7 +22,11 @@ without it, use `build.bat`.
 
 Features go through a team of agents, described in docs/team/README.md. `/feature` makes the main session the
 Production Manager; the agents are in `.claude/agents/`. No feature code before the Product Owner (the user)
-approves its ADR and design doc.
+approves its ADR and design doc. A [small change](docs/team/README.md#small-changes) needs neither.
+
+- **One pull request into `main` per usable part**, under 2,000 lines of app code. Never a whole feature of several parts.
+- **Test each rule once, at the lowest level**, with a few whole-app tests per feature: docs/ENGINEERING.md, "Test budget".
+- Dev logs: about 15 lines.
 
 | Look for | In |
 |---|---|

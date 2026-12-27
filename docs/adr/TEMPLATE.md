@@ -26,7 +26,9 @@ Public headers, and the library that holds them. For each function: ownership, t
 
 What proves each API works, with numbers where audio is involved.
 
-## Parts that can be built in parallel
+## Parts and tasks
+
+For each part of the design doc: its app code (estimate, under 2,000 lines), its tasks, and those that can run in parallel.
 
 ## Consequences
 

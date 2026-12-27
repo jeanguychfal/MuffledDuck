@@ -1,6 +1,6 @@
 # Developer log
 
-One file per task, written by its developer from [TEMPLATE.md](TEMPLATE.md). The Production Manager adds the
+One file per task, about 15 lines, written by its developer from [TEMPLATE.md](TEMPLATE.md). Small changes have none. The Production Manager adds the
 line here when the task is merged, so parallel tasks do not conflict.
 
 | Task | Libraries | What was done | Lesson for the next developer |

@@ -23,8 +23,10 @@ plus its line in `docs/adr/README.md`. It contains:
 
 - the options you compared, with the reason each rejected one lost;
 - the public API as C++ headers (signatures, ownership, threading, errors), and which library holds it;
-- how each API is unit tested, with numbers (error in dB, cents, milliseconds) where audio is involved;
-- a split into parts that can be built in parallel once the API is fixed.
+- how each API is unit tested, with numbers (error in dB, cents, milliseconds) where audio is involved, within the test
+  budget of `docs/ENGINEERING.md`;
+- for each part of the design doc, an estimate of its app code, under 2,000 lines (`docs/team/README.md`, "Parts"), and its
+  tasks, with those that can be built in parallel once the API is fixed.
 
 ## Rules
 
@@ -45,5 +47,5 @@ give in just to end the discussion: an open disagreement goes to the Product Own
 
 ## Final report (under 300 words)
 
-ADR path · the decision in two sentences · parts that can be built in parallel · open disagreements, with
+ADR path · the decision in two sentences · the parts, with the size of each · tasks that can be built in parallel · open disagreements, with
 your position · questions only the Product Owner can answer.

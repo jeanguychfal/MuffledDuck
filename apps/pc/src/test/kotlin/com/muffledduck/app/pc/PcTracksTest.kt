@@ -45,7 +45,6 @@ import java.io.RandomAccessFile
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.concurrent.Executors
-import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.TimeUnit
 import javax.swing.SwingUtilities
 import kotlin.math.PI
@@ -61,8 +60,11 @@ import kotlin.math.sin
 import kotlin.random.Random
 import kotlin.system.exitProcess
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -303,13 +305,7 @@ class PcTracksTest {
         private val scope = CoroutineScope(main.asCoroutineDispatcher())
         private val engine = NativeTunerEngine()
         private val tone = NativeAudioEngine()
-        private val postToMain: (() -> Unit) -> Unit = {
-            try {
-                main.execute(it)
-            } catch (ended: RejectedExecutionException) {
-                // A search for beats that ends after the app has: there is nothing left to tell.
-            }
-        }
+        private val postToMain: (() -> Unit) -> Unit = { main.execute(it) }
         val clips = SilentClips()
         val preview = File(temporary.root, "preview.wav")
         val audio = AudioController(
@@ -464,10 +460,15 @@ class PcTracksTest {
                 record.importer.cancel()
                 tracks.pause()
             }
-            scope.cancel()
+            // Nothing may still be reading an engine when it is destroyed: the poll loop and the work of the
+            // controllers, then the audio-control thread, then the main thread, which the others post to.
+            val work = scope.coroutineContext[Job]!!
+            work.cancel()
+            runBlocking { withTimeout(30_000) { work.join() } }
             engineThread.shutdown()
-            engineThread.awaitTermination(30, TimeUnit.SECONDS)
+            assertTrue("the audio thread goes on", engineThread.awaitTermination(30, TimeUnit.SECONDS))
             main.shutdown()
+            assertTrue("the main thread goes on", main.awaitTermination(30, TimeUnit.SECONDS))
             engine.close()
             tone.close()
         }
@@ -1762,7 +1763,7 @@ class PcTracksTest {
         waitForIdle()
         onNodeWithTag("tracks_undo").performClick()
         waitFor("one Undo gives the wrong tempo back") { tracks.state.value.current?.tempo == wrong.tempo }
-        app.close()
+        // The app is not closed: PcApp.close ends the Java process, and the tests after this one with it.
     }
 
     /** One tap on Match, with the Tempo tool, to what it says. */

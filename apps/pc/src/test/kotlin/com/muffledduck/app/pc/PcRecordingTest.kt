@@ -19,8 +19,11 @@ import kotlin.math.abs
 import kotlin.math.log2
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -85,10 +88,15 @@ class PcRecordingTest {
         }
 
         override fun close() {
-            scope.cancel()
+            // Nothing may still be reading an engine when it is destroyed: the poll loop and the work of the
+            // controllers, then the audio-control thread, then the main thread, which the others post to.
+            val work = scope.coroutineContext[Job]!!
+            work.cancel()
+            runBlocking { withTimeout(10_000) { work.join() } }
             engineThread.shutdown()
-            engineThread.awaitTermination(10, TimeUnit.SECONDS)
+            assertTrue("the audio thread goes on", engineThread.awaitTermination(10, TimeUnit.SECONDS))
             main.shutdown()
+            assertTrue("the main thread goes on", main.awaitTermination(10, TimeUnit.SECONDS))
             engine.close()
             tone.close()
         }

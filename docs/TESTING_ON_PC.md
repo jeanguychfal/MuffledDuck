@@ -273,24 +273,34 @@ tracks stay together is judged here, by ear. Do them on each, in this order, wit
 - [ ] The second line says "… BPM, as guitar". Tap **▶** from the start and listen to the end: **do the two stay
       together?** Write down *yes*, *half a beat off*, *a beat off* or *they drift*. If half a beat or a beat off, drag
       "sax" in the list by that much, and listen again.
-- [ ] Correct by hand as needed: drag the large view, **−**, **+**, the slider or the number. **Undo** once: the value
-      that **Match** set is back. **Undo** again: the tempo and the place of before. Tap **Match** again.
+- [ ] Correct by hand as needed: drag the large view, **−**, **+**, the slider or the number. Then tap **Undo** until
+      the tempo that **Match** set is back (if you corrected nothing, it is there already), and again until "sax" is at
+      100%: its tempo and place of before. Tap **Match** again.
 - [ ] **By a line.** Tap the number and type a tempo 3% under the one that **Match** set. Zoom in until the lines are
       far apart. In the large view, drag a late line of "sax" (lower half) onto the line of "guitar" that it was on
       (upper half): it sticks there, and the tempo is again about that of **Match**. **▶**: the two stay together.
       **Undo** once: the typed tempo is back. **Undo** again: that of **Match**.
 - [ ] Tap **+** once, then tap "guitar" and tap **Match**: the line says "sax was set by hand." and "sax" does not
       change. Tap "sax" and **Match**: it is matched again.
+- [ ] **The reference.** Beside the slider a button says **to guitar ▾**. Tap it: the menu lists the tracks, "guitar"
+      marked. Choose "sax": no sound and no tempo changes, and the button says **to sax ▾**. Tap "guitar" and
+      **Match**: "guitar" is now put on the beats of "sax" (the line says "… BPM, as sax"). **Undo** once. Tap "sax",
+      then **to sax ▾**, and choose "guitar" again.
 - [ ] **Done**, **⋮**, **Export…**: the new recording sounds as **▶** did. **Save** the tracks as a project, close the
       app completely, open the project: the same tempos and places, and **▶** sounds the same.
-- [ ] **A solo.** **Add a track** "solo", tap it, **Tools**, **Tempo**, **Match**. Expected: "No clear beat in solo.
-      Set the tempo by hand." and "solo" does not change. If it is matched instead, listen and write down whether it is
-      right. Then set it by hand and note whether that is as easy as in the checks of Tempo. Remove "solo".
-- [ ] **What else you have**, one at a time, in the place of "sax": the bass line, the bar made four times, the take
-      that changes speed. For each, write down what the second line says and, by ear, whether it is right. A match said
-      without a warning that sounds wrong is the fault to report.
-- [ ] On the phone only: tap **Match** just after opening the project, then **Record** at once, while "Finding the
-      beats…" shows. The search is given up, nothing has changed; after the take, **Match** works.
+- [ ] **A solo.** Remove "sax", so that only "guitar" is left (after opening a project, "sax" counts as set by hand,
+      which the line would say too). **Add a track** "solo", tap it, **Tools**, **Tempo**, **Match**. Expected: "No
+      clear beat in solo. Set the tempo by hand." and "solo" does not change. If it is matched instead, listen and write
+      down whether it is right. Then set it by hand and note whether that is as easy as in the checks of Tempo. Remove
+      "solo".
+- [ ] **What else you have**, added beside "guitar" one at a time (remove each before the next): the bass line, the
+      bar made four times, the take that changes speed. For each, write down what the second line says and, by ear,
+      whether it is right. A match said without a warning that sounds wrong is the fault to report.
+- [ ] On the phone only: close the app completely, open the project, tap a track, **Tools**, **Tempo**, **Match**, and
+      at once, while "Finding the beats…" shows, go to the **Record** tab and tap **Record**. Stop after a few seconds
+      and go back to **Edit**: the search was given up, no tempo and no place has changed, and **Match** works. If the
+      beats were found before you could tap **Record**, the match is simply done: **Undo** it, and write down that the
+      search was too short to interrupt.
 
 ### Import: checks by hand on the PC
 

@@ -521,6 +521,16 @@ jobs:
         shell: bash
         run: ./android/gradlew --no-daemon -p apps/pc ${{ env.TESTS == 'true' && 'build' || '' }} createDistributable
 
+      # When Java itself falls, the reason is only in this file.
+      - name: Print the crash reports of Java
+        if: failure()
+        shell: bash
+        run: |
+          for f in apps/pc/hs_err_pid*.log; do
+            [ -f "$f" ] || continue
+            echo "=== $f"; head -n 250 "$f"
+          done
+
       # docs/adr/0007, "Tests": size, test tone, a take, a second copy, closing, restart, on the packaged app.
       # The time between frames is printed only (ADR 0006, "Result").
       - name: Smoke test of the packaged app

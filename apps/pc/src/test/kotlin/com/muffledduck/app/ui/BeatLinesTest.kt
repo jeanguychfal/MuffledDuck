@@ -13,6 +13,7 @@ import com.muffledduck.app.edit.EditKind
 import com.muffledduck.app.edit.FrameRange
 import com.muffledduck.app.fakes.beatLines
 import com.muffledduck.app.record.Recording
+import com.muffledduck.app.tracks.BeatLines
 import com.muffledduck.app.tracks.BeatMatch
 import com.muffledduck.app.tracks.Edit
 import com.muffledduck.app.tracks.TICKS_PER_SECOND
@@ -20,6 +21,7 @@ import com.muffledduck.app.tracks.Track
 import com.muffledduck.app.tracks.lengthAfter
 import com.muffledduck.app.ui.tracks.Beats
 import com.muffledduck.app.ui.tracks.TrackBeats
+import com.muffledduck.app.ui.tracks.heldLine
 import com.muffledduck.app.ui.tracks.inView
 import com.muffledduck.app.ui.tracks.sameTempo
 import java.io.File
@@ -113,6 +115,18 @@ class BeatLinesTest {
         for (bpm in listOf(100.2f, 99.8f, 104f, 150f, 25f, 400f)) {
             assertTrue("$bpm", !sameTempo(bpm, 100f))
         }
+    }
+
+    @Test
+    fun aLineRightAfterTheStartIsNotHeldNorAnyByAFingerBeforeTheTrack() {
+        val start = 10 * SECOND
+        fun held(line: Long, from: Long) = heldLine(longArrayOf(line), from, start, 100)
+        assertEquals(start + 100, held(start + 100, start + 150))
+        assertEquals("too near the start", null, held(start + 99, start + 150))
+        assertEquals(start + 120, held(start + 120, start + 1))
+        assertEquals("at the start", null, held(start + 100, start))
+        assertEquals("before it", null, held(start + 100, start - 1))
+        assertEquals("too far from the finger", null, held(start + 500, start + 399))
     }
 
     // The window
@@ -363,6 +377,20 @@ class BeatLinesTest {
             drag(this, 6.5 + secondsOf(this, 10.0), 6.5 + secondsOf(this, 10.0) + 0.5)
             assertEquals(tempo(6.5, 7.0).toInt() + 1, current.tempo)
             assertEquals(FrameRange(4 * SECOND, 12 * SECOND), state.view)
+        }
+    }
+
+    /** A line of the sax 0.4 s after its start, and a finger 0.2 s before the start: nothing is held. */
+    @Test
+    fun aFingerBeforeTheTrackHoldsNoLine() = onTracks(match = false) { ui ->
+        with(ui) {
+            beats.lines[recording(SAX).file] = BeatLines(LongArray(9) { (it * RATE) + 2 * RATE / 5L }, 60f)
+            tracks.match()
+            waitFor("matched") { state.match?.said != null }
+            tracks.show(FrameRange(0, 8 * SECOND))
+            waitForIdle()
+            drag(this, 2.3, 3.5)
+            assertEquals(10_000, current.tempo)
         }
     }
 

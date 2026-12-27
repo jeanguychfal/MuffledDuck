@@ -35,7 +35,8 @@ internal fun previewed(state: TracksState, hold: TempoHold?): TracksState {
 
 /**
  * A drag while the Tempo tool is open (design 008): what was under the finger when it went [down] follows it, and the
- * start of [track] stays. If one of the lines [holds] is within 16 dp of the finger, that line is what is held: it
+ * start of [track] stays. If one of the lines [holds] is within 16 dp of the finger, that line is what is held, see
+ * [heldLine]: it
  * moves by what the finger does, and sticks within 8 dp to one of [sticks]. Both are in ticks, in order. Shown with [onPreview], and made with [onChange] at the release. Without a drag sideways,
  * this is a tap. [start] is the window at that moment.
  */
@@ -64,7 +65,7 @@ internal class TempoDrag(
             return
         }
         val from = scope.ticksAt(start, down.position.x)
-        val line = holds.nearest(from, scope.ticksOf(start, HOLD_REACH))?.takeIf { it > track.start }
+        val line = heldLine(holds, from, track.start, scope.ticksOf(start, HOLD_REACH))
         val at = line ?: from
         // At or before the start, nothing is held.
         val next = if (at <= track.start || state.tool != Tool.Tempo || !state.stretches(track)) {
@@ -101,6 +102,13 @@ internal class TempoDrag(
         onPreview(null)
     }
 }
+
+/**
+ * The line of [holds] that a finger down at [from] holds: the nearest one within [reach]. None for a finger at the
+ * [start] of the track or before it, and none nearer to the start than [reach]: no drag of it gives a useful tempo.
+ */
+internal fun heldLine(holds: LongArray, from: Long, start: Long, reach: Long): Long? =
+    if (from <= start) null else holds.nearest(from, reach)?.takeIf { it - start >= reach }
 
 /** A finger this near to where it went down is back there. */
 private val BACK = 1.dp

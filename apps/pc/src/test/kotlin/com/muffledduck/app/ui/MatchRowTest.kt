@@ -1,12 +1,18 @@
 package com.muffledduck.app.ui
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.DesktopComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertContentDescriptionEquals
@@ -23,6 +29,8 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.runDesktopComposeUiTest
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.muffledduck.app.fakes.beatLines
 import com.muffledduck.app.record.Recording
@@ -211,9 +219,10 @@ class MatchRowTest {
 
     // Eight tracks, of which most are left as they were: the line stays short, and takes nothing from the drawings.
 
-    private fun drawingsKeepTheirHeight(said: String, leftOut: TracksApp.(List<String>) -> Unit) {
+    private fun drawingsKeepTheirHeight(said: String, fontScale: Float, leftOut: TracksApp.(List<String>) -> Unit) {
         val names = listOf("bass", "drums", "voice", "keys", "sax", "oboe", "flute", "horn")
         val window = TracksApp()
+        window.fontScale = fontScale
         window.run(360, 640, names = names, open = names) {
             with(window) {
                 for (name in names) {
@@ -229,25 +238,24 @@ class MatchRowTest {
                     .let { (waveform, navigator) -> (waveform.bottom - waveform.top) to navigator.top }
                 val before = heights()
                 tap("tempo_match")
-                says(said)
-                assertEquals("the waveform, and where the lanes end", before, heights())
-                picture("match_eight_${said.length}")
+                // What is read aloud is the full sentence, also where a shorter one is shown.
+                assertEquals(said, readAloud())
+                assertEquals("the waveform, and where the lanes end, at $fontScale", before, heights())
+                picture("match_eight_${said.length}_$fontScale")
             }
         }
     }
 
-    @Test
-    fun withManyTracksSetByHandTheDrawingsKeepTheirHeight() =
-        drawingsKeepTheirHeight("drums matched. voice, keys and 4 more were set by hand.") {
+    private fun setByHand(fontScale: Float) =
+        drawingsKeepTheirHeight("drums matched. voice, keys and 4 more were set by hand.", fontScale) {
             for (track in state.tracks.drop(2)) {
                 tracks.choose(track.id)
                 tracks.setTempo(10_010)
             }
         }
 
-    @Test
-    fun withManyTracksWithoutABeatTheDrawingsKeepTheirHeight() =
-        drawingsKeepTheirHeight("drums matched. No clear beat in voice, keys and 4 more.") { names ->
+    private fun withoutABeat(fontScale: Float) =
+        drawingsKeepTheirHeight("drums matched. No clear beat in voice, keys and 4 more.", fontScale) { names ->
             for (name in names.drop(2)) {
                 beats.noBeat.add(recording(name).file)
             }
@@ -255,6 +263,110 @@ class MatchRowTest {
             tracks.closeTool()
             tracks.openTempo()
         }
+
+    @Test
+    fun withManyTracksSetByHandTheDrawingsKeepTheirHeight() = setByHand(1f)
+
+    @Test
+    fun withManyTracksSetByHandAndLargerTextTheDrawingsKeepTheirHeight() = setByHand(1.3f)
+
+    @Test
+    fun withManyTracksSetByHandAndTheLargestTextTheDrawingsKeepTheirHeight() = setByHand(2f)
+
+    @Test
+    fun withManyTracksWithoutABeatTheDrawingsKeepTheirHeight() = withoutABeat(1f)
+
+    @Test
+    fun withManyTracksWithoutABeatAndLargerTextTheDrawingsKeepTheirHeight() = withoutABeat(1.3f)
+
+    @Test
+    fun withManyTracksWithoutABeatAndTheLargestTextTheDrawingsKeepTheirHeight() = withoutABeat(2f)
+
+    /** What a screen reader says of the second line: its description where it has one, else its text. */
+    private fun DesktopComposeUiTest.readAloud(): String {
+        val config = onNodeWithTag("tracks_info").fetchSemanticsNode().config
+        return config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString()
+            ?: config[SemanticsProperties.Text].joinToString()
+    }
+
+    private fun DesktopComposeUiTest.written(): String = onNodeWithTag("tracks_info").fetchSemanticsNode()
+        .config[SemanticsProperties.Text].joinToString()
+
+    // Every message of part 4 on a screen 360 dp wide: none is higher than the hint, so the drawings never move.
+
+    private fun everyMessageIsAsHighAsTheHint(fontScale: Float) = runDesktopComposeUiTest(360, 640) {
+        val match = MatchState(reference = 1, found = mapOf(1 to found(100f), 2 to found(96f)))
+        val base = TracksState(tracks = lineTracks, currentId = 2, tool = Tool.Tempo, match = match)
+        val hint = base.copy(match = MatchState())
+        var shown by mutableStateOf(hint)
+        setContent {
+            val density = Density(LocalDensity.current.density, fontScale)
+            CompositionLocalProvider(LocalDensity provides density) { MaterialTheme { SecondLine(shown) } }
+        }
+        fun height(state: TracksState): Dp {
+            shown = state
+            waitForIdle()
+            return onNodeWithTag("tracks_info").getBoundsInRoot().let { it.bottom - it.top }
+        }
+        val asHint = height(hint)
+        fun said(said: MatchSaid) = base.copy(match = match.copy(said = said))
+        val long = 5
+        val messages = listOf(
+            base,
+            base.copy(match = match.copy(found = mapOf(1 to found(100f), 2 to found(96f)), percent = 40)),
+            base.copy(match = match.copy(found = mapOf(1 to found(100f), 2 to noLines))),
+            base.copy(currentId = 1),
+            said(MatchSaid.NoBeat),
+            said(MatchSaid.NoBeatInReference(long)),
+            said(done(matched = listOf(2, 3, 4))),
+            said(done(matched = listOf(2, 3, 4, 6))),
+            said(done(matched = listOf(2), apart = 0.12f)),
+            said(done(noBeat = listOf(long))),
+            said(done(matched = listOf(2, 3, 4), apart = 0.3f, noBeat = listOf(long, 6), byHand = listOf(1, 3))),
+            said(done(matched = listOf(2), byHand = listOf(1, 3, 4, long, 6))),
+            said(done(noRoom = listOf(3))),
+            base.copy(currentId = long, match = match.copy(reference = 1, found = mapOf(long to noLines))),
+        )
+        for (state in messages) {
+            val high = height(state)
+            println("LINE $fontScale: $high for $asHint: ${written()} | ${readAloud()}")
+            assertEquals(written(), asHint.value, high.value, 0.5f)
+        }
+    }
+
+    @Test
+    fun everyMessageIsAsHighAsTheHint() = everyMessageIsAsHighAsTheHint(1f)
+
+    @Test
+    fun everyMessageIsAsHighAsTheHintWithLargeText() = everyMessageIsAsHighAsTheHint(1.5f)
+
+    // The longest form that fits: two names, one name, the count.
+
+    private fun DesktopComposeUiTest.formsAt(widths: List<Int>): List<String> {
+        val match = MatchState(reference = 1, said = done(matched = listOf(2, 3, 4, 5, 6, 1, 2), byHand = listOf(1, 3, 4, 5, 6, 2)))
+        val state = TracksState(tracks = lineTracks, currentId = 2, tool = Tool.Tempo, match = match)
+        var width by mutableStateOf(widths.first())
+        setContent { MaterialTheme { Box(Modifier.width(width.dp)) { SecondLine(state) } } }
+        return widths.map {
+            width = it
+            waitForIdle()
+            assertEquals("7 tracks matched. guitar, drums and 4 more were set by hand.", readAloud())
+            written()
+        }
+    }
+
+    @Test
+    fun aNarrowerLineNamesFewerTracks() = runDesktopComposeUiTest(1000, 640) {
+        val shown = formsAt((1000 downTo 120 step 4).toList()).toSet()
+        assertEquals(
+            setOf(
+                "7 tracks matched. guitar, drums and 4 more were set by hand.",
+                "7 tracks matched. guitar and 5 more were set by hand.",
+                "7 tracks matched. 6 were set by hand.",
+            ),
+            shown,
+        )
+    }
 
     // Large text: every control is reached, and Done is whole on the first line in portrait (AC51).
 

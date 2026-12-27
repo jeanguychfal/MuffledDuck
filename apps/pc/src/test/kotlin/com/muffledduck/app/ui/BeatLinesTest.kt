@@ -380,16 +380,16 @@ class BeatLinesTest {
         }
     }
 
-    /** A line of the sax 0.4 s after its start, and a finger 0.2 s before the start: nothing is held. */
+    /** A line of the sax 0.1 s after its start, and a finger 0.05 s before the start, within 16 dp of the line: nothing is held. */
     @Test
     fun aFingerBeforeTheTrackHoldsNoLine() = onTracks(match = false) { ui ->
         with(ui) {
-            beats.lines[recording(SAX).file] = BeatLines(LongArray(9) { (it * RATE) + 2 * RATE / 5L }, 60f)
+            beats.lines[recording(SAX).file] = BeatLines(LongArray(9) { (it * RATE) + RATE / 10L }, 60f)
             tracks.match()
             waitFor("matched") { state.match?.said != null }
             tracks.show(FrameRange(0, 8 * SECOND))
             waitForIdle()
-            drag(this, 2.3, 3.5)
+            drag(this, 2.45, 3.5)
             assertEquals(10_000, current.tempo)
         }
     }

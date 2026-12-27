@@ -151,7 +151,8 @@ internal fun sameTempo(bpm: Float, reference: Float): Boolean =
 /**
  * Those of [view], one in 2, 4, 8… where they would be less than [apart] ticks from one another. Of the current track,
  * the ones drawn are those nearest to the drawn ones of the reference, so that matched lines still make one line, also
- * after a cut or a copy. Before and after the reference, every so many from the last of these.
+ * after a cut or a copy. Before and after the reference, and over its silences,
+ * every so many from the last of these.
  */
 internal fun Beats.inView(view: FrameRange, apart: Long): DrawnBeats {
     val theirStep = theirs?.let { step(it.spacing, apart) } ?: 1
@@ -176,21 +177,33 @@ private fun TrackBeats.beside(theirs: TrackBeats, theirStep: Int, view: FrameRan
     val first = theirs.at(0)
     val last = theirs.at((theirs.size - 1) / theirStep * theirStep)
     val lines = ArrayList<Long>()
-    var index = (theirs.lowerBound(view.first - half) / theirStep) * theirStep
+    // From the line before the view to the one after it, which the view may lie between.
+    var index = maxOf(0, theirs.lowerBound(view.first - half) / theirStep - 1) * theirStep
     var firstTaken = -1
     var lastTaken = -1
-    while (index < theirs.size && theirs.at(index) - view.end <= early) {
+    var past = false
+    while (index < theirs.size && !past) {
         val at = theirs.at(index)
         val own = lowerBound(at - early)
         if (own < size && at(own) - at <= half && own != lastTaken) {
             if (firstTaken < 0) {
                 firstTaken = own
+            } else {
+                // Where the reference is silent, "every so many" goes on up to its next line.
+                var between = lastTaken + step
+                while (own - between >= step) {
+                    if (at(between) in view.first..view.end) {
+                        lines.add(at(between))
+                    }
+                    between += step
+                }
             }
             lastTaken = own
             if (at(own) in view.first..view.end) {
                 lines.add(at(own))
             }
         }
+        past = at - view.end > early
         index += theirStep
     }
     // Before and after the reference.

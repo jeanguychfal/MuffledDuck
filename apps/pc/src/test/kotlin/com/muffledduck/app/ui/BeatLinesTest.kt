@@ -177,6 +177,24 @@ class BeatLinesTest {
         assertEquals(listOf(175L, 375L, 575L, 775L), drawn.ours.map { (it * 100 + SECOND / 2) / SECOND })
     }
 
+    /** Over the silence between the copies of the reference, its own go on at the same distance. */
+    @Test
+    fun theThinnedLinesGoOnOverTheSilenceBetweenCopiesOfTheReference() {
+        // 4 beats in 2 s, then 5 copies of them, one every 8 s.
+        val repeat = Edit(EditKind.Repeat, FrameRange(0, 2L * RATE), 5, 8L * RATE)
+        val theirs = TrackBeats(track(edits = listOf(repeat)), LongArray(4) { it * RATE / 2L })
+        val long = Track(
+            2, Recording("l", File("l.wav"), 1, 45_000), RATE, 45L * RATE, 2_400, 1f, numFrames = 45L * RATE,
+        )
+        val beats = Beats(theirs, TrackBeats(long, LongArray(90) { it * RATE / 2L }), full = false)
+        fun seconds(from: Int, to: Int) = LongArray(to - from + 1) { (from + it) * SECOND }
+        assertArrayEquals(seconds(0, 25), beats.inView(FrameRange(0, 25 * SECOND), SECOND).ours)
+        // A view that is all in one silence, and one that ends or starts in one.
+        assertArrayEquals(seconds(11, 14), beats.inView(FrameRange(11 * SECOND, 14 * SECOND), SECOND).ours)
+        assertArrayEquals(seconds(9, 13), beats.inView(FrameRange(9 * SECOND, 13 * SECOND), SECOND).ours)
+        assertArrayEquals(seconds(13, 17), beats.inView(FrameRange(13 * SECOND, 17 * SECOND), SECOND).ours)
+    }
+
     /** Before and after the lines of the reference, its own go on at the same distance. */
     @Test
     fun theThinnedLinesGoOnBeforeAndAfterTheReference() {

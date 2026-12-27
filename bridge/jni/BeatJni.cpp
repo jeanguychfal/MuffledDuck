@@ -8,47 +8,29 @@
 //
 // The message of a failure can hold a path, so only the class of an exception is logged.
 
+#include "JniFinder.hpp"
 #include "JniSupport.hpp"
 
 #include "muffledduck/beat/Beats.hpp"
 #include "muffledduck/beat/Match.hpp"
 #include "muffledduck/bridge/RisesFinder.hpp"
-#include "muffledduck/io/WavFile.hpp"
 
 #include <jni.h>
 
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
-#include <memory>
-#include <new>
 #include <optional>
 #include <span>
 #include <stdexcept>
-#include <system_error>
 #include <vector>
 
 using muffledduck::bridge::logFailure;
 using muffledduck::bridge::RisesFinder;
-using muffledduck::bridge::jni::pathFromUtf8;
 namespace beat = muffledduck::beat;
-namespace io = muffledduck::io;
 namespace platform = muffledduck::bridge::jni;
 
 namespace {
-
-// As in NativeBeatEngine.kt.
-constexpr jint kDone = 1000;
-constexpr jint kFailed = -1;
-
-RisesFinder& finderFromHandle(jlong handle) {
-    return *reinterpret_cast<RisesFinder*>(handle);  // NOLINT(performance-no-int-to-ptr)
-}
-
-jint failedSearch(const char* errorClass) noexcept {
-    logFailure(platform::log(), "rises cannot be made", errorClass);
-    return kFailed;
-}
 
 /// Null: no memory, and Java has its exception.
 jdoubleArray doubles(JNIEnv* env, const std::vector<jdouble>& values) {
@@ -124,49 +106,19 @@ private:
 extern "C" {
 
 JNIEXPORT jlong JNICALL Java_com_muffledduck_app_tracks_NativeBeatEngine_nativeOpen(JNIEnv* env, jclass,
-                                                                                    jbyteArray path,
-                                                                                    jint sampleRate,
+                                                                                    jbyteArray path, jint sampleRate,
                                                                                     jlong recordedFrames) {
-    try {
-        if (sampleRate < 0 || recordedFrames < 0) {
-            throw std::invalid_argument("a negative number");
-        }
-        std::unique_ptr<RisesFinder> finder = std::make_unique<RisesFinder>(
-            pathFromUtf8(env, path), static_cast<std::uint32_t>(sampleRate),
-            static_cast<std::uint64_t>(recordedFrames));
-        return reinterpret_cast<jlong>(finder.release());
-    } catch (const std::invalid_argument&) {
-        logFailure(platform::log(), "rises refused", "std::invalid_argument");
-    } catch (const std::bad_alloc&) {
-        logFailure(platform::log(), "rises not opened", "std::bad_alloc");
-    } catch (const std::system_error&) {
-        logFailure(platform::log(), "rises not opened", "std::system_error");
-    } catch (...) {
-        logFailure(platform::log(), "rises not opened", "unknown exception");
-    }
-    return 0;
+    return platform::openFinder<RisesFinder>(env, path, sampleRate, recordedFrames, "rises refused",
+                                             "rises not opened");
 }
 
 JNIEXPORT jint JNICALL Java_com_muffledduck_app_tracks_NativeBeatEngine_nativeStep(JNIEnv*, jclass, jlong handle) {
-    try {
-        RisesFinder& finder = finderFromHandle(handle);
-        return finder.step() ? kDone : finder.permille();
-    } catch (const std::invalid_argument&) {
-        return failedSearch("std::invalid_argument");
-    } catch (const io::WavError&) {
-        return failedSearch("WavError");
-    } catch (const std::system_error&) {
-        return failedSearch("std::system_error");
-    } catch (const std::bad_alloc&) {
-        return failedSearch("std::bad_alloc");
-    } catch (...) {
-        return failedSearch("unknown exception");
-    }
+    return platform::stepFinder<RisesFinder>(handle, "rises cannot be made");
 }
 
 JNIEXPORT jfloatArray JNICALL Java_com_muffledduck_app_tracks_NativeBeatEngine_nativeRises(JNIEnv* env, jclass,
-                                                                                             jlong handle) {
-    const std::vector<float>& values = finderFromHandle(handle).values();
+                                                                                           jlong handle) {
+    const std::vector<float>& values = platform::finderFromHandle<RisesFinder>(handle).values();
     const jsize length = static_cast<jsize>(values.size());
     jfloatArray array = env->NewFloatArray(length);
     if (array != nullptr) {
@@ -176,11 +128,11 @@ JNIEXPORT jfloatArray JNICALL Java_com_muffledduck_app_tracks_NativeBeatEngine_n
 }
 
 JNIEXPORT void JNICALL Java_com_muffledduck_app_tracks_NativeBeatEngine_nativeClose(JNIEnv*, jclass, jlong handle) {
-    delete &finderFromHandle(handle);
+    platform::closeFinder<RisesFinder>(handle);
 }
 
 JNIEXPORT jdoubleArray JNICALL Java_com_muffledduck_app_tracks_NativeBeatEngine_nativeBeats(JNIEnv* env, jclass,
-                                                                                             jfloatArray rises) {
+                                                                                            jfloatArray rises) {
     return platform::orFallback("beats not found", jdoubleArray{nullptr}, [env, rises] {
         std::vector<float> values(static_cast<std::size_t>(env->GetArrayLength(rises)));
         env->GetFloatArrayRegion(rises, 0, static_cast<jsize>(values.size()), values.data());

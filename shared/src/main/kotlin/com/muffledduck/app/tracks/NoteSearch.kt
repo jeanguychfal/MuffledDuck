@@ -19,8 +19,8 @@ internal class NoteSearch(
     private val postToMain: (() -> Unit) -> Unit,
     private val log: (String) -> Unit,
 ) {
-    /** Counts the searches and the cancellations. */
-    @Volatile private var wish = 0
+    /** The searches and the cancellations. */
+    private val wish = Wish()
 
     /** A search has not given its outcome yet. Main thread. */
     private var running = false
@@ -29,28 +29,15 @@ internal class NoteSearch(
      * [onProgress] gets the percentage each time it changes, then [onDone] the map, or null if the search failed.
      */
     fun start(track: Track, onProgress: (percent: Int) -> Unit, onDone: (PitchMap?) -> Unit) {
-        val mine = ++wish
+        val mine = wish.renew()
         running = true
         val startedAtNanos = System.nanoTime()
         scope.launch(workDispatcher) {
-            if (mine != wish) {
-                return@launch
-            }
-            var cause = ""
-            val map = try {
-                find(mine, track, onProgress)
-            } catch (e: Throwable) {
-                // The notes cannot be given, with no memory left for one: the search fails, not the app.
-                // Only the class: a message can hold a path.
-                cause = " (${e.javaClass.simpleName})"
-                null
-            }
-            postToMain {
-                if (mine == wish) {
-                    running = false
-                    log(map?.let { found(it, startedAtNanos) } ?: "tracks: the notes cannot be searched$cause")
-                    onDone(map)
-                }
+            // A failure is also no memory left for a note: the search fails, not the app.
+            wish.outcome(mine, postToMain, { find(mine, track, onProgress) }) { map, cause ->
+                running = false
+                log(map?.let { found(it, startedAtNanos) } ?: "tracks: the notes cannot be searched$cause")
+                onDone(map)
             }
         }
     }
@@ -61,33 +48,15 @@ internal class NoteSearch(
             return
         }
         running = false
-        wish++
+        wish.renew()
         log("tracks: the search for notes is given up")
     }
 
     /** Worker thread. Null: failed, or given up. */
     private fun find(mine: Int, track: Track, onProgress: (Int) -> Unit): PitchMap? {
         val search = engine.open(track.recording.file, track.sampleRate, track.recordedFrames) ?: return null
-        try {
-            var percent = 0
-            while (mine == wish) {
-                val perMille = search.step() ?: return null
-                if (perMille >= 1000) {
-                    return search.result()
-                }
-                if (perMille / 10 != percent) {
-                    percent = perMille / 10
-                    val reached = percent
-                    postToMain {
-                        if (mine == wish) {
-                            onProgress(reached)
-                        }
-                    }
-                }
-            }
-            return null
-        } finally {
-            search.close()
+        return runSteps(search::step, search::result, search::close, { wish.stands(mine) }) { perMille ->
+            wish.post(mine, postToMain) { onProgress(perMille / 10) }
         }
     }
 

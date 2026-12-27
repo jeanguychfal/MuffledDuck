@@ -8,7 +8,8 @@ Status: plan v1 (real-time tuner and live spectrum) implemented. The plan and it
 ```
 Front ends  apps/cli (pitch, tuner, stretch, match)  ·  apps/desktop (ImGui)  ·  android/ and apps/pc (Compose + JNI)
                   │
-Bridge      bridge/  TunerHost · ToneRenderer · ClipRenderer · readTrack · SoundImport · MixWriter · PitchFinder,
+Bridge      bridge/  TunerHost · ToneRenderer · ClipRenderer · readTrack · SoundImport · MixWriter · PitchFinder ·
+                  │  RisesFinder · SplicePlanner,
                   │  behind the JNI of the two Compose apps
                   │ read results: TunerReading, SpectrumSnapshot · send commands
 Engine      engine/  AnalysisEngine (ring buffer, analysis thread, triple buffers) · TunerService
@@ -21,7 +22,8 @@ Analysis    profiles/  guitar · tenor sax (B♭): ranges, windows, transpositio
                        SpectrumAnalyzer · SignalGenerator      (pure: no I/O, no threads, no UI)
 
 Plugins     plugins/gain (future: plugins/<name>)  ── each implements core::IAudioProcessor
-Editing     edit/  editedSound (trim, cut, fades, repeat) · EditSession · peaks  (no file, no thread, no UI)
+Editing     edit/  editedSound (trim, cut, fades, repeat, volume) · EditSession · peaks · LoudnessMeter
+                                                                                 (no file, no thread, no UI)
 Mixing      mix/   MixSource (the sum) · ResampledSource (to a higher rate)     (no file, no thread, no UI)
 Autotune    tune/  PitchAnalysis (the notes of a sound) · TunedSource (moves them) (no file, no thread, no UI)
 Tempo       tempo/  TempoSource (slower or faster, same pitch, by splices)      (no file, no thread, no UI)
@@ -35,7 +37,7 @@ Core        core/  IAudioProcessor · ISampleSource · ProcessorChain · AudioBu
 Dependencies only point **down**. `dsp` and `core` depend on nothing but the C++ standard library;
 `profiles` depends on `dsp`; `engine` on `dsp`, `profiles` and the `audio` interfaces; `edit`, `mix` and `tempo` on
 `core` alone, and `tune` and `beat` on `core` and `dsp` (they read sound through `core::ISampleSource`, which `io::WavReader`
-behind `bridge::readTrack`, `bridge::MixWriter` and `bridge::PitchFinder` provides); `bridge` joins them for the apps (`SoundImport` reads an `io::ISoundStream` and writes
+behind `bridge::readTrack`, `bridge::MixWriter`, `bridge::PitchFinder` and `bridge::RisesFinder` provides); `bridge` joins them for the apps (`SoundImport` reads an `io::ISoundStream` and writes
 with `io::WavAppender`, as `MixWriter` does). No library knows about a front end. The engine does not know where audio comes from: the microphone on the
 desktop (miniaudio) and on Android (Oboe) are two small adapters behind `audio::IAudioSource`.
 
@@ -197,6 +199,10 @@ RecordController
     NoteRules           pure: from the notes found and the settings of a track, how far each note moves
     EditedTime · NoteBars  pure: what the edits left of a recording; the bars of its notes and the corrections by hand
     NoteSearch          finds the notes of a recording, one search at a time
+    RepeatTool · VolumeTool · TempoTool · MatchTool   the tools of the Tools menu, one open at a time
+    SoundFinder         pure: where the sounds of a track are, from the energies the engine gives
+    BeatSearch          finds the beats of the recordings for Match, through BeatEngine: JNI (BeatJni.cpp)
+    SpliceSearch        prepares the sounds at a tempo while the window is idle, so that play does not wait
     PitchEngine         NativePitchEngine: JNI (PitchJni.cpp)
     TrackPlayer         writes the preview and plays it, through the list's PlaybackController
     TrackEngine         NativeTrackEngine: JNI (TrackJni.cpp), a shape or a writing at a time
@@ -206,9 +212,13 @@ Native   readTrack ─┬─► edit::editedSound ─► io::WavReader
          MixWriter ─┘─► mix::MixSource ─► [mix::ResampledSource]
                     └─► io::WavAppender
          PitchFinder ─► tune::PitchAnalysis ─► io::WavReader
-         MixWriter puts tune::TunedSource between the file and the edits of a track that is tuned
+         RisesFinder ─► beat::Rises ─► io::WavReader
+         SplicePlanner works out the splices of a track with a tempo ahead of its writing
+         MixWriter puts tune::TunedSource between the file and the edits of a track that is tuned,
+         and tempo::TempoSource after the edits of a track with a tempo
 Screens  ui/edit/: EditTool is the Edit tab: EditHome (Browse..., the recordings), or the window.
-         ui/tracks/: TracksScreen (TrackLanes, Navigator, TrackWaveform or TrackNotes, TrackPanel, AutotunePanel),
+         ui/tracks/: TracksScreen (TrackLanes, Navigator, TrackWaveform or TrackNotes, TrackPanel, AutotunePanel,
+                     and the panels of the tools: RepeatPanel, VolumePanel, TempoPanel with MatchRow and BeatLines),
                      TrackPicker, TrackDialogs, KeyDialog
 ```
 
@@ -239,6 +249,18 @@ Reasons: [ADR 0013](adr/0013-autotune-sound.md) (the sound) and [ADR 0014](adr/0
   so there is no second kind of selection.
 - In a project the autotune is saved with its track (ADR 0015, "Autotune"), never the notes found: after **Open** or
   **Continue**, `TracksController` searches them again before the window is ready. After a save they follow the copies.
+
+### Repeat, Volume, Tempo and Match
+
+Reasons: [ADR 0016](adr/0016-sound-tools.md) (the tools), [0017](adr/0017-volume-of-sounds.md) (the volume of a sound),
+[0018](adr/0018-tempo-by-splices.md) (the tempo) and [0019](adr/0019-automatic-tempo.md) (Match).
+
+- **Repeat** and **Volume** are edits of the track, like a cut: ranges of its sound, copied or made louder or softer.
+- **Tempo** is a setting of the track, like its level. The splices that make it are planned once and kept in memory
+  (`SplicePlans`), so the preview, the export and the next change of another track do not work them out again.
+- **Match** finds the beats once for each recording, in C++, and gives plain values: a tempo and a start for each track.
+  From then on they are the same as those set by hand. A track set by hand is left alone by the next Match.
+- The lines of the beats (`BeatLines`) are drawn from the beats found; nothing of them is saved in a project.
 
 ### Threads
 

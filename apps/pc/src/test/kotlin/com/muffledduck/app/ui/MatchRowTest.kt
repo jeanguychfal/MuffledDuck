@@ -377,8 +377,8 @@ class MatchRowTest {
 
     /**
      * **Match** has found no beat in the first of [names]. Its forms are [forms], and lines of many widths write only
-     * these, with the first and the last among them. One in between may never be written: it is skipped where the font
-     * makes the next one no narrower, as "a very…" and "1 track" on Windows. [shortened]: at least one of them is.
+     * these: the whole name, then a shorter form. Which ones depends on the font: on Windows "a very…" is no wider than
+     * "1 track", so the count is never needed. [shortened]: a shortened name is among them; otherwise the count is.
      */
     private fun DesktopComposeUiTest.withoutABeatIn(vararg names: String, forms: List<String>, shortened: Boolean) {
         val tracks = names.mapIndexed { index, name ->
@@ -395,9 +395,12 @@ class MatchRowTest {
             assertEquals("No clear beat in ${names.first().shownWhole()}. Set the tempo by hand.", readAloud())
             written()
         }.toSet()
+        println("FORMS $shown")
         assertTrue("$shown", forms.containsAll(shown))
-        assertTrue("$shown", forms.first() in shown && forms.last() in shown)
-        assertEquals("$shown", shortened, shown.size > 2)
+        assertTrue("$shown", forms.first() in shown)
+        val shorter = shown - forms.first() - forms.last()
+        assertEquals("$shown", shortened, shorter.isNotEmpty())
+        assertTrue("$shown", shortened || forms.last() in shown)
     }
 
     private fun String.shownWhole() = if (length <= 20) this else take(19).trimEnd() + "…"

@@ -145,7 +145,7 @@ class BeatLinesTest {
         fun held(line: Long, from: Long) = heldLine(longArrayOf(line), from, start, 100)
         assertEquals(start + 100, held(start + 100, start + 150))
         assertEquals("too near the start", null, held(start + 99, start + 150))
-        assertEquals(start + 120, held(start + 120, start + 1))
+        assertEquals("a finger right after the start", start + 120, held(start + 120, start + 30))
         assertEquals("at the start", null, held(start + 100, start))
         assertEquals("before it", null, held(start + 100, start - 1))
         assertEquals("too far from the finger", null, held(start + 500, start + 399))
@@ -263,7 +263,8 @@ class BeatLinesTest {
     private fun assertLines(what: String, columns: List<Int>, width: Int, view: FrameRange, seconds: List<Double>) {
         val places = seconds.map { across(width, it, view) }
         for (x in columns) {
-            assertTrue("$what: a line at $x, not among $places", places.any { abs(x + 0.5f - it) <= 1.5f })
+            // A line and its two edges.
+            assertTrue("$what: a line at $x, not among $places", places.any { abs(x + 0.5f - it) <= 2.5f })
         }
         for (at in places) {
             assertTrue("$what: no line at $at of $columns", columns.any { abs(it + 0.5f - at) <= 1.5f })

@@ -166,6 +166,17 @@ class BeatLinesTest {
         assertArrayEquals(ticks(0.0, 4.0, 6.0, 8.0), drawn.ours)
     }
 
+    /** With beats counted between the others, every line of a right match is halfway: the same one is taken each time. */
+    @Test
+    fun theThinnedLinesHalfwayBetweenThoseOfTheReferenceStayEvenlySpaced() {
+        val theirs = TrackBeats(track(), LongArray(20) { it * RATE / 2L })
+        // One tick to each side of halfway.
+        val frames = LongArray(18) { it * RATE / 2L + if (it % 2 == 0) 1 else -1 }
+        val ours = TrackBeats(track(start = 3 * SECOND / 4), frames)
+        val drawn = Beats(theirs, ours, full = false).inView(FrameRange(0, 9 * SECOND), 2 * SECOND)
+        assertEquals(listOf(175L, 375L, 575L, 775L), drawn.ours.map { (it * 100 + SECOND / 2) / SECOND })
+    }
+
     /** Before and after the lines of the reference, its own go on at the same distance. */
     @Test
     fun theThinnedLinesGoOnBeforeAndAfterTheReference() {

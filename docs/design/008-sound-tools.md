@@ -276,6 +276,15 @@ Nothing is asked of the user, and **a wrong split does no harm: choosing a sound
 - They follow cuts, copies and the tempo. They are kept as long as the window is open, not in the project. After opening it again, **Match** finds them again.
 - **BPM** (beats a minute) is shown, not typed. It is the app's count: it may be half or double yours. Both tracks are given in the same count, that of the reference.
 
+**Decided by the PM on 2026-12-27**, after the review of the lines (task 27):
+
+- **In the list, the ends of the other tracks, 0:00 and the cursor come first:** a start sticks to a line only if none of these is within 8 dp. Lines count only if the track and the reference are at the same tempo within 0.1 BPM, or half or double: two grids that differ match nothing that is seen.
+- **A line is told from the waveform by its brightness**, in both themes: it has an edge on each side in the colour of the background. At least 3 to 1 between the line and its edge, and between the edge and the waveform.
+- **A drag in the list back to where it started** leaves the track where it was, with no step of **Undo**, as in the large view: where the finger went down, and between there and where the drag was recognized.
+- **A line right after the start of the track is not held:** only one at least 16 dp from the start, and none with the finger before the start. The waveform is then held, or nothing.
+- **Thinned lines stay matched after a cut or a copy:** those drawn of the current track are the ones beside the drawn ones of the reference. Before and
+  after it, and over its silences, every so many.
+
 #### When the app is not sure, it changes nothing
 
 A wrong match costs more than none. Each track is judged alone.

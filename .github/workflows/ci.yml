@@ -438,7 +438,7 @@ jobs:
         include:
           - { name: tracks screens, tests: tracks }
           - { name: other screens, tests: ui }
-          - { name: whole app, tests: app }
+          - { name: whole app and projects, tests: app }
           - { name: the rest, tests: others }
     steps:
       - uses: actions/checkout@v5
@@ -450,10 +450,13 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v5
 
-      - name: Install a virtual screen and Ninja
+      - name: A virtual screen and Ninja
         run: |
-          sudo apt-get update -q >/dev/null
-          sudo apt-get install -y -q ninja-build xvfb >/dev/null
+          # Only if the machine does not have them: the servers of Ubuntu can take minutes.
+          if ! command -v ninja || ! command -v xvfb-run; then
+            sudo apt-get update -q >/dev/null
+            sudo apt-get install -y -q ninja-build xvfb >/dev/null
+          fi
 
       # docs/adr/0007, "Native library": the tests load it, so it comes first.
       - name: Build the native library
@@ -517,6 +520,16 @@ jobs:
       - name: Build, package, and at night the tests
         shell: bash
         run: ./android/gradlew --no-daemon -p apps/pc ${{ env.TESTS == 'true' && 'build' || '' }} createDistributable
+
+      # When Java itself falls, the reason is only in this file.
+      - name: Print the crash reports of Java
+        if: failure()
+        shell: bash
+        run: |
+          for f in apps/pc/hs_err_pid*.log; do
+            [ -f "$f" ] || continue
+            echo "=== $f"; head -n 250 "$f"
+          done
 
       # docs/adr/0007, "Tests": size, test tone, a take, a second copy, closing, restart, on the packaged app.
       # The time between frames is printed only (ADR 0006, "Result").

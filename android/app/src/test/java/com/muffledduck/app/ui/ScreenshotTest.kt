@@ -670,9 +670,11 @@ class ScreenshotTest {
     /** Where the recordings are read and searched: at once for the Tempo pictures, so that Match is done when asked. */
     private var work: CoroutineDispatcher = Dispatchers.IO
 
+    private var trackTheme = ThemeMode.Dark
+
     /** Like the fake, but with shapes that look like takes: notes that die away, each sound at its own pace. */
     private fun tracksApp(names: List<String> = tracksNames): Pair<TestApp, RecordController> {
-        val app = TestApp(Settings(theme = ThemeMode.Dark))
+        val app = TestApp(Settings(theme = trackTheme))
         names.forEachIndexed { age, name ->
             val file = File(app.folder, "$name.wav")
             FakeRecorderEngine.writeWav(file, 10_000)
@@ -932,6 +934,25 @@ class ScreenshotTest {
     private fun tracksMatchNoBeat(size: String) =
         captureMatch("tracks_match_no_beat_$size", said = { beats.noBeat.add(it) }) { it.tracks.match() }
 
+    /**
+     * Zoomed in on 6 s: the beat lines of both tracks, far enough apart to be held (AC49). The sax starts seven beats of
+     * the guitar after it: matched, the two halves make one line.
+     */
+    private fun tracksMatchLines(size: String) = captureMatch("tracks_match_lines_$size") {
+        it.tracks.moveTo(it.tracks.state.value.tracks[1].id, (7 * 60 / 100.4 * TICKS_PER_SECOND).toLong())
+        it.tracks.match()
+        it.tracks.show(FrameRange(9L * TICKS_PER_SECOND, 15L * TICKS_PER_SECOND))
+    }
+
+    @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
+    fun tracksMatchLinesLightSmallPortrait() {
+        trackTheme = ThemeMode.Light
+        tracksMatchLines("light_small_portrait")
+    }
+    @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
+    fun tracksMatchLinesSmallPortrait() = tracksMatchLines("small_portrait")
+    @Test @Config(qualifiers = RecordToolTest.SMALL_LANDSCAPE)
+    fun tracksMatchLinesSmallLandscape() = tracksMatchLines("small_landscape")
     @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
     fun tracksMatchBeforeSmallPortrait() = tracksMatchBefore("small_portrait")
     @Test @Config(qualifiers = RecordToolTest.SMALL_LANDSCAPE)

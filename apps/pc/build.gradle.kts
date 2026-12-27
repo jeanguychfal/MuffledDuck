@@ -58,10 +58,10 @@ tasks.withType<Test>().configureEach {
 }
 
 // CI shares the tests between four machines: -Pmd.tests=tracks for the screens of the tracks window, -Pmd.tests=ui for the
-// other screens, -Pmd.tests=app for the whole app, -Pmd.tests=others for the rest. Without it, all.
+// other screens, -Pmd.tests=app for the whole app and the projects, -Pmd.tests=others for the rest. Without it, all.
 val screenTests = "**/ui/**"
 val tracksScreenTests = "**/ui/Track*"
-val wholeAppTests = "**/pc/**"
+val wholeAppTests = listOf("**/pc/**", "**/projects/**")
 when (val tests = providers.gradleProperty("md.tests").orNull) {
     null -> Unit
     "tracks" -> tasks.withType<Test>().configureEach { include(tracksScreenTests) }
@@ -70,7 +70,7 @@ when (val tests = providers.gradleProperty("md.tests").orNull) {
         exclude(tracksScreenTests)
     }
     "app" -> tasks.withType<Test>().configureEach { include(wholeAppTests) }
-    "others" -> tasks.withType<Test>().configureEach { exclude(screenTests, wholeAppTests) }
+    "others" -> tasks.withType<Test>().configureEach { exclude(listOf(screenTests) + wholeAppTests) }
     else -> throw GradleException("md.tests is tracks, ui, app or others, not $tests")
 }
 

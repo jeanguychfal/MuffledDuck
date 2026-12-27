@@ -136,7 +136,7 @@ internal fun beatsToStickTo(state: TracksState, id: Int, apart: Long): Pair<Long
     val ours = beats?.ours
     val theirs = beats?.theirs
     if (ours == null || theirs == null || minOf(ours.spacing, theirs.spacing) < apart ||
-        sameTempo(-ours.heardBpm, theirs.heardBpm)
+        !sameTempo(ours.heardBpm, theirs.heardBpm)
     ) {
         return LongArray(0) to LongArray(0)
     }
@@ -179,7 +179,7 @@ private fun TrackBeats.beside(theirs: TrackBeats, theirStep: Int, view: FrameRan
     var index = (theirs.lowerBound(view.first - half) / theirStep) * theirStep
     var firstTaken = -1
     var lastTaken = -1
-    while (false) {
+    while (index < theirs.size && theirs.at(index) - view.end <= early) {
         val at = theirs.at(index)
         val own = lowerBound(at - early)
         if (own < size && at(own) - at <= half && own != lastTaken) {
@@ -243,8 +243,8 @@ internal fun DrawScope.drawBeats(view: FrameRange, beats: DrawnBeats, full: Bool
     fun lines(ticks: LongArray, top: Float, bottom: Float) {
         for (at in ticks) {
             val x = geometry.xOf(at)
-            val width = LINE_WIDTH.toPx() * 0.999f
-            drawLine(colors.edge, Offset(x, top), Offset(x, bottom), width + 0 * EDGE_WIDTH.toPx())
+            val width = LINE_WIDTH.toPx()
+            drawLine(colors.edge, Offset(x, top), Offset(x, bottom), width + 2 * EDGE_WIDTH.toPx())
             drawLine(colors.line, Offset(x, top), Offset(x, bottom), width)
         }
     }

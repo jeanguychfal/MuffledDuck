@@ -42,6 +42,7 @@ import com.muffledduck.app.ui.tracks.sameTempo
 import java.io.File
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlin.random.Random
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -175,6 +176,96 @@ class BeatLinesTest {
         val ours = TrackBeats(track(start = 3 * SECOND / 4), frames)
         val drawn = Beats(theirs, ours, full = false).inView(FrameRange(0, 9 * SECOND), 2 * SECOND)
         assertEquals(listOf(175L, 375L, 575L, 775L), drawn.ours.map { (it * 100 + SECOND / 2) / SECOND })
+    }
+
+    /** Over the silence between the copies of the reference, its own go on at the same distance. */
+    @Test
+    fun theThinnedLinesGoOnOverTheSilenceBetweenCopiesOfTheReference() {
+        // 4 beats in 2 s, then 5 copies of them, one every 8 s.
+        val repeat = Edit(EditKind.Repeat, FrameRange(0, 2L * RATE), 5, 8L * RATE)
+        val theirs = TrackBeats(track(edits = listOf(repeat)), LongArray(4) { it * RATE / 2L })
+        val long = Track(
+            2, Recording("l", File("l.wav"), 1, 45_000), RATE, 45L * RATE, 2_400, 1f, numFrames = 45L * RATE,
+        )
+        val beats = Beats(theirs, TrackBeats(long, LongArray(90) { it * RATE / 2L }), full = false)
+        fun seconds(from: Int, to: Int) = LongArray(to - from + 1) { (from + it) * SECOND }
+        assertArrayEquals(seconds(0, 25), beats.inView(FrameRange(0, 25 * SECOND), SECOND).ours)
+        // A view that is all in one silence, and one that ends or starts in one.
+        assertArrayEquals(seconds(11, 14), beats.inView(FrameRange(11 * SECOND, 14 * SECOND), SECOND).ours)
+        assertArrayEquals(seconds(9, 13), beats.inView(FrameRange(9 * SECOND, 13 * SECOND), SECOND).ours)
+        assertArrayEquals(seconds(13, 17), beats.inView(FrameRange(13 * SECOND, 17 * SECOND), SECOND).ours)
+    }
+
+    /** A track that starts or ends in a silence of the reference, or lies in it (PM, task 008-27). */
+    @Test
+    fun theThinnedLinesReachTheStartAndTheEndOfATrackInASilenceOfTheReference() {
+        val repeat = Edit(EditKind.Repeat, FrameRange(0, 2L * RATE), 5, 8L * RATE)
+        val theirs = TrackBeats(track(edits = listOf(repeat)), LongArray(4) { it * RATE / 2L })
+        fun drawn(start: Long, lines: Int): LongArray {
+            val ours = TrackBeats(track(start = start), LongArray(lines) { it * RATE / 2L })
+            return Beats(theirs, ours, full = false).inView(FrameRange(0, 25 * SECOND), SECOND).ours
+        }
+        // From 10 s to 19.5 s.
+        assertArrayEquals(LongArray(10) { (10 + it) * SECOND }, drawn(10 * SECOND, 20))
+        // From 8 s to 13.5 s.
+        assertArrayEquals(LongArray(6) { (8 + it) * SECOND }, drawn(8 * SECOND, 12))
+        // From 10 s to 14 s: no line of the reference is beside one of its.
+        assertArrayEquals(LongArray(5) { (10 + it) * SECOND }, drawn(10 * SECOND, 9))
+    }
+
+    /**
+     * Whatever the two tracks are: no stretch of the current one in view has as many as two steps of lines with none
+     * drawn, a drawn line of the reference keeps the one beside it, and no line moves when the view does.
+     */
+    @Test
+    fun theThinnedLinesLeaveNoStretchOfAnyTrackWithoutOne() {
+        val random = Random(27)
+        repeat(2_000) { run ->
+            val theirs = randomBeats(random)
+            val ours = randomBeats(random)
+            val apart = SECOND * (1 + random.nextInt(3))
+            var step = 1
+            while (ours.spacing < apart && ours.spacing * step < apart) {
+                step *= 2
+            }
+            val beats = Beats(theirs, ours, full = false)
+            val all = ours.all()
+            val whole = beats.inView(FrameRange(0, 200 * SECOND), apart)
+            val from = random.nextLong(60 * SECOND)
+            val view = FrameRange(from, from + 1 + random.nextLong(30 * SECOND))
+            val drawn = beats.inView(view, apart)
+            val inView = { at: Long -> at >= view.first && at <= view.end }
+            assertArrayEquals("$run", whole.ours.filter(inView).toLongArray(), drawn.ours)
+            // With the lines just outside of the view standing in for those at its edges.
+            val seen = all.indices.filter { inView(all[it]) }
+            if (seen.isNotEmpty()) {
+                val indices = drawn.ours.map { all.indexOfFirst { at -> at == it } }
+                val marks = listOf(seen.first() - 1) + indices + (seen.last() + 1)
+                assertTrue("$run $marks", marks.zipWithNext().all { (a, b) -> b > a && b - a <= 2 * step })
+            }
+            for (line in drawn.theirs) {
+                val early = ours.spacing / 2 + ours.spacing / 16
+                val beside = all.firstOrNull { it >= line - early } ?: continue
+                if (beside - line <= ours.spacing / 2 && inView(beside)) {
+                    assertTrue("$run $line", beside in drawn.ours)
+                }
+            }
+        }
+    }
+
+    /** Lines at an even beat, in a track with any start, length, offset of its first line and copies with silences. */
+    private fun randomBeats(random: Random): TrackBeats {
+        val beat = longArrayOf(12_000, 17_760, 24_000, 48_000)[random.nextInt(4)]
+        val part = RATE * (1L + random.nextInt(6))
+        val edits = if (random.nextBoolean()) {
+            listOf(Edit(EditKind.Repeat, FrameRange(0, part), 1 + random.nextInt(4), part + random.nextInt(8) * RATE))
+        } else {
+            emptyList()
+        }
+        val first = random.nextLong(beat)
+        val end = RATE * 10L - random.nextInt(8) * RATE
+        val frames = LongArray(((end - first) / beat).toInt().coerceAtLeast(2)) { first + it * beat }
+        return TrackBeats(track(start = random.nextLong(20 * SECOND), edits = edits), frames)
     }
 
     /** Before and after the lines of the reference, its own go on at the same distance. */

@@ -151,7 +151,8 @@ internal fun sameTempo(bpm: Float, reference: Float): Boolean =
 /**
  * Those of [view], one in 2, 4, 8… where they would be less than [apart] ticks from one another. Of the current track,
  * the ones drawn are those nearest to the drawn ones of the reference, so that matched lines still make one line, also
- * after a cut or a copy. Before and after the reference, every so many from the last of these.
+ * after a cut or a copy. Where the reference has no line, before it, after it or in its silences, every so many from
+ * the ones beside it.
  */
 internal fun Beats.inView(view: FrameRange, apart: Long): DrawnBeats {
     val theirStep = theirs?.let { step(it.spacing, apart) } ?: 1
@@ -173,34 +174,50 @@ private fun TrackBeats.beside(theirs: TrackBeats, theirStep: Int, view: FrameRan
     // beats counted between the others, the earlier one is taken each time, rounding or not.
     val half = spacing / 2
     val early = half + spacing / 16
-    val first = theirs.at(0)
-    val last = theirs.at((theirs.size - 1) / theirStep * theirStep)
-    val lines = ArrayList<Long>()
-    var index = (theirs.lowerBound(view.first - half) / theirStep) * theirStep
-    var firstTaken = -1
-    var lastTaken = -1
-    while (index < theirs.size && theirs.at(index) - view.end <= early) {
+    // The line that is one beat with the one of the reference at [index]; -1: none.
+    fun takenBy(index: Int): Int {
         val at = theirs.at(index)
         val own = lowerBound(at - early)
-        if (own < size && at(own) - at <= half && own != lastTaken) {
-            if (firstTaken < 0) {
-                firstTaken = own
+        return if (own < size && at(own) - at <= half) own else -1
+    }
+    // Back to the last line taken before the view, which what is drawn at its start is counted from.
+    var index = theirs.lowerBound(view.first - half) / theirStep * theirStep
+    while (index > 0) {
+        index -= theirStep
+        val own = takenBy(index)
+        if ((own >= 0 && at(own) < view.first) || theirs.at(index) < at(0) - half) {
+            break
+        }
+    }
+    // Every line taken, and "every so many" from each: back to the start from the first one, on up to the next one,
+    // and on to the end from the last one.
+    val lines = ArrayList<Long>()
+    fun draw(own: Int) {
+        if (at(own) in view.first..view.end) {
+            lines.add(at(own))
+        }
+    }
+    var last = -1
+    while (index < theirs.size && theirs.at(index) - at(size - 1) <= early) {
+        val own = takenBy(index)
+        if (own >= 0 && own != last) {
+            val before = if (last < 0) own % step until own step step else last + step..own - step step step
+            for (between in before) {
+                draw(between)
             }
-            lastTaken = own
-            if (at(own) in view.first..view.end) {
-                lines.add(at(own))
+            draw(own)
+            last = own
+            if (at(own) > view.end) {
+                break
             }
         }
         index += theirStep
     }
-    // Before and after the reference.
-    if (first - early > view.first) {
-        val to = minOf(view.end, first - early - 1)
-        lines.addAll(0, drawn(FrameRange(view.first, to), step, if (firstTaken < 0) nearest(first) else firstTaken).asList())
+    if (last < 0) {
+        return drawn(view, step, 0)
     }
-    if (view.end - half > last) {
-        val from = maxOf(view.first, last + half + 1)
-        drawn(FrameRange(from, view.end), step, if (lastTaken < 0) nearest(last) else lastTaken).forEach { lines.add(it) }
+    for (after in last + step until size step step) {
+        draw(after)
     }
     return lines.toLongArray()
 }

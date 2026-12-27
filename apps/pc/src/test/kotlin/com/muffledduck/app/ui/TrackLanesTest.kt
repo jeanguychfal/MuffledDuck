@@ -157,7 +157,11 @@ class TrackLanesTest {
         onNodeWithTag(lane(0)).performTouchInput { moveTo(Offset(490f, 30f)) }
         waitForIdle()
         assertEquals(90 - slop.toLong(), dragged.last())
-        // Back to where it went down: the track is where it was (PM, task 008-27).
+        // Between there and where the drag was recognized, the track is where it was.
+        onNodeWithTag(lane(0)).performTouchInput { moveTo(Offset(500f + slop / 2, 30f)) }
+        waitForIdle()
+        assertEquals(100L, dragged.last())
+        // Back to where it went down: the same (PM, task 008-27).
         onNodeWithTag(lane(0)).performTouchInput {
             moveTo(Offset(500f, 30f))
             up()

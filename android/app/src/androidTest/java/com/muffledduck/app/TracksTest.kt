@@ -8,6 +8,8 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.TouchInjectionScope
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasTextExactly
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performSemanticsAction
@@ -218,6 +220,14 @@ class TracksTest {
     /** False too while the screen is being recreated. */
     private fun exists(tag: String): Boolean =
         compose.onAllNodesWithTag(tag).fetchSemanticsNodes(atLeastOneRootRequired = false).isNotEmpty()
+
+    /** Waits for the line under the top bar to say [text]: the screen can be a frame behind the state. */
+    private fun secondLine(text: String) {
+        val says = hasTestTag("tracks_info") and hasTextExactly(text)
+        waitUntil("the second line says \"$text\"") {
+            compose.onAllNodes(says).fetchSemanticsNodes(atLeastOneRootRequired = false).isNotEmpty()
+        }
+    }
 
     private fun tap(tag: String, what: String, done: () -> Boolean) {
         compose.tapOn(tag)
@@ -793,7 +803,7 @@ class TracksTest {
                 record.state.value.phase == TakePhase.Recording && record.state.value.elapsedSeconds >= 1
             }
             waitUntil("the strip of the take") { exists("record_strip") }
-            compose.onNodeWithTag("tracks_info").assertTextEquals("Stop recording to edit.")
+            secondLine("Stop recording to edit.")
             assertEquals(before.copy(blocked = true), state())
             tap("record_strip_stop", "the take saved") { record.state.value.phase == TakePhase.Idle }
 
@@ -1240,7 +1250,7 @@ class TracksTest {
                 assertEquals("without a beat", three, matched[2])
                 assertEquals(BEAT, FASTER_BEAT * 10_000 / matched[1].tempo, 0.000_6)
                 assertTrue("not moved", two.start != matched[1].start)
-                compose.onNodeWithTag("tracks_info").assertTextEquals("two matched. No clear beat in three.")
+                secondLine("two matched. No clear beat in three.")
 
                 // In the written files, each beat and half beat of the track is on one of the reference.
                 heardAndExported()
@@ -1258,8 +1268,7 @@ class TracksTest {
                 waitUntil("the first track chosen") { state().currentId == one.id }
                 tapMatch()
                 assertEquals("the corrected track is left alone", corrected, state().tracks)
-                compose.onNodeWithTag("tracks_info")
-                    .assertTextEquals("No clear beat in three. two was set by hand.")
+                secondLine("No clear beat in three. two was set by hand.")
 
                 onMain { tracks.save() }
                 waitUntil("the dialog of the name") { state().naming != null }

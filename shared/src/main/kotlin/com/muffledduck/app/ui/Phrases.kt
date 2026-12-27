@@ -412,6 +412,14 @@ object Phrases {
     val matchByHandSeveral = Phrase("%1\$s were set by hand.")
     val matchAndMore = Phrase("%1\$s and %2\$d more")
 
+    // Where a narrow line has no room for names.
+    val matchDoneOne = Phrase("1 track matched.")
+    val matchByHandOne = Phrase("1 was set by hand.")
+    val matchByHandCount = Phrase("%1\$d were set by hand.")
+    val matchNoBeatInOne = Phrase("No clear beat in 1 track.")
+    val matchNoBeatInCount = Phrase("No clear beat in %1\$d tracks.")
+    val matchSetByHand = Phrase("Set the tempo by hand.")
+
     /** In a line that says more than this. */
     val matchNoBeatAmong = Phrase("No clear beat in %1\$s.")
 

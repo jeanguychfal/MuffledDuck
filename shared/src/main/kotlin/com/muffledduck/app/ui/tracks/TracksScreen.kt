@@ -481,6 +481,8 @@ internal fun SecondLine(state: TracksState, chosen: ChosenNotes? = null, dragged
     val beats = state.match?.percent
     val clarity = state.clarity.takeIf { state.tool == Tool.Autotune }
     var color = MaterialTheme.colorScheme.onSurface
+    // What Match says, the longest form first: only where it is its turn to speak.
+    var forms = emptyList<String>()
     val text = if (state.blocked) {
         phrase(Phrases.stopToEdit)
     } else if (state.opening) {
@@ -529,7 +531,8 @@ internal fun SecondLine(state: TracksState, chosen: ChosenNotes? = null, dragged
     } else if (volume != null) {
         volumeText(state, volume)
     } else if (state.tool == Tool.Tempo && track != null) {
-        matchText(state, track) ?: tempoText(track)
+        forms = matchForms(state, track)
+        forms.firstOrNull() ?: tempoText(track)
     } else if (repeat != null && track != null) {
         repeatText(track, repeat)
     } else if (selection != null && track != null) {
@@ -553,17 +556,12 @@ internal fun SecondLine(state: TracksState, chosen: ChosenNotes? = null, dragged
         phrase(ofAutotune ?: if (state.tracks.size > 1) Phrases.tracksHintSeveral else Phrases.tracksHintOne)
     }
     // With the Tempo tool, it is what a change of the tempo does: it is read aloud.
-    val told = if (state.tool == Tool.Tempo) {
-        Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+    if (state.tool == Tool.Tempo) {
+        val told = Modifier.testTag("tracks_info").semantics { liveRegion = LiveRegionMode.Polite }
+        TempoLine(text, forms, color, secondLineStyle(), Modifier.secondLine(), told)
     } else {
-        Modifier
+        Text(text, modifier = Modifier.secondLine().testTag("tracks_info"), style = secondLineStyle(), color = color)
     }
-    Text(
-        text,
-        modifier = Modifier.secondLine().testTag("tracks_info").then(told),
-        style = secondLineStyle(),
-        color = color,
-    )
 }
 
 /** How many copies there are and how much longer they make the track, or that there is no room for one. */

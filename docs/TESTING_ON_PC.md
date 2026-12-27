@@ -275,6 +275,10 @@ tracks stay together is judged here, by ear. Do them on each, in this order, wit
       "sax" in the list by that much, and listen again.
 - [ ] Correct by hand as needed: drag the large view, **−**, **+**, the slider or the number. **Undo** once: the value
       that **Match** set is back. **Undo** again: the tempo and the place of before. Tap **Match** again.
+- [ ] **By a line.** Tap the number and type a tempo 3% under the one that **Match** set. Zoom in until the lines are
+      far apart. In the large view, drag a late line of "sax" (lower half) onto the line of "guitar" that it was on
+      (upper half): it sticks there, and the tempo is again about that of **Match**. **▶**: the two stay together.
+      **Undo** once: the typed tempo is back. **Undo** again: that of **Match**.
 - [ ] Tap **+** once, then tap "guitar" and tap **Match**: the line says "sax was set by hand." and "sax" does not
       change. Tap "sax" and **Match**: it is matched again.
 - [ ] **Done**, **⋮**, **Export…**: the new recording sounds as **▶** did. **Save** the tracks as a project, close the

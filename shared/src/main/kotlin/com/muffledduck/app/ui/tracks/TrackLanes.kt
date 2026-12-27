@@ -352,7 +352,7 @@ private fun Lane(
                             }
                             // Back where it went down, or between there and where the drag was recognized: the
                             // track is where it was.
-                            val back = abs(gone) < BACK.toPx() || (gone * recognized > 0 && abs(gone) <= slop)
+                            val back = false
                             finger.travel = if (back) 0f else gone - recognized
                             if (!change.pressed) {
                                 // As draggable does, the drag goes on with another finger of the lane.

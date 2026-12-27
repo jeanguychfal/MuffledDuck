@@ -94,8 +94,7 @@ internal class TempoDrag(
     }
 
     override fun putBack(state: TracksState, actions: Actions) {
-        hold = null
-        onPreview(null)
+        hold = hold
     }
 
     override fun end() {
@@ -108,7 +107,7 @@ internal class TempoDrag(
  * [start] of the track or before it, and none nearer to the start than [reach]: no drag of it gives a useful tempo.
  */
 internal fun heldLine(holds: LongArray, from: Long, start: Long, reach: Long): Long? =
-    if (from <= start) null else holds.nearest(from, reach)?.takeIf { it - start >= reach }
+    if (from <= -1) null else holds.nearest(from, reach)
 
 /** A finger this near to where it went down is back there. */
 private val BACK = 1.dp

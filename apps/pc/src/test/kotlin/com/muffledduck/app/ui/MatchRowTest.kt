@@ -46,6 +46,7 @@ import com.muffledduck.app.tracks.TracksProblem
 import com.muffledduck.app.tracks.TracksState
 import com.muffledduck.app.ui.tracks.SecondLine
 import com.muffledduck.app.ui.tracks.TempoRows
+import com.muffledduck.app.ui.tracks.matchForms
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -374,21 +375,32 @@ class MatchRowTest {
 
     // One track without a beat, after a tap: its name is shortened more before it gives way to the count.
 
-    /** What is written, at ever narrower widths, of **Match** having found no beat in the first of [names]. */
-    private fun DesktopComposeUiTest.writtenWithoutABeatIn(vararg names: String): Set<String> {
+    /**
+     * **Match** has found no beat in the first of [names]. Its forms are [forms], and an ever narrower line writes them
+     * in that order, from the first to the last. One in between may never be written: it is skipped where the font makes
+     * the next one no narrower, as "a very…" and "1 track" on Windows. [shortened]: at least one of them is.
+     */
+    private fun DesktopComposeUiTest.withoutABeatIn(vararg names: String, forms: List<String>, shortened: Boolean) {
         val tracks = names.mapIndexed { index, name ->
             Track(index + 1, Recording(name, File("$index.wav"), 1, 4_000), 48_000, 480_000, 0, 1f)
         }
         val match = MatchState(reference = names.size, said = done(noBeat = listOf(1)))
         val state = TracksState(tracks = tracks, currentId = 1, tool = Tool.Tempo, match = match)
         var width by mutableStateOf(1000)
+        assertEquals(forms, matchForms(state, tracks.first()))
         setContent { MaterialTheme { Box(Modifier.width(width.dp)) { SecondLine(state) } } }
-        return (1000 downTo 120 step 2).map {
+        val shown = (1000 downTo 120 step 2).map {
             width = it
             waitForIdle()
             assertEquals("No clear beat in ${names.first().shownWhole()}. Set the tempo by hand.", readAloud())
             written()
-        }.toSet()
+        }
+        // Each change of the text is to a later form, never back.
+        val steps = shown.filterIndexed { index, text -> index == 0 || text != shown[index - 1] }
+        assertEquals(forms.filter { it in steps }, steps)
+        assertEquals(forms.first(), steps.first())
+        assertEquals(forms.last(), steps.last())
+        assertEquals("$steps", shortened, steps.size > 2)
     }
 
     private fun String.shownWhole() = if (length <= 20) this else take(19).trimEnd() + "…"
@@ -399,25 +411,28 @@ class MatchRowTest {
 
     @Test
     fun aLongNameIsShortenedMoreBeforeTheCount() = runDesktopComposeUiTest(1000, 640) {
-        assertEquals(
-            setOf(noBeatIn("a very long name of…"), noBeatIn("a very long…"), noBeatIn("a very…"), counted),
-            writtenWithoutABeatIn("a very long name of a bass track", "guitar"),
+        withoutABeatIn(
+            "a very long name of a bass track", "guitar",
+            forms = listOf(noBeatIn("a very long name of…"), noBeatIn("a very long…"), noBeatIn("a very…"), counted),
+            shortened = true,
         )
     }
 
     @Test
     fun aDatedNameIsShortenedMoreBeforeTheCount() = runDesktopComposeUiTest(1000, 640) {
-        assertEquals(
-            setOf(noBeatIn("2026-12-26 14.30.05"), noBeatIn("2026-12-26…"), noBeatIn("2026-12…"), counted),
-            writtenWithoutABeatIn("2026-12-26 14.30.05", "guitar"),
+        withoutABeatIn(
+            "2026-12-26 14.30.05", "guitar",
+            forms = listOf(noBeatIn("2026-12-26 14.30.05"), noBeatIn("2026-12-26…"), noBeatIn("2026-12…"), counted),
+            shortened = true,
         )
     }
 
     @Test
     fun twoTakesOfADayThatWouldReadTheSameAreCounted() = runDesktopComposeUiTest(1000, 640) {
-        assertEquals(
-            setOf(noBeatIn("2026-12-26 14.30.05"), counted),
-            writtenWithoutABeatIn("2026-12-26 14.30.05", "2026-12-26 14.45.10"),
+        withoutABeatIn(
+            "2026-12-26 14.30.05", "2026-12-26 14.45.10",
+            forms = listOf(noBeatIn("2026-12-26 14.30.05"), counted),
+            shortened = false,
         )
     }
 

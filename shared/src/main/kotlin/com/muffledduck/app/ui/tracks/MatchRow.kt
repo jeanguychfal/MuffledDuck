@@ -53,6 +53,12 @@ private const val NAMED_MOST = 3
 /** Of the tracks left as they were, at most so many are named. */
 private const val MOST_LEFT_OUT = 2
 
+/**
+ * The forms of what a tap did, longest first: how many names of each kind at most, and how long the name of a kind of one
+ * track is. Counts alone last.
+ */
+private val DONE_FORMS = listOf(MOST_LEFT_OUT to NAME_MOST) + NAME_LENGTHS.map { 1 to it } + (0 to NAME_MOST)
+
 /** **Match**: one tap, and no question. */
 @Composable
 internal fun MatchButton(tracks: TracksController, state: TracksState) {
@@ -183,7 +189,7 @@ internal fun matchForms(state: TracksState, track: Track): List<String> {
         is MatchSaid.NoBeatInReference -> NAME_LENGTHS.mapNotNull { most ->
             state.named(last.id, most)?.let { phrase(Phrases.matchNoBeatInReference, it) }
         }
-        is MatchSaid.Done -> (MOST_LEFT_OUT downTo 0).mapNotNull { doneText(state, last, it) }
+        is MatchSaid.Done -> DONE_FORMS.mapNotNull { (names, most) -> doneText(state, last, names, most) }
     }
     return forms.ifEmpty { NAME_LENGTHS.mapNotNull { beatsText(state, track, it) } }.distinct()
 }
@@ -213,7 +219,10 @@ private fun beatsText(state: TracksState, track: Track, most: Int): String? {
  * The tracks matched and those left as they were, with [names] of each kind at most; 0: counts alone. Null: nothing to
  * add to the beats of the current track, as when it alone was matched.
  */
-private fun doneText(state: TracksState, done: MatchSaid.Done, names: Int): String? {
+private fun doneText(state: TracksState, done: MatchSaid.Done, names: Int, most: Int): String? {
+    // The names of a kind; that of a kind of one track is [most] letters long at most.
+    fun named(ids: List<Int>, atMost: Int): String =
+        ids.singleOrNull()?.let { state.named(it, most) } ?: state.named(ids, atMost)
     val others = done.noBeat.isNotEmpty() || done.byHand.isNotEmpty() || done.noRoom.isNotEmpty()
     val sentences = mutableListOf<String>()
     val matched = done.matched.size
@@ -225,7 +234,7 @@ private fun doneText(state: TracksState, done: MatchSaid.Done, names: Int): Stri
                 phrase(Phrases.matchDoneCount, matched)
             } else {
                 // Up to three are named where there is room, then one and the number of the others.
-                phrase(Phrases.matchDone, state.named(done.matched, if (names == MOST_LEFT_OUT) NAMED_MOST else names))
+                phrase(Phrases.matchDone, named(done.matched, if (names == MOST_LEFT_OUT) NAMED_MOST else names))
             },
         )
     }
@@ -236,7 +245,7 @@ private fun doneText(state: TracksState, done: MatchSaid.Done, names: Int): Stri
         sentences.add(
             if (names > 0) {
                 val text = if (alone) Phrases.matchNoBeatIn else Phrases.matchNoBeatAmong
-                phrase(text, state.named(done.noBeat, names))
+                phrase(text, named(done.noBeat, names))
             } else {
                 val count = if (done.noBeat.size == 1) {
                     phrase(Phrases.matchNoBeatInOne)
@@ -257,7 +266,9 @@ private fun doneText(state: TracksState, done: MatchSaid.Done, names: Int): Stri
             sentences.add(phrase(Phrases.matchByHandSeveral, state.named(done.byHand, names)))
         } else {
             // One sentence each.
-            done.byHand.mapNotNullTo(sentences) { id -> state.named(id)?.let { phrase(Phrases.matchByHand, it) } }
+            done.byHand.mapNotNullTo(sentences) { id ->
+                state.named(id, if (byHand == 1) most else NAME_MOST)?.let { phrase(Phrases.matchByHand, it) }
+            }
         }
     }
     if (done.noRoom.isNotEmpty()) {

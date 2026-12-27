@@ -34,7 +34,8 @@ function(md_add_module_tests module)
 endfunction()
 
 md_add_module_tests(core
-  SOURCES AudioBufferTest.cpp DecibelsTest.cpp LinearSmootherTest.cpp ProcessorChainTest.cpp SineGeneratorTest.cpp
+  SOURCES AudioBufferTest.cpp DecibelsTest.cpp DotProductTest.cpp LinearSmootherTest.cpp ProcessorChainTest.cpp
+          SincFiltersTest.cpp SineGeneratorTest.cpp
   LINK muffledduck::core)
 
 md_add_module_tests(dsp

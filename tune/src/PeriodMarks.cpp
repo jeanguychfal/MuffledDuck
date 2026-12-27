@@ -1,5 +1,7 @@
 #include "PeriodMarks.hpp"
 
+#include "muffledduck/core/DotProduct.hpp"
+
 #include <algorithm>
 #include <cmath>
 
@@ -54,9 +56,9 @@ struct Samples {
     scores.resize(static_cast<std::size_t>(highest - lowest + 1));
     for (std::int64_t t = lowest; t <= highest; ++t) {
         const float* other = x.at(centre + direction * t - half);
-        const double energy = dotProduct(other, other, size);
+        const double energy = core::dotProduct(other, other, size);
         scores[static_cast<std::size_t>(t - lowest)] =
-            dotProduct(window, other, size) / std::sqrt(std::max(energy, 1e-12));
+            core::dotProduct(window, other, size) / std::sqrt(std::max(energy, 1e-12));
     }
 
     const std::size_t best =

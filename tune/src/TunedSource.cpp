@@ -1,5 +1,7 @@
 #include "muffledduck/tune/TunedSource.hpp"
 
+#include "muffledduck/core/SincFilters.hpp"
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -24,25 +26,6 @@ constexpr std::size_t kPointsBefore = kNumPoints / 2;  // before the frame at or
 constexpr std::size_t kNumFractions = 256;
 constexpr double kKaiserBeta = 7.0;
 
-/// The modified Bessel function of the first kind, order 0. Not every standard library has std::cyl_bessel_i.
-[[nodiscard]] double besselI0(double x) {
-    double sum = 1.0;
-    double term = 1.0;
-    for (int k = 1; term > sum * 1e-17; ++k) {
-        const double factor = x / (2.0 * k);
-        term *= factor * factor;
-        sum += term;
-    }
-    return sum;
-}
-
-[[nodiscard]] double sinc(double x) {
-    if (x == 0.0) {
-        return 1.0;
-    }
-    return std::sin(std::numbers::pi * x) / (std::numbers::pi * x);
-}
-
 /// One row of kNumPoints for each fraction i / kNumFractions, i < kNumFractions, each divided by its sum.
 [[nodiscard]] std::vector<float> makeKernel() {
     std::vector<float> kernel(kNumFractions * kNumPoints);
@@ -54,7 +37,7 @@ constexpr double kKaiserBeta = 7.0;
             const double relative = distance / (kNumPoints / 2.0);
             // The constant factor of the window goes with the division by the sum.
             weights[i] = std::fabs(relative) < 1.0
-                             ? sinc(distance) * besselI0(kKaiserBeta * std::sqrt(1.0 - relative * relative))
+                             ? core::sinc(distance) * core::besselI0(kKaiserBeta * std::sqrt(1.0 - relative * relative))
                              : 0.0;
         }
         const double sum = std::accumulate(weights.begin(), weights.end(), 0.0);

@@ -1,6 +1,7 @@
 #include "SpliceFinder.hpp"
 
 #include "PaddedSound.hpp"
+#include "muffledduck/core/DotProduct.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -127,7 +128,7 @@ double SpliceFinder::windowEnergy(std::int64_t start) {
     double& energy = m_energies[static_cast<std::size_t>(start - m_samplesFirst)];
     if (energy < 0.0) {
         const float* samples = m_samples + (start - m_samplesFirst);
-        energy = dotProduct(samples, samples, static_cast<std::size_t>(m_window));
+        energy = core::dotProduct(samples, samples, static_cast<std::size_t>(m_window));
     }
     return energy;
 }
@@ -158,7 +159,7 @@ void SpliceFinder::searchAt(std::int64_t at, std::int64_t shift, double levelMea
     for (std::int64_t jump = shortest; jump <= longest; ++jump) {
         const std::int64_t to = from + m_sign * jump;
         const double rightEnergy = windowEnergy(to);
-        const double product = dotProduct(left, m_samples + (to - m_samplesFirst), window);
+        const double product = core::dotProduct(left, m_samples + (to - m_samplesFirst), window);
         const double alike = (product + kTiny) / std::sqrt((leftEnergy + kTiny) * (rightEnergy + kTiny));
         const double unbalance = std::fabs(leftEnergy - rightEnergy) / (leftEnergy + rightEnergy + kTiny);
         candidate.jump = jump * decimation;
@@ -200,9 +201,9 @@ double SpliceFinder::attackCost(const Candidate& candidate, std::int64_t shift, 
 
 float SpliceFinder::matchOf(const float* a, const float* b) const noexcept {
     const std::size_t size = static_cast<std::size_t>(m_fullWindow);
-    const double product = dotProduct(a, b, size);
-    const double energies =
-        (static_cast<double>(dotProduct(a, a, size)) + kTiny) * (static_cast<double>(dotProduct(b, b, size)) + kTiny);
+    const double product = core::dotProduct(a, b, size);
+    const double energies = (static_cast<double>(core::dotProduct(a, a, size)) + kTiny) *
+                            (static_cast<double>(core::dotProduct(b, b, size)) + kTiny);
     return static_cast<float>((product + kTiny) / std::sqrt(energies));
 }
 

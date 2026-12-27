@@ -31,7 +31,7 @@ Beat        beat/  Rises · findBeats (the beats of a sound) · match (tempo and
 I/O         io/  WAV read and write, whole or in blocks (WavReader, WavAppender)
                  openSoundFile: WAV, MP3, FLAC, read once (miniaudio; a library of its own, md_io_sound)
 Core        core/  IAudioProcessor · ISampleSource · ProcessorChain · AudioBuffer(View) · LinearSmoother · Decibels
-                   SineGenerator
+                   SineGenerator · dotProduct · sinc, besselI0 and makeLowPass (SincFilters)
 ```
 
 Dependencies only point **down**. `dsp` and `core` depend on nothing but the C++ standard library;

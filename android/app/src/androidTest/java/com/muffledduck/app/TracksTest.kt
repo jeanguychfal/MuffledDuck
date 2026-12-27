@@ -32,6 +32,8 @@ import com.muffledduck.app.tracks.TICKS_PER_SECOND
 import com.muffledduck.app.tracks.Tool
 import com.muffledduck.app.tracks.Track
 import com.muffledduck.app.tracks.TracksState
+import com.muffledduck.app.ui.tracks.TIME_MARGIN
+import com.muffledduck.app.ui.tracks.beatsOf
 import java.io.File
 import java.io.RandomAccessFile
 import java.nio.ByteBuffer
@@ -508,6 +510,48 @@ class TracksTest {
         compose.settle()
         tap("tempo_match", "the match") { state().match?.let { it.percent == null && it.said != null } == true }
         assertNull(state().problem)
+    }
+
+    /**
+     * A wrong tempo set by hand, then a line of the current track [id], as [matched], dragged with a finger onto the
+     * line of the reference that it was on. One Undo takes the drag back, one more the wrong tempo.
+     */
+    private fun correctByALine(id: Int, matched: Track) {
+        var line = 0
+        var target = 0L
+        onMain {
+            val beats = checkNotNull(beatsOf(tracks.state.value))
+            val theirs = checkNotNull(beats.theirs)
+            // Some seconds on, where a wrong tempo shows.
+            val at = REFERENCE_AT_MS + 3_600L
+            target = theirs.at(theirs.nearest(at * TICKS_PER_SECOND / 1000))
+            line = checkNotNull(beats.ours).nearest(target)
+            tracks.setTempo(matched.tempo * 88 / 100)
+            // Near enough for the lines to be held: at least 32 dp apart.
+            tracks.show(FrameRange(3L * TICKS_PER_SECOND / 2, 7L * TICKS_PER_SECOND))
+        }
+        waitUntil("the wrong tempo") { current().tempo == matched.tempo * 88 / 100 }
+        val wrong = current()
+        var from = 0L
+        onMain { from = checkNotNull(beatsOf(tracks.state.value)?.ours).at(line) }
+        val view = state().view
+        compose.settle()
+        compose.onNodeWithTag("waveform").performTouchInput {
+            val margin = TIME_MARGIN.toPx()
+            fun across(ticks: Long) =
+                margin + (ticks - view.first).toFloat() / (view.end - view.first) * (width - 2 * margin)
+            down(Offset(across(from), height * 0.75f))
+            moveTo(Offset((across(from) + across(target)) / 2, height * 0.75f))
+            // 5 dp beside the line of the reference: it sticks to it.
+            moveTo(Offset(across(target) + 5.dp.toPx(), height * 0.75f))
+            up()
+        }
+        waitUntil("the tempo corrected by the line") { current().tempo != wrong.tempo }
+        assertEquals("the start stays", wrong.start, current().start)
+        assertEquals("the tempo of the match", matched.tempo.toDouble(), current().tempo.toDouble(), 10.0)
+        assertOnTheGrid(alone(id), current().start)
+        tap("tracks_undo", "the wrong tempo back") { current().tempo == wrong.tempo && !state().busy }
+        tap("tracks_undo", "the matched tempo back") { current().tempo == matched.tempo && !state().busy }
     }
 
     private fun openTempoTool() {
@@ -1260,6 +1304,8 @@ class TracksTest {
                 tap("tracks_undo", "all of the match back") { state().tracks == before && !state().busy }
                 tapMatch()
                 assertEquals(matched, state().tracks)
+
+                correctByALine(two.id, matched[1])
 
                 // Corrected by hand, from the matched value.
                 tap("tempo_plus", "0.1 % faster") { current().tempo == matched[1].tempo + 10 }

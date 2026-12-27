@@ -1,18 +1,7 @@
 package com.muffledduck.app
 
-import com.muffledduck.app.audio.AudioController
-import com.muffledduck.app.fakes.FakeCallMonitor
-import com.muffledduck.app.fakes.FakeFilePlayer
-import com.muffledduck.app.fakes.FakeRecorderEngine
-import com.muffledduck.app.fakes.FakeRecordingSharer
-import com.muffledduck.app.fakes.FakeToneEngine
-import com.muffledduck.app.fakes.FakeTunerEngine
 import com.muffledduck.app.record.RecordController
 import com.muffledduck.app.record.TakePhase
-import java.io.File
-import java.nio.file.Files
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -22,16 +11,12 @@ import org.junit.Test
 
 /** The shared controllers, compiled by the PC's build: a take through the fakes. */
 class SharedLogicTest {
-    private val folder: File = Files.createTempDirectory("recordings").toFile()
-    private val tuner = FakeTunerEngine()
-    private val recorder = FakeRecorderEngine()
-    private val audio =
-        AudioController(tuner, FakeToneEngine(), CoroutineScope(Dispatchers.Unconfined), autoPoll = false)
-    private val record: RecordController = createRecordController(
-        audio, recorder, folder, FakeCallMonitor(), FakeFilePlayer(), FakeRecordingSharer(),
-        CoroutineScope(Dispatchers.Unconfined),
-        engineDispatcher = Dispatchers.Unconfined, postToMain = { it() },
-    )
+    private val rig = TestRig()
+    private val folder = rig.folder
+    private val tuner = rig.tuner
+    private val recorder = rig.recorder
+    private val audio = rig.audio
+    private val record: RecordController = rig.create()
 
     @Before
     fun openApp() {

@@ -1,28 +1,11 @@
 package com.muffledduck.app.tracks
 
-import com.muffledduck.app.audio.AudioController
-import com.muffledduck.app.createRecordController
 import com.muffledduck.app.edit.EditKind
 import com.muffledduck.app.edit.FrameRange
-import com.muffledduck.app.fakes.FakeCallMonitor
-import com.muffledduck.app.fakes.FakeFilePlayer
-import com.muffledduck.app.fakes.FakeImportEngine
-import com.muffledduck.app.fakes.FakePitchEngine
-import com.muffledduck.app.fakes.FakeRecorderEngine
-import com.muffledduck.app.fakes.FakeRecordingSharer
-import com.muffledduck.app.fakes.FakeToneEngine
-import com.muffledduck.app.fakes.FakeTrackEngine
-import com.muffledduck.app.fakes.FakeTunerEngine
-import com.muffledduck.app.record.RecordController
 import com.muffledduck.app.record.Recording
 import java.io.File
-import java.util.concurrent.AbstractExecutorService
-import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.test.StandardTestDispatcher
-import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
-import kotlinx.coroutines.test.runCurrent
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -32,7 +15,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
-import org.junit.rules.TemporaryFolder
 
 private const val GUITAR = "guitar_E2"
 private const val SAX = "sax solo"
@@ -45,56 +27,21 @@ private const val SECOND = TICKS_PER_SECOND.toLong()
  * test says otherwise.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
-class RepeatToolTest {
+class RepeatToolTest private constructor(private val window: TestWindow) : TrackWindow by window {
+    constructor() : this(TestWindow())
+
     @get:Rule
-    val temporary = TemporaryFolder()
+    override val temporary = window.temporary
 
-    /** A safety copy that is written where it is asked. */
-    private class Direct : AbstractExecutorService() {
-        override fun execute(command: Runnable) = command.run()
-
-        override fun shutdown() {}
-
-        override fun shutdownNow(): List<Runnable> = emptyList()
-
-        override fun isShutdown() = false
-
-        override fun isTerminated() = false
-
-        override fun awaitTermination(timeout: Long, unit: TimeUnit) = true
-    }
-
-    private val engine = FakeTrackEngine()
-    private val recorder = FakeRecorderEngine()
-    private val player = FakeFilePlayer()
-    private val dispatcher = StandardTestDispatcher()
-    private val scope = TestScope(dispatcher)
-    private val audio = AudioController(FakeTunerEngine(), FakeToneEngine(), scope, autoPoll = false)
-
-    private lateinit var folder: File
-    private lateinit var projects: File
-    private lateinit var safety: File
-    private lateinit var record: RecordController
-    private lateinit var tracks: TracksController
     private lateinit var guitar: Recording
     private lateinit var sax: Recording
     private lateinit var drums: Recording
 
-    private val state: TracksState get() = tracks.state.value
-    private val cursor: Long get() = tracks.cursor.value
-    private val current: Track get() = checkNotNull(state.current) { "no track" }
     private val repeat: RepeatState get() = checkNotNull(state.repeat) { "the tool is not open" }
 
     @Before
     fun setUp() {
-        folder = temporary.newFolder("recordings")
-        projects = File(folder, "Projects")
-        safety = File(temporary.newFolder("files"), "unsaved.muffledduck")
-        listOf(GUITAR, SAX, DRUMS).forEachIndexed { age, name ->
-            val file = File(folder, "$name.wav")
-            FakeRecorderEngine.writeWav(file, 10_000)
-            assertTrue(file.setLastModified(1_700_000_000_000L - age * 100_000L))
-        }
+        writeRecordings(GUITAR, SAX, DRUMS)
         launch()
         guitar = recording(GUITAR)
         sax = recording(SAX)
@@ -102,39 +49,13 @@ class RepeatToolTest {
     }
 
     private fun launch() {
-        record = createRecordController(
-            audio, recorder, folder, FakeCallMonitor(), player, FakeRecordingSharer(), scope, dispatcher,
-            postToMain = { it() }, log = {}, previewFile = File(temporary.newFolder(), "preview.wav"),
-            importEngine = FakeImportEngine(), importCopies = temporary.newFolder(), importDispatcher = dispatcher,
-            trackEngine = engine, pitchEngine = FakePitchEngine(),
-            projectsFolder = projects, safetyFile = safety, safetyThread = Direct(),
-        )
-        tracks = record.tracks
-        player.durationMs = 60_000
-        audio.setForeground(true)
-        record.start()
+        startApp(withProjects = true)
         run()
     }
 
-    private fun run() = scope.runCurrent()
+    private fun open(recording: Recording = guitar): Int = openSound(recording)
 
-    private fun recording(name: String): Recording = record.recordings.value!!.single { it.name == name }
-
-    private fun open(recording: Recording = guitar): Int {
-        tracks.open(recording)
-        run()
-        return current.id
-    }
-
-    private fun add(recording: Recording): Int {
-        tracks.openPicker()
-        tracks.toggle(recording)
-        tracks.addPicked()
-        run()
-        return state.tracks.last().id
-    }
-
-    private fun track(id: Int): Track = state.tracks.single { it.id == id }
+    private fun add(recording: Recording): Int = addTracks(recording).single()
 
     private fun seconds(from: Long, to: Long) = FrameRange(from * RATE, to * RATE)
 
@@ -159,16 +80,6 @@ class RepeatToolTest {
         select(1, 2)
         openRepeat()
         return id
-    }
-
-    private fun undo() {
-        tracks.undo()
-        run()
-    }
-
-    private fun play() {
-        tracks.play()
-        run()
     }
 
     private fun save(name: String) {

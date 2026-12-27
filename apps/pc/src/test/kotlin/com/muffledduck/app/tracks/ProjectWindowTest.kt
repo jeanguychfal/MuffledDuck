@@ -1,19 +1,10 @@
 package com.muffledduck.app.tracks
 
-import com.muffledduck.app.audio.AudioController
-import com.muffledduck.app.createRecordController
 import com.muffledduck.app.edit.EditKind
 import com.muffledduck.app.edit.FrameRange
-import com.muffledduck.app.fakes.FakeCallMonitor
 import com.muffledduck.app.fakes.FakeDisk
-import com.muffledduck.app.fakes.FakeFilePlayer
-import com.muffledduck.app.fakes.FakeImportEngine
-import com.muffledduck.app.fakes.FakePitchEngine
 import com.muffledduck.app.fakes.FakeRecorderEngine
-import com.muffledduck.app.fakes.FakeRecordingSharer
-import com.muffledduck.app.fakes.FakeToneEngine
 import com.muffledduck.app.fakes.FakeTrackEngine
-import com.muffledduck.app.fakes.FakeTunerEngine
 import com.muffledduck.app.projects.Disk
 import com.muffledduck.app.projects.OwnedFile
 import com.muffledduck.app.projects.ProjectDocument
@@ -23,7 +14,6 @@ import com.muffledduck.app.projects.ReadText
 import com.muffledduck.app.projects.SoundRef
 import com.muffledduck.app.projects.SystemDisk
 import com.muffledduck.app.projects.TextKind
-import com.muffledduck.app.record.RecordController
 import com.muffledduck.app.record.Recording
 import com.muffledduck.app.record.TakePhase
 import com.muffledduck.app.ui.TestApp
@@ -31,13 +21,7 @@ import java.io.File
 import java.io.IOException
 import java.io.RandomAccessFile
 import java.nio.file.Files
-import java.util.concurrent.AbstractExecutorService
-import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.test.StandardTestDispatcher
-import kotlinx.coroutines.test.TestScope
-import kotlinx.coroutines.test.advanceTimeBy
-import kotlinx.coroutines.test.runCurrent
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -48,7 +32,6 @@ import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
-import org.junit.rules.TemporaryFolder
 
 private const val GUITAR = "guitar_E2"
 private const val SAX = "sax solo"
@@ -62,24 +45,11 @@ private const val FRAMES_OF_2_S = 2 * RATE
  * fake engines. The audio-control thread is a test dispatcher; the safety copy's thread runs at once.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
-class ProjectWindowTest {
+class ProjectWindowTest private constructor(private val window: TestWindow) : TrackWindow by window {
+    constructor() : this(TestWindow())
+
     @get:Rule
-    val temporary = TemporaryFolder()
-
-    /** A safety copy that is written where it is asked. */
-    private class Direct : AbstractExecutorService() {
-        override fun execute(command: Runnable) = command.run()
-
-        override fun shutdown() {}
-
-        override fun shutdownNow(): List<Runnable> = emptyList()
-
-        override fun isShutdown() = false
-
-        override fun isTerminated() = false
-
-        override fun awaitTermination(timeout: Long, unit: TimeUnit) = true
-    }
+    override val temporary = window.temporary
 
     /** The real disk, with what a test makes fail or large. */
     private class Faults(private val real: Disk = SystemDisk()) : Disk {
@@ -125,47 +95,18 @@ class ProjectWindowTest {
         override fun delete(file: File) = step("delete ${file.name}").also { real.delete(file) }
     }
 
-    private val engine = FakeTrackEngine()
-    private val recorder = FakeRecorderEngine()
-    private val player = FakeFilePlayer()
-    private val importing = FakeImportEngine()
-    private val pitch = FakePitchEngine()
-    private val dispatcher = StandardTestDispatcher()
-    private val scope = TestScope(dispatcher)
-    private val audio = AudioController(FakeTunerEngine(), FakeToneEngine(), scope, autoPoll = false)
     private val disk = Faults()
-    private val lines = mutableListOf<String>()
-
-    private val posted = mutableListOf<() -> Unit>()
-    private var holdPosts = false
 
     /** The percentages the window showed. */
     private val percentages = mutableListOf<Int?>()
 
-    private lateinit var folder: File
-    private lateinit var projects: File
-    private lateinit var safety: File
-    private lateinit var preview: File
-    private lateinit var record: RecordController
-    private lateinit var tracks: TracksController
     private lateinit var guitar: Recording
     private lateinit var sax: Recording
     private lateinit var drums: Recording
 
-    private val state: TracksState get() = tracks.state.value
-    private val current: Track get() = checkNotNull(state.current) { "no track" }
-
     @Before
     fun setUp() {
-        folder = temporary.newFolder("recordings")
-        projects = File(folder, "Projects")
-        safety = File(temporary.newFolder("files"), "unsaved.muffledduck")
-        preview = File(temporary.newFolder("cache"), "preview.wav")
-        listOf(GUITAR, SAX, DRUMS).forEachIndexed { age, name ->
-            val file = File(folder, "$name.wav")
-            FakeRecorderEngine.writeWav(file, 10_000)
-            assertTrue(file.setLastModified(1_700_000_000_000L - age * 100_000L))
-        }
+        writeRecordings(GUITAR, SAX, DRUMS)
         start()
     }
 
@@ -191,35 +132,8 @@ class ProjectWindowTest {
 
     /** The start is asked, and nothing of it has happened yet. */
     private fun launchWithoutRunning() {
-        record = createRecordController(
-            audio, recorder, folder, FakeCallMonitor(), player, FakeRecordingSharer(), scope, dispatcher,
-            postToMain = { work ->
-                if (holdPosts) {
-                    posted.add(work)
-                } else {
-                    work()
-                    percentages.add(record.tracks.state.value.savingPercent)
-                }
-            },
-            log = lines::add, previewFile = preview, importEngine = importing,
-            importCopies = temporary.newFolder(), importDispatcher = dispatcher, trackEngine = engine,
-            pitchEngine = pitch,
-            projectsFolder = projects, safetyFile = safety, safetyThread = Direct(), disk = disk,
-        )
-        tracks = record.tracks
-        player.durationMs = 60_000
-        audio.setForeground(true)
-        record.start()
+        startApp(withProjects = true, disk = disk, afterPost = { percentages.add(state.savingPercent) })
     }
-
-    private fun run() = scope.runCurrent()
-
-    private fun pass(ms: Long) {
-        scope.advanceTimeBy(ms)
-        run()
-    }
-
-    private fun recording(name: String): Recording = record.recordings.value!!.single { it.name == name }
 
     private fun open(recording: Recording = guitar) {
         tracks.open(recording)
@@ -227,10 +141,7 @@ class ProjectWindowTest {
     }
 
     private fun add(vararg recordings: Recording) {
-        tracks.openPicker()
-        recordings.forEach { tracks.toggle(it) }
-        tracks.addPicked()
-        run()
+        addTracks(*recordings)
     }
 
     private fun change(db: Int = -3) {
@@ -269,14 +180,6 @@ class ProjectWindowTest {
 
     private fun openProject(name: String = "Jam") {
         tracks.openProject(name)
-        run()
-    }
-
-    private fun deliverPosts() {
-        holdPosts = false
-        while (posted.isNotEmpty()) {
-            posted.removeAt(0).invoke()
-        }
         run()
     }
 

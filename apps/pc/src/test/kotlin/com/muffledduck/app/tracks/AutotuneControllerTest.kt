@@ -1,26 +1,12 @@
 package com.muffledduck.app.tracks
 
-import com.muffledduck.app.audio.AudioController
-import com.muffledduck.app.createRecordController
 import com.muffledduck.app.edit.EditKind
 import com.muffledduck.app.edit.FrameRange
-import com.muffledduck.app.fakes.FakeCallMonitor
-import com.muffledduck.app.fakes.FakeFilePlayer
-import com.muffledduck.app.fakes.FakePitchEngine
-import com.muffledduck.app.fakes.FakeRecorderEngine
-import com.muffledduck.app.fakes.FakeRecordingSharer
-import com.muffledduck.app.fakes.FakeToneEngine
 import com.muffledduck.app.fakes.FakeTrackEngine
-import com.muffledduck.app.fakes.FakeTunerEngine
 import com.muffledduck.app.fakes.pitchMap
-import com.muffledduck.app.record.RecordController
 import com.muffledduck.app.record.Recording
-import java.io.File
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
-import kotlinx.coroutines.test.TestScope
-import kotlinx.coroutines.test.advanceTimeBy
-import kotlinx.coroutines.test.runCurrent
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -32,7 +18,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
-import org.junit.rules.TemporaryFolder
 
 private const val GUITAR = "guitar_E2"
 private const val SAX = "sax solo"
@@ -44,77 +29,32 @@ private const val SECOND = TICKS_PER_SECOND.toLong()
  * are test dispatchers: what is asked of them happens at [run].
  */
 @OptIn(ExperimentalCoroutinesApi::class)
-class AutotuneControllerTest {
+class AutotuneControllerTest private constructor(private val window: TestWindow) : TrackWindow by window {
+    constructor() : this(TestWindow(ownAudioThread = true))
+
     @get:Rule
-    val temporary = TemporaryFolder()
+    override val temporary = window.temporary
 
-    private val engine = FakeTrackEngine()
-    private val pitch = FakePitchEngine()
-    private val player = FakeFilePlayer()
-    private val recorder = FakeRecorderEngine()
-    private val scope = TestScope(StandardTestDispatcher())
-    private val dispatcher = StandardTestDispatcher(scope.testScheduler)
     private val work = StandardTestDispatcher(scope.testScheduler)
-    private val audio = AudioController(FakeTunerEngine(), FakeToneEngine(), scope, autoPoll = false)
-    private val lines = mutableListOf<String>()
 
-    /** Outcomes posted to the main thread wait here while [holdPosts] is set. */
-    private val posted = mutableListOf<() -> Unit>()
-    private var holdPosts = false
-
-    private lateinit var record: RecordController
-    private lateinit var tracks: TracksController
     private lateinit var guitar: Recording
     private lateinit var sax: Recording
 
-    private val state: TracksState get() = tracks.state.value
-    private val current: Track get() = checkNotNull(state.current) { "no track" }
     private val autotune: Autotune? get() = current.autotune
 
     @Before
     fun setUp() {
-        val folder = temporary.newFolder("recordings")
-        for (name in listOf(GUITAR, SAX)) {
-            FakeRecorderEngine.writeWav(File(folder, "$name.wav"), 10_000)
-        }
-        record = createRecordController(
-            audio, recorder, folder, FakeCallMonitor(), player, FakeRecordingSharer(), scope, dispatcher,
-            postToMain = { post -> if (holdPosts) posted.add(post) else post() }, log = lines::add,
-            previewFile = File(temporary.newFolder("cache"), "preview.wav"), importDispatcher = work,
-            trackEngine = engine, pitchEngine = pitch,
-        )
-        tracks = record.tracks
-        player.durationMs = 60_000
-        audio.setForeground(true)
-        record.start()
+        writeRecordings(GUITAR, SAX)
+        startApp(importDispatcher = work)
         run()
         guitar = recording(GUITAR)
         sax = recording(SAX)
         lines.clear()
     }
 
-    private fun run() = scope.runCurrent()
+    private fun open(recording: Recording = guitar): Int = openSound(recording)
 
-    private fun pass(ms: Long) {
-        scope.advanceTimeBy(ms)
-        run()
-    }
-
-    private fun recording(name: String): Recording = record.recordings.value!!.single { it.name == name }
-
-    private fun open(recording: Recording = guitar): Int {
-        tracks.open(recording)
-        run()
-        return current.id
-    }
-
-    private fun add(recording: Recording): Int {
-        tracks.openPicker()
-        tracks.toggle(recording)
-        tracks.addPicked()
-        run()
-        return state.tracks.last().id
-    }
+    private fun add(recording: Recording): Int = addTracks(recording).single()
 
     private fun openAutotune(a4Hz: Float = 440f) {
         tracks.openAutotune(a4Hz)
@@ -126,26 +66,8 @@ class AutotuneControllerTest {
         openAutotune()
     }
 
-    private fun undo() {
-        tracks.undo()
-        run()
-    }
-
-    private fun play() {
-        tracks.play()
-        run()
-    }
-
     private fun export() {
         tracks.export(tracks.proposedName(false), false)
-        run()
-    }
-
-    private fun deliverPosts() {
-        holdPosts = false
-        while (posted.isNotEmpty()) {
-            posted.removeAt(0).invoke()
-        }
         run()
     }
 

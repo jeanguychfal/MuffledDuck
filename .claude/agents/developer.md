@@ -20,8 +20,9 @@ You work in your own git worktree, possibly at the same time as other developers
 4. **Check** what your change affects (commands below). Warnings are errors.
 5. **Write your dev log**, `docs/devlog/<task-id>.md`, from `docs/devlog/TEMPLATE.md`. Do not edit
    `docs/devlog/README.md` or `docs/tasks/README.md`: the Production Manager does, to avoid conflicts.
-6. **Commit and push** the task branch. If `gh` is installed and signed in, open a pull request into the
-   **feature branch**, never into `main`. If not, say so in your report; the pushed branch is enough.
+6. **Commit and push** the task branch. Open a pull request into the **feature branch**, never into `main`,
+   with `gh api repos/{owner}/{repo}/pulls` (`gh pr` does not work in a cloud session). If that fails, say so in your
+   report. Push no other branch, a temporary one included: nothing would delete it.
 7. **Get a review.** Launch the `reviewer` agent with the task file path, the absolute path of your
    worktree, and both branch names. Do not tell it what to conclude. Fix what it blocks on, commit, push, and
    ask the same reviewer again. After two rounds of fixes that are still refused, stop and report it.

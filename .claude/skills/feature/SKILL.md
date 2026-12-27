@@ -63,8 +63,11 @@ container restart; `/feature resume` does the same thing by hand.
 5. **Develop.** Check usage, then launch one `developer` per ready task, with its task file path and branch names.
 6. **Integrate.** When a developer reports, check it: the branch exists, the dev log holds an `APPROVED`
    verdict, and CI on the branch passed if you can see it. Then merge the task branch into the feature
-   branch (through its pull request if there is one), run the affected tests, and update the board and
-   `docs/devlog/README.md`. A blocked task goes back to the architect or designer, or to the PO.
+   branch **through a pull request on GitHub**, never with a local `git merge`: GitHub deletes only the branches merged
+   that way, and a cloud session cannot delete one. Open it if the developer did not, both with `gh api`:
+   `gh api repos/{owner}/{repo}/pulls -f head=<task branch> -f base=<feature branch> -f title=<title>`, then
+   `gh api -X PUT repos/{owner}/{repo}/pulls/<n>/merge -f merge_method=merge`. Check that the branch is gone. Then pull
+   the feature branch, run the affected tests, and update the board and `docs/devlog/README.md`. A blocked task goes back to the architect or designer, or to the PO.
 7. **Deliver.** When every task is merged, check each acceptance criterion. Tell the PO what works, what was
    not verified, and how to try it. Ask before opening the pull request into `main`. **Only the PO merges into
    `main`**: it publishes an APK to their phone.

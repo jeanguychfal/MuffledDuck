@@ -36,6 +36,8 @@
   ([team/README.md](team/README.md)), `claude/<topic>` for anything else.
 - A push to a branch tests only what changed (next section). Task pull requests go into their feature
   branch and add no CI run.
+- GitHub deletes a branch when its pull request is merged (a setting of the repository). A branch merged with `git`
+  alone stays: every task goes through a pull request.
 - The pull request into `main` runs the checks that fit in 5 minutes. Merge it once CI is green. The slow ones run at night (section 3).
 - To test before merging, use the comment **Try MuffledDuck** on the pull request: it links to the APK and the Windows app of the last
   build, as zips. Sign in to GitHub in the browser first. The same files, and the APK of a branch that changed the app, are in the run's

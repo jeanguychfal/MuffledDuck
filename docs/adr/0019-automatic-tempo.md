@@ -149,7 +149,8 @@ The mean needs the whole sound, so the energies stay in memory during the search
   - They are kept as frames of the recording and drawn through `pieces` and `ticksAt`: they follow cuts, copies and tempo without a wait. In a copy, only the lines of the part it repeats. **Match** works them out again if the edits changed.
   - Only those in view are drawn, found by bisection, one in 2, 4, 8… so that they are 8 dp apart or more: about 45 at most at 360 dp, for thousands of beats.
   - **Holding a line:** `TempoDrag` has a list of places that can be held, and one of places to stick to. In part 3 both are empty. With lines 32 dp apart or more: held within 16 dp, sticks within 8 dp.
-  - **In the list:** `Placing.snapped` gets more points: the starts at which a line of the track is on one of the reference, only while **Tempo** is open and lines are 16 dp apart or more.
+  - **In the list:** `Placing.snapped` gets more points: the starts at which a line of the track is on one of the reference, only while **Tempo** is open and lines are 16 dp apart or more. Decided by the PM on 2026-12-27: they come after 0, the cursor and the starts and ends of the other tracks, and only if the two sets of lines have the same BPM as heard within 0.1, or half or double. A drag back to where it started moves nothing.
+  - Decided with it: a line is held only if it is 16 dp or more after the start of the track; where lines are thinned, those of the track are the nearest to the drawn ones of the reference, so that a cut or a copy does not make matched lines look unmatched; each line has an edge in the colour of the background.
 - **AC37**, the dotted line, is in part 3, **task 18**: `TempoDrag` gives the time it holds, `TracksScreen` keeps it, `TrackWaveform` and `TrackLanes` draw it. Part 4 only changes what is held.
 - **Failure:** a file that cannot be read, one log line without its name: the track is left out, with "*name* can no longer be read".
 

@@ -1,7 +1,7 @@
 # Testing on a PC
 
 Two parts: [the MuffledDuck app on Windows](#the-muffledduck-app-on-windows), with the checks by hand on the
-PC and on the phone (those of the tracks and of the import apart, for each, and those of the autotune for both), then [the developer programs](#developer-programs) (tuner and spectrum).
+PC and on the phone (those of the tracks and of the import apart, for each, and those of the autotune, of Repeat, of Volume, of Tempo and of Match for both), then [the developer programs](#developer-programs) (tuner and spectrum).
 
 ## The MuffledDuck app on Windows
 
@@ -176,6 +176,131 @@ notes. The two times above the notes say which part of the sound is in view.
       its bar is still there.
 - [ ] Turn the switch off: the bars are dimmed, a drag up or down on one does nothing, and the original is heard. On
       again: the corrections are back.
+
+### Repeat: checks by hand, on the PC and on the phone
+
+CI proves the joints on synthetic sounds only: how a loop of real playing turns is judged here, by ear. Do them on each,
+with headphones. Have a take of a few bars played or sung with a metronome in the headphones, so that the metronome is
+not in the take, and a take of one hand clap, shorter than 2 seconds.
+
+- [ ] In the **Edit** tab, open the take and drag across one bar, from just before a beat to just before a beat. Zoom in
+      on both ends and move the grips there. Tap **Repeat**, then **+** until **Copies** reads 3: the bar is heard four
+      times with **▶**. **No click at any of the three joints**, also with the volume turned up.
+- [ ] Count or clap along: the four bars stay in rhythm. If the loop limps, tap **Undo**, move an end by a little, and
+      **Repeat** again: note how many tries it takes until it turns in rhythm.
+- [ ] Tap **Done**, then **▶** from before the bar: the whole take, with no click where the copies begin and end.
+      Cut one copy, tap **Undo**, then fade out another: the other copies sound as before.
+- [ ] The hand clap, without a selection: **Tools**, **Repeat**, tap the time of **One every** and type 2, then set
+      4 copies. Each clap is as sharp as the first, every 2 seconds, with silence between.
+
+### Volume: checks by hand, on the PC and on the phone
+
+CI proves Volume on sounds made by a program only: whether a real take sounds even, and whether the sounds found are
+the ones you hear, is judged here, by ear. Do them on each, with headphones. Have a take of 1 to 2 minutes, played or
+sung in phrases with a short pause between them, some clearly softer than others and at least one very loud; and a take
+of a drum, or of hand claps, some hard and some soft.
+
+- [ ] In the **Edit** tab, open the take of phrases, tap **Tools**, then **Volume**. Within about 1 second (on the
+      phone, write the wait down), each sound has a short line across it, a dashed line crosses the waveform, and the
+      text under the top bar says how many sounds there are. **They are the phrases you hear:** write down each one that
+      is missed, cut in two or joined to the next.
+- [ ] Note which phrases are soft and which are loud, then tap **Even out all** and **▶**: **they all sound about
+      equally loud**. The lines across the sounds are now at the height of the dashed line; the highest points of the
+      waveform need not be. **Undo** gives the take back as it was; **▶** again to compare.
+- [ ] Tap a phrase: it is selected. Drag it up, then down, with one finger or the mouse inside the selection: it gets
+      taller and shorter as you move, and **▶** plays it louder and softer. **−** and **+** do the same, 1 dB at a
+      time. **No click where the phrase begins and ends**, and the other phrases sound as before.
+- [ ] Drag sideways to choose the soft half of a long phrase, and make it louder with **+**: it follows. Listen at its
+      two ends and write down whether a step is heard.
+- [ ] Tap a soft phrase that you have not changed yet and raise it by 12 dB with **+**: write down whether the noise
+      that comes up with it is a problem. **Undo**.
+- [ ] Tap **←** and, if asked, **Don't save**. Open the take of drums or claps, tap **Tools**, **Volume**, then **Even
+      out all**: the soft hits become as loud as the hard ones. That is meant; write down whether it is what you want.
+      **Undo**, then tap one soft hit and raise only that one.
+- [ ] Tap **←** and, if asked, **Don't save**. Open the take of phrases again, **Save** it as a project, then tap
+      **Tools**, **Volume**. Tap the very loud phrase and raise it with **+** until **▶** shows "Too loud: turned down
+      by … dB.", with a number of 12 or less, then tap **Done**, **⋮**, **Save this sound…**, **Replace it in this
+      project**, **Save**. The text says "Level raised by … dB, to sound the same.", and **▶** sounds as before,
+      without distortion. **Undo** brings back the former sound and level.
+
+### Tempo: checks by hand, on the PC and on the phone
+
+CI proves the tempo on sounds made by a program only: whether a real take still sounds well is judged here, by ear. Do
+them on each, in this order, with headphones. Have two takes of 2 minutes of the same piece at tempos about 3% apart,
+one of them with drums or claps (below, the first take is "guitar" and the second "sax"), and for the last check enough
+takes of 2 minutes for eight tracks.
+
+- [ ] In the **Edit** tab, open "guitar", tap **Add a track** and add "sax". Tap "sax", then **Tools**, **Tempo**. The
+      text under the top bar says "Drag a beat under the same beat of another track."
+- [ ] Drag "sax" in the list, so that its first beat is under that of "guitar". Then drag the large view sideways, from a
+      late beat of "sax" to the same beat of "guitar": the beat follows the finger or the mouse, the start of the track
+      stays, and a dotted line crosses the large view and both tracks until you let go. Note whether this takes **less
+      than a minute**.
+- [ ] Tap **▶** from the start and listen to the end: **the two stay together**. Listen to "sax" alone (**This track
+      only**): write down whether the change of tempo is heard, as *not heard*, *heard but fine* or *not good*, and
+      whether its pitch is the same as before. Then untick **This
+      track only**, so that both are heard again.
+- [ ] Tap **−** and **+**: 0.1% each; held, they repeat. Move the slider: 1% at a time. Tap the number and type "103,5":
+      the track is at 103.5%. Type "200": "Type a percentage from 70 to 150." and nothing changes.
+- [ ] Try 90% and 110%, then 70% and 150%, each with **▶**: write down how each sounds. After each **▶**, if "Preparing
+      the sound…" shows, note the seconds until the sound (**5 at most** for one track).
+- [ ] Tap **Undo** until the tempo is the one you had dragged, then **Done**. The track is named "sax · tempo …%". **⋮**,
+      **Export…**: the new recording sounds as **▶** did.
+- [ ] **Save** the tracks as a project. Close the app completely (on the phone, swipe it away from the recent apps), start
+      it again and open the project: the tempo is there and **▶** sounds the same.
+- [ ] Tap "sax", **⋮**, **Save this sound…**, **Replace it in this project**, **Save**. The track is then at 100%, as long
+      as before, and **▶** sounds the same. **Undo** brings back the former sound and its tempo.
+- [ ] **The wait to measure.** Make a project of **eight tracks of 2 minutes**, set each to **97%** (tap the track,
+      **Tools**, **Tempo**, tap the number, type "97", **Done**), and save it. Close the app completely, start it again,
+      open the project and tap **▶ at once**. **Write down how many seconds pass until the sound** (with a watch). Over
+      **20 seconds**, say so: the preparation is then to be made faster. On the phone this is the number that counts.
+
+### Match: checks by hand, on the PC and on the phone
+
+CI proves **Match** on sounds made by a program only: no take of yours, no phone and no room has been tried. Whether
+tracks stay together is judged here, by ear. Do them on each, in this order, with headphones. Have at hand:
+
+- two takes of 2 minutes of one piece, at tempos a few percent apart, both with a clear beat (drums, claps, strumming):
+  below "guitar" and "sax";
+- a solo of the same piece (a voice or one wind instrument, no beat under it): below "solo";
+- if you have them: a bass line, one bar made four times with **Repeat**, and a take that speeds up or slows down.
+
+- [ ] In the **Edit** tab, open "guitar", tap **Add a track** and add "sax". Drag "sax" in the list so that its first
+      beat is under that of "guitar", within about a tenth of a second. Note the time: **under a minute** from here to
+      the two staying together.
+- [ ] Tap "sax", then **Tools**, **Tempo**, then **Match**, once. No question comes. If "Finding the beats…" shows,
+      note the seconds it takes (**10 at most** for two takes of 2 minutes).
+- [ ] The second line says "… BPM, as guitar". Tap **▶** from the start and listen to the end: **do the two stay
+      together?** Write down *yes*, *half a beat off*, *a beat off* or *they drift*. If half a beat or a beat off, drag
+      "sax" in the list by that much, and listen again.
+- [ ] Correct by hand as needed: drag the large view, **−**, **+**, the slider or the number. Then tap **Undo** until
+      the tempo that **Match** set is back (if you corrected nothing, it is there already), and again until "sax" is at
+      100%: its tempo and place of before. Tap **Match** again.
+- [ ] **By a line.** Tap the number and type a tempo 3% under the one that **Match** set. Zoom in until the lines are
+      far apart. In the large view, drag a late line of "sax" (lower half) onto the line of "guitar" that it was on
+      (upper half): it sticks there, and the tempo is again about that of **Match**. **▶**: the two stay together.
+      **Undo** once: the typed tempo is back. **Undo** again: that of **Match**.
+- [ ] Tap **+** once, then tap "guitar" and tap **Match**: the line says "sax was set by hand." and "sax" does not
+      change. Tap "sax" and **Match**: it is matched again.
+- [ ] **The reference.** Beside the slider a button says **to guitar ▾**. Tap it: the menu lists the tracks, "guitar"
+      marked. Choose "sax": no sound and no tempo changes, and the button says **to sax ▾**. Tap "guitar" and
+      **Match**: the line says "… BPM, as sax", and nothing moves, as the two are together already (if the tempo or the
+      place of "guitar" did change, **Undo** once). Tap "sax", then **to sax ▾**, and choose "guitar" again.
+- [ ] **Done**, **⋮**, **Export…**: the new recording sounds as **▶** did. **Save** the tracks as a project, close the
+      app completely, open the project: the same tempos and places, and **▶** sounds the same.
+- [ ] **A solo.** Remove "sax", so that only "guitar" is left (after opening a project, "sax" counts as set by hand,
+      which the line would say too). **Add a track** "solo", tap it, **Tools**, **Tempo**, **Match**. Expected: "No
+      clear beat in solo. Set the tempo by hand." and "solo" does not change. If it is matched instead, listen and write
+      down whether it is right. Then set it by hand and note whether that is as easy as in the checks of Tempo. Remove
+      "solo".
+- [ ] **What else you have**, added beside "guitar" one at a time (remove each before the next): the bass line, the
+      bar made four times, the take that changes speed. For each, write down what the second line says and, by ear,
+      whether it is right. A match said without a warning that sounds wrong is the fault to report.
+- [ ] On the phone only: close the app completely, open the project, tap a track, **Tools**, **Tempo**, **Match**, and
+      at once, while "Finding the beats…" shows, go to the **Record** tab and tap **Record**. Stop after a few seconds
+      and go back to **Edit**: the search was given up, no tempo and no place has changed, and **Match** works. If the
+      beats were found before you could tap **Record**, the match is simply done: **Undo** it, and write down that the
+      search was too short to interrupt.
 
 ### Import: checks by hand on the PC
 

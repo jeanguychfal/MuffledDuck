@@ -240,6 +240,7 @@ object Phrases {
     val saveWorking = Phrase("Saving…")
     val saveWorkingPercent = Phrase("Saving… %1\$d %%")
     val saveDone = Phrase("Saved in %1\$s.")
+    val saveRaised = Phrase("Level raised by %1\$d dB, to sound the same.")
     val saveNotSaved = Phrase("%1\$s · changes not saved")
     val saveAsTitle = Phrase("Save as a project")
     val saveAsNoteOne = Phrase(
@@ -333,4 +334,96 @@ object Phrases {
 
     /** The large view with the notes, as "Waveform, %1\$s long". */
     val autotuneNotesLabel = Phrase("Notes, %1\$s long")
+
+    // The tools of a track (008). "Done" and "Unselect" are above.
+    val tools = Phrase("Tools")
+    val toolsAutotuneOn = Phrase("Autotune \u00b7 on")
+    val toolsRepeat = Phrase("Repeat")
+    val repeatCopies = Phrase("Copies")
+    val repeatEvery = Phrase("One every")
+    val repeatOneMore = Phrase("1 copy, %1\$s more")
+    val repeatMore = Phrase("%1\$d copies, %2\$s more")
+    val repeatNoRoom = Phrase("No room: a track ends at 31 minutes at the latest.")
+
+    // Spoken only.
+    val toolsOf = Phrase("Tools for %1\$s")
+    val repeatCopiesSpoken = Phrase("Copies, %1\$d")
+    val repeatCopyLess = Phrase("One copy less")
+    val repeatCopyMore = Phrase("One copy more")
+    val repeatEveryChange = Phrase("One every %1\$s, change")
+    val repeatEveryShorter = Phrase("One every, shorter")
+    val repeatEveryLonger = Phrase("One every, longer")
+
+    // The Volume tool (008, part 2). "Done" and "Unselect" are above.
+    val toolsVolume = Phrase("Volume")
+    val volumeFinding = Phrase("Finding the sounds\u2026")
+    val volumeSounds = Phrase("%1\$d sounds. Tap one, or even out all.")
+    val volumeEvenOutAll = Phrase("Even out all")
+    val volumeEvenOut = Phrase("Even out")
+    val volumePauses = Phrase("Pauses are not changed.")
+    val volumeSofter = Phrase("%1\$d dB softer than the shared volume")
+    val volumeLouder = Phrase("%1\$d dB louder than the shared volume")
+    val volumeAtShared = Phrase("At the shared volume")
+    val volumeOneSound = Phrase("One sound, without a pause. Select a part to change it.")
+    val volumeNoSound = Phrase("No sound found: select a part to change it.")
+    val volumeOneNotAll = Phrase("1 sound could not be brought all the way.")
+    val volumeNotAll = Phrase("%1\$d sounds could not be brought all the way.")
+    val volumeRaised = Phrase("+%1\$d dB")
+
+    // Spoken only.
+    val volumeOfPart = Phrase("Volume of the selected part, %1\$s")
+    val volumeSofterButton = Phrase("Softer")
+    val volumeLouderButton = Phrase("Louder")
+    val volumeEvenOutPart = Phrase("Even out the selected part")
+    val volumeNextSound = Phrase("Choose the next sound")
+    val volumeSoundBefore = Phrase("Choose the sound before")
+
+    // The Tempo tool (008). The percentages are those of Tempos.text.
+    val toolsTempo = Phrase("Tempo")
+    val toolsTempoAt = Phrase("Tempo \u00b7 %1\$s%%")
+    val tempoInLane = Phrase("tempo %1\$s%%")
+    val tempoValue = Phrase("%1\$s%%")
+    val tempoSlower = Phrase("Slower")
+    val tempoFaster = Phrase("Faster")
+    val tempoDragHint = Phrase("Drag a beat under the same beat of another track.")
+    val tempoLong = Phrase("%1\$s long instead of %2\$s")
+    val tempoType = Phrase("Type a percentage from 70 to 150.")
+    val tempoPreparing = Phrase("Preparing the sound\u2026 %1\$d%%")
+
+    // Spoken only.
+    val tempoChange = Phrase("Tempo of %1\$s, %2\$s%%, change")
+    val tempoOf = Phrase("Tempo of %1\$s, %2\$s%%")
+
+    // Automatic tempo (008, part 4). "No room: …" is repeatNoRoom.
+    val match = Phrase("Match")
+    val matchReference = Phrase("to %1\$s")
+    val matchFinding = Phrase("Finding the beats\u2026 %1\$d%%")
+    val matchBpm = Phrase("%1\$.1f BPM")
+    val matchBpmAs = Phrase("%1\$.1f BPM, as %2\$s")
+    val matchBpmBeside = Phrase("%1\$.1f BPM, %2\$s %3\$.1f")
+    val matchOnAverage = Phrase("Matched on average: beats up to %1\$.2f s apart.")
+    val matchNoBeatIn = Phrase("No clear beat in %1\$s. Set the tempo by hand.")
+    val matchNoBeatInReference = Phrase("No clear beat in %1\$s. Match to another track.")
+    val matchNoBeat = Phrase("No clear beat found. Set the tempo by hand.")
+    val matchDone = Phrase("%1\$s matched.")
+    val matchDoneCount = Phrase("%1\$d tracks matched.")
+    val matchByHand = Phrase("%1\$s was set by hand.")
+
+    val matchByHandSeveral = Phrase("%1\$s were set by hand.")
+    val matchAndMore = Phrase("%1\$s and %2\$d more")
+
+    // Where a narrow line has no room for names.
+    val matchDoneOne = Phrase("1 track matched.")
+    val matchByHandOne = Phrase("1 was set by hand.")
+    val matchByHandCount = Phrase("%1\$d were set by hand.")
+    val matchNoBeatInOne = Phrase("No clear beat in 1 track.")
+    val matchNoBeatInCount = Phrase("No clear beat in %1\$d tracks.")
+    val matchSetByHand = Phrase("Set the tempo by hand.")
+
+    /** In a line that says more than this. */
+    val matchNoBeatAmong = Phrase("No clear beat in %1\$s.")
+
+    // Spoken only.
+    val matchTracks = Phrase("Match the tracks to %1\$s")
+    val matchReferenceChange = Phrase("Match to %1\$s, change")
 }

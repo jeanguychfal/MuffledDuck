@@ -45,34 +45,51 @@ class TrackHistoryTest {
         assertTrue(history.isEmpty)
     }
 
+    private fun held(tracks: List<Track>, id: Int = 1, press: Int = 1) =
+        Step(tracks, id, null, HeldUse(id, press), emptyList())
+
     @Test
-    fun aHeldButtonJoinsTheLastStepOfTheSameTrack() {
-        val first = Step(listOf(track(1)), 1, null, held = true, sounds = emptyList())
-        history.push(first)
-        history.push(Step(listOf(track(1).copy(start = 1)), 1, null, held = true, sounds = emptyList()), goesOn = true)
-        history.push(Step(listOf(track(1).copy(start = 2)), 1, null, held = true, sounds = emptyList()), goesOn = true)
+    fun aHeldButtonJoinsTheLastStepOfTheSamePress() {
+        val first = held(listOf(track(1)))
+        history.push(first, listOf(track(1).copy(start = 1)))
+        history.push(held(listOf(track(1).copy(start = 1))), listOf(track(1).copy(start = 2)))
+        history.push(held(listOf(track(1).copy(start = 2))), listOf(track(1).copy(start = 3)))
         assertSame(first, history.pop())
         assertTrue(history.isEmpty)
     }
 
     @Test
-    fun aHeldButtonJoinsNoStepOfAnotherTrackNorOneThatWasNotHeld() {
-        history.push(Step(emptyList(), 1, null, held = true, sounds = emptyList()), goesOn = true)
-        history.push(Step(emptyList(), 2, null, held = true, sounds = emptyList()), goesOn = true)
-        history.push(Step(emptyList(), 2, null, sounds = emptyList()))
-        history.push(Step(emptyList(), 2, null, held = true, sounds = emptyList()), goesOn = true)
-        history.push(Step(emptyList(), 2, null, held = true, sounds = emptyList()))
-        var steps = 0
-        while (history.pop() != null) {
-            steps++
-        }
-        assertEquals(5, steps)
+    fun aHeldButtonJoinsNoStepOfAnotherTrackOrPressNorOneThatWasNotHeld() {
+        history.push(held(emptyList()), listOf(track(1)))
+        history.push(held(emptyList(), id = 2), listOf(track(1)))
+        history.push(Step(emptyList(), 2, null, sounds = emptyList()), listOf(track(1)))
+        history.push(held(emptyList(), id = 2), listOf(track(1)))
+        history.push(held(emptyList(), id = 2, press = 2), listOf(track(1)))
+        assertEquals(5, steps().size)
+    }
+
+    @Test
+    fun stepsWithoutAUseNeverJoin() {
+        val step = Step(listOf(track(1)), 1, null, sounds = emptyList())
+        history.push(step, listOf(track(1)))
+        history.push(step, listOf(track(1)))
+        assertEquals(2, steps().size)
+    }
+
+    @Test
+    fun aUseThatEndsAsItBeganIsNoStep() {
+        val use = Any()
+        val before = listOf(track(1))
+        history.push(Step(before, 1, null, use, emptyList()), listOf(track(1).copy(start = 1)))
+        history.push(Step(listOf(track(1).copy(start = 1)), 1, null, use, emptyList()), before)
+        assertTrue(history.isEmpty)
     }
 
     private val off = listOf(track(1).copy(autotune = Autotune(on = false)), track(2))
     private val on = listOf(track(1).copy(autotune = Autotune()), track(2))
 
-    private fun switchOf(before: List<Track>, id: Int = 1) = Step(before, id, null, switched = true, sounds = emptyList())
+    private fun switchOf(before: List<Track>, id: Int = 1) =
+        Step(before, id, null, SwitchUse(id), emptyList())
 
     private fun steps(): List<Step> = generateSequence { history.pop() }.toList()
 
@@ -81,7 +98,7 @@ class TrackHistoryTest {
         for (switches in listOf(1, 3, 5)) {
             repeat(switches) {
                 val (before, after) = if (it % 2 == 0) on to off else off to on
-                history.pushSwitch(switchOf(before), after)
+                history.push(switchOf(before), after)
             }
             assertEquals("$switches switches", listOf(on), steps().map { it.tracks })
         }
@@ -90,8 +107,8 @@ class TrackHistoryTest {
     @Test
     fun aSwitchThatDoesNotEndAsTheFirstBeganKeepsTheFirstStep() {
         val first = switchOf(on)
-        history.pushSwitch(first, off)
-        history.pushSwitch(switchOf(off), listOf(on[0], track(2).copy(muted = true)))
+        history.push(first, off)
+        history.push(switchOf(off), listOf(on[0], track(2).copy(muted = true)))
         assertEquals(listOf(first), steps())
     }
 
@@ -99,14 +116,14 @@ class TrackHistoryTest {
     fun switchesThatEndAsTheyBeganAreNoStep() {
         val before = Step(emptyList(), 1, null, sounds = emptyList())
         history.push(before)
-        history.pushSwitch(switchOf(on), off)
-        history.pushSwitch(switchOf(off), on)
+        history.push(switchOf(on), off)
+        history.push(switchOf(off), on)
         assertEquals(listOf(before), steps())
         // And the next switch is a step again.
-        history.pushSwitch(switchOf(on), off)
-        history.pushSwitch(switchOf(off), on)
+        history.push(switchOf(on), off)
+        history.push(switchOf(off), on)
         val next = switchOf(on)
-        history.pushSwitch(next, off)
+        history.push(next, off)
         assertEquals(listOf(next), steps())
     }
 
@@ -116,20 +133,20 @@ class TrackHistoryTest {
         val turnedOn = Step(listOf(track(1), track(2)), 1, null, sounds = emptyList())
         val switchedOff = switchOf(on)
         history.push(turnedOn)
-        history.pushSwitch(switchedOff, off)
+        history.push(switchedOff, off)
         val other = switchOf(off, id = 2)
-        history.pushSwitch(other, on)
+        history.push(other, on)
         val strength = Step(on, 2, null, sounds = emptyList())
         history.push(strength)
         val last = switchOf(off, id = 2)
-        history.pushSwitch(last, on)
+        history.push(last, on)
         assertEquals(listOf(last, strength, other, switchedOff, turnedOn), steps())
     }
 
     @Test
     fun aHeldButtonJoinsNoStepOfASwitch() {
-        history.pushSwitch(switchOf(on), off)
-        history.push(Step(off, 1, null, held = true, sounds = emptyList()), goesOn = true)
+        history.push(switchOf(on), off)
+        history.push(held(off), on)
         assertEquals(2, steps().size)
     }
 
@@ -152,7 +169,7 @@ class TrackHistoryTest {
         val old = track(1)
         val other = track(2)
         history.push(Step(listOf(old), 1, null, sounds = emptyList()))
-        history.push(Step(listOf(old, other), 2, FrameRange(0, 9), held = true, sounds = listOf(old.recording)))
+        history.push(Step(listOf(old, other), 2, FrameRange(0, 9), HeldUse(2, 1), listOf(old.recording)))
         val copy = recording("p/s1.wav")
         history.moved(mapOf(old.recording.file to copy), listOf(copy))
         val last = checkNotNull(history.pop())
@@ -160,7 +177,7 @@ class TrackHistoryTest {
         assertEquals("added once", listOf(copy), last.sounds)
         assertEquals(2, last.trackId)
         assertEquals(FrameRange(0, 9), last.selection)
-        assertTrue(last.held)
+        assertEquals(HeldUse(2, 1), last.use)
         val first = checkNotNull(history.pop())
         assertEquals(listOf(old.copy(recording = copy)), first.tracks)
         assertEquals("also before the sound was there", listOf(copy), first.sounds)

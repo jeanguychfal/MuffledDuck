@@ -95,11 +95,17 @@ class AutotuneTest {
         compose.waitForIdle()
     }
 
+    /** Tools, then Autotune. */
+    private fun openFromTools() {
+        click("tracks_tools")
+        click("tools_autotune")
+    }
+
     private fun search() = ui { searching.runCurrent() }
 
     /** The button, and the notes are found. */
     private fun openAutotune() {
-        click("tracks_autotune")
+        openFromTools()
         search()
     }
 
@@ -126,7 +132,7 @@ class AutotuneTest {
     @Test
     fun backWhileTheNotesAreFoundGivesUpAndChangesNothing() {
         show()
-        click("tracks_autotune")
+        openFromTools()
         compose.onNodeWithTag("tracks_info").assertTextEquals("Finding the notes\u2026 0%")
         back()
         search()
@@ -141,7 +147,7 @@ class AutotuneTest {
     @Test
     fun aTakeGivesUpTheSearchAndKeepsTheControls() {
         show()
-        click("tracks_autotune")
+        openFromTools()
         ui { record.record() }
         search()
         assertNull(autotune)
@@ -153,7 +159,7 @@ class AutotuneTest {
     @Test
     fun anotherTabDoesNotStopTheSearch() {
         show()
-        click("tracks_autotune")
+        openFromTools()
         click("nav_tuner")
         search()
         click("nav_edit")
@@ -202,7 +208,7 @@ class AutotuneTest {
         }
         compose.waitForIdle()
         open()
-        click("tracks_autotune")
+        openFromTools()
         turn = true
         restoration.emulateSavedInstanceStateRestore()
         compose.waitForIdle()
@@ -225,7 +231,7 @@ class AutotuneTest {
     private fun levelAndControls() {
         show()
         compose.onNodeWithTag("tracks_level").assertWidthIsAtLeast(110.dp)
-        for (tag in listOf("tracks_autotune", "tracks_mute", "tracks_remove")) {
+        for (tag in listOf("tracks_tools", "tracks_mute", "tracks_remove")) {
             compose.onNodeWithTag(tag).assertIsDisplayed().assertTouchHeightIsEqualTo(48.dp)
         }
         openAutotune()

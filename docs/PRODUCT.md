@@ -16,8 +16,9 @@ Unmix has the most unknowns: its design may start earlier, alongside another fea
 | [003-waveform-editing](#003-waveform-editing) | Merged into `main` on 2026-12-24 | The editor, phone and PC: waveform, zoom, trim, cut, fades, undo, saved as a new recording |
 | [004-edit-tab-import](#004-edit-tab-import) | Merged into `main` on 2026-12-24 | Edit tab, phone and PC: opens a recording, or imports a WAV, MP3 or FLAC as a mono copy |
 | [005-mix](#005-mix) | Merged into `main` on 2026-12-24 | One window in the Edit tab, phone and PC, to edit and mix up to 8 tracks; **Export** builds the audio file |
-| [006-projects](#006-projects) | In review: the PO checks it by hand, then merges | Save the work as a small project file, organize sounds by project, save an edited sound back |
+| [006-projects](#006-projects) | Merged into `main` on 2026-12-25 | Save the work as a small project file, organize sounds by project, save an edited sound back |
 | [007-autotune](#007-autotune) | Merged into `main` on 2026-12-25 | Pitch detection |
+| [008-sound-tools](#008-sound-tools) | Awaiting the review of the PO | The tracks window |
 | Unmix a file into tracks | Not started | [Brainstorm](brainstorm/plan-v2-separation.md) |
 
 ### 001-record-audio
@@ -160,6 +161,28 @@ Correct the pitch of a track, as an editing tool of the tracks window. On the ph
   *Save this sound* with the correction, and then without autotune; its Undo; limits on corrections read from a file.
 - 006 is told of any change to `Autotune` or `NoteFix`: its file format holds them.
 
+### 008-sound-tools
+
+More tools to play with a sound in the tracks window. On the phone and the PC, from the same shared screens. From the PO's request of 2026-12-25:
+editing is not good enough today.
+
+| Order | Part | The request, as read by the PM |
+|---|---|---|
+| 1 | Copy a sound | Take one sound, or a selected part of it, and repeat it several times without adding and placing it by hand each time |
+| 2 | Even out the volumes | A track holds loud and quiet sounds. From the waveform, bring them to the same volume: one by one, or all at once |
+| 3 | Change the tempo of a track | Two tracks do not always have the same tempo: slow one down a bit, or make it faster, so that they match |
+| 4 | Automatic tempo | The app finds the tempo of the tracks and adjusts them when the user asks, in one tap. Added by the PO on 2026-12-25, after the first design. When the app sets it wrong, the user can adjust it by hand |
+
+**Where the tools are used** (PO, 2026-12-25): on the same graph that shows the envelope of the sound, the large waveform view. Not on a separate screen or
+graph. "Adjust the wave" in the first request meant this; it is not a tool of its own.
+
+As for the other edits: heard at once in the mix, covered by **Undo**, and recordings are never changed.
+
+[Design](design/008-sound-tools.md), with the choices made for the PO. Each part is usable without the next ones.
+
+**The PO listens before the screens of parts 3 and 4 are built:** free recordings from the internet, at other tempos, and with a tick on each beat found.
+They and the files made from them never go into this public repository.
+
 ## Backlog
 
 Ideas accepted by the PO for later, not designed yet.
@@ -179,6 +202,13 @@ Newest first. The PM adds a line for each decision.
 
 | Date | Decision | Details |
 |---|---|---|
+| 2026-12-25 | 008: the team goes on through all parts without a review by the Product Owner between them. At the end, the Production Manager opens the pull request into `main` and asks for the review once all its tests pass. The Product Owner still merges | [ADR 0016](adr/0016-sound-tools.md#tasks) |
+| 2026-12-25 | 008, listening tests accepted: the sound at other tempos (008-14) "seems fine", the match "is really fine". The Tempo and Match screens may be built | [ADR 0018](adr/0018-tempo-by-splices.md), [ADR 0019](adr/0019-automatic-tempo.md) |
+| 2026-12-25 | 008, listening test: the ticks on the beats and the matched files "seem fine". The matched pairs were a recording and its own slowed copy, not two performances. The sound at other tempos (008-14) is not judged yet | [ADR 0019](adr/0019-automatic-tempo.md) |
+| 2026-12-25 | 008: the 80% usage limits are ignored for this work, the 5-hour one and the weekly one. Still at most 2 developers at a time | [008](#008-sound-tools) |
+| 2026-12-25 | 008: the PO has no takes to give. The listening test uses recordings found on the internet, free to use. The PO still listens and decides | [008](#008-sound-tools) |
+| 2026-12-25 | 008 approved, all four parts, with the recommended choices: copies on the same track, pushing what follows; the pitch stays the same; "equalize" means the same volume to the ear; **Autotune** moves into a **Tools** menu; **Match** adjusts all the other tracks but those set by hand | [Design](design/008-sound-tools.md), [ADR 0016](adr/0016-sound-tools.md) to [0019](adr/0019-automatic-tempo.md) |
+| 2026-12-25 | 008: automatic tempo is part of the feature: when the user asks, in one tap. The user can always adjust by hand a tempo that the app set wrong | [008](#008-sound-tools) |
 | 2026-12-24 | 006 approved, with the recommended choices: takes go to the recordings; a sound that several tracks use is saved as a copy, not replaced; backup or sharing of a project later; **Save** is the main button. The edit tools stay hidden until a part is selected | [Design](design/006-projects.md#four-choices-that-need-you) |
 | 2026-12-24 | 006: a project keeps its own copy of each sound, so "replace" changes only that copy and base sounds stay intact. A **Save** button, plus a safety copy: work not saved is offered back after a crash or a closing. The weekly usage limit is ignored for this feature; design and approval come first | [006](#006-projects) |
 | 2026-12-24 | 007: autotune is built now, before projects (006) and unmix. It is a tool of the Edit tab, automatic first, then note by note, for singing voice, tenor sax and guitar melodies | [007](#007-autotune) |

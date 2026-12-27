@@ -126,6 +126,9 @@ class ProgramTest {
         assertNull("past the end that the trim left", lengthAfter(1_000, all + edit(EditKind.FadeIn, 0, 601)))
         assertNull(lengthAfter(1_000, listOf(edit(EditKind.Cut, -1, 5))))
         assertNull(lengthAfter(1_000, listOf(edit(EditKind.Trim, 5, 5))))
+        val repeated = Edit(EditKind.Repeat, FrameRange(100, 300), 3, 250)
+        assertEquals(1_750L, lengthAfter(1_000, listOf(repeated)))
+        assertEquals("the copies count", 250L, lengthAfter(1_000, listOf(repeated, edit(EditKind.Trim, 1_500, 1_750))))
     }
 
 

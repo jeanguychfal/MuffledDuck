@@ -16,6 +16,9 @@ private const val LINE_PERIOD_MS = 33L
 /** After a change while playing: quick taps are applied together. */
 private const val RESTART_DELAY_MS = 300L
 
+/** A preparation that lasts longer is shown. */
+private const val PREPARING_AFTER_MS = 1000L
+
 private const val PREVIEW_NAME = "Mix"
 
 /** How writing a [Program] ended. */
@@ -30,19 +33,24 @@ internal sealed interface Written {
     data object Abandoned : Written
 }
 
-/** audio-control thread. Writes [program] by steps, as long as [wanted]. The target is closed, whatever happens. */
+/**
+ * audio-control thread. Writes [program] by steps, as long as [wanted], and gives [progress] the permille written
+ * after each. The target is closed, whatever happens.
+ */
 internal fun writeProgram(
     engine: TrackEngine,
     program: Program,
     target: File,
     durable: Boolean,
     wanted: () -> Boolean = { true },
+    progress: (Int) -> Unit = {},
 ): Written {
     val writing = engine.write(program, target, durable) ?: return Written.NotWritten
     try {
         var step = MixStep.More
         while (step == MixStep.More && wanted()) {
             step = writing.step()
+            progress(writing.permille)
         }
         return when (step) {
             MixStep.More -> Written.Abandoned
@@ -58,8 +66,8 @@ internal fun writeProgram(
 /** The name of the recording of a part, as shown. */
 internal fun MixPart.soundName(): String = name
 
-/** The frames of the edited sound of a part, at its file's rate. */
-private fun MixPart.editedFrames(): Long = lengthAfter(recordedFrames, edits) ?: 0
+/** The frames of a part as heard, after its edits and its tempo, at its file's rate. */
+private fun MixPart.heardFrames(): Long = TimeLine.heard(lengthAfter(recordedFrames, edits) ?: 0, tempo)
 
 /** Where the range of the program starts, in ticks. */
 internal fun Program.startTicks(): Long = TimeLine.ticks(first, sampleRate)
@@ -67,7 +75,7 @@ internal fun Program.startTicks(): Long = TimeLine.ticks(first, sampleRate)
 /** Where the range ends, in ticks: at the end of the last part at the latest. */
 internal fun Program.endTicks(): Long {
     // A converted length is rounded to the nearest frame, as mix::ResampledSource does.
-    val last = parts.maxOf { it.startFrame + (it.editedFrames() * sampleRate + it.sampleRate / 2) / it.sampleRate }
+    val last = parts.maxOf { it.startFrame + (it.heardFrames() * sampleRate + it.sampleRate / 2) / it.sampleRate }
     return TimeLine.ticks(minOf(end, last), sampleRate)
 }
 
@@ -100,6 +108,9 @@ internal class TrackPlayer(
         fun onStopped(problem: TracksProblem?)
 
         fun onTurnedDown(db: Int)
+
+        /** How far the preparation of a sound waited for is, in percent; null: none is. */
+        fun onPreparing(percent: Int?) {}
     }
 
     /** What the preview holds, and the sizes of its files and its own when it was written. */
@@ -123,6 +134,12 @@ internal class TrackPlayer(
 
     /** Counts the preparations and their cancellations. */
     @Volatile private var wish = 0
+
+    /** From the start of a preparation until nothing is waited for: ends when the wait is long enough to show. */
+    private var waitJob: Job? = null
+
+    /** Of this wait: how far it is, in percent, never going back. */
+    private var percent = 0
 
     /** audio-control thread. */
     private var preview: Preview? = null
@@ -246,7 +263,8 @@ internal class TrackPlayer(
         }
         closePlayer()
         val alone = wanted.parts.singleOrNull()
-        val untouched = alone != null && alone.edits.isEmpty() && alone.levelDb == 0 && alone.tuning == null
+        val untouched = alone != null && alone.edits.isEmpty() && alone.levelDb == 0 && alone.tuning == null &&
+            alone.tempo == SAME_TEMPO
         if (alone != null && untouched && wanted.end == Long.MAX_VALUE) {
             val durationMs = alone.recordedFrames * 1000 / alone.sampleRate
             listener.onTurnedDown(0)
@@ -258,8 +276,17 @@ internal class TrackPlayer(
             cannotPlay()
             return
         }
+        beginWait()
         scope.launch(engineDispatcher) {
-            val written = prepare(wanted, target) { mine == wish }
+            var reached = 0
+            val written = prepare(wanted, target, { mine == wish }) { permille ->
+                // Once for each percent: the steps are many.
+                if (permille / 10 > reached) {
+                    reached = permille / 10
+                    val now = reached
+                    postToMain { prepared(mine, now) }
+                }
+            }
             val size = if (written is Written.Done) target.length() else 0
             postToMain {
                 if (mine == wish) {
@@ -279,7 +306,12 @@ internal class TrackPlayer(
     }
 
     /** audio-control thread. The preview is written only if it does not hold [wanted] already. */
-    private fun prepare(wanted: Program, target: File, stillWanted: () -> Boolean): Written {
+    private fun prepare(
+        wanted: Program,
+        target: File,
+        stillWanted: () -> Boolean,
+        progress: (Int) -> Unit,
+    ): Written {
         if (!stillWanted()) {
             return Written.Abandoned
         }
@@ -290,7 +322,7 @@ internal class TrackPlayer(
             return Written.Done(there.turnedDownDb)
         }
         preview = null
-        val written = writeProgram(engine, wanted, target, durable = false, stillWanted)
+        val written = writeProgram(engine, wanted, target, durable = false, stillWanted, progress)
         if (written is Written.Done) {
             preview = Preview(wanted, sizes, target.length(), written.turnedDownDb)
         } else {
@@ -306,6 +338,7 @@ internal class TrackPlayer(
         opened = recording.file
         playback.play(recording, LINE_PERIOD_MS)
         playback.seekTo(TimeLine.ms(position - heardStart))
+        endWait()
         // Only now: until here, the player's position is not yet the one asked for.
         following = true
         followJob?.cancel()
@@ -324,6 +357,34 @@ internal class TrackPlayer(
         restartJob?.cancel()
         unfollow()
         program = null
+        endWait()
+    }
+
+    private fun beginWait() {
+        if (waitJob == null) {
+            waitJob = scope.launch {
+                delay(PREPARING_AFTER_MS)
+                listener.onPreparing(percent)
+            }
+        }
+    }
+
+    private fun endWait() {
+        waitJob?.cancel()
+        waitJob = null
+        percent = 0
+        listener.onPreparing(null)
+    }
+
+    /** The preparation [mine] is at [reached] percent. */
+    private fun prepared(mine: Int, reached: Int) {
+        val wait = waitJob
+        if (mine == wish && wait != null && reached > percent) {
+            percent = reached
+            if (wait.isCompleted) {
+                listener.onPreparing(percent)
+            }
+        }
     }
 
     /** Keeps the time with the player. */

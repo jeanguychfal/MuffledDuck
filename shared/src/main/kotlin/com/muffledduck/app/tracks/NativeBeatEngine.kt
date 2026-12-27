@@ -1,0 +1,134 @@
+package com.muffledduck.app.tracks
+
+import com.muffledduck.app.loadNativeLibrary
+import java.io.File
+import kotlin.math.roundToInt
+
+/** What a step gives once the search is done, as BeatJni.cpp; below 0, it failed. */
+private const val DONE = 1000
+
+/** BeatEngine backed by the C++ RisesFinder, findBeats and match, through JNI. The native side logs why it failed. */
+class NativeBeatEngine : BeatEngine {
+    override fun open(file: File, sampleRate: Int, recordedFrames: Long): RisesSearch? {
+        // As UTF-8 bytes: JNI strings would break names with an emoji.
+        val handle = nativeOpen(file.absolutePath.toByteArray(Charsets.UTF_8), sampleRate, recordedFrames)
+        return if (handle != 0L) Search(handle) else null
+    }
+
+    override fun beats(rises: FloatArray, sampleRate: Int, pieces: List<Piece>): FoundBeats? {
+        val numbers = nativeBeats(BeatTime.through(rises, sampleRate, pieces)) ?: return null
+        val grids = Grids.read(numbers) { BeatTime.recordingFrames(it, sampleRate, pieces) }
+        val strongest = grids.grids.firstOrNull()?.let { BeatLines(it.frames, it.linesPerMinute.toFloat()) }
+        return FoundBeats(grids.numbers, strongest ?: BeatLines(LongArray(0), 0f))
+    }
+
+    override fun match(reference: PlacedBeats, track: PlacedBeats): BeatMatch? {
+        val found = nativeMatch(
+            reference.beats.grids,
+            reference.tempo,
+            reference.startSeconds,
+            track.beats.grids,
+            track.tempo,
+            track.startSeconds,
+        )
+        // Null: failed. Empty: not sure.
+        if (found == null || found.isEmpty()) {
+            return null
+        }
+        val (tempo, start, apart) = found
+        val theirs = Grids.read(reference.beats.grids).grids[found[3].toInt()]
+        val ours = Grids.read(track.beats.grids).grids[found[4].toInt()]
+        // In the count of the reference: its beats for one of the track, and two lines for a beat if it has halves.
+        val halves = (theirs.linesPerMinute * theirs.period / 60).roundToInt()
+        return BeatMatch(
+            tempo.toInt(),
+            start,
+            apart.toFloat(),
+            BeatLines(theirs.frames, theirs.linesPerMinute.toFloat()),
+            BeatLines(ours.frames, (60 / ours.period * found[5] * halves).toFloat()),
+        )
+    }
+
+    /** Once closed, it does nothing. */
+    private class Search(private var handle: Long) : RisesSearch {
+        override fun step(): Int? {
+            if (handle == 0L) {
+                return null
+            }
+            return nativeStep(handle).takeIf { it in 0..DONE }
+        }
+
+        override fun result(): FloatArray {
+            check(handle != 0L) { "the search is closed" }
+            // Null: no memory, and the JVM throws its own error.
+            return checkNotNull(nativeRises(handle))
+        }
+
+        override fun close() {
+            if (handle != 0L) {
+                nativeClose(handle)
+                handle = 0L
+            }
+        }
+    }
+
+    private class Grid(val period: Double, val linesPerMinute: Double, val frames: LongArray)
+
+    /**
+     * The grids of the beats of a track, as BeatJni.cpp lays them out: their number, then for each: first, period,
+     * strength, between, steady, lines per minute, the number of beats, time and count of each, the number of lines, and
+     * each line. A line is a time from the native side, and a frame of the recording in [FoundBeats.grids].
+     */
+    private class Grids(val grids: List<Grid>, val numbers: DoubleArray) {
+        companion object {
+            private const val BEFORE_BEATS = 6
+            private const val PERIOD = 1
+            private const val LINES_PER_MINUTE = 5
+
+            /** [frames] turns the lines into frames of the recording. */
+            fun read(
+                numbers: DoubleArray,
+                frames: (DoubleArray) -> LongArray = { lines -> LongArray(lines.size) { lines[it].toLong() } },
+            ): Grids {
+                val written = ArrayList<Double>(numbers.size)
+                written.add(numbers[0])
+                var at = 1
+                val grids = List(numbers[0].toInt()) {
+                    val beats = numbers[at + BEFORE_BEATS].toInt()
+                    val linesAt = at + BEFORE_BEATS + 1 + 2 * beats
+                    val lines = numbers[linesAt].toInt()
+                    val found = frames(numbers.copyOfRange(linesAt + 1, linesAt + 1 + lines))
+                    for (i in at until linesAt) {
+                        written.add(numbers[i])
+                    }
+                    written.add(found.size.toDouble())
+                    found.forEach { written.add(it.toDouble()) }
+                    val grid = Grid(numbers[at + PERIOD], numbers[at + LINES_PER_MINUTE], found)
+                    at = linesAt + 1 + lines
+                    grid
+                }
+                return Grids(grids, written.toDoubleArray())
+            }
+        }
+    }
+
+    private companion object {
+        init {
+            loadNativeLibrary()
+        }
+
+        @JvmStatic external fun nativeOpen(path: ByteArray, sampleRate: Int, recordedFrames: Long): Long
+        @JvmStatic external fun nativeStep(handle: Long): Int
+        @JvmStatic external fun nativeRises(handle: Long): FloatArray?
+        @JvmStatic external fun nativeClose(handle: Long)
+        @JvmStatic external fun nativeBeats(rises: FloatArray): DoubleArray?
+        @JvmStatic external fun nativeMatch(
+            reference: DoubleArray,
+            referenceTempo: Int,
+            referenceStart: Double,
+            track: DoubleArray,
+            trackTempo: Int,
+            trackStart: Double,
+        ): DoubleArray?
+    }
+}

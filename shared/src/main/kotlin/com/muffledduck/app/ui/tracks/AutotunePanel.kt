@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.material3.Button
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -37,8 +36,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.toggleableState
-import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.muffledduck.app.tracks.Autotune
@@ -77,27 +74,6 @@ internal fun strengthWord(percent: Int): Phrase = when {
     percent == NATURAL_STRENGTH -> Phrases.autotuneNatural
     percent < MOST_STRENGTH -> Phrases.autotuneTight
     else -> Phrases.autotuneRobotic
-}
-
-/** Opens the autotune of [track]; filled while it is on. */
-@Composable
-internal fun AutotuneButton(tracks: TracksController, state: TracksState, track: Track, a4Hz: Float) {
-    val on = track.autotune?.on == true
-    val label = phrase(Phrases.autotuneOf, track.recording.name)
-    val modifier = Modifier.testTag("tracks_autotune").semantics {
-        contentDescription = label
-        toggleableState = ToggleableState(on)
-    }
-    val onClick = { tracks.openAutotune(a4Hz) }
-    if (on) {
-        Button(onClick = onClick, enabled = state.ready, contentPadding = NARROW_PADDING, modifier = modifier) {
-            Text(phrase(Phrases.autotune))
-        }
-    } else {
-        OutlinedButton(onClick = onClick, enabled = state.ready, contentPadding = NARROW_PADDING, modifier = modifier) {
-            Text(phrase(Phrases.autotune))
-        }
-    }
 }
 
 /** The controls of the autotune of [track] in portrait: two rows. [onKey] asks for the key. */

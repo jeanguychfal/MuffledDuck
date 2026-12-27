@@ -70,7 +70,55 @@ class PlacingTest {
         assertEquals(latest, Placing.snapped(track, TimeLine.LONGEST, late, TimeLine.LONGEST, SECOND))
     }
 
+    // 008, AC49: with the beat lines of Tempo, a start sticks where one of them is on one of the reference.
+    @Test
+    fun aStartAlsoSticksWhereALineOfTheTrackIsOnOneOfTheReference() {
+        val track = track(1, 10)
+        // Lines 1 and 2 s after the start of the track, on lines at 20 and 30 s.
+        val lines = longArrayOf(SECOND, 2 * SECOND)
+        val onto = longArrayOf(20 * SECOND, 30 * SECOND)
+        fun snapped(at: Long, cursor: Long = 100 * SECOND, others: List<Track> = emptyList()) =
+            Placing.snapped(track, ms(at), others, cursor, ms(100), lines, onto)
+        assertEquals("the first line on the first", ms(19_000), snapped(19_090))
+        assertEquals("the second line on the first", ms(18_000), snapped(17_910))
+        assertEquals("the first line on the second", ms(29_000), snapped(28_950))
+        assertEquals("the second on the second", ms(28_000), snapped(28_050))
+        assertEquals("too far", ms(19_101), snapped(19_101))
+        assertEquals("the cursor is nearer", ms(19_050), snapped(19_040, cursor = ms(19_050)))
+        assertEquals("the cursor comes first", ms(19_050), snapped(19_010, cursor = ms(19_050)))
+        assertEquals("so does an end", ms(19_050), snapped(19_010, others = listOf(track(2, 1, start = ms(18_050)))))
+        assertEquals("the line when the cursor is too far", ms(19_000), snapped(19_010, cursor = ms(19_111)))
+        assertEquals("0 still counts", 0, snapped(50))
+        // A line can ask for a start before 0:00.
+        assertEquals(ms(50), Placing.snapped(track, ms(50), emptyList(), 100 * SECOND, ms(10), lines, longArrayOf(ms(900))))
+    }
+
     private fun edit(kind: EditKind, first: Long, end: Long) = Edit(kind, FrameRange(first, end))
+
+    @Test
+    fun aRepeatMakesTheTrackLongerByItsCopiesAndMovesNeitherItsStartNorTheOthers() {
+        val track = track(1, 10, start = SECOND)
+        val every = 30_000L
+        val repeated = Edit(EditKind.Repeat, FrameRange(48_000, 72_000), 3, every)
+        val length = checkNotNull(lengthAfter(track.numFrames, listOf(repeated)))
+        assertEquals(track.numFrames + 3 * every, length)
+        val altered = Placing.edited(track, repeated, length)
+        assertEquals(track.start, altered.start)
+        assertEquals(track.end + track.ticks(3 * every), altered.end)
+        assertEquals(listOf(repeated), altered.edits)
+    }
+
+    @Test
+    fun theFramesAndTicksOfATrackAreThoseOfItsRateFromItsStart() {
+        val track = track(1, 10, start = SECOND)
+        assertEquals(SECOND / 2, track.ticks(24_000))
+        assertEquals(24_000, track.frames(SECOND / 2))
+        assertEquals(-24_000, track.frames(-SECOND / 2))
+        assertEquals(SECOND * 3 / 2, track.ticksAt(24_000))
+        assertEquals(24_000, track.frameAt(SECOND * 3 / 2))
+        assertEquals("before the track", -48_000, track.frameAt(0))
+        assertEquals(track.ticksAt(track.numFrames), track.end)
+    }
 
     /** The frame of the mix at [rate] where [frame] of the sound of [track] is heard. */
     private fun mixFrame(track: Track, frame: Long, rate: Int): Long =

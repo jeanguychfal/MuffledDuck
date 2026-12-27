@@ -49,11 +49,16 @@ import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.muffledduck.app.edit.EditKind
+import com.muffledduck.app.edit.FrameRange
+import com.muffledduck.app.tracks.MAX_COPIES
+import com.muffledduck.app.tracks.RepeatState
 import com.muffledduck.app.tracks.TICKS_PER_SECOND
 import com.muffledduck.app.tracks.TimeLine
+import com.muffledduck.app.tracks.Tool
 import com.muffledduck.app.tracks.Track
 import com.muffledduck.app.tracks.TracksController
 import com.muffledduck.app.tracks.TracksState
+import com.muffledduck.app.tracks.VolumeState
 import com.muffledduck.app.ui.Phrase
 import com.muffledduck.app.ui.Phrases
 import com.muffledduck.app.ui.phrase
@@ -81,12 +86,14 @@ private const val NUDGE = TICKS_PER_SECOND / 100L
 private val LEVELS = -30f..12f
 
 /**
- * The start, the level, Mute, Autotune and ✕ of the current track, the four edits while a part of it is selected, or the
- * controls of its autotune while they are open, or of the notes chosen then. In portrait it has the same height in all
+ * The start, the level, Mute, Tools and ✕ of the current track, the four edits, Repeat and Volume while a part of it is
+ * selected, or the controls of the open tool, or of the notes chosen in the autotune. In portrait it has the same height in all
  * cases, so that nothing jumps. In [landscape] it is a column that also holds the name and This track only. [dragged] is
  * where a dragged track is shown. [a4Hz] is the tuning of the settings, and [onKey] asks for the key of the autotune.
- * [chosen]: the notes chosen on the large view, while they can be.
+ * [chosen]: the notes chosen on the large view, while they can be. [onTypeEvery] asks for One every of the Repeat
+ * tool, and [onTypeTempo] for the tempo.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun TrackPanel(
     tracks: TracksController,
@@ -97,10 +104,14 @@ internal fun TrackPanel(
     a4Hz: Float,
     onKey: () -> Unit,
     chosen: ChosenNotes? = null,
+    onTypeEvery: () -> Unit = {},
+    onTypeTempo: () -> Unit = {},
 ) {
     val track = state.current ?: return
     val start = dragged ?: track.start
     val selecting = state.selection != null
+    val repeat = state.repeat
+    val volume = state.volume
     if (landscape) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp).testTag("tracks_panel")) {
             Text(
@@ -114,14 +125,26 @@ internal fun TrackPanel(
             }
             if (chosen != null) {
                 NotesColumn(tracks, state, chosen)
-            } else if (state.autotuneOpen) {
+            } else if (state.tool == Tool.Autotune) {
                 key(track.id) {
                     AutotuneColumn(tracks, state, track, a4Hz, onKey)
+                }
+            } else if (repeat != null) {
+                RepeatColumn(tracks, state, track, repeat, onTypeEvery)
+            } else if (volume != null) {
+                VolumeColumn(tracks, state, volume)
+            } else if (state.tool == Tool.Tempo) {
+                key(track.id) {
+                    TempoColumn(tracks, state, track, onTypeTempo)
                 }
             } else if (selecting) {
                 Edits(tracks, state)
                 Unselect(tracks, state)
-                AutotuneButton(tracks, state, track, a4Hz)
+                // Side by side: one under the other, Volume would be below the fold of a phone held sideways.
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    RepeatButton(tracks, state)
+                    VolumeButton(tracks, state)
+                }
             } else {
                 key(track.id) {
                     Text(phrase(Phrases.mixStart), style = MaterialTheme.typography.bodyMedium)
@@ -134,7 +157,7 @@ internal fun TrackPanel(
                             RemoveButton(tracks, state, track)
                         }
                     }
-                    AutotuneButton(tracks, state, track, a4Hz)
+                    ToolsButton(tracks, state, track, a4Hz)
                 }
             }
         }
@@ -149,9 +172,11 @@ internal fun TrackPanel(
         Column(Modifier.fillMaxWidth()) {
             Box(Modifier.heightIn(min = ROW), contentAlignment = Alignment.CenterStart) { Edits(tracks, state) }
             Box(Modifier.heightIn(min = ROW), contentAlignment = Alignment.CenterStart) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                // With large text, on two lines.
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Unselect(tracks, state)
-                    AutotuneButton(tracks, state, track, a4Hz)
+                    RepeatButton(tracks, state)
+                    VolumeButton(tracks, state)
                 }
             }
         }
@@ -161,12 +186,33 @@ internal fun TrackPanel(
             AutotuneRows(tracks, state, track, a4Hz, onKey)
         }
     }
+    val stretching = @Composable {
+        key(track.id) {
+            TempoRows(tracks, state, track, onTypeTempo)
+        }
+    }
+    // Also measured while the Repeat tool is not open, with values as long as usual ones.
+    val repeating = @Composable {
+        val twoSeconds = 2L * track.sampleRate
+        val measured = RepeatState(FrameRange(0, twoSeconds), copies = 1, every = twoSeconds, most = MAX_COPIES)
+        RepeatRows(tracks, state, track, repeat ?: measured, onTypeEvery)
+    }
     // Also measured while no note is chosen, with a name that is only as long as a real one.
     val correcting = @Composable { NotesRows(tracks, state, chosen ?: ChosenNotes(1, midi = 61, played = 61.0)) }
+    // Also measured while the Volume tool is not open: with a part chosen, and without.
+    val measuredVolume = volume ?: VolumeState(false, emptyList(), emptyList(), null, 0, 0)
+    val choosing = @Composable { VolumeRows(tracks, state, measuredVolume, chosen = false) }
+    val changing = @Composable { VolumeRows(tracks, state, measuredVolume, chosen = true) }
     val shown = if (chosen != null) {
         correcting
-    } else if (state.autotuneOpen) {
+    } else if (state.tool == Tool.Autotune) {
         tuning
+    } else if (repeat != null) {
+        repeating
+    } else if (volume != null) {
+        if (selecting) changing else choosing
+    } else if (state.tool == Tool.Tempo) {
+        stretching
     } else if (selecting) {
         editing
     } else {
@@ -174,7 +220,8 @@ internal fun TrackPanel(
     }
     AsTallAsAll(
         shown = shown,
-        others = listOf(placing, editing, tuning, correcting).filter { it !== shown },
+        others = listOf(placing, editing, tuning, correcting, repeating, choosing, changing, stretching)
+            .filter { it !== shown },
         modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp).testTag("tracks_panel"),
     )
 }
@@ -200,7 +247,7 @@ private fun AsTallAsAll(shown: @Composable () -> Unit, others: List<@Composable 
     }
 }
 
-/** Without a selection, in portrait: the start and ✕ on one row, the level, Mute and Autotune on the other. */
+/** Without a selection, in portrait: the start and ✕ on one row, the level, Mute and Tools on the other. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun PlacingRows(
@@ -222,7 +269,7 @@ private fun PlacingRows(
             LevelColumn(tracks, state, track)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 MuteButton(tracks, state, track)
-                AutotuneButton(tracks, state, track, a4Hz)
+                ToolsButton(tracks, state, track, a4Hz)
             }
         } else {
             val level = rememberLevel(state, track)
@@ -230,7 +277,7 @@ private fun PlacingRows(
                 LevelValue(level.shown, Modifier.widthIn(min = LEVEL_WIDTH))
                 LevelSlider(tracks, state, track, level, Modifier.weight(1f).padding(horizontal = 8.dp))
                 MuteButton(tracks, state, track)
-                Box(Modifier.padding(start = 4.dp)) { AutotuneButton(tracks, state, track, a4Hz) }
+                Box(Modifier.padding(start = 4.dp)) { ToolsButton(tracks, state, track, a4Hz) }
             }
         }
     }
@@ -380,8 +427,8 @@ private fun Edits(tracks: TracksController, state: TracksState) {
 }
 
 @Composable
-internal fun Unselect(tracks: TracksController, state: TracksState) {
-    EditButton(Phrases.tracksUnselect, "tracks_unselect", state.ready, tracks::removeSelection)
+internal fun Unselect(tracks: TracksController, state: TracksState, enabled: Boolean = state.ready) {
+    EditButton(Phrases.tracksUnselect, "tracks_unselect", enabled, tracks::removeSelection)
 }
 
 @Composable
@@ -423,19 +470,23 @@ private fun repeating(enabled: Boolean, onStep: (goesOn: Boolean) -> Unit): Repe
     val step by rememberUpdatedState(onStep)
     // The release of a button that has repeated is not one more step.
     var repeated by remember { mutableStateOf(false) }
+    // The click of a release comes before the loop below is stopped, at the next recomposition: it says so here.
+    var released by remember { mutableStateOf(false) }
     LaunchedEffect(pressed, enabled) {
         if (!pressed || !enabled) {
             repeated = false
             return@LaunchedEffect
         }
+        released = false
         delay(REPEAT_DELAY_MS)
-        while (true) {
+        while (!released) {
             step(repeated)
             repeated = true
             delay(REPEAT_PERIOD_MS)
         }
     }
     return Repeating(interactions) {
+        released = true
         if (!repeated) {
             step(false)
         }
@@ -443,9 +494,9 @@ private fun repeating(enabled: Boolean, onStep: (goesOn: Boolean) -> Unit): Repe
     }
 }
 
-/** − or + of the start: one step for a tap, at the release; held, it repeats. */
+/** − or + of a value: one step for a tap, at the release; held, it repeats. */
 @Composable
-private fun StepButton(label: Phrase, tag: String, plus: Boolean, enabled: Boolean, onStep: (Boolean) -> Unit) {
+internal fun StepButton(label: Phrase, tag: String, plus: Boolean, enabled: Boolean, onStep: (Boolean) -> Unit) {
     val held = repeating(enabled, onStep)
     val description = phrase(label)
     OutlinedButton(

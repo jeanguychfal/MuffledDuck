@@ -8,7 +8,10 @@ import com.muffledduck.app.edit.ImportEngine
 import com.muffledduck.app.edit.ImportPhase
 import com.muffledduck.app.projects.ProjectsController
 import com.muffledduck.app.tracks.Edit
+import com.muffledduck.app.tracks.Loudness
 import com.muffledduck.app.tracks.MixWriting
+import com.muffledduck.app.tracks.BeatEngine
+import com.muffledduck.app.tracks.NoBeatEngine
 import com.muffledduck.app.tracks.NoPitchEngine
 import com.muffledduck.app.tracks.PitchEngine
 import com.muffledduck.app.tracks.Program
@@ -52,6 +55,8 @@ data class LevelState(val levelDb: Float? = null, val tooLoud: Boolean = false)
 internal object NoTrackEngine : TrackEngine {
     override fun read(file: File, edits: List<Edit>): SoundShape? = null
 
+    override fun loudness(file: File, edits: List<Edit>): Loudness? = null
+
     override fun write(program: Program, target: File, durable: Boolean): MixWriting? = null
 }
 
@@ -91,6 +96,7 @@ class RecordController(
     private val projectFiles: ProjectFiles? = null,
     showFolder: ((File) -> Unit)? = null,
     pitchEngine: PitchEngine = NoPitchEngine,
+    beatEngine: BeatEngine = NoBeatEngine,
 ) {
     /** Why a take ends, or was never started. [words] is what its log line says. */
     private enum class End(val words: String) {
@@ -136,6 +142,7 @@ class RecordController(
         cancelImport = { importer.cancel() },
         onSaved = { _recordings.value = it },
         projects = projectFiles,
+        beatEngine = beatEngine,
     )
 
     /** The list of projects; it does nothing without a folder of them. */

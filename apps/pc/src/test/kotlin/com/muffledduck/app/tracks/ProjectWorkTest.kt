@@ -12,6 +12,7 @@ import com.muffledduck.app.projects.ProjectWorld
 import com.muffledduck.app.projects.ReadText
 import com.muffledduck.app.projects.SaveOutcome
 import com.muffledduck.app.projects.SaveRequest
+import com.muffledduck.app.projects.SoundRef
 import com.muffledduck.app.projects.TextKind
 import com.muffledduck.app.record.Recording
 import java.io.File
@@ -159,6 +160,7 @@ class ProjectWorkTest {
             { alter(0) { it.copy(start = 7) } },
             { alter(1) { it.copy(levelDb = -3) } },
             { alter(1) { it.copy(muted = true) } },
+            { alter(1) { it.copy(tempo = 9_700) } },
             { change(tracks.reversed()) },
         )
         for (change in changes) {
@@ -236,6 +238,28 @@ class ProjectWorkTest {
         assertEquals(emptyList<Edit>(), window.tracks[1].edits)
         assertEquals(40_000L, window.tracks[1].recordedFrames)
         assertTrue("the former file stays until the window closes", former.file.exists())
+    }
+
+    @Test
+    fun theLevelOfTheSavedTrackIsRaisedByWhatIsKnownOnceItIsWritten() {
+        val window = Window()
+        window.add(recording("guitar"))
+        window.add(recording("sax"))
+        window.save("Jam")
+        window.trim(0)
+        val written = window.written(0, replace = true)
+        var raised = 0
+        val tracks = window.tracks
+        val request = window.work.request(null, false, tracks, written, of = tracks[0].id, replace = true) { raised }
+        val refs = request.sounds.map { SoundRef(it.recording.name, it.recording.file.name) }
+        val asked = request.document(refs)
+        raised = 4
+        val later = request.document(refs)
+        assertEquals(asked.tracks.map { it.levelDb + 4 }.take(1), later.tracks.map { it.levelDb }.take(1))
+        assertEquals("only that track", asked.tracks.drop(1), later.tracks.drop(1))
+        // What the window does meanwhile is not in it.
+        window.tracks = window.tracks.map { it.copy(levelDb = 7, muted = true) }
+        assertEquals(later, request.document(refs))
     }
 
     @Test
@@ -318,6 +342,41 @@ class ProjectWorkTest {
         assertEquals(listOf("guitar", "sax"), window.work.sounds.map { it.name })
         window.store.tidy("Jam")
         assertFalse(copy.file.exists())
+    }
+
+    @Test
+    fun theTempoIsSavedAndInTheSafetyCopy() {
+        val window = Window()
+        window.add(recording("guitar"))
+        window.save("Jam")
+        window.alter(0) { it.copy(tempo = 10_420) }
+        assertEquals(10_420, window.work.unsavedDocument(window.tracks).tracks.single().tempo)
+        window.save()
+        val opened = window.store.open("Jam") as OpenedProject.Read
+        assertEquals(10_420, opened.document.tracks.single().tempo)
+        val again = ProjectWork(world.projects)
+        again.opened("Jam", opened.sounds, opened.document)
+        assertFalse(again.isUnsaved(window.tracks))
+        assertTrue(again.isUnsaved(window.tracks.map { it.copy(tempo = SAME_TEMPO) }))
+    }
+
+    @Test
+    fun aSoundWrittenOfATrackAtATempoHasItBuiltIn() {
+        val window = Window()
+        window.add(recording("guitar"))
+        window.save("Jam")
+        window.trim(0)
+        window.alter(0) { it.copy(tempo = 8_000) }
+        val former = window.tracks
+        window.saveSound(0, replace = true)
+        val track = window.tracks.single()
+        // 40 000 frames at 80%.
+        assertEquals(listOf(50_000L, 50_000L), listOf(track.recordedFrames, track.numFrames))
+        assertEquals(SAME_TEMPO, track.tempo)
+        val opened = window.store.open("Jam") as OpenedProject.Read
+        assertEquals(SAME_TEMPO, opened.document.tracks.single().tempo)
+        window.undo()
+        assertEquals(former, window.tracks)
     }
 
     @Test

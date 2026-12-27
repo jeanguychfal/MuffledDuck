@@ -4,10 +4,12 @@ import com.muffledduck.app.audio.AudioController
 import com.muffledduck.app.createRecordController
 import com.muffledduck.app.edit.EditKind
 import com.muffledduck.app.edit.FrameRange
+import com.muffledduck.app.fakes.FakeBeatEngine
 import com.muffledduck.app.fakes.FakeCallMonitor
 import com.muffledduck.app.fakes.FakeFilePlayer
 import com.muffledduck.app.fakes.FakeImportEngine
 import com.muffledduck.app.fakes.FakePickedSound
+import com.muffledduck.app.fakes.FakePitchEngine
 import com.muffledduck.app.fakes.FakeRecorderEngine
 import com.muffledduck.app.fakes.FakeRecordingSharer
 import com.muffledduck.app.fakes.FakeToneEngine
@@ -16,11 +18,20 @@ import com.muffledduck.app.fakes.FakeTunerEngine
 import com.muffledduck.app.record.RecordController
 import com.muffledduck.app.record.Recording
 import java.io.File
+import java.util.concurrent.AbstractExecutorService
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import kotlin.coroutines.CoroutineContext
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
+import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -175,6 +186,42 @@ class TracksControllerTest {
             posted.removeAt(0).invoke()
         }
         run()
+    }
+
+    @Test
+    fun nothingOffersRepeatAsACommandOfTheSelection() {
+        open()
+        apply(EditKind.Repeat, 1, 2)
+        assertEquals(emptyList<Edit>(), current.edits)
+        assertFalse(state.canUndo)
+    }
+
+    // A second finger scrolls or zooms while the first holds the view (008-18).
+    @Test
+    fun aViewMovedWhileItIsHeldStaysAtTheRelease() {
+        open()
+        show(0, 4)
+        play()
+        tracks.holdView(true)
+        show(6, 10)
+        tracks.holdView(false)
+        assertEquals(view(6, 10), state.view)
+        player.positionMs = 1_000
+        pass(33)
+        assertEquals("as after any scroll", view(6, 10), state.view)
+    }
+
+    @Test
+    fun followingGoesOnAfterADragThatIsGivenUp() {
+        open()
+        show(0, 4)
+        play()
+        tracks.holdView(true)
+        player.positionMs = 5_000
+        pass(33)
+        assertEquals(view(0, 4), state.view)
+        tracks.holdView(false)
+        assertEquals(view(4, 8), state.view)
     }
 
     @Test
@@ -1643,5 +1690,541 @@ class TracksControllerTest {
         tracks.setOnly(true)
         tracks.play()
         tracks.export("Mix", false)
+    }
+
+    // Splices prepared ahead (ADR 0018)
+
+    private fun thread(): ExecutorService = Executors.newSingleThreadExecutor().also { threads.add(it) }
+
+    /**
+     * Real threads, no real wait. While [search] is in a step of a file, [then] must leave audio-control free: what
+     * is asked of it next is done before the step ends. A take must never wait for a search, nor ▶ nor an export.
+     */
+    private fun freeDuringAStep(beats: Boolean, then: () -> Unit) = duringAStepOfASearch(beats, waits = false, then)
+
+    /** With [waits], the opposite: what is asked of audio-control after [then] comes once the step has ended. */
+    private fun duringAStepOfASearch(beats: Boolean, waits: Boolean, then: () -> Unit, before: () -> Unit = {}) {
+        withProjects()
+        open()
+        before()
+        val inStep = CountDownLatch(1)
+        val mayEnd = CountDownLatch(1)
+        val hold = {
+            inStep.countDown()
+            assertTrue(mayEnd.await(10, TimeUnit.SECONDS))
+        }
+        var runningThread: Thread? = null
+        val audioThread = thread().also { it.submit { runningThread = Thread.currentThread() }.get() }
+        if (beats) {
+            beatEngine.onStep = { if (it == 0) hold() }
+            worker.to = thread().asCoroutineDispatcher()
+            control.to = audioThread.asCoroutineDispatcher()
+            tracks.openTempo()
+            run()
+        } else {
+            atTempo(9_000)
+            engine.onPlanStep = { hold() }
+            worker.to = thread().asCoroutineDispatcher()
+            control.to = audioThread.asCoroutineDispatcher()
+            pass(300)
+        }
+        assertTrue("the search is in a step", inStep.await(10, TimeUnit.SECONDS))
+        holdPosts = true
+        then()
+        run()
+        try {
+            val next = audioThread.submit {}
+            if (!waits) {
+                next.get(5, TimeUnit.SECONDS)
+                return
+            }
+            val end = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
+            while (runningThread!!.state != Thread.State.BLOCKED && !next.isDone && System.nanoTime() < end) {
+                Thread.yield()
+            }
+            assertFalse("it does not wait for the step", next.isDone)
+            mayEnd.countDown()
+            next.get(10, TimeUnit.SECONDS)
+        } finally {
+            mayEnd.countDown()
+        }
+    }
+
+    /** So that the file of the search can be replaced, on Windows too. */
+    @Test
+    fun aSaveWaitsForTheBeatSearchToLetGoOfItsFile() =
+        duringAStepOfASearch(beats = true, waits = true, then = { tracks.save() }) {
+            tracks.save()
+            run()
+            tracks.saveNamed("Jam")
+            run()
+            tracks.setMuted(checkNotNull(state.currentId), true)
+        }
+
+    /** So that the file of the search can be deleted, on Windows too. */
+    @Test
+    fun closingWaitsForTheBeatSearchToLetGoOfItsFile() =
+        duringAStepOfASearch(beats = true, waits = true, then = {
+            tracks.leave()
+            assertTrue(state.tracks.isEmpty())
+        })
+
+    @Test
+    fun aTakeDoesNotWaitForTheSplicesSearch() = freeDuringAStep(beats = false) { tracks.setBlocked(true) }
+
+    @Test
+    fun playDoesNotWaitForTheSplicesSearch() = freeDuringAStep(beats = false) { tracks.play() }
+
+    @Test
+    fun anExportDoesNotWaitForTheSplicesSearch() =
+        freeDuringAStep(beats = false) { tracks.export("Mix", false) }
+
+    @Test
+    fun aTakeDoesNotWaitForTheBeatSearch() = freeDuringAStep(beats = true) { tracks.setBlocked(true) }
+
+    @Test
+    fun playDoesNotWaitForTheBeatSearch() = freeDuringAStep(beats = true) { tracks.play() }
+
+    @Test
+    fun anExportDoesNotWaitForTheBeatSearch() = freeDuringAStep(beats = true) { tracks.export("Mix", false) }
+
+    @Test
+    fun withThisTrackOnlyWhatPlayWouldPlayIsPreparedAMutedTrackToo() {
+        val first = open()
+        val (second) = add(sax)
+        for (id in listOf(first, second)) {
+            tracks.choose(id)
+            atTempo(9_000)
+        }
+        tracks.setMuted(second, true)
+        tracks.setOnly(true)
+        tracks.choose(second)
+        engine.plannings.clear()
+        pass(1_000)
+        assertEquals(listOf(state.current!!.recording.file), prepared())
+
+        // ▶ would play the chosen one alone, at no tempo: nothing of the other.
+        tracks.openTempo()
+        tracks.setTempo(10_000)
+        tracks.closeTool()
+        engine.plannings.clear()
+        pass(1_000)
+        assertTrue(engine.plannings.isEmpty())
+    }
+
+    /** A safety copy that is written where it is asked. */
+    private class Direct : AbstractExecutorService() {
+        override fun execute(command: Runnable) = command.run()
+
+        override fun shutdown() {}
+
+        override fun shutdownNow(): List<Runnable> = emptyList()
+
+        override fun isShutdown() = false
+
+        override fun isTerminated() = false
+
+        override fun awaitTermination(timeout: Long, unit: TimeUnit) = true
+    }
+
+    /** A dispatcher that a test can change from virtual time to a thread of its own. */
+    private class Switch(var to: CoroutineDispatcher) : CoroutineDispatcher() {
+        override fun dispatch(context: CoroutineContext, block: Runnable) = to.dispatch(context, block)
+    }
+
+    private val control = Switch(dispatcher)
+    private val worker = Switch(dispatcher)
+    private val pitch = FakePitchEngine()
+    private val beatEngine = FakeBeatEngine()
+    private val threads = mutableListOf<ExecutorService>()
+
+    @After
+    fun stopTheThreads() {
+        threads.forEach { it.shutdownNow() }
+    }
+
+    /** The window again, with projects, a search for notes and threads of its own. */
+    private fun withProjects() {
+        record = createRecordController(
+            audio, FakeRecorderEngine(), folder, FakeCallMonitor(), player, FakeRecordingSharer(), scope, control,
+            postToMain = { work -> if (holdPosts) posted.add(work) else work() }, log = lines::add,
+            previewFile = preview, importEngine = importing, importCopies = temporary.newFolder(),
+            importDispatcher = worker, trackEngine = engine, pitchEngine = pitch,
+            projectsFolder = File(folder, "Projects"),
+            safetyFile = File(temporary.newFolder(), "unsaved.muffledduck"), safetyThread = Direct(),
+            beatEngine = beatEngine,
+        )
+        tracks = record.tracks
+        record.start()
+        run()
+    }
+
+    private fun atTempo(tempo: Int) {
+        tracks.openTempo()
+        tracks.setTempo(tempo)
+        tracks.closeTool()
+        run()
+    }
+
+    private fun prepared(): List<File> = engine.plannings.map { it.file }
+
+    /** Does [then] during the first step of the next search, of three steps. Gives the steps taken. */
+    private fun duringAStep(then: () -> Unit): () -> Int {
+        var steps = 0
+        engine.planSteps = 3
+        engine.onPlanStep = {
+            if (++steps == 1) {
+                then()
+            }
+        }
+        pass(300)
+        return { steps }
+    }
+
+    /** Opens the guitar, at 90%, and lets [then] end the idle state during the first step of its search. */
+    private fun givenUp(then: () -> Unit) {
+        open()
+        atTempo(9_000)
+        val steps = duringAStep(then)
+        assertEquals("it stops at the end of its step", 1, steps())
+        assertEquals(1, engine.planCloses)
+    }
+
+    private fun startsAgain() {
+        val before = engine.plannings.size
+        engine.onPlanStep = {}
+        pass(299)
+        assertEquals(before, engine.plannings.size)
+        pass(1)
+        assertEquals(before + 1, engine.plannings.size)
+    }
+
+    @Test
+    fun aTempoIsPreparedAThirdOfASecondAfterItsRelease() {
+        open()
+        tracks.openTempo()
+        tracks.setTempo(9_800, goesOn = false)
+        pass(200)
+        tracks.setTempo(9_600, goesOn = true)
+        pass(299)
+        assertTrue(engine.plannings.isEmpty())
+        pass(1)
+        assertEquals(listOf(9_600), engine.plannings.map { it.tempo })
+        assertEquals(1, engine.planCloses)
+        assertTrue("nothing is heard or written", engine.writes.isEmpty())
+    }
+
+    @Test
+    fun theTracksHeardAtATempoArePreparedTheChosenOneFirst() {
+        val first = open()
+        val (second, third) = add(sax, drums)
+        for (id in listOf(first, second, third)) {
+            tracks.choose(id)
+            atTempo(9_000)
+        }
+        tracks.choose(second)
+        pass(300)
+        assertEquals(listOf(sax.file, guitar.file, drums.file), prepared())
+        engine.plannings.clear()
+        tracks.setMuted(third, true)
+        tracks.choose(third)
+        pass(300)
+        assertEquals("a muted track is left alone", listOf(guitar.file, sax.file), prepared())
+    }
+
+    @Test
+    fun aTrackAtOneIsLeftAlone() {
+        open()
+        add(sax)
+        atTempo(10_500)
+        pass(1_000)
+        assertEquals(listOf(sax.file), prepared())
+    }
+
+    /** Only what a plan depends on counts: not where the track starts, nor what is looked at. */
+    @Test
+    fun whatNoPlanDependsOnStartsNoNewSearch() {
+        open()
+        atTempo(9_000)
+        pass(300)
+        val id = current.id
+        tracks.moveTo(id, SECOND)
+        tracks.setLevel(id, -6)
+        tracks.tap(2 * SECOND)
+        tracks.show(view(1, 3))
+        pass(1_000)
+        assertEquals(1, engine.plannings.size)
+    }
+
+    @Test
+    fun anEditIsAnotherSearch() {
+        open()
+        atTempo(9_000)
+        pass(300)
+        apply(EditKind.FadeIn, 1, 3)
+        pass(300)
+        assertEquals(listOf(0, 1), engine.plannings.map { it.edits.size })
+    }
+
+    @Test
+    fun aTakeGivesItUpAndItStartsAgainAfterTheTake() {
+        givenUp { record.record() }
+        pass(1_000)
+        assertEquals(1, engine.plannings.size)
+        tracks.setBlocked(false)
+        startsAgain()
+    }
+
+    @Test
+    fun playGivesItUpAndGoesOnAfterAPause() {
+        givenUp { play() }
+        assertTrue(state.playing)
+        assertEquals("play does not wait for the search", 1, engine.writes.size)
+        pass(1_000)
+        assertEquals(1, engine.plannings.size)
+        tracks.pause()
+        startsAgain()
+    }
+
+    @Test
+    fun anExportGivesItUp() {
+        holdPosts = false
+        givenUp {
+            holdPosts = true
+            export()
+        }
+        assertTrue(state.exporting)
+        pass(1_000)
+        assertEquals(1, engine.plannings.size)
+        deliverPosts()
+        startsAgain()
+    }
+
+    @Test
+    fun aSaveGivesItUp() {
+        withProjects()
+        open()
+        tracks.save()
+        run()
+        tracks.saveNamed("set")
+        run()
+        atTempo(9_000)
+        val steps = duringAStep {
+            holdPosts = true
+            tracks.save()
+            run()
+        }
+        assertTrue(state.saving)
+        assertEquals(1, steps())
+        assertEquals(1, engine.planCloses)
+        deliverPosts()
+        assertFalse(state.saving)
+        startsAgain()
+    }
+
+    @Test
+    fun closingTheWindowGivesItUp() {
+        givenUp {
+            tracks.leave()
+            tracks.answer(Answer.Close)
+        }
+        assertEmpty()
+        pass(1_000)
+        assertEquals(1, engine.plannings.size)
+    }
+
+    @Test
+    fun nothingIsPreparedWhileAnEditIsWorkedOut() {
+        open()
+        atTempo(9_000)
+        holdPosts = true
+        apply(EditKind.FadeIn, 1, 3)
+        assertTrue(state.busy)
+        pass(1_000)
+        assertTrue(engine.plannings.isEmpty())
+        deliverPosts()
+        pass(300)
+        assertEquals(1, engine.plannings.size)
+    }
+
+    @Test
+    fun itNeverRunsOnTheAudioControlThread() {
+        withProjects()
+        open()
+        atTempo(9_000)
+        val waiting = mutableListOf<Runnable>()
+        control.to = object : CoroutineDispatcher() {
+            override fun dispatch(context: CoroutineContext, block: Runnable) {
+                waiting.add(block)
+            }
+        }
+        pass(300)
+        assertEquals(1, engine.planCloses)
+        assertTrue(waiting.isEmpty())
+    }
+
+    @Test
+    fun aProjectThatOpensIsPreparedOnceItsNotesAreFoundAndNotWithoutThem() {
+        withProjects()
+        open()
+        atTempo(9_000)
+        tracks.setAutotune(true, 440f)
+        run()
+        tracks.save()
+        run()
+        tracks.saveNamed("set")
+        run()
+        for (found in listOf(true, false)) {
+            tracks.leave()
+            run()
+            if (!found) {
+                pitch.failing.add(state.projectSounds.firstOrNull()?.file ?: File(folder, "Projects/set/$GUITAR.wav"))
+            }
+            engine.plannings.clear()
+            holdPosts = true
+            tracks.openProject("set")
+            run()
+            pass(1_000)
+            assertTrue("not while it opens", engine.plannings.isEmpty())
+            deliverPosts()
+            pass(1_000)
+            if (found) {
+                assertNotNull(engine.plannings.single().tuning)
+            } else {
+                assertTrue("without its notes it cannot be heard", engine.plannings.isEmpty())
+            }
+        }
+    }
+
+    @Test
+    fun nothingIsPreparedWhileAnotherRecordingOpensInItsPlace() {
+        open()
+        atTempo(9_000)
+        export()
+        holdPosts = true
+        tracks.open(sax)
+        run()
+        assertTrue(state.opening)
+        pass(1_000)
+        assertTrue(engine.plannings.isEmpty())
+        deliverPosts()
+    }
+
+    @Test
+    fun nothingIsPreparedWhileTheSoundsOfTheVolumeToolAreFound() {
+        open()
+        atTempo(9_000)
+        holdPosts = true
+        tracks.openVolume()
+        run()
+        assertEquals(true, state.volume?.finding)
+        pass(1_000)
+        assertTrue(engine.plannings.isEmpty())
+        deliverPosts()
+        pass(300)
+        assertEquals(1, engine.plannings.size)
+    }
+
+    @Test
+    fun nothingIsPreparedWhileTheNotesAreSearched() {
+        withProjects()
+        open()
+        atTempo(9_000)
+        holdPosts = true
+        tracks.openAutotune(440f)
+        run()
+        assertNotNull(state.finding)
+        pass(1_000)
+        assertTrue(engine.plannings.isEmpty())
+        deliverPosts()
+        pass(300)
+        assertNotNull("with its autotune", engine.plannings.single().tuning)
+    }
+
+    @Test
+    fun aSoundThatDidNotOpenIsNotPrepared() {
+        withProjects()
+        open()
+        atTempo(9_000)
+        tracks.save()
+        run()
+        tracks.saveNamed("set")
+        run()
+        engine.unreadable.add(current.recording.file)
+        tracks.leave()
+        run()
+        lines.clear()
+        tracks.openProject("set")
+        run()
+        assertEquals(1, state.unopened.size)
+        pass(1_000)
+        assertTrue(engine.plannings.isEmpty())
+    }
+
+    /** Runs the next search on a thread of its own, in a step that lasts until the latch opens. */
+    private fun heldStep(): CountDownLatch {
+        val inStep = CountDownLatch(1)
+        val mayEnd = CountDownLatch(1)
+        engine.onPlanStep = {
+            inStep.countDown()
+            assertTrue(mayEnd.await(10, TimeUnit.SECONDS))
+        }
+        worker.to = Executors.newSingleThreadExecutor().also { threads.add(it) }.asCoroutineDispatcher()
+        pass(300)
+        assertTrue(inStep.await(10, TimeUnit.SECONDS))
+        return mayEnd
+    }
+
+    /**
+     * Audio-control gets a thread of its own, [asked] puts work on it, and it waits for the step under way before doing
+     * it: nothing there replaces or deletes a file that the search holds. No real wait.
+     */
+    private fun waitsForTheStep(asked: () -> Unit, meanwhile: () -> Unit) {
+        val mayEnd = heldStep()
+        var audioThread: Thread? = null
+        val audioControl = Executors.newSingleThreadExecutor().also { threads.add(it) }
+        audioControl.submit { audioThread = Thread.currentThread() }.get()
+        control.to = audioControl.asCoroutineDispatcher()
+        asked()
+        val last = audioControl.submit {}
+        val end = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
+        while (audioThread!!.state != Thread.State.BLOCKED && !last.isDone && System.nanoTime() < end) {
+            Thread.yield()
+        }
+        assertFalse("audio-control does not wait for the step", last.isDone)
+        meanwhile()
+        mayEnd.countDown()
+        last.get(10, TimeUnit.SECONDS)
+        assertEquals(1, engine.planCloses)
+    }
+
+    @Test
+    fun aDeleteRightAfterClosingComesOnceTheFileIsClosed() {
+        withProjects()
+        open()
+        atTempo(9_000)
+        waitsForTheStep(
+            asked = {
+                tracks.leave()
+                tracks.answer(Answer.Close)
+                record.delete(guitar)
+            },
+            meanwhile = { assertTrue(guitar.file.exists()) },
+        )
+        assertFalse(guitar.file.exists())
+    }
+
+    @Test
+    fun aSaveRightAfterAChangeComesOnceTheFileIsClosed() {
+        withProjects()
+        open()
+        tracks.save()
+        run()
+        tracks.saveNamed("set")
+        run()
+        atTempo(9_000)
+        waitsForTheStep(asked = { tracks.save() }, meanwhile = { assertTrue(state.saving) })
+        assertFalse(state.saving)
+        assertEquals("set", state.savedAs)
     }
 }

@@ -10,6 +10,8 @@ import java.nio.file.InvalidPathException
 import java.nio.file.LinkOption
 import java.nio.file.attribute.BasicFileAttributes
 
+/** The level of a track that is the longest in a project file. */
+private const val LONGEST_LEVEL_DB = -30
 private const val PROJECT = "project.muffledduck"
 private const val PROJECT_SAVING = "project.muffledduck.saving"
 private const val DELETING = "project.muffledduck.deleting"
@@ -168,7 +170,13 @@ class ProjectStore(
                 val isNew = it.sound.make != Make.Keep && !it.missing
                 SoundRef(it.name, it.file, made = if (isNew) OwnedFile(it.file, MOST, MOST) else it.made)
             }
-            if (!holds(document.copy(sounds = longest))) {
+            // And with the longest level: *Save this sound* can raise that of its track once the sound is written.
+            val levelled = if (planned.any { it.sound.make is Make.Write }) {
+                document.tracks.map { it.copy(levelDb = LONGEST_LEVEL_DB) }
+            } else {
+                document.tracks
+            }
+            if (!holds(document.copy(sounds = longest, tracks = levelled))) {
                 throw Refused("past a limit of the project file")
             }
             // 1
@@ -237,7 +245,11 @@ class ProjectStore(
             val sounds = planned.map { savedSound(project, it) }
             // 5
             step = 5
-            document = document.copy(sounds = planned.map { SoundRef(it.name, it.file, made = it.made) })
+            // The tracks are asked for again: the level of one is known only once its sound is written.
+            document = document.copy(
+                sounds = planned.map { SoundRef(it.name, it.file, made = it.made) },
+                tracks = request.document(refs).tracks,
+            )
             val temp = writeProjectTemporary(project, document)
             // 6
             step = 6

@@ -57,6 +57,9 @@ data class Naming(
     val taken: List<String> = emptyList(),
 )
 
+/** What is open under the large view, one at a time (ADR 0016). */
+enum class Tool { Autotune, Repeat, Volume, Tempo }
+
 /** Everything the window shows, but the cursor. */
 data class TracksState(
     val tracks: List<Track> = emptyList(),
@@ -71,6 +74,8 @@ data class TracksState(
     val only: Boolean = false,
     /** From the tap on play, the preparation of the sound included. */
     val playing: Boolean = false,
+    /** The sound is waited for since more than 1 s: how far its preparation is, in percent; null: it is not. */
+    val preparing: Int? = null,
     val opening: Boolean = false,
     /** An edit, an undo or an addition is being worked out. */
     val busy: Boolean = false,
@@ -87,6 +92,8 @@ data class TracksState(
     val exportedAs: String? = null,
     /** Rounded up; 0: not turned down. */
     val turnedDownDb: Int = 0,
+    /** With [savedAs]: by how many dB *Save this sound* raised the level, to write its sound turned down; 0: not. */
+    val raisedByDb: Int = 0,
     /** False: there is no folder of projects, and nothing is saved. */
     val hasProjects: Boolean = false,
     /** The project of the window; null before the first save. */
@@ -109,11 +116,25 @@ data class TracksState(
     val soundsFrom: String? = null,
     /** The notes found, of each recording searched. */
     val pitchMaps: Map<File, PitchMap> = emptyMap(),
-    val autotuneOpen: Boolean = false,
+    /** Null: none is open. */
+    val tool: Tool? = null,
+    /** Of the Repeat tool; null while it is not open. */
+    val repeat: RepeatState? = null,
+    /** Of the Volume tool; null while it is not open. */
+    val volume: VolumeState? = null,
+    /** The sounds of a project that could not be opened: they are never opened. */
+    val unopened: Set<File> = emptySet(),
     /** The notes are being searched: how far, in percent; null: they are not. */
     val finding: Int? = null,
     /** The search is that of a window just opened, which can be left: no step waits for it. */
     val searchingOpened: Boolean = false,
+    /** Of **Match**; null until the Tempo tool is first opened. */
+    val match: MatchState? = null,
+    /**
+     * The tracks whose tempo the user was the last to change: Match leaves them alone, but for the current one. Not
+     * saved: a project opens with every tempo other than 100% (ADR 0019).
+     */
+    val byHand: Set<Int> = emptySet(),
 ) {
     val current: Track? get() = tracks.firstOrNull { it.id == currentId }
 
@@ -125,7 +146,7 @@ data class TracksState(
 
     val ready: Boolean
         get() = tracks.isNotEmpty() && !blocked && !opening && !exporting && !saving && !busy && finding == null &&
-            question == null && naming == null
+            question == null && naming == null && volume?.finding != true && match?.percent == null
 
     val canTrim: Boolean
         get() = canFade && selection != FrameRange(0, current?.numFrames ?: 0)
@@ -139,7 +160,53 @@ data class TracksState(
 
     val canFade: Boolean get() = ready && current != null && selection != null
 
-    val canUndo: Boolean get() = ready && undoable
+    /** The Repeat tool can be opened: on the selection, or without one on the whole sound of the current track. */
+    val canRepeat: Boolean
+        get() {
+            val track = current ?: return false
+            val length = selection?.let { it.end - it.first } ?: track.numFrames
+            return ready && tool != Tool.Repeat && track.edits.size < MAX_EDITS && length >= track.minFrames &&
+                track.id in shapes && track.recording.file !in unopened
+        }
+
+    /** The Tempo tool can be opened on the current track. */
+    val canTempo: Boolean get() = ready && current != null && tool != Tool.Tempo
+
+    /** The Volume tool can be opened on the current track. */
+    val canVolume: Boolean
+        get() {
+            val track = current ?: return false
+            return ready && tool != Tool.Volume && volumeFits(track) && track.id in shapes &&
+                track.recording.file !in unopened
+        }
+
+    /** Minus, plus and a drag change the selection. */
+    val canChangeVolume: Boolean
+        get() {
+            val track = current ?: return false
+            // A change made since the part was selected is replaced: it takes no more room.
+            val tool = volume ?: return false
+            return ready && selection != null && !tool.unreadable && (tool.changedBy != 0 || volumeFits(track))
+        }
+
+    val canEvenOut: Boolean
+        get() {
+            val track = current ?: return false
+            return ready && selection != null && volume?.shared != null && volumeFits(track)
+        }
+
+    val canEvenOutAll: Boolean
+        get() {
+            val track = current ?: return false
+            return ready && (volume?.sounds?.size ?: 0) >= 2 && volumeFits(track)
+        }
+
+    /** The list of [track] takes one more edit, with a gain. */
+    private fun volumeFits(track: Track): Boolean =
+        track.edits.size < MAX_EDITS && track.edits.sumOf { it.gains.size } < MAX_GAINS
+
+    /** An open Repeat tool can always be closed by it, even with no step to take back. */
+    val canUndo: Boolean get() = ready && (undoable || tool == Tool.Repeat)
 
     val canPlay: Boolean
         get() {
@@ -157,15 +224,15 @@ data class TracksState(
     val canSaveAs: Boolean get() = ready && project != null && picked == null
 
     /**
-     * *Save this sound*: the window has a project, and the current track has edits or an autotune that changes its
-     * sound. Not with an autotune that is on and whose notes are not found: the sound would be written without it.
+     * *Save this sound*: the window has a project, and the current track has edits, a tempo or an autotune that
+     * changes its sound. Not with an autotune that is on and whose notes are not found: the sound would be written without it.
      */
     val canSaveSound: Boolean
         get() {
             val track = current ?: return false
             val map = pitchMaps.of(track)
             return ready && project != null && picked == null && !(track.autotune?.on == true && map == null) &&
-                (track.edits.isNotEmpty() || NoteRules.tuning(track.autotune, map) != null)
+                (track.edits.isNotEmpty() || track.tempo != SAME_TEMPO || NoteRules.tuning(track.autotune, map) != null)
         }
 
     /** Another track uses the sound of the current one: it cannot be replaced. */
@@ -175,12 +242,11 @@ data class TracksState(
             return tracks.count { it.recording.file == file } > 1
         }
 
-
     /** The large view shows the notes of the current track. */
     val notesShown: Boolean
         get() {
             val track = current ?: return false
-            return autotuneOpen && track.autotune != null && pitchMaps.of(track)?.notes?.isNotEmpty() == true
+            return tool == Tool.Autotune && track.autotune != null && pitchMaps.of(track)?.notes?.isNotEmpty() == true
         }
 
     /** The notes shown can be moved: the switch is on. */

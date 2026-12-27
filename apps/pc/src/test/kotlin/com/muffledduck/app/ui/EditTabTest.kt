@@ -226,13 +226,13 @@ class EditTabTest {
         }
         importThread = Dispatchers.IO
         record.importer.start(FakePickedSound())
-        waitUntil(timeoutMillis = 5000) { record.importer.state.value.progress == 0.4f }
+        waitFor("the import is not at 40%") { record.importer.state.value.progress == 0.4f }
         waitForIdle()
     }
 
     private fun DesktopComposeUiTest.finishTheImport() {
         letGo.countDown()
-        waitUntil(timeoutMillis = 5000) { record.importer.state.value.phase == ImportPhase.Idle }
+        waitFor("the import does not end") { record.importer.state.value.phase == ImportPhase.Idle }
         waitForIdle()
     }
 
@@ -339,7 +339,9 @@ class EditTabTest {
         }
         importThread = Dispatchers.IO
         record.importer.start(FakePickedSound())
-        waitUntil(timeoutMillis = 5000) { record.importer.state.value.name != null && app.importing.stepped == 5 }
+        waitFor("the import does not start") {
+            record.importer.state.value.name != null && app.importing.stepped == 5
+        }
         waitForIdle()
         text("import_name", "Importing sax solo…")
         onNodeWithTag("import_progress").assertContentDescriptionEquals("Importing sax solo")
@@ -1341,7 +1343,7 @@ class EditTabProjectsTest {
         save("New", "drums")
         save("Gone", "drums")
         val file = projectFile("New")
-        file.writeText(file.readText().replaceFirst("version=1", "version=3"))
+        file.writeText(file.readText().replaceFirst("version=1", "version=99"))
     }) {
         click("project_New")
         onNodeWithTag("edit_problem")
@@ -1612,7 +1614,7 @@ class EditTabProjectsTest {
         }
         onTheFirstScreen(seed = pictured) {
             val file = projectFile("Jam")
-            file.writeText(file.readText().replaceFirst("version=1", "version=3"))
+            file.writeText(file.readText().replaceFirst("version=1", "version=99"))
             click("project_Jam")
             print("newer")
             File(app.projects, "Blues in E").deleteRecursively()

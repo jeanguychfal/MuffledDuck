@@ -17,6 +17,7 @@ import com.muffledduck.app.record.AndroidFilePlayer
 import com.muffledduck.app.record.AndroidRecordingSharer
 import com.muffledduck.app.record.RecordController
 import com.muffledduck.app.settings.DataStoreSettingsStore
+import com.muffledduck.app.tracks.NativeBeatEngine
 import com.muffledduck.app.tracks.NativePitchEngine
 import com.muffledduck.app.tracks.NativeTrackEngine
 import com.muffledduck.app.ui.AppPlatform
@@ -87,6 +88,7 @@ class MuffledDuckApplication : Application() {
             projectsFolder = File(filesDir, "projects"),
             safetyFile = File(filesDir, "unsaved.muffledduck"),
             pitchEngine = NativePitchEngine(),
+            beatEngine = NativeBeatEngine(),
         )
         toolContext = ToolContext(audio, settings, record, AppPlatform(version = BuildConfig.VERSION_NAME))
 

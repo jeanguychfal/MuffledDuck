@@ -9,15 +9,45 @@ internal object Placing {
     fun placed(track: Track, start: Long): Long = start.coerceIn(0, latestStart(track))
 
     /**
-     * [placed], then on the nearest of 0, the [cursor] and the starts and ends of [others], if one is within
-     * [within].
+     * [placed], then on the nearest of 0, the [cursor] and the starts and ends of [others], if one is within [within].
+     * If none is, on the nearest start at which a line of the track is on one of [onto], if that is. [lines] are those
+     * of [track], from its start; [onto] those of the reference of Match, in order (ADR 0019).
      */
-    fun snapped(track: Track, start: Long, others: List<Track>, cursor: Long, within: Long): Long {
+    fun snapped(
+        track: Track,
+        start: Long,
+        others: List<Track>,
+        cursor: Long,
+        within: Long,
+        lines: LongArray = LongArray(0),
+        onto: LongArray = LongArray(0),
+    ): Long {
         val at = placed(track, start)
         val latest = latestStart(track)
         val points = others.filter { it.id != track.id }.flatMap { listOf(it.start, it.end) } + 0L + cursor
-        val nearest = points.filter { it in 0..latest }.minByOrNull { abs(it - at) }
-        return if (nearest != null && abs(nearest - at) <= within) nearest else at
+        val beats = lines.asList().mapNotNull { line -> onto.nearest(at + line)?.let { it - line } }
+        fun near(of: List<Long>) = of.filter { it in 0..latest }.minByOrNull { abs(it - at) }
+            ?.takeIf { abs(it - at) <= within }
+        return near(points) ?: near(beats) ?: at
+    }
+
+    /** The one of these, in order, that is nearest to [ticks]; null: there is none. */
+    private fun LongArray.nearest(ticks: Long): Long? {
+        val found = binarySearch(ticks)
+        val after = if (found >= 0) found else -found - 1
+        return listOfNotNull(getOrNull(after - 1), getOrNull(after)).minByOrNull { abs(it - ticks) }
+    }
+
+    /**
+     * [wanted] as a tempo of [track]: within the limits, and no slower than that at which it ends at
+     * [TimeLine.LONGEST], with the start that it has.
+     */
+    fun tempo(track: Track, wanted: Int): Int {
+        val room = TimeLine.LONGEST - track.start
+        val recorded = TimeLine.ticks(track.numFrames, track.sampleRate)
+        // TimeLine.heard(recorded, tempo) <= room exactly from here on.
+        val slowest = recorded * 2 * SAME_TEMPO / (2 * room + 1) + 1
+        return wanted.coerceIn(slowest.coerceIn(SLOWEST_TEMPO.toLong(), FASTEST_TEMPO.toLong()).toInt(), FASTEST_TEMPO)
     }
 
     /**
@@ -33,7 +63,7 @@ internal object Placing {
         return track.copy(
             edits = track.edits + edit,
             numFrames = numFrames,
-            start = track.start + TimeLine.ticks(removedBefore, track.sampleRate),
+            start = track.ticksAt(removedBefore),
         )
     }
 
@@ -45,5 +75,5 @@ internal object Placing {
     }
 
     private fun latestStart(track: Track): Long =
-        maxOf(0, TimeLine.LONGEST - TimeLine.ticks(track.numFrames, track.sampleRate))
+        maxOf(0, TimeLine.LONGEST - track.ticks(track.numFrames))
 }

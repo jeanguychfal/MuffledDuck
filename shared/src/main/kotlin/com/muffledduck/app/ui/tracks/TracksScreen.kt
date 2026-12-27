@@ -37,7 +37,10 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.AnnotatedString
@@ -50,11 +53,17 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.muffledduck.app.edit.Viewport
 import com.muffledduck.app.tracks.Clarity
+import com.muffledduck.app.tracks.RepeatState
+import com.muffledduck.app.tracks.SAME_TEMPO
 import com.muffledduck.app.tracks.TICKS_PER_SECOND
 import com.muffledduck.app.tracks.TimeLine
+import com.muffledduck.app.tracks.Tool
+import com.muffledduck.app.tracks.Track
 import com.muffledduck.app.tracks.TracksController
 import com.muffledduck.app.tracks.TracksProblem
 import com.muffledduck.app.tracks.TracksState
+import com.muffledduck.app.tracks.ticks
+import com.muffledduck.app.tracks.ticksAt
 import com.muffledduck.app.ui.Phrases
 import com.muffledduck.app.ui.SystemBack
 import com.muffledduck.app.ui.ToolContext
@@ -94,7 +103,19 @@ private const val NAME_LEAST = 5
 @Composable
 internal fun TracksScreen(context: ToolContext, landscape: Boolean) {
     val tracks = context.record.tracks
-    val state by tracks.state.collectAsState()
+    val controlled by tracks.state.collectAsState()
+    // By how many dB the volume under the finger is being dragged; the window alone knows.
+    var draggedDb by remember { mutableStateOf<Int?>(null) }
+    // The end of the track under the finger, with the Tempo tool.
+    var hold by remember { mutableStateOf<TempoHold?>(null) }
+    // What is shown: the preview of those drags, over what the controller knows.
+    val state = remember(controlled, draggedDb, hold) {
+        val shown = previewed(previewed(controlled, draggedDb?.let(tracks::previewVolume)), hold)
+        // While a beat is dragged, what the last tap on Match said of the tracks is not true of what is shown.
+        if (hold?.applies(controlled) == true) shown.copy(match = shown.match?.copy(said = null)) else shown
+    }
+    // Where the dotted line of the Tempo drag is.
+    val held = hold?.takeIf { it.applies(controlled) }?.ticks
     // Where the track that is being dragged is shown.
     var dragged by remember { mutableStateOf<Long?>(null) }
     // By how many semitones the notes under the finger are being dragged.
@@ -106,10 +127,20 @@ internal fun TracksScreen(context: ToolContext, landscape: Boolean) {
     var timeAsked by rememberSaveable(key = "tracks_time") { mutableStateOf<Int?>(null) }
     var soundAsked by rememberSaveable(key = "tracks_sound") { mutableStateOf<Int?>(null) }
     var keyAsked by rememberSaveable(key = "tracks_key") { mutableStateOf<Long?>(null) }
+    var everyAsked by rememberSaveable(key = "tracks_every") { mutableStateOf(false) }
+    var tempoAsked by rememberSaveable(key = "tracks_tempo") { mutableStateOf(false) }
     val settings by context.settings.settings.collectAsState()
     // The dialog of the key closes with the controls it was asked from.
-    if (!state.autotuneOpen) {
+    if (state.tool != Tool.Autotune) {
         LaunchedEffect(Unit) { keyAsked = null }
+    }
+    // And that of One every with the Repeat tool.
+    if (state.repeat == null) {
+        LaunchedEffect(Unit) { everyAsked = false }
+    }
+    // And that of the tempo with the Tempo tool.
+    if (state.tool != Tool.Tempo) {
+        LaunchedEffect(Unit) { tempoAsked = false }
     }
     // As in ForgetDialogs, while the first recording is being opened.
     if (state.tracks.isEmpty()) {
@@ -125,8 +156,8 @@ internal fun TracksScreen(context: ToolContext, landscape: Boolean) {
     }
     val picking = state.picked != null
     if (state.tracks.isNotEmpty() || state.opening) {
-        // It closes the controls of the autotune first.
-        SystemBack(if (state.autotuneOpen) tracks::closeAutotune else tracks::leave)
+        // It closes the open tool first.
+        SystemBack(if (state.tool != null) tracks::closeTool else tracks::leave)
     }
     Box(Modifier.fillMaxSize().testTag("tracks")) {
         // Under the picker, the window is neither seen nor read.
@@ -145,6 +176,8 @@ internal fun TracksScreen(context: ToolContext, landscape: Boolean) {
                     // A number of its own: what one dialog saved is not shown by the next.
                     onKey = { keyAsked = System.nanoTime() },
                     chosen = chosen,
+                    onTypeEvery = { everyAsked = true },
+                    onTypeTempo = { tempoAsked = true },
                 )
             }
             if (state.tracks.isEmpty()) {
@@ -160,9 +193,14 @@ internal fun TracksScreen(context: ToolContext, landscape: Boolean) {
                             Modifier.weight(1f),
                             most = { height -> (height * TRACKS_SHARE).toInt() },
                             top = { SecondLine(state, chosen = chosen, draggedBy = { draggedBy }) },
-                            lanes = { Lanes(tracks, state) { dragged = it } },
+                            lanes = { Lanes(tracks, state, controlled, held) { dragged = it } },
                             navigator = { NavigatorRow(tracks, state) },
-                            large = { LargeView(tracks, state, bars, onDragged = { draggedBy = it }) },
+                            large = {
+                                LargeView(
+                                    tracks, state, controlled, held, bars,
+                                    onDragged = { draggedBy = it }, onVolume = { draggedDb = it }, onTempo = { hold = it },
+                                )
+                            },
                             navigatorLast = true,
                         )
                         VerticalDivider()
@@ -183,9 +221,14 @@ internal fun TracksScreen(context: ToolContext, landscape: Boolean) {
                             SecondLine(state, chosen = chosen, draggedBy = { draggedBy })
                         }
                     },
-                    lanes = { Lanes(tracks, state) { dragged = it } },
+                    lanes = { Lanes(tracks, state, controlled, held) { dragged = it } },
                     navigator = { NavigatorRow(tracks, state) },
-                    large = { LargeView(tracks, state, bars, onDragged = { draggedBy = it }) },
+                    large = {
+                        LargeView(
+                            tracks, state, controlled, held, bars,
+                            onDragged = { draggedBy = it }, onVolume = { draggedDb = it }, onTempo = { hold = it },
+                        )
+                    },
                     play = { PlayRow(tracks, state) },
                     panel = {
                         Column(Modifier.verticalScroll(rememberScrollState()).testTag("tracks_scroll")) { panel() }
@@ -201,6 +244,12 @@ internal fun TracksScreen(context: ToolContext, landscape: Boolean) {
     if (asked != null) {
         TypedTimeDialog(tracks, state, asked, onDismiss = { timeAsked = null })
     }
+    if (everyAsked && state.repeat != null) {
+        TypedEveryDialog(tracks, state, onDismiss = { everyAsked = false })
+    }
+    if (tempoAsked && state.tool == Tool.Tempo) {
+        TypedTempoDialog(tracks, state, onDismiss = { tempoAsked = false })
+    }
     if (exportAsked && state.tracks.isNotEmpty()) {
         ExportDialog(context, state, onDismiss = { exportAsked = false })
     }
@@ -214,7 +263,7 @@ internal fun TracksScreen(context: ToolContext, landscape: Boolean) {
     }
     val autotune = state.current?.autotune
     val keyRun = keyAsked
-    if (keyRun != null && state.autotuneOpen && autotune != null) {
+    if (keyRun != null && state.tool == Tool.Autotune && autotune != null) {
         KeyDialog(
             autotune.key, settings.a4Hz, settings.instrument,
             onOk = { tracks.setKey(it, settings.a4Hz) },
@@ -235,11 +284,15 @@ internal fun ForgetDialogs() {
     var timeAsked by rememberSaveable(key = "tracks_time") { mutableStateOf<Int?>(null) }
     var soundAsked by rememberSaveable(key = "tracks_sound") { mutableStateOf<Int?>(null) }
     var keyAsked by rememberSaveable(key = "tracks_key") { mutableStateOf<Long?>(null) }
+    var everyAsked by rememberSaveable(key = "tracks_every") { mutableStateOf(false) }
+    var tempoAsked by rememberSaveable(key = "tracks_tempo") { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         exportAsked = false
         timeAsked = null
         soundAsked = null
         keyAsked = null
+        everyAsked = false
+        tempoAsked = false
     }
 }
 
@@ -404,24 +457,32 @@ private fun TopBar(
 }
 
 /**
- * The first that applies: a take, opening, how far a long save or an export is, an error, finding the notes, no clear
- * note, saved, the chosen notes, exported, too loud, the selection, few clear notes; then the project and whether it has
+ * The first that applies: a take, opening, how far a long save or an export is, an error, preparing the sound, finding
+ * the notes or the beats, no clear note, saved, the chosen notes, exported, too loud, the text of the Tempo, the Volume or the
+ * Repeat tool (for the Tempo: what Match did or the beats it found, before the length), the selection, few clear notes; then the project and whether it has
  * changes, or the hint. In a project without changes, the hint of the autotune takes the place of the project's name.
  * What is about the notes is said only while the autotune is open.
  */
 @Composable
-private fun SecondLine(state: TracksState, chosen: ChosenNotes? = null, draggedBy: () -> Int? = { null }) {
+internal fun SecondLine(state: TracksState, chosen: ChosenNotes? = null, draggedBy: () -> Int? = { null }) {
     val problem = state.problem
     val exported = state.exportedAs
-    val saved = state.savedAs?.let { phrase(Phrases.saveDone, it) }
+    val raised = if (state.raisedByDb > 0) phrase(Phrases.saveRaised, state.raisedByDb) else null
+    val saved = state.savedAs?.let { listOfNotNull(phrase(Phrases.saveDone, it), raised).joinToString(" ") }
     val percent = state.savingPercent.takeIf { state.saving }
     val project = state.project
     val turnedDown = if (state.turnedDownDb > 0) phrase(Phrases.tracksTurnedDown, state.turnedDownDb) else null
     val selection = state.selection
     val track = state.current
     val finding = state.finding
-    val clarity = state.clarity.takeIf { state.autotuneOpen }
+    val repeat = state.repeat
+    val volume = state.volume
+    val preparing = state.preparing
+    val beats = state.match?.percent
+    val clarity = state.clarity.takeIf { state.tool == Tool.Autotune }
     var color = MaterialTheme.colorScheme.onSurface
+    // What Match says, the longest form first: only where it is its turn to speak.
+    var forms = emptyList<String>()
     val text = if (state.blocked) {
         phrase(Phrases.stopToEdit)
     } else if (state.opening) {
@@ -445,8 +506,18 @@ private fun SecondLine(state: TracksState, chosen: ChosenNotes? = null, draggedB
     } else if (state.cannotOpen.isNotEmpty()) {
         color = MaterialTheme.colorScheme.error
         phrase(Phrases.tracksCannotOpen, state.cannotOpen.joinToString(", "))
+    } else if (volume?.unreadable == true) {
+        // Also once the error itself is cleared.
+        color = MaterialTheme.colorScheme.error
+        volumeText(state, volume)
+    } else if (preparing != null) {
+        phrase(Phrases.tempoPreparing, preparing)
     } else if (finding != null) {
         phrase(Phrases.autotuneFinding, finding)
+    } else if (volume?.finding == true) {
+        phrase(Phrases.volumeFinding)
+    } else if (beats != null) {
+        phrase(Phrases.matchFinding, beats)
     } else if (clarity == Clarity.None) {
         phrase(Phrases.autotuneNoClearNote)
     } else if (saved != null) {
@@ -457,15 +528,22 @@ private fun SecondLine(state: TracksState, chosen: ChosenNotes? = null, draggedB
         listOfNotNull(phrase(Phrases.tracksExportedAs, exported), turnedDown).joinToString(" ")
     } else if (turnedDown != null) {
         turnedDown
+    } else if (volume != null) {
+        volumeText(state, volume)
+    } else if (state.tool == Tool.Tempo && track != null) {
+        forms = matchForms(state, track)
+        forms.firstOrNull() ?: tempoText(track)
+    } else if (repeat != null && track != null) {
+        repeatText(track, repeat)
     } else if (selection != null && track != null) {
-        val first = track.start + TimeLine.ticks(selection.first, track.sampleRate)
-        val end = track.start + TimeLine.ticks(selection.end, track.sampleRate)
+        val first = track.ticksAt(selection.first)
+        val end = track.ticksAt(selection.end)
         phrase(Phrases.editorSelected, TimeLine.text(first), TimeLine.text(end))
     } else if (clarity == Clarity.Few) {
         phrase(Phrases.autotuneFewClearNotes)
     } else {
         // The hint of the autotune takes the place of the project's name, when there is nothing to save.
-        val ofAutotune = if (state.autotuneOpen && track?.autotune?.on != true) {
+        val ofAutotune = if (state.tool == Tool.Autotune && track?.autotune?.on != true) {
             Phrases.autotuneOffHint
         } else {
             Phrases.autotuneNotesHint.takeIf { state.notesShown }
@@ -477,11 +555,38 @@ private fun SecondLine(state: TracksState, chosen: ChosenNotes? = null, draggedB
         color = dimColor()
         phrase(ofAutotune ?: if (state.tracks.size > 1) Phrases.tracksHintSeveral else Phrases.tracksHintOne)
     }
-    Text(
-        text,
-        modifier = Modifier.secondLine().testTag("tracks_info"),
-        style = secondLineStyle(),
-        color = color,
+    // With the Tempo tool, it is what a change of the tempo does: it is read aloud.
+    if (state.tool == Tool.Tempo) {
+        val told = Modifier.testTag("tracks_info").semantics { liveRegion = LiveRegionMode.Polite }
+        TempoLine(text, forms, color, secondLineStyle(), Modifier.secondLine(), told)
+    } else {
+        Text(text, modifier = Modifier.secondLine().testTag("tracks_info"), style = secondLineStyle(), color = color)
+    }
+}
+
+/** How many copies there are and how much longer they make the track, or that there is no room for one. */
+private fun repeatText(track: Track, repeat: RepeatState): String {
+    if (repeat.most == 0) {
+        return phrase(Phrases.repeatNoRoom)
+    }
+    val more = TimeLine.text(track.ticks(repeat.copies * repeat.every))
+    return if (repeat.copies == 1) {
+        phrase(Phrases.repeatOneMore, more)
+    } else {
+        phrase(Phrases.repeatMore, repeat.copies, more)
+    }
+}
+
+/** How long the track has become, or, at the tempo of its recording, what a drag is for. */
+private fun tempoText(track: Track): String {
+    if (track.tempo == SAME_TEMPO) {
+        return phrase(Phrases.tempoDragHint)
+    }
+    val recorded = track.copy(tempo = SAME_TEMPO)
+    return phrase(
+        Phrases.tempoLong,
+        TimeLine.text(track.end - track.start),
+        TimeLine.text(recorded.end - recorded.start),
     )
 }
 
@@ -543,12 +648,30 @@ private fun ProjectLine(name: String, unsaved: Boolean) {
 }
 
 @Composable
-private fun Lanes(tracks: TracksController, state: TracksState, onDragged: (Long?) -> Unit) {
-    TrackLanes(state, tracks.cursor, tracks::choose, tracks::moveTo, { id, by -> tracks.nudge(id, by, false) }, onDragged)
+private fun Lanes(
+    tracks: TracksController,
+    state: TracksState,
+    real: TracksState,
+    held: Long?,
+    onDragged: (Long?) -> Unit,
+) {
+    TrackLanes(
+        state, tracks.cursor, tracks::choose, tracks::moveTo, { id, by -> tracks.nudge(id, by, false) }, onDragged,
+        held = held, settled = real.tracks,
+    )
 }
 
 @Composable
-private fun LargeView(tracks: TracksController, state: TracksState, bars: List<ShownBar>, onDragged: (Int?) -> Unit) {
+private fun LargeView(
+    tracks: TracksController,
+    state: TracksState,
+    real: TracksState,
+    held: Long?,
+    bars: List<ShownBar>,
+    onDragged: (Int?) -> Unit,
+    onVolume: (Int?) -> Unit,
+    onTempo: (TempoHold?) -> Unit,
+) {
     // The state of the controller as it is: a drag gives up when a selection is not one of its own.
     if (state.notesShown) {
         TrackNotes(
@@ -559,6 +682,13 @@ private fun LargeView(tracks: TracksController, state: TracksState, bars: List<S
         TrackWaveform(
             state, tracks.cursor, tracks::tap, tracks::select, tracks::removeSelection, tracks::show,
             Modifier.fillMaxSize(),
+            onVolumeDrag = onVolume,
+            onVolumeChange = tracks::changeVolume,
+            real = real,
+            held = held,
+            onTempoDrag = onTempo,
+            onTempoChange = { tracks.setTempo(it) },
+            onHoldView = tracks::holdView,
         )
     }
 }

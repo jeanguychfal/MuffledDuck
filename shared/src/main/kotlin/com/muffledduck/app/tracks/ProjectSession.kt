@@ -1,6 +1,8 @@
 package com.muffledduck.app.tracks
 
 import com.muffledduck.app.edit.FrameRange
+import com.muffledduck.app.edit.Selections
+import com.muffledduck.app.edit.Viewport
 import com.muffledduck.app.projects.FileNames
 import com.muffledduck.app.projects.Made
 import com.muffledduck.app.projects.Make
@@ -11,9 +13,13 @@ import com.muffledduck.app.record.Recording
 import com.muffledduck.app.record.RecordingNames
 import java.io.File
 import java.util.Locale
+import kotlin.math.pow
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+
+/** The highest level of a track (006). */
+private const val HIGHEST_LEVEL_DB = 12
 
 /** The header of a 24-bit WAV, and the bytes of each of its frames. */
 private const val WAV_HEADER_BYTES = 44L
@@ -359,23 +365,30 @@ internal class ProjectSession(
         files.flush()
         // Set on the audio-control thread, read once the save has answered.
         var gone = false
+        // By how many dB the level of the track goes up. Set there too, and read by the document after the sounds.
+        var raised = 0
         val written = worked?.let { sound ->
             val program = alone(sound.track)
             val closed = sound.track.recording.file in unopened
-            val bytes = WAV_HEADER_BYTES + sound.track.numFrames * BYTES_PER_FRAME
+            val bytes = writtenBytes(sound.track)
             ProjectSound(
                 sound.recording,
                 Make.Write(bytes) { target ->
-                    val made = if (closed) Made.SoundGone else made(program, target)
+                    val (made, up) = if (closed) Made.SoundGone to 0 else made(program, target, sound.track.levelDb)
                     gone = made == Made.SoundGone
+                    raised = up
                     made
                 },
             )
         }
         val tracks = window.state.tracks
         val kept = worked?.let { NoteRules.kept(it.track.autotune, window.state.pitchMaps.of(it.track)) }
-        val request = work.request(name, isNew, tracks, written, worked?.track?.id, worked?.replace == true, kept)
-        val step = worked?.let { Step(tracks, it.track.id, it.selection, sounds = work.sounds) }
+        val request = work.request(name, isNew, tracks, written, worked?.track?.id, worked?.replace == true, kept) {
+            raised
+        }
+        val step = worked?.let {
+            Step(tracks, it.track.id, it.selection, sounds = work.sounds, byHand = window.state.byHand)
+        }
         after = then
         window.state = window.cleared(window.state).copy(saving = true, naming = null, question = null)
         val mine = window.number
@@ -387,13 +400,19 @@ internal class ProjectSession(
                     }
                 }
             }
+            // A sound that was turned down is lower than the shape in memory: its own is read.
+            val lowered = written?.takeIf { raised > 0 }?.let { sound ->
+                (result.outcome as? SaveOutcome.Saved)?.let { saved ->
+                    engine.read(saved.sounds[request.sounds.indexOf(sound)].file, emptyList())?.peaks
+                }
+            }
             // The message names the sound that the user knows, not the copy that was to be.
             val outcome = worked?.takeIf { gone }?.let { SaveOutcome.SoundGone(it.track.recording.name) }
                 ?: result.outcome
             postToMain {
                 result.projects?.let(files.onList)
                 if (mine == window.number) {
-                    saved(request, outcome, step)
+                    saved(request, outcome, step, raised, lowered)
                 }
             }
         }
@@ -405,19 +424,41 @@ internal class ProjectSession(
             track.recording.file, track.sampleRate, track.recordedFrames, track.edits, startFrame = 0, levelDb = 0,
             name = track.recording.name,
             tuning = NoteRules.tuning(track.autotune, window.state.pitchMaps.of(track)),
+            tempo = track.tempo,
         )
         return Program(listOf(part), track.sampleRate, 0, Long.MAX_VALUE)
     }
 
-    /** audio-control thread. A sound that is turned down would not be the same sound. */
-    private fun made(program: Program, target: File): Made =
-        when (val written = writeProgram(engine, program, target, durable = true)) {
+    /**
+     * audio-control thread. A sound that passes the maximum is written again, turned down by the whole number of dB
+     * above it, if the level of its track, now [levelDb], can go up by as much to sound the same. Also gives by how
+     * many dB.
+     */
+    private fun made(program: Program, target: File, levelDb: Int): Pair<Made, Int> {
+        val first = writeProgram(engine, program, target, durable = true)
+        val down = (first as? Written.Done)?.turnedDownDb ?: 0
+        if (down == 0 || levelDb + down > HIGHEST_LEVEL_DB) {
+            return made(first) to 0
+        }
+        val lower = program.copy(parts = program.parts.map { it.copy(levelDb = -down) })
+        return made(writeProgram(engine, lower, target, durable = true)) to down
+    }
+
+    /** A sound that is turned down would not be the same sound. */
+    private fun made(written: Written): Made =
+        when (written) {
             is Written.Done -> if (written.turnedDownDb > 0) Made.TooLoud else Made.Done
             is Written.Gone -> Made.SoundGone
             Written.NotWritten, Written.Abandoned -> Made.NotWritten
         }
 
-    private fun saved(request: SaveRequest, outcome: SaveOutcome, step: Step?) {
+    private fun saved(
+        request: SaveRequest,
+        outcome: SaveOutcome,
+        step: Step?,
+        raisedByDb: Int,
+        lowered: FloatArray?,
+    ) {
         val then = after
         after = null
         val s = window.state.copy(saving = false, savingPercent = null)
@@ -441,6 +482,7 @@ internal class ProjectSession(
             soundsFrom = work.soundsFrom,
             undoable = !history.isEmpty,
             savedAs = work.name,
+            raisedByDb = raisedByDb,
             problem = outcome.missing.takeIf { it.isNotEmpty() }
                 ?.let { TracksProblem.SoundGone(it.joinToString(", ")) },
         )
@@ -448,8 +490,10 @@ internal class ProjectSession(
         val followed = moved.files.mapNotNull { (from, to) -> s.pitchMaps[from]?.let { to.file to it } }
         val rewritten = step?.let { made -> moved.tracks.first { it.id == made.trackId }.recording.file }
         val maps = s.pitchMaps + followed
+        val built = step?.let { builtIn(next, it) } ?: next
+        val written = if (step != null && raisedByDb > 0) turnedDown(built, step.trackId, raisedByDb, lowered) else built
         window.saved(
-            next.copy(pitchMaps = rewritten?.let { maps - it } ?: maps), moved.files, rewritten = step?.trackId,
+            written.copy(pitchMaps = rewritten?.let { maps - it } ?: maps), moved.files, rewritten = step?.trackId,
         )
         protect()
         if (then != null) {
@@ -459,6 +503,48 @@ internal class ProjectSession(
                 window.state = window.state.copy(savedAs = next.savedAs, problem = next.problem)
             }
         }
+    }
+
+    /**
+     * [next] with the shape of the track [id], whose sound was written [db] lower: that [read] of the file, or if it
+     * could not be read, the one in memory made as much lower.
+     */
+    private fun turnedDown(next: TracksState, id: Int, db: Int, read: FloatArray?): TracksState {
+        val factor = 10f.pow(-db / 20f)
+        val peaks = read ?: next.shapes[id]?.let { former -> FloatArray(former.size) { former[it] * factor } }
+            ?: return next
+        return next.copy(shapes = next.shapes + (id to peaks))
+    }
+
+    /**
+     * [next] after *Save this sound*, whose [step] has the tracks of before. A tempo is now in the sound: its shape
+     * and its selection are those of the frames of the written file. These are whole: the time line may be up to half
+     * a frame shorter or longer, and the view follows it.
+     */
+    private fun builtIn(next: TracksState, step: Step): TracksState {
+        val former = step.tracks.first { it.id == step.trackId }
+        if (former.tempo == SAME_TEMPO) {
+            return next
+        }
+        val track = next.tracks.first { it.id == step.trackId }
+        val peaks = next.shapes[track.id] ?: return next
+        val whole = Placing.whole(next.tracks)
+        val view = if (next.view == FrameRange(0, Placing.whole(step.tracks))) {
+            FrameRange(0, whole)
+        } else {
+            Viewport.moveTo(next.view, next.view.first, whole)
+        }
+        val selection = next.selection?.takeIf { next.currentId == track.id }?.let {
+            Selections.dragged(
+                TimeLine.heard(it.first, former.tempo), TimeLine.heard(it.end, former.tempo),
+                track.numFrames, track.minFrames,
+            )
+        }
+        return next.copy(
+            shapes = next.shapes + (track.id to stretched(peaks, track.numFrames, former.tempo)),
+            selection = selection ?: next.selection,
+            view = view,
+        )
     }
 
     private fun opened(name: String, opened: ProjectOpening) {
@@ -490,6 +576,7 @@ internal class ProjectSession(
             shapes = opened.shapes,
             view = FrameRange(0, Placing.whole(opened.tracks)),
             blocked = window.state.blocked,
+            byHand = opened.tracks.filter { it.tempo != SAME_TEMPO }.map { it.id }.toSet(),
             cannotOpen = opened.cannotOpen,
             hasProjects = true,
             // What a save before this opening said.
@@ -516,5 +603,26 @@ internal class ProjectSession(
         protect()
         // Before they can be heard with their correction.
         window.searchNotes()
+    }
+}
+
+/** The bytes of the file that *Save this sound* writes of [track]. */
+internal fun writtenBytes(track: Track): Long =
+    WAV_HEADER_BYTES + TimeLine.heard(track.numFrames, track.tempo) * BYTES_PER_FRAME
+
+/**
+ * The shape of a sound of [numFrames] frames, written at [tempo] from the sound of [peaks]: each group of 64 frames is
+ * at least the loudest of the peaks its frames come from. The next reading of the file gives the exact shape.
+ */
+internal fun stretched(peaks: FloatArray, numFrames: Long, tempo: Int): FloatArray {
+    val last = peaks.size - 1L
+    return FloatArray(((numFrames + 63) / 64).toInt()) { group ->
+        val from = TimeLine.recorded(group * 64L, tempo) / 64
+        val to = TimeLine.recorded(minOf(group * 64L + 63, numFrames - 1), tempo) / 64
+        var loudest = 0f
+        for (source in minOf(from, last)..minOf(to, last)) {
+            loudest = maxOf(loudest, peaks[source.toInt()])
+        }
+        loudest
     }
 }

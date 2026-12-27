@@ -15,6 +15,8 @@ import com.muffledduck.app.record.RecorderEngine
 import com.muffledduck.app.record.RecordingSharer
 import com.muffledduck.app.record.RecordingStore
 import com.muffledduck.app.tracks.ProjectFiles
+import com.muffledduck.app.tracks.BeatEngine
+import com.muffledduck.app.tracks.NoBeatEngine
 import com.muffledduck.app.tracks.NoPitchEngine
 import com.muffledduck.app.tracks.PitchEngine
 import com.muffledduck.app.tracks.TrackEngine
@@ -36,7 +38,8 @@ import kotlinx.coroutines.Dispatchers
  * Without [projectsFolder] there are no projects; [safetyFile] follows the work that is not saved, written on
  * [safetyThread] (one of its own if none is given). [showFolder] opens a project's folder; null on the phone, whose
  * folder of projects no one else writes in.
- * Without [pitchEngine] no notes are found, and no track can be tuned.
+ * Without [pitchEngine] no notes are found, and no track can be tuned. Without [beatEngine] no beats are found, and
+ * **Match** finds no clear beat.
  */
 internal fun createRecordController(
     audio: AudioController,
@@ -60,6 +63,7 @@ internal fun createRecordController(
     showFolder: ((File) -> Unit)? = null,
     disk: Disk = SystemDisk(),
     pitchEngine: PitchEngine = NoPitchEngine,
+    beatEngine: BeatEngine = NoBeatEngine,
 ): RecordController = RecordController(
     engine,
     RecordingStore(folder, engine::wavDurationMs, log),
@@ -86,6 +90,7 @@ internal fun createRecordController(
     },
     showFolder = showFolder,
     pitchEngine = pitchEngine,
+    beatEngine = beatEngine,
 )
 
 /** The one thread that writes the safety copy. It ends with the app. */

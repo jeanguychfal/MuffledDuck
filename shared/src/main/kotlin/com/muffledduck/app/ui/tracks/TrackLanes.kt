@@ -62,10 +62,14 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import com.muffledduck.app.edit.FrameRange
 import com.muffledduck.app.tracks.Placing
+import com.muffledduck.app.tracks.SAME_TEMPO
+import com.muffledduck.app.tracks.Shapes
 import com.muffledduck.app.tracks.TICKS_PER_SECOND
+import com.muffledduck.app.tracks.Tempos
 import com.muffledduck.app.tracks.TimeLine
 import com.muffledduck.app.tracks.Track
 import com.muffledduck.app.tracks.TracksState
+import com.muffledduck.app.tracks.frames
 import com.muffledduck.app.ui.Phrases
 import com.muffledduck.app.ui.phrase
 import com.muffledduck.app.ui.tuner.dimColor
@@ -87,6 +91,9 @@ private val SHAPE_HEIGHT = 26.dp
 private val FRAME = 2.dp
 private val SNAP = 8.dp
 
+/** A finger this near to where it started is back there. */
+private val BACK = 1.dp
+
 /** A very short sound can still be seen. */
 private val SHORTEST_SOUND = 8.dp
 private const val MUTED_ALPHA = 0.35f
@@ -97,11 +104,24 @@ private const val SPOKEN_STEP = TICKS_PER_SECOND.toLong()
 /**
  * The track that is being moved: where it was and how long the view was when the drag started, and where it is shown.
  */
-private data class LaneDrag(val id: Int, val from: Long, val length: Long, val start: Long)
+private class LaneDrag(
+    val id: Int,
+    val from: Long,
+    val length: Long,
+    val start: Long,
+    /** Its beat lines, from its start, and those of the reference that they stick to; see [Placing.snapped]. */
+    val lines: LongArray,
+    val onto: LongArray,
+) {
+    fun at(start: Long) = LaneDrag(id, from, length, start, lines, onto)
+}
 
 /** The finger or the mouse on one lane, from where it first touched. */
 private class Finger {
-    /** Sideways, from where the drag was recognized: the track does not leap by the slop. */
+    /**
+     * Sideways, from where the drag was recognized: the track does not leap by the slop. 0 too between there and where
+     * the finger went down, and there.
+     */
     var travel = 0f
     var takenAway = false
 
@@ -125,7 +145,8 @@ private class Touches {
  * scrolls up and down, and to the current lane when another track is current or the current one is changed, as by Undo,
  * once no finger is on the lanes. A drag sideways moves a track: its start is held here until the release, when [onMove] gets it. [onDragged] gets what to show meanwhile, and null when the drag ends. A
  * screen reader moves a track by 1 s with [onNudge]. Times are ticks. [onColumns] is called each time the columns of a
- * shape are computed.
+ * shape are computed. While the end of a track is dragged in the large view, [held] is the time of what is held, where
+ * a dotted line crosses the lanes, and [settled] are the tracks as they are, not as previewed.
  */
 @Composable
 internal fun TrackLanes(
@@ -137,6 +158,8 @@ internal fun TrackLanes(
     onDragged: (Long?) -> Unit,
     modifier: Modifier = Modifier,
     onColumns: () -> Unit = {},
+    held: Long? = null,
+    settled: List<Track> = state.tracks,
 ) {
     var drag by remember { mutableStateOf<LaneDrag?>(null) }
     val touches = remember { Touches() }
@@ -169,16 +192,24 @@ internal fun TrackLanes(
             if (finger.waiting && finger.moved && drag == null) {
                 finger.waiting = false
                 val view = current.value.view
-                drag = LaneDrag(track.id, track.start, maxOf(1, view.end - view.first), track.start)
+                val length = maxOf(1, view.end - view.first)
+                val apart = (with(density) { LIST_APART.toPx() }.toDouble() / latestWidth.value * length).toLong()
+                val (lines, onto) = beatsToStickTo(current.value, track.id, apart)
+                drag = LaneDrag(track.id, track.start, length, track.start, lines, onto)
                 dragged.value(track.start)
             }
             val held = drag?.takeIf { it.id == track.id } ?: return
             val wide = latestWidth.value
             val by = (finger.travel.toDouble() / wide * held.length).roundToLong()
             val within = (with(density) { SNAP.toPx() }.toDouble() / wide * held.length).toLong()
-            val start = Placing.snapped(track, held.from + by, current.value.tracks, cursor.value, within)
+            // A finger that is back has done nothing: the start must not stick to anything from there.
+            val start = if (finger.travel == 0f) {
+                held.from
+            } else {
+                Placing.snapped(track, held.from + by, current.value.tracks, cursor.value, within, held.lines, held.onto)
+            }
             if (start != held.start) {
-                drag = held.copy(start = start)
+                drag = held.at(start)
                 dragged.value(start)
             }
         }
@@ -192,6 +223,7 @@ internal fun TrackLanes(
                         DisposableEffect(Unit) { onDispose { end(track.id) } }
                         Lane(
                             track = track,
+                            settled = settled.firstOrNull { it.id == track.id } ?: track,
                             peaks = state.shapes[track.id] ?: NO_PEAKS,
                             view = state.view,
                             start = drag?.takeIf { it.id == track.id }?.start ?: track.start,
@@ -229,6 +261,10 @@ internal fun TrackLanes(
                 }
             }
             CursorLine(cursor, state.view, Modifier.matchParentSize())
+            if (held != null) {
+                val color = MaterialTheme.colorScheme.onSurface
+                Spacer(Modifier.matchParentSize().drawBehind { drawHeld(state.view, held, color) })
+            }
         }
     }
 }
@@ -238,6 +274,7 @@ internal fun TrackLanes(
 @Composable
 private fun Lane(
     track: Track,
+    settled: Track,
     peaks: FloatArray,
     view: FrameRange,
     start: Long,
@@ -256,9 +293,11 @@ private fun Lane(
         Phrases.mixLane, track.recording.name, TimeLine.text(start), TimeLine.text(track.end - track.start),
     )
     val tuned = track.autotune?.on == true
+    val tempo = if (track.tempo != SAME_TEMPO) phrase(Phrases.tempoInLane, Tempos.text(track.tempo)) else null
     val label = listOfNotNull(
         spoken,
         if (tuned) phrase(Phrases.autotuneInLane) else null,
+        tempo,
         if (track.muted) phrase(Phrases.mixMuted) else null,
     ).joinToString(", ")
     val latest = Placing.placed(track, TimeLine.LONGEST)
@@ -268,7 +307,8 @@ private fun Lane(
         Modifier
     }
     val requester = remember { BringIntoViewRequester() }
-    LaunchedEffect(selected, track) {
+    // Not for a preview: the list would scroll away from the track that a beat is being put under.
+    LaunchedEffect(selected, settled) {
         if (selected) {
             snapshotFlow { touches.count }.first { it == 0 }
             // A track just added is not laid out yet.
@@ -310,7 +350,10 @@ private fun Lane(
                                 finger.moved = true
                                 recognized = if (gone > 0) slop else -slop
                             }
-                            finger.travel = gone - recognized
+                            // Back where it went down, or between there and where the drag was recognized: the
+                            // track is where it was.
+                            val back = abs(gone) < BACK.toPx() || (gone * recognized > 0 && abs(gone) <= slop)
+                            finger.travel = if (back) 0f else gone - recognized
                             if (!change.pressed) {
                                 // As draggable does, the drag goes on with another finger of the lane.
                                 val other = event.changes.firstOrNull { it.pressed } ?: break
@@ -371,6 +414,9 @@ private fun Lane(
                 if (tuned) {
                     Text(phrase(Phrases.mixMutedAfterName, phrase(Phrases.autotuneInLane)), style = style, color = color)
                 }
+                if (tempo != null) {
+                    Text(phrase(Phrases.mixMutedAfterName, tempo), style = style, color = color)
+                }
                 if (track.muted) {
                     Text(phrase(Phrases.mixMutedAfterName, phrase(Phrases.mixMuted)), style = style, color = color)
                 }
@@ -392,8 +438,8 @@ private fun LaneShape(track: Track, peaks: FloatArray, view: FrameRange, start: 
     val span = maxOf(1, view.end - view.first)
     // Where the shape is computed: the track's start, moved by the whole views that the drag has passed.
     val anchor = track.start + (start - track.start) / (span + 1) * span
-    val first = TimeLine.frames(view.first - anchor, track.sampleRate)
-    val length = TimeLine.frames(view.end - anchor, track.sampleRate) - first
+    val first = track.frames(view.first - anchor)
+    val length = track.frames(view.end - anchor) - first
     val around = FrameRange(first - length, first + 2 * length)
     Box(
         Modifier.fillMaxSize()
@@ -405,8 +451,9 @@ private fun LaneShape(track: Track, peaks: FloatArray, view: FrameRange, start: 
             }
             .alpha(if (track.muted) MUTED_ALPHA else 1f),
     ) {
+        val scale = remember(track.scale, peaks) { Shapes.scale(track, peaks) }
         WaveShape(
-            peaks, track.numFrames, around, track.scale, 0.dp, onColumns,
+            peaks, track.numFrames, around, scale, 0.dp, onColumns,
             Modifier.onlySound(around, track.numFrames, 0.dp, SHORTEST_SOUND),
         )
     }

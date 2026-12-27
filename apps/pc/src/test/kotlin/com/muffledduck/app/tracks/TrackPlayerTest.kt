@@ -508,4 +508,30 @@ class TrackPlayerTest {
         pass(1_000)
         assertEquals(1, engine.writes.size)
     }
+
+    @Test
+    fun aTrackAloneAtATempoIsWrittenAndNotPlayedItself() {
+        val program = Program(listOf(part(guitar).copy(tempo = 12_500)), RATE, 0, Long.MAX_VALUE)
+        play(program)
+        assertEquals(1, engine.writes.size)
+        assertEquals(preview, playback.state.value.recording?.file)
+        // 10 s at 125% are 8 s.
+        assertEquals(8_000L, playback.state.value.recording?.durationMs)
+    }
+
+    @Test
+    fun aTrackAloneAtATempoOf1IsPlayedItself() {
+        play(Program(listOf(part(guitar).copy(tempo = SAME_TEMPO)), RATE, 0, Long.MAX_VALUE))
+        assertTrue(engine.writes.isEmpty())
+        assertEquals(guitar, playback.state.value.recording?.file)
+    }
+
+    @Test
+    fun anotherTempoWhilePlayingIsHeardAfterAShortSilence() {
+        play(program())
+        tracks.changeTo(Program(listOf(part(guitar, levelDb = -3).copy(tempo = 8_000)), RATE, 0, Long.MAX_VALUE))
+        pass(300)
+        assertEquals(2, engine.writes.size)
+        assertEquals(12_500L, playback.state.value.recording?.durationMs)
+    }
 }

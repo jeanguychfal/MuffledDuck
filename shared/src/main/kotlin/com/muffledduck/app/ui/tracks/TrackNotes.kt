@@ -60,10 +60,11 @@ import com.muffledduck.app.tracks.NoteBars
 import com.muffledduck.app.tracks.NoteRules
 import com.muffledduck.app.tracks.PitchMap
 import com.muffledduck.app.tracks.Reach
-import com.muffledduck.app.tracks.TimeLine
 import com.muffledduck.app.tracks.Track
 import com.muffledduck.app.tracks.TracksState
+import com.muffledduck.app.tracks.frameAt
 import com.muffledduck.app.tracks.of
+import com.muffledduck.app.tracks.ticksAt
 import com.muffledduck.app.ui.Phrases
 import com.muffledduck.app.ui.phrase
 import com.muffledduck.app.ui.tuner.dimColor
@@ -120,8 +121,9 @@ internal class ShownBar(val bar: NoteBar, val shift: Long)
 private fun shownBars(track: Track, map: PitchMap): List<ShownBar> {
     val pieces = EditedTime.pieces(track.recordedFrames, track.edits)
     return NoteBars.of(track, map).map { bar ->
-        // Pieces are in order: the last one that starts before the bar has it.
-        val piece = pieces.last { it.first <= bar.range.first }
+        // Pieces are in order: the last one that starts before the bar has it. With copies, too many to try each.
+        val found = pieces.binarySearchBy(bar.range.first) { it.first }
+        val piece = pieces[if (found >= 0) found else -found - 2]
         ShownBar(bar, piece.recorded - piece.first)
     }
 }
@@ -142,7 +144,7 @@ internal class NoteGeometry(
     private val barHeight = maxOf(row * BAR_OF_ROW, with(density) { LEAST_BAR.toPx() })
 
     /** Of the frame [frame] of the edited sound. */
-    fun x(frame: Long): Float = time.xOf(track.start + TimeLine.ticks(frame, track.sampleRate))
+    fun x(frame: Long): Float = time.xOf(track.ticksAt(frame))
 
     /** The middle of the row of [midi]; between two rows for a pitch between two notes. */
     fun y(midi: Double): Float = ((rows.last - midi + 0.5) * row).toFloat()
@@ -242,8 +244,8 @@ internal fun TrackNotes(
                 state.view
             } else {
                 FrameRange(
-                    TimeLine.frames(state.view.first - track.start, track.sampleRate),
-                    TimeLine.frames(state.view.end - track.start, track.sampleRate),
+                    track.frameAt(state.view.first),
+                    track.frameAt(state.view.end),
                 )
             },
         )

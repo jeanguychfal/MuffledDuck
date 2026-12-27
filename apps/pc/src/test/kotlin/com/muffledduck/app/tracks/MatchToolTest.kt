@@ -1,0 +1,1486 @@
+package com.muffledduck.app.tracks
+
+import com.muffledduck.app.audio.AudioController
+import com.muffledduck.app.audio.NativeTunerEngine
+import com.muffledduck.app.createRecordController
+import com.muffledduck.app.edit.EditKind
+import com.muffledduck.app.edit.FrameRange
+import com.muffledduck.app.fakes.FakeBeatEngine
+import com.muffledduck.app.fakes.FakeCallMonitor
+import com.muffledduck.app.fakes.FakeFilePlayer
+import com.muffledduck.app.fakes.FakeImportEngine
+import com.muffledduck.app.fakes.FakePitchEngine
+import com.muffledduck.app.fakes.FakeRecorderEngine
+import com.muffledduck.app.fakes.FakeRecordingSharer
+import com.muffledduck.app.fakes.FakeToneEngine
+import com.muffledduck.app.fakes.FakeTrackEngine
+import com.muffledduck.app.fakes.FakeTunerEngine
+import com.muffledduck.app.fakes.beatLines
+import com.muffledduck.app.record.RecordController
+import com.muffledduck.app.record.Recording
+import java.io.File
+import java.lang.reflect.Modifier
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.util.Random
+import java.util.concurrent.AbstractExecutorService
+import java.util.concurrent.TimeUnit
+import kotlin.coroutines.CoroutineContext
+import kotlin.math.exp
+import kotlin.math.roundToInt
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+
+private const val GUITAR = "guitar_E2"
+private const val SAX = "sax solo"
+private const val DRUMS = "drum loop"
+private const val VOICE = "my voice"
+private const val RATE = 48_000L
+private const val FRAMES = 10 * RATE
+private const val SECOND = TICKS_PER_SECOND.toLong()
+
+/**
+ * **Match** in the window, with fakes (ADR 0019). Every recording is 10 s. The fake engine gives guitar 100 BPM, sax
+ * 96, drums 120 and voice 80, and brings a track to the BPM of the reference without moving it.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+class MatchToolTest {
+    @get:Rule
+    val temporary = TemporaryFolder()
+
+    private class Direct : AbstractExecutorService() {
+        override fun execute(command: Runnable) = command.run()
+
+        override fun shutdown() {}
+
+        override fun shutdownNow(): List<Runnable> = emptyList()
+
+        override fun isShutdown() = false
+
+        override fun isTerminated() = false
+
+        override fun awaitTermination(timeout: Long, unit: TimeUnit) = true
+    }
+
+    /** While [held], its work waits, so that something can be done before it is. */
+    private class Gate(private val behind: CoroutineDispatcher) : CoroutineDispatcher() {
+        var held = false
+        val waiting = ArrayDeque<Runnable>()
+
+        override fun dispatch(context: CoroutineContext, block: Runnable) {
+            if (held) {
+                waiting.add(block)
+            } else {
+                behind.dispatch(context, block)
+            }
+        }
+    }
+
+    private val engine = FakeTrackEngine()
+    private val beats = FakeBeatEngine()
+    private val player = FakeFilePlayer()
+    private val dispatcher = StandardTestDispatcher()
+    private val worker = Gate(dispatcher)
+    private val scope = TestScope(dispatcher)
+    private val audio = AudioController(FakeTunerEngine(), FakeToneEngine(), scope, autoPoll = false)
+    private val lines = mutableListOf<String>()
+
+    private lateinit var folder: File
+    private lateinit var projects: File
+    private lateinit var record: RecordController
+    private lateinit var tracks: TracksController
+
+    private val state: TracksState get() = tracks.state.value
+    private val match: MatchState get() = checkNotNull(state.match)
+    private val current: Track get() = checkNotNull(state.current)
+
+    @Before
+    fun setUp() {
+        folder = temporary.newFolder("recordings")
+        projects = File(folder, "Projects")
+        listOf(GUITAR, SAX, DRUMS, VOICE).forEachIndexed { age, name ->
+            val file = File(folder, "$name.wav")
+            FakeRecorderEngine.writeWav(file, 10_000)
+            assertTrue(file.setLastModified(1_700_000_000_000L - age * 100_000L))
+        }
+        record = createRecordController(
+            audio, FakeRecorderEngine(), folder, FakeCallMonitor(), player, FakeRecordingSharer(), scope, dispatcher,
+            postToMain = { it() }, log = lines::add, previewFile = File(temporary.newFolder(), "preview.wav"),
+            importEngine = FakeImportEngine(), importCopies = temporary.newFolder(), importDispatcher = worker,
+            trackEngine = engine, pitchEngine = FakePitchEngine(), beatEngine = beats,
+            projectsFolder = projects,
+            safetyFile = File(temporary.newFolder("files"), "unsaved.muffledduck"), safetyThread = Direct(),
+        )
+        tracks = record.tracks
+        player.durationMs = 60_000
+        audio.setForeground(true)
+        record.start()
+        run()
+        for ((name, bpm) in listOf(GUITAR to 100f, SAX to 96f, DRUMS to 120f, VOICE to 80f)) {
+            beats.lines[recording(name).file] = beatLines(bpm)
+        }
+    }
+
+    private fun run() = scope.runCurrent()
+
+    private fun pass(ms: Long) {
+        scope.advanceTimeBy(ms)
+        run()
+    }
+
+    private fun recording(name: String): Recording = record.recordings.value!!.single { it.name == name }
+
+    /** Opens the [names] as tracks, the last one current. Gives their ids. */
+    private fun open(vararg names: String): List<Int> {
+        tracks.open(recording(names.first()))
+        run()
+        if (names.size > 1) {
+            tracks.openPicker()
+            names.drop(1).forEach { tracks.toggle(recording(it)) }
+            tracks.addPicked()
+            run()
+        }
+        return state.tracks.map { it.id }
+    }
+
+    private fun track(id: Int): Track = state.tracks.first { it.id == id }
+
+    private fun openTempo() {
+        tracks.openTempo()
+        run()
+    }
+
+    private fun tap() {
+        tracks.match()
+        run()
+    }
+
+    private fun done(): MatchSaid.Done = match.said as MatchSaid.Done
+
+    private fun undoAll(): Int {
+        var steps = 0
+        while (state.canUndo) {
+            tracks.undo()
+            run()
+            steps++
+        }
+        return steps
+    }
+
+    private fun setTempo(id: Int, tempo: Int) {
+        tracks.choose(id)
+        openTempo()
+        tracks.setTempo(tempo)
+        run()
+    }
+
+    // ---- One tap (AC38) ----
+
+    @Test
+    fun oneTapAfterTempoOpensMatchesTheTracksInOneStep() {
+        val (guitar, sax) = open(GUITAR, SAX)
+        openTempo()
+        assertTrue(state.canMatch)
+        assertEquals(guitar, match.reference)
+        tap()
+        assertEquals(10_417, track(sax).tempo)
+        assertEquals("the reference never changes", 10_000, track(guitar).tempo)
+        assertEquals(listOf(sax), done().matched)
+        assertNull(done().apart)
+        assertNull(state.question)
+        assertEquals(Tool.Tempo, state.tool)
+        assertNull(match.percent)
+        assertEquals("the step of adding, and that of the match", 2, undoAll())
+    }
+
+    @Test
+    fun withOneTrackThereIsNothingToMatch() {
+        open(GUITAR)
+        openTempo()
+        assertFalse(state.canMatch)
+        assertNull(match.reference)
+        tap()
+        assertNull(match.percent)
+        assertNull(match.said)
+    }
+
+    @Test
+    fun matchAndTheChoiceOfTheReferenceNeedTheTempoTool() {
+        val (_, sax) = open(GUITAR, SAX)
+        tap()
+        tracks.setReference(sax)
+        assertNull(state.match)
+        openTempo()
+        tracks.closeTool()
+        tap()
+        tracks.setReference(sax)
+        assertNull(match.said)
+        assertFalse(match.chosen)
+        assertEquals(10_000, track(sax).tempo)
+    }
+
+    // ---- The reference (AC41) ----
+
+    @Test
+    fun theReferenceIsTheFirstOtherTrackWithAClearBeat() {
+        val (guitar, sax, drums) = open(GUITAR, SAX, DRUMS)
+        beats.noBeat.add(recording(GUITAR).file)
+        openTempo()
+        assertEquals("in advance, before anything is known", guitar, match.reference)
+        tap()
+        assertEquals(sax, match.reference)
+        assertFalse(match.chosen)
+        assertEquals(10_000, track(sax).tempo)
+        assertEquals(8_000, track(drums).tempo)
+        assertEquals(listOf(guitar), done().noBeat)
+        // It stays, also with another current track.
+        tracks.choose(sax)
+        assertEquals(sax, match.reference)
+    }
+
+    @Test
+    fun theReferenceFollowsTheCurrentTrackOnlyBeforeAMatchAndAChoice() {
+        val (guitar, sax) = open(GUITAR, SAX)
+        openTempo()
+        tracks.choose(guitar)
+        assertEquals(sax, match.reference)
+        tracks.choose(sax)
+        assertEquals(guitar, match.reference)
+    }
+
+    @Test
+    fun aChosenReferenceIsUsedAndNeverReplaced() {
+        val (guitar, sax, drums) = open(GUITAR, SAX, DRUMS)
+        openTempo()
+        tracks.setReference(sax)
+        assertEquals(sax, match.reference)
+        assertTrue(match.chosen)
+        assertEquals("choosing changes no tempo", listOf(10_000, 10_000, 10_000), state.tracks.map { it.tempo })
+        assertEquals("and is no step", 1, state.tracks.count { it.id == guitar })
+        tap()
+        assertEquals(10_000, track(sax).tempo)
+        assertEquals(8_000, track(drums).tempo)
+
+        // Without a clear beat, it is said, and nothing changes.
+        beats.noBeat.add(recording(SAX).file)
+        val before = state.tracks
+        tracks.closeTool()
+        openTempo()
+        tap()
+        assertEquals(MatchSaid.NoBeatInReference(sax), match.said)
+        assertEquals(sax, match.reference)
+        assertEquals(before, state.tracks)
+    }
+
+    @Test
+    fun aMutedTrackCanBeTheReferenceAndIsMatchedToo() {
+        val (guitar, sax, drums) = open(GUITAR, SAX, DRUMS)
+        tracks.setMuted(guitar, true)
+        tracks.setMuted(sax, true)
+        openTempo()
+        tap()
+        assertEquals(guitar, match.reference)
+        assertEquals(10_417, track(sax).tempo)
+        assertEquals(listOf(sax, drums), done().matched)
+    }
+
+    @Test
+    fun aRemovedReferenceIsReplaced() {
+        val (guitar, sax, drums) = open(GUITAR, SAX, DRUMS)
+        openTempo()
+        tracks.setReference(sax)
+        tap()
+        tracks.remove(sax)
+        run()
+        openTempo()
+        assertEquals(guitar, match.reference)
+        assertFalse(match.chosen)
+        assertTrue(match.matched.isEmpty())
+        assertNotNull(track(drums))
+    }
+
+    // ---- Which tracks change (AC42, AC46) ----
+
+    @Test
+    fun aTrackSetByHandIsLeftAloneAndNamedUnlessItIsCurrent() {
+        val (_, sax, drums, voice) = open(GUITAR, SAX, DRUMS, VOICE)
+        setTempo(sax, 9_000)
+        setTempo(drums, 10_000 + 1)
+        setTempo(drums, 10_000)
+        assertEquals("100% by hand counts too", setOf(sax, drums), state.byHand)
+        tracks.choose(voice)
+        tap()
+        assertEquals(9_000, track(sax).tempo)
+        assertEquals(10_000, track(drums).tempo)
+        assertEquals(12_500, track(voice).tempo)
+        assertEquals(listOf(sax, drums), done().byHand)
+        assertEquals(listOf(voice), done().matched)
+
+        // To match a corrected track again, choose it.
+        tracks.choose(sax)
+        tap()
+        assertEquals(10_417, track(sax).tempo)
+        assertEquals(listOf(drums), done().byHand)
+        assertEquals(setOf(drums), state.byHand)
+    }
+
+    @Test
+    fun aSecondMatchAddsNoStepAndUndoTakesTheWholeMatchBack() {
+        val (_, sax, drums) = open(GUITAR, SAX, DRUMS)
+        beats.answer = { _, _, found -> BeatMatch(found.tempo, 1.5, found.apart, found.reference, found.track) }
+        openTempo()
+        val before = state.tracks
+        tap()
+        val matched = state.tracks
+        assertEquals(1.5 * SECOND, track(sax).start.toDouble(), 0.5)
+        assertEquals(1.5 * SECOND, track(drums).start.toDouble(), 0.5)
+        tap()
+        assertEquals(matched, state.tracks)
+        assertEquals(listOf(sax, drums), done().matched)
+        tracks.undo()
+        run()
+        assertEquals(before, state.tracks)
+        assertNull("what was said is over", match.said)
+    }
+
+    @Test
+    fun aSecondMatchThatOnlyFreesATrackFromByHandIsNoStep() {
+        val (_, sax) = open(GUITAR, SAX)
+        openTempo()
+        tap()
+        tracks.setTempo(9_000)
+        tracks.setTempo(10_417)
+        assertEquals(setOf(sax), state.byHand)
+        val steps = state.tracks
+        tap()
+        assertEquals(steps, state.tracks)
+        assertTrue(state.byHand.isEmpty())
+    }
+
+    @Test
+    fun trackCountedAtSixtyAndAHundredAndTwentyAreMatchedAtOneHundredPercent() {
+        val (_, sax) = open(GUITAR, SAX)
+        beats.lines[recording(GUITAR).file] = beatLines(60f)
+        beats.lines[recording(SAX).file] = beatLines(120f)
+        openTempo()
+        tap()
+        assertEquals(10_000, track(sax).tempo)
+        assertEquals(BeatsPerMinute(60f, state.tracks.first().id, 60f, true), state.beatsPerMinute)
+    }
+
+    @Test
+    fun aTrackThatIsNotSureStaysAndIsNamedAndWithNoChangeThereIsNoStep() {
+        val (_, sax, drums) = open(GUITAR, SAX, DRUMS)
+        beats.answer = { _, track, found -> found.takeIf { track != recording(SAX).file } }
+        beats.noBeat.add(recording(DRUMS).file)
+        openTempo()
+        tap()
+        assertEquals(10_000, track(sax).tempo)
+        assertEquals(listOf(sax, drums), done().noBeat)
+        assertTrue(done().matched.isEmpty())
+        assertEquals("only the step of adding", 1, undoAll())
+    }
+
+    @Test
+    fun withNoClearBeatAnywhereNothingIsDone() {
+        open(GUITAR, SAX)
+        beats.noBeat.add(recording(GUITAR).file)
+        beats.noBeat.add(recording(SAX).file)
+        openTempo()
+        tap()
+        assertEquals(MatchSaid.NoBeat, match.said)
+        assertNull(state.beatsPerMinute)
+        assertEquals(1, undoAll())
+    }
+
+    @Test
+    fun withAClearBeatInTheCurrentTrackOnlyTheOthersAreNamed() {
+        val (guitar, sax) = open(GUITAR, SAX)
+        beats.noBeat.add(recording(GUITAR).file)
+        openTempo()
+        tap()
+        assertEquals(10_000, track(sax).tempo)
+        assertEquals(listOf(guitar), done().noBeat)
+    }
+
+    @Test
+    fun aMatchOnAverageSaysHowFarApart() {
+        open(GUITAR, SAX, DRUMS)
+        var apart = 0.04f
+        beats.answer = { _, _, found ->
+            BeatMatch(found.tempo, found.startSeconds, apart, found.reference, found.track)
+        }
+        openTempo()
+        tap()
+        assertNull(done().apart)
+        apart = 0.12f
+        tap()
+        assertEquals(0.12f, done().apart)
+    }
+
+    @Test
+    fun aTrackThatWouldEndAfterThirtyOneMinutesStays() {
+        val (_, sax, drums) = open(GUITAR, SAX, DRUMS)
+        tracks.moveTo(sax, TimeLine.LONGEST)
+        beats.lines[recording(SAX).file] = beatLines(120f)
+        openTempo()
+        val before = track(sax)
+        tap()
+        assertEquals(before, track(sax))
+        assertEquals(listOf(sax), done().noRoom)
+        assertEquals(listOf(drums), done().matched)
+    }
+
+    @Test
+    fun aFileThatCannotBeReadIsSaidAndTheOthersAreMatched() {
+        val (_, sax, drums) = open(GUITAR, SAX, DRUMS)
+        beats.failing.add(recording(SAX).file)
+        openTempo()
+        tap()
+        assertEquals(TracksProblem.SoundGone(SAX), state.problem)
+        assertEquals(10_000, track(sax).tempo)
+        assertEquals(listOf(drums), done().matched)
+        assertTrue(lines.none { SAX in it || folder.path in it })
+        // It is tried again at the next tap.
+        beats.failing.clear()
+        tap()
+        assertNull(state.problem)
+        assertEquals(10_417, track(sax).tempo)
+    }
+
+    @Test
+    fun beatsThatFailAreNoClearBeat() {
+        val (_, sax) = open(GUITAR, SAX)
+        beats.beatsFailing.add(recording(SAX).file)
+        openTempo()
+        tap()
+        assertEquals(listOf(sax), done().noBeat)
+    }
+
+    @Test
+    fun aMatchThatThrowsChangesNothing() {
+        open(GUITAR, SAX)
+        beats.answer = { _, _, _ -> throw IllegalStateException(folder.path) }
+        openTempo()
+        val before = state.tracks
+        tap()
+        assertEquals(before, state.tracks)
+        assertNull(match.percent)
+        assertTrue(state.ready)
+        assertTrue(lines.any { "cannot be matched" in it })
+        assertTrue(lines.none { folder.path in it })
+    }
+
+    @Test
+    fun theBeatsAreThoseThatTheEditsLeave() {
+        val (guitar, sax) = open(GUITAR, SAX)
+        tracks.select(FrameRange(RATE, 3 * RATE))
+        tracks.apply(EditKind.Cut)
+        run()
+        openTempo()
+        tap()
+        val pieces = beats.beatsCalls.associate { it.first to it.second }
+        assertEquals(listOf(Piece(0, 0, FRAMES)), pieces[recording(GUITAR).file])
+        assertEquals(EditedTime.pieces(FRAMES, track(sax).edits), pieces[recording(SAX).file])
+        assertNotNull(track(guitar))
+    }
+
+    // ---- The search ----
+
+    @Test
+    fun openingTempoSearchesTheCurrentTrackAndTheReferenceFirstAndChangesNothing() {
+        val ids = open(GUITAR, SAX, DRUMS)
+        val before = state.tracks
+        openTempo()
+        assertEquals(listOf(DRUMS, GUITAR, SAX).map { recording(it).file }, beats.opens)
+        assertEquals(3, beats.closes)
+        assertEquals(before, state.tracks)
+        assertNull(match.percent)
+        assertNull(match.said)
+        assertNull(state.shownLines)
+        assertNull(state.beatsPerMinute)
+        assertTrue(beats.matches.isEmpty())
+        // Kept while the window is open.
+        tracks.closeTool()
+        openTempo()
+        tap()
+        assertEquals(3, beats.opens.size)
+        assertEquals(ids, state.tracks.map { it.id })
+    }
+
+    @Test
+    fun aSearchIsStoppedByWhatNeedsTheMachineAndGoesOnAfterwards() {
+        val stops = listOf<() -> Unit>(
+            { tracks.play() },
+            { tracks.setBlocked(true) },
+            { tracks.closeTool() },
+        )
+        open(GUITAR, SAX)
+        for ((index, stop) in stops.withIndex()) {
+            tracks.pause()
+            tracks.setBlocked(false)
+            val taken = beats.stepsTaken
+            var stopped = false
+            beats.onStep = {
+                if (!stopped) {
+                    stopped = true
+                    stop()
+                }
+            }
+            openTempo()
+            assertEquals("stop $index: at the end of its step", taken + 1, beats.stepsTaken)
+            assertEquals(beats.opens.size, beats.closes)
+        }
+        beats.onStep = {}
+        openTempo()
+        assertEquals(10, beats.stepsTaken - 3 + 2)
+    }
+
+    @Test
+    fun theSplicesWaitForTheSearch() {
+        val (_, sax) = open(GUITAR, SAX)
+        setTempo(sax, 9_000)
+        tracks.closeTool()
+        engine.plannings.clear()
+        // A track that is not searched yet.
+        tracks.openPicker()
+        tracks.toggle(recording(DRUMS))
+        tracks.addPicked()
+        run()
+        // Nothing is left on its way, and the splices of the window as it is are planned.
+        pass(1_000)
+        engine.plannings.clear()
+        worker.held = true
+        openTempo()
+        pass(1_000)
+        assertTrue("not beside the search", engine.plannings.isEmpty())
+        assertEquals("nor waiting for the worker beside it", 1, worker.waiting.size)
+        worker.held = false
+        while (worker.waiting.isNotEmpty()) {
+            worker.waiting.removeFirst().run()
+            run()
+        }
+        pass(300)
+        assertEquals(1, engine.plannings.size)
+    }
+
+    @Test
+    fun theTapPausesSaysHowFarAndDisablesTheRest() {
+        val (guitar, sax) = open(GUITAR, SAX)
+        val percents = mutableListOf<Int?>()
+        openTempo()
+        tracks.closeTool()
+        // The search of the opening is given up before its first step is done.
+        beats.opens.clear()
+        tracks.open(recording(GUITAR))
+        tracks.choose(sax)
+        openTempo()
+        tracks.closeTool()
+        tracks.play()
+        assertTrue(state.playing)
+        worker.held = true
+        openTempo()
+        tracks.match()
+        assertFalse(state.playing)
+        assertNotNull(match.percent)
+        assertFalse(state.ready)
+        assertFalse(state.canUndo)
+        assertFalse(state.canMatch)
+        val before = state.tracks
+        tracks.setTempo(9_000)
+        tracks.moveTo(sax, SECOND)
+        tracks.choose(guitar)
+        tracks.setReference(sax)
+        tracks.play()
+        tracks.openVolume()
+        assertEquals(before, state.tracks)
+        assertEquals(sax, state.currentId)
+        assertFalse(state.playing)
+        assertEquals(Tool.Tempo, state.tool)
+        percents.add(match.percent)
+        worker.held = false
+        while (worker.waiting.isNotEmpty()) {
+            worker.waiting.removeFirst().run()
+            run()
+            percents.add(match.percent)
+        }
+        assertNull(match.percent)
+        assertEquals(10_417, track(sax).tempo)
+    }
+
+    @Test
+    fun thePercentageNeverGoesBack() {
+        open(GUITAR, SAX, DRUMS)
+        beats.steps = 10
+        val percents = mutableListOf<Int>()
+        // The drums fail late in their search: what was counted of them is not taken back.
+        beats.failing.clear()
+        beats.onStep = {
+            if (it == 8 && beats.opens.last() == recording(DRUMS).file) {
+                beats.failing.add(recording(DRUMS).file)
+            }
+            state.match?.percent?.let { percent -> percents.add(percent) }
+        }
+        worker.held = true
+        openTempo()
+        tracks.match()
+        worker.held = false
+        while (worker.waiting.isNotEmpty()) {
+            worker.waiting.removeFirst().run()
+            run()
+        }
+        assertEquals(percents.sorted(), percents)
+        assertTrue(percents.toString(), percents.distinct().size > 10)
+        assertTrue(percents.all { it in 0..99 })
+    }
+
+    @Test
+    fun givenUpAtAnyMomentNothingHasChanged() {
+        val gives = listOf<Pair<String, () -> Unit>>(
+            "done" to { tracks.closeTool() },
+            "a take" to { tracks.setBlocked(true) },
+            "leaving" to { tracks.leave() },
+        )
+        for ((name, give) in gives) {
+            // Each step of each file, then the match itself.
+            var moment = 0
+            var finished = false
+            while (!finished) {
+                tracks.setBlocked(false)
+                if (state.question != null) {
+                    tracks.answer(Answer.Cancel)
+                }
+                // A new window: nothing is known, so that every step is taken again.
+                if (state.tracks.isNotEmpty()) {
+                    tracks.leave()
+                    tracks.answer(Answer.Close)
+                    run()
+                }
+                open(GUITAR, SAX)
+                val was = state.tracks
+                worker.held = true
+                openTempo()
+                tracks.match()
+                var steps = 0
+                while (worker.waiting.isNotEmpty() && steps < moment) {
+                    worker.waiting.removeFirst().run()
+                    run()
+                    steps++
+                }
+                finished = state.match?.percent == null
+                if (!finished) {
+                    give()
+                }
+                worker.held = false
+                while (worker.waiting.isNotEmpty()) {
+                    worker.waiting.removeFirst().run()
+                    run()
+                }
+                if (!finished && state.tracks.isNotEmpty()) {
+                    assertNull("$name, $moment", state.match?.percent)
+                    assertNull("$name, $moment", state.match?.said)
+                    assertEquals("$name, $moment", was, state.tracks)
+                }
+                moment++
+            }
+            assertTrue("$name was given up at several moments", moment > 2)
+        }
+    }
+
+    @Test
+    fun givenUpWhileTheMatchIsWorkedOutNothingChanges() {
+        open(GUITAR, SAX)
+        openTempo()
+        val before = state.tracks
+        for (give in listOf<() -> Unit>({ tracks.closeTool() }, { tracks.setBlocked(true) })) {
+            tracks.setBlocked(false)
+            openTempo()
+            // The rises are known: what waits is the match.
+            worker.held = true
+            tracks.match()
+            run()
+            assertEquals(1, worker.waiting.size)
+            give()
+            worker.held = false
+            worker.waiting.removeFirst().run()
+            run()
+            assertEquals(before, state.tracks)
+            assertNull(match.percent)
+            assertNull(match.said)
+            assertTrue(beats.matches.isEmpty())
+        }
+    }
+
+    @Test
+    fun aRecordingCannotBeOpenedOverASearchAndTheWindowCanBeLeft() {
+        open(GUITAR, SAX)
+        worker.held = true
+        openTempo()
+        tracks.match()
+        tracks.open(recording(DRUMS))
+        assertNull(state.question)
+        assertNotNull(match.percent)
+        tracks.leave()
+        assertNull(state.match?.percent)
+        if (state.question != null) {
+            tracks.answer(Answer.Close)
+        }
+        worker.held = false
+        while (worker.waiting.isNotEmpty()) {
+            worker.waiting.removeFirst().run()
+            run()
+        }
+        run()
+        assertTrue(state.tracks.all { it.tempo == 10_000 })
+    }
+
+    // ---- Correcting by hand (AC45, AC47, AC48) ----
+
+    @Test
+    fun rightAfterAMatchTheTempoIsChangedByHandFromTheMatchedValue() {
+        val (_, sax) = open(GUITAR, SAX)
+        openTempo()
+        tap()
+        tracks.changeTempo(10, goesOn = false)
+        assertEquals(10_427, track(sax).tempo)
+        tracks.changeTempo(-10, goesOn = false)
+        assertEquals(10_417, track(sax).tempo)
+        tracks.setTempo(10_420)
+        tracks.changeTempo(10, goesOn = false)
+        assertEquals(10_430, track(sax).tempo)
+        assertEquals(setOf(sax), state.byHand)
+    }
+
+    @Test
+    fun afterACorrectionUndoGivesTheMatchedTempoThenThatOfBefore() {
+        val (_, sax) = open(GUITAR, SAX)
+        beats.answer = { _, _, found -> BeatMatch(found.tempo, 2.0, 0f, found.reference, found.track) }
+        openTempo()
+        tap()
+        tracks.setTempo(9_900)
+        tracks.undo()
+        run()
+        assertEquals(10_417, track(sax).tempo)
+        assertTrue(state.byHand.isEmpty())
+        tracks.undo()
+        run()
+        assertEquals(10_000, track(sax).tempo)
+        assertEquals(0, track(sax).start)
+    }
+
+    @Test
+    fun undoBringsByHandBackToo() {
+        val (_, sax) = open(GUITAR, SAX)
+        setTempo(sax, 9_000)
+        tap()
+        assertTrue(state.byHand.isEmpty())
+        tracks.undo()
+        run()
+        assertEquals(setOf(sax), state.byHand)
+        tracks.undo()
+        run()
+        assertTrue(state.byHand.isEmpty())
+    }
+
+    @Test
+    fun aHeldButtonThatGoesBackToWhereItBeganHasSetNothingByHand() {
+        val (_, sax) = open(GUITAR, SAX)
+        openTempo()
+        tracks.changeTempo(10, goesOn = false)
+        assertEquals(setOf(sax), state.byHand)
+        tracks.changeTempo(-10, goesOn = true)
+        assertTrue(state.byHand.isEmpty())
+        tracks.changeTempo(10, goesOn = true)
+        assertEquals(setOf(sax), state.byHand)
+        tracks.setTempo(10_010)
+        assertEquals("a tempo that does not change is no setting", setOf(sax), state.byHand)
+    }
+
+    @Test
+    fun undoKeepsAWholeViewWholeWhenOnlyAnotherTrackMoved() {
+        val (guitar, sax) = open(GUITAR, SAX)
+        beats.answer = { _, _, found -> BeatMatch(10_000, 30.0, 0f, found.reference, found.track) }
+        openTempo()
+        tracks.setReference(sax)
+        assertEquals(sax, state.currentId)
+        assertEquals(FrameRange(0, state.whole), state.view)
+        val short = state.whole
+        tap()
+        assertEquals(30 * SECOND, track(guitar).start)
+        assertTrue(state.whole > short)
+        assertEquals(FrameRange(0, state.whole), state.view)
+        assertEquals("the current track stays", sax, state.currentId)
+        tracks.undo()
+        run()
+        assertEquals(FrameRange(0, short), state.view)
+        assertEquals(sax, state.currentId)
+    }
+
+    @Test
+    fun undoOfAMatchThatBroughtATrackBackKeepsAWholeViewWhole() {
+        val (guitar, sax) = open(GUITAR, SAX)
+        tracks.moveTo(guitar, 30 * SECOND)
+        beats.answer = { _, _, found -> BeatMatch(10_000, 0.0, 0f, found.reference, found.track) }
+        openTempo()
+        tracks.setReference(sax)
+        tracks.show(FrameRange(0, state.whole))
+        val long = state.whole
+        tap()
+        assertEquals(0, track(guitar).start)
+        assertEquals(FrameRange(0, state.whole), state.view)
+        tracks.undo()
+        run()
+        assertEquals(FrameRange(0, long), state.view)
+    }
+
+    @Test
+    fun theBeatsPerMinuteFollowEachCorrectionAndAgreeWithinATenth() {
+        val (guitar, _) = open(GUITAR, SAX)
+        openTempo()
+        assertNull("not before a match", state.beatsPerMinute)
+        tap()
+        val matched = checkNotNull(state.beatsPerMinute)
+        assertEquals(100f, matched.bpm, 0.01f)
+        assertEquals(100f, matched.referenceBpm)
+        assertEquals(guitar, matched.reference)
+        assertTrue(matched.asReference)
+        for ((tempo, agrees) in listOf(10_427 to true, 10_428 to false, 10_406 to false, 10_407 to true)) {
+            tracks.setTempo(tempo)
+            val said = checkNotNull(state.beatsPerMinute)
+            assertEquals(96f * tempo / 10_000, said.bpm, 0.001f)
+            assertEquals("$tempo", agrees, said.asReference)
+            assertNull("the figure of the tap is over", match.said)
+        }
+        tracks.choose(guitar)
+        assertEquals(BeatsPerMinute(100f), state.beatsPerMinute)
+        tracks.setTempo(11_000)
+        assertEquals(110f, checkNotNull(state.beatsPerMinute).bpm, 0.01f)
+        tracks.closeTool()
+        assertNull(state.beatsPerMinute)
+    }
+
+    @Test
+    fun aTrackNotMatchedIsGivenInTheCountOfTheReference() {
+        val (_, sax) = open(GUITAR, SAX)
+        beats.lines[recording(GUITAR).file] = beatLines(60f)
+        beats.lines[recording(SAX).file] = beatLines(120f)
+        setTempo(sax, 10_000 - 1)
+        setTempo(sax, 10_000)
+        val drums = run {
+            tracks.openPicker()
+            tracks.toggle(recording(DRUMS))
+            tracks.addPicked()
+            run()
+            state.currentId!!
+        }
+        openTempo()
+        tap()
+        tracks.choose(sax)
+        val said = checkNotNull(state.beatsPerMinute)
+        assertEquals(60f, said.bpm, 0.01f)
+        assertTrue(said.asReference)
+        assertNotNull(drums)
+    }
+
+    // ---- The lines (AC49, which ones) ----
+
+    @Test
+    fun theLinesAreThoseThatTheMatchUsed() {
+        val (guitar, sax, drums) = open(GUITAR, SAX, DRUMS)
+        val used = beatLines(50f)
+        val theirs = beatLines(100f)
+        beats.answer = { _, track, found ->
+            BeatMatch(found.tempo, found.startSeconds, 0f, theirs, used)
+                .takeIf { track == recording(SAX).file }
+        }
+        openTempo()
+        assertNull(state.shownLines)
+        tracks.choose(sax)
+        tap()
+        val shown = checkNotNull(state.shownLines)
+        assertEquals(guitar, shown.referenceId)
+        assertTrue(shown.reference === theirs)
+        assertTrue(shown.track === used)
+        // Not matched: the strongest of each.
+        tracks.choose(drums)
+        val own = checkNotNull(state.shownLines)
+        assertTrue(own.reference === beats.lines[recording(GUITAR).file])
+        assertTrue(own.track === beats.lines[recording(DRUMS).file])
+        assertNull("not sure: no figure", state.beatsPerMinute)
+        // The reference has its own lines only.
+        tracks.choose(guitar)
+        val alone = checkNotNull(state.shownLines)
+        assertEquals(guitar, alone.referenceId)
+        assertNotNull(alone.reference)
+        assertNull(alone.track)
+        tracks.closeTool()
+        assertNull(state.shownLines)
+    }
+
+    @Test
+    fun withAnotherReferenceTheLinesOfTheMatchAreGone() {
+        val (_, sax, drums) = open(GUITAR, SAX, DRUMS)
+        openTempo()
+        tap()
+        tracks.setReference(drums)
+        tracks.choose(sax)
+        val shown = checkNotNull(state.shownLines)
+        assertTrue(shown.reference === beats.lines[recording(DRUMS).file])
+        assertTrue(shown.track === beats.lines[recording(SAX).file])
+        assertEquals(drums, state.beatsPerMinute?.reference)
+    }
+
+    @Test
+    fun withoutAClearBeatOnlyTheLinesOfTheReferenceAreShown() {
+        open(GUITAR, SAX)
+        beats.noBeat.add(recording(SAX).file)
+        openTempo()
+        tap()
+        val shown = checkNotNull(state.shownLines)
+        assertNotNull(shown.reference)
+        assertNull(shown.track)
+    }
+
+    // ---- Projects (AC46, AC50) ----
+
+    private fun save(name: String) {
+        tracks.save()
+        run()
+        if (state.naming != null) {
+            tracks.saveNamed(name)
+            run()
+        }
+        assertFalse(state.saving)
+        assertEquals(name, state.savedAs)
+    }
+
+    private fun leaveAndOpen(name: String) {
+        tracks.leave()
+        run()
+        assertTrue(state.tracks.isEmpty())
+        assertNull(state.match)
+        tracks.openProject(name)
+        run()
+    }
+
+    private fun projectText(name: String): String =
+        File(projects, name).listFiles()!!.single { it.name.endsWith(".muffledduck") }.readText()
+
+    @Test
+    fun aProjectOpensWithEveryTempoOtherThanOneHundredSetByHand() {
+        val (_, sax, _) = open(GUITAR, SAX, DRUMS)
+        openTempo()
+        tap()
+        assertTrue(state.byHand.isEmpty())
+        save("Jam")
+        assertFalse("by hand is nothing to save", state.unsaved)
+        leaveAndOpen("Jam")
+        assertEquals(state.tracks.filter { it.tempo != 10_000 }.map { it.id }.toSet(), state.byHand)
+        assertEquals(2, state.byHand.size)
+        assertNull(state.match)
+        openTempo()
+        assertNull(state.shownLines)
+        tracks.choose(sax)
+        tap()
+        assertEquals(1, done().byHand.size)
+    }
+
+    @Test
+    fun aMatchedProjectIsWrittenAsOneSetByHand() {
+        val (_, sax) = open(GUITAR, SAX)
+        openTempo()
+        tap()
+        save("Matched")
+        val matched = projectText("Matched").substringAfter("[track]")
+        leaveAndOpen("Matched")
+        assertEquals(10_417, track(state.tracks.last().id).tempo)
+        tracks.leave()
+        run()
+        val (_, again) = open(GUITAR, SAX)
+        setTempo(again, 10_417)
+        save("By hand")
+        assertEquals(matched, projectText("By hand").substringAfter("[track]"))
+        assertNotNull(sax)
+    }
+
+    @Test
+    fun saveThisSoundKeepsByHandAndDropsWhatWasFoundInTheOldSound() {
+        val (guitar, sax) = open(GUITAR, SAX)
+        setTempo(sax, 9_000)
+        tap()
+        tracks.setTempo(9_500)
+        save("Jam")
+        val opens = beats.opens.size
+        tracks.saveSound(replace = true, copyName = "")
+        run()
+        assertEquals(10_000, track(sax).tempo)
+        assertEquals(setOf(sax), state.byHand)
+        assertFalse(sax in match.found)
+        assertFalse(sax in match.matched)
+        assertTrue(guitar in match.found)
+        openTempo()
+        tap()
+        assertEquals("its rises are made again", track(sax).recording.file, beats.opens.drop(opens).single())
+        tracks.undo()
+        run()
+        tracks.undo()
+        run()
+        assertEquals("the step of the save has it too", setOf(sax), state.byHand)
+    }
+
+    // What was found belongs to a sound: none of it is shown over another one.
+
+    private fun saveThisSound() {
+        tracks.saveSound(replace = true, copyName = "")
+        run()
+        assertNull(state.problem)
+    }
+
+    @Test
+    fun afterSaveThisSoundOnTheReferenceNoFigureAndNoLineOfItsOldSoundIsLeft() {
+        val (guitar, sax, drums) = open(GUITAR, SAX, DRUMS)
+        setTempo(guitar, 9_000)
+        tracks.choose(sax)
+        openTempo()
+        tracks.setReference(guitar)
+        tap()
+        val old = checkNotNull(state.shownLines?.reference)
+        save("Jam")
+        assertTrue("a save of the project keeps them", state.shownLines?.reference === old)
+        tracks.choose(guitar)
+        saveThisSound()
+        openTempo()
+        for (id in listOf(sax, drums)) {
+            tracks.choose(id)
+            assertNull(state.beatsPerMinute?.referenceBpm)
+            assertNull(state.shownLines?.reference)
+            assertNotNull("its own stay", state.shownLines?.track)
+        }
+        assertTrue(match.matched.isEmpty())
+    }
+
+    @Test
+    fun afterUndoOfSaveThisSoundNothingOfTheWrittenSoundIsShownOverTheRecording() {
+        val (_, sax) = open(GUITAR, SAX)
+        setTempo(sax, 9_000)
+        save("Jam")
+        saveThisSound()
+        val written = beatLines(86f)
+        beats.lines[track(sax).recording.file] = written
+        openTempo()
+        beats.answer = { _, _, _ -> null }
+        tap()
+        assertTrue(state.shownLines?.track === written)
+        tracks.undo()
+        run()
+        assertEquals(9_000, track(sax).tempo)
+        assertNull(state.beatsPerMinute)
+        assertNull(state.shownLines?.track)
+
+        // And by a new save, after it: what is found is of the sound that is there.
+        tracks.closeTool()
+        saveThisSound()
+        openTempo()
+        assertNull(state.beatsPerMinute)
+        assertNull(state.shownLines?.track)
+        val again = beatLines(87f)
+        beats.lines[track(sax).recording.file] = again
+        tracks.closeTool()
+        openTempo()
+        tap()
+        assertTrue(state.shownLines?.track === again)
+    }
+
+    @Test
+    fun theRisesFollowTheCopiesThatASaveMakes() {
+        open(GUITAR, SAX)
+        openTempo()
+        val opens = beats.opens.size
+        save("Jam")
+        tap()
+        assertEquals(opens, beats.opens.size)
+    }
+
+    @Test
+    fun aChosenReferenceThatCannotBeReadIsNotReplaced() {
+        val (_, sax, drums) = open(GUITAR, SAX, DRUMS)
+        beats.failing.add(recording(SAX).file)
+        openTempo()
+        tracks.setReference(sax)
+        tap()
+        assertEquals(TracksProblem.SoundGone(SAX), state.problem)
+        assertEquals(
+            "nothing is said of its beat",
+            MatchSaid.Done(emptyList(), null, emptyList(), emptyList(), emptyList()),
+            match.said,
+        )
+        assertEquals(sax, match.reference)
+        assertEquals(10_000, track(drums).tempo)
+        assertTrue(beats.matches.isEmpty())
+    }
+
+    @Test
+    fun aTrackThatWasNotSureHasItsFigureAgainOnceItIsEdited() {
+        val (_, sax) = open(GUITAR, SAX)
+        beats.answer = { _, _, _ -> null }
+        openTempo()
+        tap()
+        assertNull(state.beatsPerMinute)
+        tracks.closeTool()
+        tracks.select(FrameRange(0, RATE))
+        tracks.apply(EditKind.FadeIn)
+        run()
+        openTempo()
+        assertFalse(sax in match.unsure)
+        assertNotNull(state.beatsPerMinute)
+    }
+
+    @Test
+    fun aMissingSoundIsLeftOutAndCannotBeTheReference() {
+        open(GUITAR, SAX, DRUMS)
+        save("Jam")
+        tracks.leave()
+        run()
+        assertTrue(File(projects, "Jam").listFiles()!!.single { it.name.startsWith(GUITAR) }.delete())
+        tracks.openProject("Jam")
+        run()
+        val (guitar, sax, drums) = state.tracks.map { it.id }
+        tracks.choose(sax)
+        openTempo()
+        assertEquals(drums, match.reference)
+        tracks.setReference(guitar)
+        assertEquals(drums, match.reference)
+        tap()
+        assertEquals(listOf(sax), done().matched)
+        assertTrue(done().noBeat.isEmpty())
+    }
+
+    // ---- AC46: a list of every public command ----
+
+    @Test
+    fun noCommandButMatchAndThoseOfTheUserChangesATempo() {
+        val (guitar, sax, drums) = open(GUITAR, SAX, DRUMS)
+        setTempo(sax, 9_000)
+        tracks.choose(drums)
+        openTempo()
+        tap()
+        tracks.closeTool()
+        save("Jam")
+        val some = recording(VOICE)
+        val others: Map<String, () -> Unit> = mapOf(
+            "open" to { tracks.open(some) },
+            "leave" to { tracks.leave() },
+            "answer" to { tracks.answer(Answer.Cancel) },
+            "openProject" to { tracks.openProject("Jam") },
+            "save" to { tracks.save() },
+            "saveAs" to { tracks.saveAs() },
+            "saveNamed" to { tracks.saveNamed("Again") },
+            "cancelNaming" to { tracks.cancelNaming() },
+            "continueWork" to { tracks.continueWork() },
+            "discardWork" to { tracks.discardWork() },
+            "proposedCopyName" to { tracks.proposedCopyName() },
+            "openPicker" to { tracks.openPicker() },
+            "toggle" to { tracks.toggle(some) },
+            "addPicked" to { tracks.addPicked() },
+            "closePicker" to { tracks.closePicker() },
+            "imported" to { tracks.imported(some) },
+            "choose" to { tracks.choose(guitar) },
+            "moveTo" to { tracks.moveTo(guitar, SECOND) },
+            "startHere" to { tracks.startHere() },
+            "nudge" to { tracks.nudge(guitar, SECOND, false) },
+            "setLevel" to { tracks.setLevel(guitar, -3) },
+            "setMuted" to { tracks.setMuted(guitar, true) },
+            "select" to { tracks.select(FrameRange(0, RATE)) },
+            "removeSelection" to { tracks.removeSelection() },
+            "tap" to { tracks.tap(SECOND) },
+            "holdView" to { tracks.holdView(true) },
+            "show" to { tracks.show(FrameRange(0, SECOND)) },
+            "apply" to { tracks.apply(EditKind.FadeIn) },
+            "setOnly" to { tracks.setOnly(true) },
+            "play" to { tracks.play() },
+            "pause" to { tracks.pause() },
+            "proposedName" to { tracks.proposedName(false) },
+            "export" to { tracks.export("Mix", false) },
+            "openRepeat" to { tracks.openRepeat() },
+            "setCopies" to { tracks.setCopies(2) },
+            "setEvery" to { tracks.setEvery(SECOND) },
+            "openVolume" to { tracks.openVolume() },
+            "openTempo" to { tracks.openTempo() },
+            "changeVolume" to { tracks.changeVolume(1) },
+            "previewVolume" to { tracks.previewVolume(1) },
+            "evenOut" to { tracks.evenOut() },
+            "evenOutAll" to { tracks.evenOutAll() },
+            "closeTool" to { tracks.closeTool() },
+            "openAutotune" to { tracks.openAutotune(440f) },
+            "closeAutotune" to { tracks.closeAutotune() },
+            "setAutotune" to { tracks.setAutotune(true, 440f) },
+            "setKey" to { tracks.setKey(null, 442f) },
+            "setStrength" to { tracks.setStrength(50) },
+            "moveNotes" to { tracks.moveNotes(1) },
+            "originalNotes" to { tracks.originalNotes() },
+            "automaticNotes" to { tracks.automaticNotes() },
+            "clearMessage" to { tracks.clearMessage() },
+            "setReference" to { tracks.setReference(guitar) },
+            "remove" to { tracks.remove(guitar) },
+        )
+        // What changes a tempo, when tapped: tested above, and by TempoToolTest and ProjectWindowTest.
+        val changing = setOf("match", "setTempo", "changeTempo", "undo", "saveSound")
+        val getters = setOf("getState", "getCursor", "getUsed")
+        val public = TracksController::class.java.declaredMethods
+            .filter { Modifier.isPublic(it.modifiers) && !it.isSynthetic && '$' !in it.name }
+            .map { it.name }.toSet()
+        assertEquals("a command is not in this list", public - changing - getters, others.keys)
+
+        fun tempos() = state.tracks.associate { it.id to it.tempo }
+        val before = tempos()
+        for ((name, command) in others) {
+            if (state.tracks.isEmpty()) {
+                tracks.openProject("Jam")
+                run()
+            }
+            openTempo()
+            command()
+            pass(1_000)
+            val after = tempos()
+            assertEquals(name, before.filterKeys { it in after }, after.filterKeys { it in before })
+            tracks.pause()
+            tracks.closePicker()
+            tracks.cancelNaming()
+            tracks.answer(Answer.Cancel)
+            run()
+        }
+    }
+
+    @Test
+    fun aTempoCorrectedByHandStaysThroughMatchUnlessItsTrackIsCurrent() {
+        val (_, sax, drums) = open(GUITAR, SAX, DRUMS)
+        openTempo()
+        tap()
+        setTempo(sax, 10_000)
+        tracks.choose(drums)
+        tap()
+        assertEquals(10_000, track(sax).tempo)
+    }
+}
+
+/** What no command of the controller can do while a tap waits: the tracks change under it. */
+@OptIn(ExperimentalCoroutinesApi::class)
+class MatchApplyTest {
+    @get:Rule
+    val temporary = TemporaryFolder()
+
+    private class Window(override var state: TracksState) : ToolWindow {
+        var changes = 0
+
+        override fun change(changed: List<Changed>, selection: FrameRange?, view: FrameRange, use: Any?) {
+            changes++
+        }
+
+        override fun show(state: TracksState) {
+            this.state = state
+        }
+
+        override fun pause() {}
+    }
+
+    @Test
+    fun aMatchOfTracksThatAreNoLongerThoseIsDropped() {
+        val scope = TestScope(StandardTestDispatcher())
+        val work = StandardTestDispatcher(scope.testScheduler)
+        val engine = FakeBeatEngine()
+        val search = BeatSearch(engine, scope, work, work, { it() }) {}
+        val tracks = listOf(96f, 100f).mapIndexed { index, bpm ->
+            val recording = Recording("$index", temporary.newFile("$index.wav"), 0, null)
+            engine.lines[recording.file] = beatLines(bpm)
+            Track(index + 1, recording, 48_000, FRAMES, 2_400, 1f)
+        }
+        val window = Window(TracksState(tracks = tracks, currentId = 2, tool = Tool.Tempo))
+        val match = MatchTool(window, search)
+        search.onSearched = match::advance
+        match.opened()
+        search.follow(match.wanted(window.state))
+        scope.runCurrent()
+        match.match()
+        window.state = window.state.copy(tracks = listOf(tracks[0], tracks[1].copy(levelDb = -3)))
+        scope.runCurrent()
+        assertEquals(1, engine.matches.size)
+        assertEquals(0, window.changes)
+        assertNull(window.state.match?.percent)
+        assertNull(window.state.match?.said)
+    }
+}
+
+/** A low rate, so that the sounds are quick to make and to analyse. */
+private const val LOW = 16_000
+
+/** **Match** with the real library, on files (ADR 0019, "Tests"). */
+@OptIn(ExperimentalCoroutinesApi::class)
+class NativeMatchTest {
+    @get:Rule
+    val temporary = TemporaryFolder()
+
+    private class Direct : AbstractExecutorService() {
+        override fun execute(command: Runnable) = command.run()
+
+        override fun shutdown() {}
+
+        override fun shutdownNow(): List<Runnable> = emptyList()
+
+        override fun isShutdown() = false
+
+        override fun isTerminated() = false
+
+        override fun awaitTermination(timeout: Long, unit: TimeUnit) = true
+    }
+
+    private val dispatcher = StandardTestDispatcher()
+    private val scope = TestScope(dispatcher)
+    private val audio = AudioController(FakeTunerEngine(), FakeToneEngine(), scope, autoPoll = false)
+
+    private lateinit var folder: File
+    private lateinit var record: RecordController
+    private lateinit var tracks: TracksController
+
+    private val state: TracksState get() = tracks.state.value
+
+    private fun run() = scope.runCurrent()
+
+    /** Short noises that die away, at [times] in seconds. */
+    private fun write(name: String, times: List<Double>, seconds: Double) {
+        val samples = FloatArray((seconds * LOW).toInt())
+        val noise = Random(7)
+        for (time in times) {
+            val at = (time * LOW).roundToInt()
+            for (i in 0 until LOW / 20) {
+                if (at + i < samples.size) {
+                    samples[at + i] += (noise.nextFloat() - 0.5f) * exp(-i / (LOW * 0.01f))
+                }
+            }
+        }
+        val data = ByteBuffer.allocate(44 + samples.size * 2).order(ByteOrder.LITTLE_ENDIAN)
+        data.put("RIFF".toByteArray()).putInt(36 + samples.size * 2).put("WAVEfmt ".toByteArray())
+        data.putInt(16).putShort(1).putShort(1).putInt(LOW).putInt(LOW * 2).putShort(2).putShort(16)
+        data.put("data".toByteArray()).putInt(samples.size * 2)
+        samples.forEach { data.putShort((it * 32_000).roundToInt().toShort()) }
+        File(folder, "$name.wav").writeBytes(data.array())
+    }
+
+    private fun start() {
+        record = createRecordController(
+            audio, NativeTunerEngine(), folder, FakeCallMonitor(), FakeFilePlayer(), FakeRecordingSharer(), scope,
+            dispatcher,
+            postToMain = { it() }, previewFile = File(temporary.newFolder(), "preview.wav"),
+            importEngine = FakeImportEngine(), importCopies = temporary.newFolder(), importDispatcher = dispatcher,
+            trackEngine = NativeTrackEngine(), pitchEngine = FakePitchEngine(), beatEngine = NativeBeatEngine(),
+            projectsFolder = File(folder, "Projects"),
+            safetyFile = File(temporary.newFolder(), "unsaved.muffledduck"), safetyThread = Direct(),
+        )
+        tracks = record.tracks
+        audio.setForeground(true)
+        record.start()
+        run()
+    }
+
+    private fun open(vararg names: String) {
+        fun recording(name: String) = record.recordings.value!!.single { it.name == name }
+        tracks.open(recording(names.first()))
+        run()
+        tracks.openPicker()
+        names.drop(1).forEach { tracks.toggle(recording(it)) }
+        tracks.addPicked()
+        run()
+    }
+
+    private fun match() {
+        tracks.openTempo()
+        run()
+        tracks.match()
+        run()
+    }
+
+    @Before
+    fun setUp() {
+        folder = temporary.newFolder("recordings")
+    }
+
+    @Test
+    fun oneTapMatchesSoundsAndTheSavedProjectExportsTheSameFile() {
+        write("slow", List(32) { 1.5 + it * 0.5 }, 18.0)
+        write("fast", List(32) { 1.55 + it * 0.47 }, 18.0)
+        start()
+        open("slow", "fast")
+        // Room before them: a slowed track would otherwise start before 0:00, and go on by a step.
+        state.tracks.forEach { tracks.moveTo(it.id, 2L * TICKS_PER_SECOND) }
+        match()
+        val matched = state.tracks
+        assertEquals(9_400.0, matched[1].tempo.toDouble(), 20.0)
+        // The first beats are at the same place, 3.5 s.
+        assertEquals(3.5, matched[1].start.toDouble() / TICKS_PER_SECOND + 1.55 * 10_000 / matched[1].tempo, 0.03)
+        tracks.match()
+        run()
+        assertEquals("a second match changes nothing", matched, state.tracks)
+
+        tracks.save()
+        run()
+        tracks.saveNamed("Jam")
+        run()
+        tracks.export("before", false)
+        run()
+        tracks.leave()
+        run()
+        tracks.openProject("Jam")
+        run()
+        assertEquals(matched.map { it.tempo to it.start }, state.tracks.map { it.tempo to it.start })
+        tracks.export("after", false)
+        run()
+        assertArrayEquals(File(folder, "before.wav").readBytes(), File(folder, "after.wav").readBytes())
+    }
+
+    /** A player who speeds up by 4%: what is kept of a second match is exactly what the first gave. */
+    @Test
+    fun aSecondMatchOfATrackThatDriftsAddsNoStep() {
+        write("steady", List(40) { 2.0 + it * 0.4 }, 19.0)
+        val times = generateSequence(0.3) { it + 0.408 * (1 - 0.04 * it / 16) }.takeWhile { it < 16.5 }.toList()
+        write("drifting", times, 17.0)
+        start()
+        open("steady", "drifting")
+        match()
+        val matched = state.tracks
+        assertFalse("it was matched", matched[1].tempo == 10_000 && matched[1].start == 0L)
+        tracks.match()
+        run()
+        assertEquals(matched, state.tracks)
+    }
+
+    /** One bar, repeated 4 times: its copies count as beats, so a single short take can be matched. */
+    @Test
+    fun aBarRepeatedFourTimesCountsWithItsCopies() {
+        write("bar", List(4) { it * 0.5 }, 2.0)
+        write("long", List(32) { 0.02 + it * 0.52 }, 17.0)
+        start()
+        open("long", "bar")
+        tracks.openRepeat()
+        run()
+        tracks.setCopies(3)
+        run()
+        tracks.closeTool()
+        match()
+        val said = state.match?.said as MatchSaid.Done
+        assertEquals(listOf(state.tracks[1].id), said.matched)
+        assertEquals(9_615.0, state.tracks[1].tempo.toDouble(), 30.0)
+    }
+}

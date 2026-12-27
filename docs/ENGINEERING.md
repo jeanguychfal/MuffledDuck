@@ -25,6 +25,8 @@
 - Android: JVM tests for logic (fakes for the engines), Robolectric for Compose UI and Roborazzi
   screenshots, and device tests (`androidTest/`) for JNI, the microphone and the app lifecycle,
   run on an emulator in CI, at night.
+- Screen tests of the PC never call `waitUntil` of Compose: in 1.7.3 it never times out there, so a condition that
+  never holds hangs the CI job. Call `waitFor` (`TracksScreenTest.kt`), which fails.
 
 ## C++ coding standard
 
@@ -68,7 +70,7 @@ if (numFrames == 0) {
 
 One namespace per module, nested under `muffledduck`: `muffledduck::core`, `muffledduck::dsp`,
 `muffledduck::profiles`, `muffledduck::audio`, `muffledduck::engine`, `muffledduck::edit`, `muffledduck::mix`,
-`muffledduck::tune`,
+`muffledduck::tune`, `muffledduck::tempo`, `muffledduck::beat`,
 `muffledduck::bridge`, `muffledduck::plugins`, `muffledduck::io`, `muffledduck::cli`,
 `muffledduck::desktop`, `muffledduck::pc`, `muffledduck::android`.
 No `using namespace` in headers.

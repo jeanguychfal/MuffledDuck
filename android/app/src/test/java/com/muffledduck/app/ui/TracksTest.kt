@@ -29,8 +29,10 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import com.muffledduck.app.createRecordController
 import com.muffledduck.app.edit.FrameRange
+import com.muffledduck.app.fakes.FakeBeatEngine
 import com.muffledduck.app.fakes.FakeRecorderEngine
 import com.muffledduck.app.fakes.FakeRecordingSharer
+import com.muffledduck.app.fakes.beatLines
 import com.muffledduck.app.record.RecordController
 import com.muffledduck.app.tracks.TICKS_PER_SECOND
 import com.muffledduck.app.tracks.TracksState
@@ -81,15 +83,19 @@ class TracksTest {
     val compose = createAndroidComposeRule<ComponentActivity>()
 
     private val app = TestApp()
+    private val beats = FakeBeatEngine()
 
     private fun recordOn(engineThread: TestCoroutineScheduler?): RecordController = createRecordController(
         app.audio, app.recorder, app.folder, app.calls, app.player, FakeRecordingSharer(),
         CoroutineScope(Dispatchers.Unconfined),
         if (engineThread == null) Dispatchers.Unconfined else StandardTestDispatcher(engineThread),
-        postToMain = { it() }, previewFile = app.preview, trackEngine = app.tracking,
+        postToMain = { it() }, previewFile = app.preview, trackEngine = app.tracking, beatEngine = beats,
+        // Where the beats are searched.
+        importDispatcher = beatThread?.let { StandardTestDispatcher(it) } ?: Dispatchers.Unconfined,
     )
 
     private var held: TestCoroutineScheduler? = null
+    private var beatThread: TestCoroutineScheduler? = null
     private val record by lazy { recordOn(held) }
     private val tracks get() = record.tracks
     private val state get() = tracks.state.value
@@ -178,6 +184,22 @@ class TracksTest {
         back()
         click("question_close")
         assertEquals(TracksState(), state)
+    }
+
+    /** 008: the back button does what Done does. */
+    @Test
+    fun backClosesTheRepeatToolAndKeepsTheCopies() {
+        show()
+        click("tracks_tools")
+        click("tools_repeat")
+        compose.onNodeWithTag("repeat_done").assertIsDisplayed()
+        back()
+        compose.onNodeWithTag("repeat_done").assertDoesNotExist()
+        compose.onNodeWithTag("question_leave").assertDoesNotExist()
+        assertEquals(1, state.tracks.single().edits.size)
+        assertNull(state.selection)
+        back()
+        compose.onNodeWithTag("question_leave").assertIsDisplayed()
     }
 
     @Test
@@ -469,6 +491,86 @@ class TracksTest {
         assertEquals(2L * TICKS_PER_SECOND, tracks.cursor.value)
     }
 
+    /** 008, AC37. The screen tests of the PC cannot take a touch away. */
+    @Test
+    fun aCancelledDragOfTheTempoSetsNothingAndAFinishedOneDoes() {
+        show()
+        ui { tracks.openTempo() }
+        touch {
+            down(at(5 * RATE))
+            moveTo(at(8 * RATE))
+        }
+        compose.onNodeWithTag("tempo_value").assertTextEquals("70%")
+        touch { cancel() }
+        compose.onNodeWithTag("tempo_value").assertTextEquals("100%")
+        assertEquals(10_000, state.current!!.tempo)
+        assertFalse(state.undoable)
+        touch {
+            down(at(5 * RATE))
+            moveTo(at(4 * RATE))
+            up()
+        }
+        assertEquals(12_500.0, state.current!!.tempo.toDouble(), 100.0)
+        assertNull(state.selection)
+    }
+
+    /** 008, AC49: the same with a beat line under the finger. */
+    @Test
+    fun aCancelledDragOfABeatLineSetsNothing() {
+        show("sax solo")
+        for (name in listOf("guitar_E2", "sax solo")) {
+            beats.lines[recording(name).file] = beatLines(60f)
+        }
+        ui {
+            val (guitar, sax) = state.tracks.map { it.id }
+            tracks.moveTo(guitar, 0)
+            tracks.moveTo(sax, 0)
+            tracks.choose(sax)
+            // A line each second, 39 dp apart.
+            tracks.show(FrameRange(0, 8L * TICKS_PER_SECOND))
+            tracks.openTempo()
+            tracks.match()
+        }
+        val before = state.tracks
+        val steps = state.undoable
+        fun TouchInjectionScope.second(at: Float): Offset {
+            val margin = 24.dp.toPx()
+            return Offset(margin + at / 8 * (width - 2 * margin), height / 2f)
+        }
+        // 0.2 s from the line of 5 s, which goes to 6.5 s.
+        touch {
+            down(second(5.2f))
+            moveTo(second(6.7f))
+        }
+        compose.onNodeWithTag("tempo_value").assertTextEquals("76.92%")
+        touch { cancel() }
+        compose.onNodeWithTag("tempo_value").assertTextEquals("100%")
+        assertEquals(before, state.tracks)
+        assertEquals(steps, state.undoable)
+    }
+
+    /** 008, AC51: the phone's back gives the search for the beats up, as Done does. */
+    @Test
+    fun backDuringTheSearchForBeatsChangesNothing() {
+        val thread = TestCoroutineScheduler()
+        beatThread = thread
+        show("sax solo")
+        // A match of these two would change a tempo.
+        beats.lines[recording("guitar_E2").file] = beatLines(100f)
+        beats.lines[recording("sax solo").file] = beatLines(96f)
+        ui { tracks.openTempo() }
+        ui { tracks.match() }
+        assertNotNull(state.match?.percent)
+        val before = state.tracks
+        back()
+        assertNull(state.tool)
+        thread.runCurrent()
+        compose.waitForIdle()
+        assertNull(state.match?.percent)
+        assertNull(state.match?.said)
+        assertEquals(before, state.tracks)
+    }
+
     @Test
     fun aCancelledTouchOnTheNavigatorLeavesTheView() {
         show()
@@ -497,7 +599,7 @@ class TracksTest {
         val controls = listOf(
             "tracks_back", "tracks_add", "tracks_undo", "tracks_export", "zoom_in", "zoom_out", "play_guitar_E2",
             "tracks_start_minus", "tracks_start", "tracks_start_plus", "tracks_start_here", "tracks_mute",
-            "tracks_remove", "tracks_autotune",
+            "tracks_remove", "tracks_tools",
         )
         for (tag in controls) {
             compose.onNodeWithTag(tag).assertTouchHeightIsEqualTo(48.dp)

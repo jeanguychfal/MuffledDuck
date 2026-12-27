@@ -55,15 +55,35 @@ tasks.withType<Test>().configureEach {
     environment("LC_ALL", "C.UTF-8")
     // The screen tests print their pictures: CI artifacts cannot be read where the app is developed (ADR 0006).
     testLogging.showStandardStreams = true
+    // A test that ends Java, as closing the app does, ends all the tests after it, and Gradle can call that a success.
+    if (System.getenv("CI") == "true") {
+        doLast {
+            val ran = reports.junitXml.outputLocation.get().asFile.list().orEmpty().toSet()
+            val classes = candidateClassFiles.files.filter { it.name.endsWith("Test.class") }.map { it.nameWithoutExtension }
+            val missing = classes.filter { name -> ran.none { it.endsWith(".$name.xml") } }
+            if (classes.isEmpty() || missing.isNotEmpty()) {
+                throw GradleException("Test classes that did not run: $missing of ${classes.size}")
+            }
+            logger.lifecycle("All ${classes.size} test classes ran")
+        }
+    }
 }
 
-// CI shares the tests between two machines: -Pmd.tests=ui for the screens, -Pmd.tests=others for the rest. Without it, all.
+// CI shares the tests between four machines: -Pmd.tests=tracks for the screens of the tracks window, -Pmd.tests=ui for the
+// other screens, -Pmd.tests=app for the whole app and the projects, -Pmd.tests=others for the rest. Without it, all.
 val screenTests = "**/ui/**"
+val tracksScreenTests = "**/ui/Track*"
+val wholeAppTests = listOf("**/pc/**", "**/projects/**")
 when (val tests = providers.gradleProperty("md.tests").orNull) {
     null -> Unit
-    "ui" -> tasks.withType<Test>().configureEach { include(screenTests) }
-    "others" -> tasks.withType<Test>().configureEach { exclude(screenTests) }
-    else -> throw GradleException("md.tests is ui or others, not $tests")
+    "tracks" -> tasks.withType<Test>().configureEach { include(tracksScreenTests) }
+    "ui" -> tasks.withType<Test>().configureEach {
+        include(screenTests)
+        exclude(tracksScreenTests)
+    }
+    "app" -> tasks.withType<Test>().configureEach { include(wholeAppTests) }
+    "others" -> tasks.withType<Test>().configureEach { exclude(listOf(screenTests) + wholeAppTests) }
+    else -> throw GradleException("md.tests is tracks, ui, app or others, not $tests")
 }
 
 // CI passes the version of the release; jpackage wants three numbers.

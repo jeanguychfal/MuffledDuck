@@ -35,15 +35,20 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import com.muffledduck.app.record.NameProblem
 import com.muffledduck.app.record.RecordingNames
 import com.muffledduck.app.tracks.Answer
 import com.muffledduck.app.tracks.Question
+import com.muffledduck.app.tracks.Tempos
 import com.muffledduck.app.tracks.TimeLine
+import com.muffledduck.app.tracks.Tool
 import com.muffledduck.app.tracks.TracksController
 import com.muffledduck.app.tracks.TracksState
+import com.muffledduck.app.tracks.ticks
+import com.muffledduck.app.ui.Phrase
 import com.muffledduck.app.ui.Phrases
 import com.muffledduck.app.ui.ToolContext
 import com.muffledduck.app.ui.phrase
@@ -130,10 +135,7 @@ private fun leaveQuestion(question: Question.Leave, hasProjects: Boolean): Strin
     }
 }
 
-/**
- * Where the track [id] starts, typed. It closes when a time is understood; until then nothing moves. Confirmed as it was
- * shown, it only closes: the time shown is rounded.
- */
+/** Where the track [id] starts, typed. */
 @Composable
 internal fun TypedTimeDialog(tracks: TracksController, state: TracksState, id: Int, onDismiss: () -> Unit) {
     val track = state.tracks.find { it.id == id }
@@ -141,29 +143,90 @@ internal fun TypedTimeDialog(tracks: TracksController, state: TracksState, id: I
         LaunchedEffect(Unit) { onDismiss() }
         return
     }
-    val run = runOf(tracks)
-    val shown = rememberSaveable(key = "tracks_shown_time_$run") { TimeLine.text(track.start) }
-    var typed by rememberSaveable(stateSaver = TextFieldValue.Saver, key = "tracks_typed_time_$run") {
-        val time = shown
-        mutableStateOf(TextFieldValue(time, TextRange(0, time.length)))
+    TypedTime(Phrases.mixStart, runOf(tracks), "time", track.start, { tracks.moveTo(id, it) }, onDismiss)
+}
+
+/** One every of the Repeat tool, typed. */
+@Composable
+internal fun TypedEveryDialog(tracks: TracksController, state: TracksState, onDismiss: () -> Unit) {
+    val track = state.current
+    val repeat = state.repeat
+    if (track == null || repeat == null || state.blocked) {
+        LaunchedEffect(Unit) { onDismiss() }
+        return
     }
-    var unreadable by rememberSaveable(key = "tracks_unreadable_time_$run") { mutableStateOf(false) }
+    TypedTime(Phrases.repeatEvery, runOf(tracks), "every", track.ticks(repeat.every), tracks::setEvery, onDismiss)
+}
+
+/** The tempo of the current track, typed. */
+@Composable
+internal fun TypedTempoDialog(tracks: TracksController, state: TracksState, onDismiss: () -> Unit) {
+    val track = state.current
+    if (track == null || state.tool != Tool.Tempo || state.blocked) {
+        LaunchedEffect(Unit) { onDismiss() }
+        return
+    }
+    Typed(
+        Phrases.toolsTempo, "tracks", runOf(tracks), "tempo", { Tempos.text(track.tempo) }, Tempos::parsed,
+        Phrases.tempoType, { tracks.setTempo(it) }, onDismiss, KeyboardType.Decimal,
+    )
+}
+
+/** A time, typed. */
+@Composable
+private fun TypedTime(
+    title: Phrase,
+    run: Long,
+    kind: String,
+    ticks: Long,
+    onTyped: (Long) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    Typed(
+        title, kind, run, "time", { TimeLine.text(ticks) }, TimeLine::parsed, Phrases.tracksTypeTime, onTyped, onDismiss,
+    )
+}
+
+/**
+ * A value, typed. It closes when one is understood; until then nothing changes, and [problem] is said. Confirmed as it
+ * was shown, it only closes: what is shown is rounded. [kind] keeps apart what is saved of each dialog in one [run],
+ * and [tag] begins the tags of its parts.
+ */
+@Composable
+private fun <T : Any> Typed(
+    title: Phrase,
+    kind: String,
+    run: Long,
+    tag: String,
+    initial: () -> String,
+    parse: (String) -> T?,
+    problem: Phrase,
+    onTyped: (T) -> Unit,
+    onDismiss: () -> Unit,
+    keyboard: KeyboardType = KeyboardType.Text,
+) {
+    val shown = rememberSaveable(key = "tracks_shown_${kind}_${tag}_$run") { initial() }
+    var typed by rememberSaveable(stateSaver = TextFieldValue.Saver, key = "tracks_typed_${kind}_${tag}_$run") {
+        val value = shown
+        mutableStateOf(TextFieldValue(value, TextRange(0, value.length)))
+    }
+    var unreadable by rememberSaveable(key = "tracks_unreadable_${kind}_${tag}_$run") { mutableStateOf(false) }
     val confirm = {
-        val ticks = TimeLine.parsed(typed.text)
+        val read = parse(typed.text)
         if (typed.text == shown) {
             onDismiss()
-        } else if (ticks == null) {
+        } else if (read == null) {
             unreadable = true
         } else {
-            tracks.moveTo(id, ticks)
+            onTyped(read)
             onDismiss()
         }
     }
     val focus = remember { FocusRequester() }
     AlertDialog(
         onDismissRequest = onDismiss,
-        modifier = Modifier.testTag("time_dialog"),
-        title = { Text(phrase(Phrases.mixStart)) },
+        modifier = Modifier.testTag("${tag}_dialog"),
+        title = { Text(phrase(title)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 OutlinedTextField(
@@ -176,23 +239,23 @@ internal fun TypedTimeDialog(tracks: TracksController, state: TracksState, id: I
                     },
                     singleLine = true,
                     isError = unreadable,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardOptions = KeyboardOptions(keyboardType = keyboard, imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = { confirm() }),
-                    modifier = Modifier.fillMaxWidth().focusRequester(focus).testTag("time_field"),
+                    modifier = Modifier.fillMaxWidth().focusRequester(focus).testTag("${tag}_field"),
                 )
                 if (unreadable) {
-                    Problem(phrase(Phrases.tracksTypeTime), "time_problem")
+                    Problem(phrase(problem), "${tag}_problem")
                 }
             }
             LaunchedEffect(Unit) { focus.requestFocus() }
         },
         confirmButton = {
-            TextButton(onClick = confirm, modifier = Modifier.testTag("time_ok")) {
+            TextButton(onClick = confirm, modifier = Modifier.testTag("${tag}_ok")) {
                 Text(phrase(Phrases.noticeOk))
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss, modifier = Modifier.testTag("time_cancel")) {
+            TextButton(onClick = onDismiss, modifier = Modifier.testTag("${tag}_cancel")) {
                 Text(phrase(Phrases.dialogCancel))
             }
         },

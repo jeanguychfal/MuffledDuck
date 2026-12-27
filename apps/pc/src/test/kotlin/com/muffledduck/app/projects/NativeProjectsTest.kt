@@ -10,10 +10,12 @@ import com.muffledduck.app.fakes.FakeFilePlayer
 import com.muffledduck.app.fakes.FakeRecordingSharer
 import com.muffledduck.app.fakes.FakeToneEngine
 import com.muffledduck.app.fakes.FakeTunerEngine
+import com.muffledduck.app.tracks.Shapes
 import com.muffledduck.app.tracks.NativePitchEngine
 import com.muffledduck.app.record.Recording
 import com.muffledduck.app.tracks.MusicalKey
 import com.muffledduck.app.tracks.NativeTrackEngine
+import com.muffledduck.app.tracks.SAME_TEMPO
 import com.muffledduck.app.tracks.TICKS_PER_SECOND
 import com.muffledduck.app.tracks.Track
 import com.muffledduck.app.tracks.TracksController
@@ -138,6 +140,48 @@ class NativeProjectsTest {
             opened.tracks.map { listOf(it.edits, it.start, it.levelDb, it.muted, it.numFrames) })
         assertTrue(opened.tracks.all { it.recording.file.parentFile == File(projects, ODD_NAME) })
         assertArrayEquals(before, export("after"))
+    }
+
+    /** 008, AC11: the copies are the same after the project is closed and opened. */
+    @Test
+    fun theExportOfARepeatedProjectOpenedAgainIsTheSameFileByteForByte() {
+        recording(ODD_NAME, 48_000, 3 * 48_000, 3_000_000)
+        recording("sax", 44_100, 2 * 44_100, 5_000_000)
+        start()
+        add(listOf(ODD_NAME, "sax"))
+        val (first, second) = tracks.state.value.tracks
+        // With silence between the copies, then a cut across one of them.
+        repeatPart(first, FrameRange(24_000, 72_000), 3, TICKS_PER_SECOND * 5L / 4)
+        edit(first, EditKind.Cut, 90_000, 130_000)
+        // The whole of the other one, at its own rate, with no gap.
+        repeatPart(second, FrameRange(0, 2 * 44_100), 2, TICKS_PER_SECOND * 2L)
+        val before = export("before")
+        val shown = tracks.state.value.tracks
+        assertEquals(
+            listOf(listOf(EditKind.Repeat, EditKind.Cut), listOf(EditKind.Repeat)),
+            shown.map { track -> track.edits.map { it.kind } },
+        )
+
+        saveFirst("Jam")
+        tracks.leave()
+        run()
+        tracks.openProject("Jam")
+        run()
+
+        assertNull(tracks.state.value.problem)
+        assertEquals(shown.map { it.edits to it.numFrames }, tracks.state.value.tracks.map { it.edits to it.numFrames })
+        assertArrayEquals(before, export("after"))
+    }
+
+    /** As in the window: the part is selected, the tool is opened, set and closed. [every] is in ticks. */
+    private fun repeatPart(track: Track, part: FrameRange, copies: Int, every: Long) {
+        tracks.choose(track.id)
+        tracks.select(part)
+        tracks.openRepeat()
+        tracks.setCopies(copies)
+        tracks.setEvery(every)
+        tracks.closeTool()
+        run()
     }
 
     /** Notes 40 cents high, with harmonics, so that the autotune has what to correct. */
@@ -338,13 +382,16 @@ class NativeProjectsTest {
     }
 
     @Test
-    fun aFloatSoundAboveTheMaximumIsRefusedAndNothingChanges() {
+    fun aFloatSoundAboveTheMaximumWhoseLevelCannotFollowIsRefused() {
         floatRecording("loud", 48_000, 48_000, 1.5f)
         start()
         add(listOf("loud"))
         saveFirst("Jam")
         val track = tracks.state.value.tracks.single()
         edit(track, EditKind.FadeIn, 0, 9_600)
+        // 1.5 is 3.5 dB above the maximum: the level would have to go up by 4, past 12.
+        tracks.setLevel(track.id, 9)
+        scope.runCurrent()
         val files = File(projects, "Jam").list()!!.sorted()
         val project = File(projects, "Jam/project.muffledduck").readBytes()
 
@@ -357,8 +404,99 @@ class NativeProjectsTest {
         assertArrayEquals(project, File(projects, "Jam/project.muffledduck").readBytes())
     }
 
-    /** A mono 32-bit float WAV that holds [level] throughout. */
-    private fun floatRecording(name: String, sampleRate: Int, frames: Int, level: Float) {
+    /** AC21: what is heard keeps the 4 steps of AC17 of 006, and Undo gives back the sound and the level. */
+    @Test
+    fun aFloatSoundAboveTheMaximumIsSavedTurnedDownAndSoundsAsBefore() {
+        floatRecording("loud", 48_000, 48_000, 1.5f)
+        start()
+        add(listOf("loud"))
+        saveFirst("Jam")
+        val track = tracks.state.value.tracks.single()
+        edit(track, EditKind.FadeIn, 0, 9_600)
+        tracks.setLevel(track.id, -5)
+        scope.runCurrent()
+        val before = export("before")
+
+        tracks.saveSound(true, "")
+        scope.runCurrent()
+
+        val saved = tracks.state.value
+        assertNull(saved.problem)
+        assertEquals(4, saved.raisedByDb)
+        assertEquals(-1, saved.current!!.levelDb)
+        val written = samples(saved.current!!.recording.file.readBytes())
+        val highest = written.maxOf { kotlin.math.abs(it) } / 8_388_608.0
+        assertTrue("$highest", highest < 0.99 && highest > 0.85)
+        val most = apart(before, export("after"))
+        assertTrue("$most steps", most <= 4)
+
+        tracks.undo()
+        scope.runCurrent()
+        assertEquals(-5, tracks.state.value.current!!.levelDb)
+        assertEquals(1, tracks.state.value.current!!.edits.size)
+        assertArrayEquals(before, export("undone"))
+    }
+
+    /** 008, AC34: the tempo is built into the written sound; what is heard stays, and Undo gives the sound back. */
+    @Test
+    fun aSoundSavedAtATempoAndTurnedDownSoundsAsBeforeAndComesBack() {
+        floatRecording("loud", 48_000, 3 * 48_000, 1.5f, hertz = 220.0)
+        start()
+        add(listOf("loud"))
+        saveFirst("Jam")
+        tracks.setLevel(tracks.state.value.tracks.single().id, -5)
+        tracks.openTempo()
+        tracks.setTempo(9_000)
+        tracks.closeTool()
+        run()
+        assertEquals(9_000, tracks.state.value.current!!.tempo)
+        val before = export("before")
+
+        tracks.saveSound(true, "")
+        run()
+
+        val saved = tracks.state.value
+        assertNull(saved.problem)
+        assertTrue("${saved.raisedByDb}", saved.raisedByDb > 0)
+        assertEquals(SAME_TEMPO, saved.current!!.tempo)
+        val most = apart(before, export("after")) // also the same length
+        assertTrue("$most steps", most <= 4)
+
+        tracks.undo()
+        run()
+        assertEquals(9_000, tracks.state.value.current!!.tempo)
+        assertEquals(-5, tracks.state.value.current!!.levelDb)
+        assertArrayEquals(before, export("undone"))
+    }
+
+    @Test
+    fun theWaveformAfterASaveTurnedDownIsThatOfTheProjectOpenedAgain() {
+        floatRecording("loud", 48_000, 48_000, 3.0f)
+        start()
+        add(listOf("loud"))
+        saveFirst("Jam")
+        edit(tracks.state.value.tracks.single(), EditKind.FadeIn, 0, 9_600)
+        tracks.saveSound(true, "")
+        scope.runCurrent()
+        assertNull(tracks.state.value.problem)
+        assertEquals(10, tracks.state.value.raisedByDb)
+        fun shown(): Pair<FloatArray, Float> = tracks.state.value.let {
+            val shape = it.shapes.getValue(it.current!!.id)
+            shape to Shapes.scale(it.current!!, shape)
+        }
+        val (shape, scale) = shown()
+
+        start()
+        tracks.openProject("Jam")
+        scope.runCurrent()
+        val (again, scaleAgain) = shown()
+        assertArrayEquals(again, shape, 0f)
+        // The project file has the scale to a thousandth.
+        assertEquals(scaleAgain, scale, 0.001f)
+    }
+
+    /** A mono 32-bit float WAV that holds [level] throughout, or with [hertz] a tone that peaks at it. */
+    private fun floatRecording(name: String, sampleRate: Int, frames: Int, level: Float, hertz: Double? = null) {
         val data = frames * 4
         val bytes = ByteBuffer.allocate(44 + data).order(ByteOrder.LITTLE_ENDIAN)
         bytes.put("RIFF".toByteArray()).putInt(36 + data)
@@ -366,7 +504,10 @@ class NativeProjectsTest {
         bytes.put("fmt ".toByteArray()).putInt(16).putShort(3).putShort(1).putInt(sampleRate)
         bytes.putInt(sampleRate * 4).putShort(4).putShort(32)
         bytes.put("data".toByteArray()).putInt(data)
-        repeat(frames) { bytes.putFloat(level) }
+        repeat(frames) {
+            val wave = hertz?.let { tone -> kotlin.math.sin(2 * Math.PI * tone * it / sampleRate).toFloat() } ?: 1f
+            bytes.putFloat(level * wave)
+        }
         File(folder, "$name.wav").writeBytes(bytes.array())
     }
 

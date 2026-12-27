@@ -24,6 +24,20 @@ internal object TimeLine {
     /** Rounded; negative too, for a view that starts before the sound. */
     fun frames(ticks: Long, sampleRate: Int): Long = rounded(ticks * sampleRate, TICKS_PER_SECOND.toLong())
 
+    /*
+     * The only two places that know what a tempo does to a length (ADR 0018), in ticks or in frames of one sound.
+     * A frame turned into ticks, heard, recorded and turned back is the same frame at every rate up to 192 kHz.
+     */
+
+    /**
+     * How long [recorded] lasts at [tempo], rounded. Of the frames of a sound, this is the number of frames at that
+     * tempo, as the library has it.
+     */
+    fun heard(recorded: Long, tempo: Int): Long = rounded(recorded * SAME_TEMPO, tempo.toLong())
+
+    /** What of the recording is heard in [heard] at [tempo], rounded. */
+    fun recorded(heard: Long, tempo: Int): Long = rounded(heard * tempo, SAME_TEMPO.toLong())
+
     fun ofMs(ms: Long): Long = ms * TICKS_PER_MS
 
     /** Rounded. */

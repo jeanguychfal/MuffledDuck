@@ -5,6 +5,7 @@ import com.muffledduck.app.edit.FrameRange
 import com.muffledduck.app.fakes.pitchMap
 import com.muffledduck.app.record.Recording
 import java.io.File
+import kotlin.random.Random
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -75,6 +76,81 @@ class NoteBarsTest {
         assertPitches(listOf(60.3, 62.0, 63.8, 67.0), off.heard())
         assertEquals("what was placed is kept", BarKind.ByHand, off[0].kind)
         assertPitches(listOf(60.3, 62.0, 63.8, 67.0), bars(null).heard())
+    }
+
+    private fun repeated(first: Long, end: Long, copies: Int, every: Long = end - first) =
+        Edit(EditKind.Repeat, FrameRange(first, end), copies, every)
+
+    @Test
+    fun eachCopyHasTheNotesOfThePartOnceEach() {
+        // The part holds note 1 whole, and the end of note 0 (30000 to 90001).
+        val bars = bars(Autotune(), repeated(60_000, 240_000, copies = 2))
+        assertEquals(listOf(0, 1, 0, 1, 0, 1, 2, 3), bars.map { it.note })
+        assertEquals(
+            listOf(
+                FrameRange(30_000, 90_001), FrameRange(150_000, 210_001),
+                FrameRange(240_000, 270_001), FrameRange(330_000, 390_001),
+                FrameRange(420_000, 450_001), FrameRange(510_000, 570_001),
+                FrameRange(630_000, 690_001), FrameRange(750_000, 810_001),
+            ),
+            bars.map { it.range },
+        )
+    }
+
+    @Test
+    fun aNoteCorrectedByHandChangesInAllCopies() {
+        val copied = track(Autotune(), repeated(120_000, 240_000, copies = 3))
+        val autotune = checkNotNull(NoteBars.moved(setOf(1), 2, copied, map))
+        val bars = NoteBars.of(copied.copy(autotune = autotune), map).filter { it.note == 1 }
+        assertEquals(4, bars.size)
+        assertEquals(List(4) { BarKind.ByHand }, bars.map { it.kind })
+        assertPitches(List(4) { 64.0 }, bars.heard())
+        // Choosing it in the third copy chooses the note.
+        assertEquals(setOf(1), NoteBars.chosen(NoteBars.of(copied, map), bars[2].range))
+    }
+
+    /** With thousands of pieces, the first note of each is found by bisection: none may be missed. */
+    @Test
+    fun theBarsOfManyPiecesAreThoseOfEveryNoteComparedWithEveryPiece() {
+        val many = pitchMap(midis = List(200) { 55.0 + it % 12 })
+        val random = Random(16)
+        repeat(20) { run ->
+            var length = 480_000L
+            val edits = mutableListOf<Edit>()
+            for (step in 0 until 4) {
+                val first = random.nextLong(length - 3_000)
+                val end = first + 2_400 + random.nextLong(minOf(20_000L, length - first - 2_400))
+                val edit = if (step == 1) cut(first, end) else repeated(first, end, 1 + random.nextInt(20))
+                edits.add(edit)
+                length = checkNotNull(lengthAfter(480_000, edits))
+            }
+            val tracked = Track(
+                1, Recording("s", File("s.wav"), 1, 1000), 48_000, 480_000, 2_400, 1f, edits, autotune = Autotune(),
+            )
+            val whole = NoteBars.of(tracked.copy(edits = emptyList(), autotune = Autotune()), many)
+            val expected = EditedTime.pieces(480_000, edits).flatMap { piece ->
+                whole.mapNotNull {
+                    val first = maxOf(it.range.first, piece.recorded)
+                    val end = minOf(it.range.end, piece.recorded + piece.length)
+                    val shift = piece.first - piece.recorded
+                    if (end > first) it.copy(range = FrameRange(first + shift, end + shift)) else null
+                }
+            }
+            assertEquals("run $run $edits", expected, NoteBars.of(tracked, many))
+        }
+    }
+
+    @Test(timeout = 10_000)
+    fun thirtySevenThousandPiecesAndSixteenThousandNotesAreWorkedOutInTime() {
+        val recorded = 16_000L * 3_000
+        val many = pitchMap(recordedFrames = recorded, midis = List(16_000) { 60.0 })
+        val copies = List(2) { repeated(0, 2_400, copies = 99) } + repeated(0, 2_400 * 100, copies = 99) +
+            repeated(0, 2_400 * 100, copies = 99) + repeated(0, 2_400 * 100, copies = 99)
+        val tracked = Track(
+            1, Recording("s", File("s.wav"), 1, 1000), 48_000, recorded, 2_400, 1f, copies, autotune = Autotune(),
+        )
+        assert(EditedTime.pieces(recorded, copies).size > 29_000)
+        assert(NoteBars.of(tracked, many).size > 16_000)
     }
 
     @Test

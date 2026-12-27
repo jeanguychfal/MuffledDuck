@@ -16,12 +16,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.PointerEventType
@@ -47,10 +50,15 @@ import com.muffledduck.app.edit.FrameRange
 import com.muffledduck.app.edit.Selections
 import com.muffledduck.app.edit.Viewport
 import com.muffledduck.app.edit.WaveformGeometry
+import com.muffledduck.app.tracks.Shapes
 import com.muffledduck.app.tracks.TICKS_PER_SECOND
 import com.muffledduck.app.tracks.TimeLine
+import com.muffledduck.app.tracks.Tool
 import com.muffledduck.app.tracks.Track
 import com.muffledduck.app.tracks.TracksState
+import com.muffledduck.app.tracks.frameAt
+import com.muffledduck.app.tracks.frames
+import com.muffledduck.app.tracks.ticksAt
 import com.muffledduck.app.ui.Phrase
 import com.muffledduck.app.ui.Phrases
 import com.muffledduck.app.ui.phrase
@@ -71,6 +79,10 @@ private val GRIP_REACH = 24.dp
 private val SNAP = 8.dp
 private val BORDER = 2.dp
 private const val NOTCH_ZOOM = 1.25
+private val DOT = 4.dp
+
+/** How high the two ends of the mark under a sound are. */
+private val MARK = 6.dp
 private const val SELECTION_ALPHA = 0.25f
 
 internal enum class Edge { Start, End }
@@ -85,16 +97,12 @@ internal class Actions(
 /** Whether touches do anything. */
 private val TracksState.touchable: Boolean get() = ready && current != null
 
-/** The time of [frame] of the sound of this track, on the time line. */
-internal fun Track.ticksAt(frame: Long): Long = start + TimeLine.ticks(frame, sampleRate)
-
-/** The frame of the sound of this track at [ticks] of the time line: below 0 or past the end where it has no sound. */
-internal fun Track.frameAt(ticks: Long): Long = TimeLine.frames(ticks - start, sampleRate)
-
 /**
  * The current track at its place in time, under the times of the two ends of the view, with the selection, its grips and
  * the cursor. The view and [onTap] are in ticks, the selection and [onSelect] in frames of the track. [onColumns] is
- * called each time the columns of the shape are computed.
+ * called each time the columns of the shape are computed. [state] is what is drawn, the preview of a drag included;
+ * gestures go by [real], which is the window as it is. While the end of the track is dragged, [held] is the time of
+ * what is held.
  */
 @Composable
 internal fun TrackWaveform(
@@ -106,11 +114,24 @@ internal fun TrackWaveform(
     onShow: (FrameRange) -> Unit,
     modifier: Modifier = Modifier,
     onColumns: () -> Unit = {},
+    onVolumeDrag: (Int?) -> Unit = {},
+    onVolumeChange: (Int) -> Unit = {},
+    real: TracksState = state,
+    held: Long? = null,
+    onTempoDrag: (TempoHold?) -> Unit = {},
+    onTempoChange: (Int) -> Unit = {},
+    onHoldView: (Boolean) -> Unit = {},
 ) {
-    val current = rememberUpdatedState(state)
+    val current = rememberUpdatedState(real)
+    val previewTempo = rememberUpdatedState(onTempoDrag)
+    val changeTempo = rememberUpdatedState(onTempoChange)
+    val holdView = rememberUpdatedState(onHoldView)
+    val previewVolume = rememberUpdatedState(onVolumeDrag)
+    val changeVolume = rememberUpdatedState(onVolumeChange)
     val actions = rememberUpdatedState(Actions(onTap, onSelect, onRemoveSelection, onShow))
     val primary = MaterialTheme.colorScheme.primary
     val cursorColor = MaterialTheme.colorScheme.onSurface
+    val beatColors = beatColors()
     val at = cursor.collectAsState()
     val track = state.current
     Column(modifier) {
@@ -132,7 +153,27 @@ internal fun TrackWaveform(
         Box(
             Modifier.fillMaxWidth().weight(1f)
                 .gestures(current, cursor, actions) { down, start, track, at ->
-                    Drag(start, track, at, down, gripAt(start, down.position))
+                    val hold: (Boolean) -> Unit = { holdView.value(it) }
+                    if (start.tool == Tool.Tempo) {
+                        val beats = beatsOf(start)
+                        val drawn = beats?.inView(start.view, ticksOf(start, LINE_APART))
+                        val apart = ticksOf(start, HOLD_APART)
+                        val tempo = TempoDrag(
+                            start, track, down, { previewTempo.value(it) }, { changeTempo.value(it) },
+                            holds = drawn?.ours?.takeIf { (beats.ours?.spacing ?: 0) >= apart } ?: LongArray(0),
+                            sticks = drawn?.theirs ?: LongArray(0),
+                        )
+                        return@gestures HoldingView(tempo, hold)
+                    }
+                    val grip = gripAt(start, down.position)
+                    val drag = Drag(start, track, at, down, grip)
+                    if (grip == null && start.canChangeVolume && isInSelection(start, down.position.x)) {
+                        HoldingView(VolumeDrag(drag, down, { previewVolume.value(it) }, { changeVolume.value(it) }), hold)
+                    } else if (start.tool == Tool.Volume) {
+                        HoldingView(drag, hold)
+                    } else {
+                        drag
+                    }
                 }
                 .wheel(current, actions),
         ) {
@@ -143,19 +184,51 @@ internal fun TrackWaveform(
                     },
                 )
                 val shown = FrameRange(track.frameAt(state.view.first), track.frameAt(state.view.end))
+                val peaks = state.shapes[track.id] ?: NO_PEAKS
+                val scale = remember(track.scale, peaks) { Shapes.scale(track, peaks) }
                 WaveShape(
-                    state.shapes[track.id] ?: NO_PEAKS, track.numFrames, shown, track.scale, TIME_MARGIN, onColumns,
+                    peaks, track.numFrames, shown, scale, TIME_MARGIN, onColumns,
                     Modifier.onlySound(shown, track.numFrames, TIME_MARGIN),
                 )
+                val beats = remember(state.tracks, state.currentId, state.tool, state.match) { beatsOf(state) }
+                if (beats != null) {
+                    // Apart from what follows the cursor: the lines are worked out only when they can change.
+                    val view = state.view
+                    Spacer(
+                        Modifier.fillMaxSize().drawWithCache {
+                            val drawn = maxOf(1f, size.width - 2 * TIME_MARGIN.toPx())
+                            val apart = (LINE_APART.toPx().toDouble() / drawn * (view.end - view.first)).toLong()
+                            val lines = beats.inView(view, apart)
+                            onDrawBehind { drawBeats(view, lines, beats.full, beatColors) }
+                        },
+                    )
+                }
                 Spacer(
                     Modifier.fillMaxSize().drawBehind {
+                        drawVolumes(state, track, scale, cursorColor)
+                        drawJoints(state, track, cursorColor)
+                        if (held != null) {
+                            drawHeld(state.view, held, cursorColor)
+                        }
                         drawCursor(state.view, at.value, cursorColor)
                         drawGrips(state, track, primary)
                     },
                 )
             }
-            Spoken(state, cursor, actions)
+            Spoken(state, cursor, actions, first = soundActions(state, cursor, actions))
         }
+    }
+}
+
+/** [drag], during which the view is held still: [onHold] with true from the finger going down to its end. */
+private class HoldingView(private val drag: FingerDrag, private val onHold: (Boolean) -> Unit) : FingerDrag by drag {
+    init {
+        onHold(true)
+    }
+
+    override fun end() {
+        drag.end()
+        onHold(false)
     }
 }
 
@@ -196,9 +269,121 @@ internal fun DrawScope.drawCursor(view: FrameRange, ticks: Long, color: Color) {
     drawRect(color, Offset(x - CURSOR_WIDTH.toPx() / 2, 0f), Size(CURSOR_WIDTH.toPx(), size.height))
 }
 
+/**
+ * With the Volume tool: across each sound a line at its volume, and a mark under it; across the track a dashed line at
+ * the shared volume. A height is that of a steady sound of that volume.
+ */
+private fun DrawScope.drawVolumes(state: TracksState, track: Track, scale: Float, color: Color) {
+    val volume = state.volume ?: return
+    val geometry = geometry(state.view)
+    val middle = size.height / 2
+    fun heightOf(db: Float) = middle - minOf(1f, 10f.pow((db + 0.691f) / 20) * scale) * middle
+    fun across(first: Long, end: Long, draw: (Float, Float) -> Unit) {
+        val from = maxOf(first, state.view.first)
+        val to = minOf(end, state.view.end)
+        if (to > from) {
+            draw(geometry.xOf(from), geometry.xOf(to))
+        }
+    }
+    val line = BORDER.toPx()
+    volume.sounds.zip(volume.volumes) { sound, at ->
+        across(track.ticksAt(sound.first), track.ticksAt(sound.end)) { left, right ->
+            if (at > NO_VOLUME) {
+                val y = heightOf(at)
+                drawLine(color, Offset(left, y), Offset(right, y), line)
+            }
+            val bottom = size.height - line / 2
+            val up = bottom - MARK.toPx()
+            drawLine(color, Offset(left, bottom), Offset(right, bottom), line)
+            // Its ends, where they are in the view: none at the edge of a sound that goes on out of it.
+            if (track.ticksAt(sound.first) >= state.view.first) {
+                drawLine(color, Offset(left, bottom), Offset(left, up), line)
+            }
+            if (track.ticksAt(sound.end) <= state.view.end) {
+                drawLine(color, Offset(right, bottom), Offset(right, up), line)
+            }
+        }
+    }
+    val shared = volume.shared ?: return
+    val dashes = PathEffect.dashPathEffect(floatArrayOf(DOT.toPx(), DOT.toPx()))
+    across(track.start, track.end) { left, right ->
+        val y = heightOf(shared)
+        drawLine(color, Offset(left, y), Offset(right, y), line / 2, pathEffect = dashes)
+    }
+}
+
+/**
+ * With the Volume tool, a sound can be chosen without a tap: the one after the selection, or before it; without a
+ * selection, from the cursor on.
+ */
+@Composable
+private fun soundActions(
+    state: TracksState,
+    cursor: StateFlow<Long>,
+    actions: State<Actions>,
+): List<CustomAccessibilityAction> {
+    val next = phrase(Phrases.volumeNextSound)
+    val before = phrase(Phrases.volumeSoundBefore)
+    val volume = state.volume ?: return emptyList()
+    val track = state.current ?: return emptyList()
+    fun action(name: String, find: (Long) -> FrameRange?) = CustomAccessibilityAction(name) {
+        if (state.ready) {
+            find(state.selection?.first ?: track.frameAt(cursor.value))?.let { sound ->
+                actions.value.select(sound)
+                bring(state, track, sound, actions.value)
+            }
+        }
+        state.ready
+    }
+    return listOf(
+        action(next) { from ->
+            // Without a selection, the sound that the cursor is on or before.
+            volume.sounds.firstOrNull { if (state.selection == null) it.end > from else it.first > from }
+        },
+        action(before) { from -> volume.sounds.lastOrNull { it.first < from } },
+    )
+}
+
+/** Moves the view so that [sound] is in it: in the middle, or from its start if it is longer than the view. */
+private fun bring(state: TracksState, track: Track, sound: FrameRange, actions: Actions) {
+    val first = track.ticksAt(sound.first)
+    val end = track.ticksAt(sound.end)
+    if (first < state.view.first || end > state.view.end) {
+        val middle = (first + end - (state.view.end - state.view.first)) / 2
+        actions.show(Viewport.moveTo(state.view, minOf(first, middle), state.whole))
+    }
+}
+
+/** A dotted line where each copy of the open Repeat tool starts. */
+private fun DrawScope.drawJoints(state: TracksState, track: Track, color: Color) {
+    val repeat = state.repeat ?: return
+    val geometry = geometry(state.view)
+    val dots = PathEffect.dashPathEffect(floatArrayOf(DOT.toPx(), DOT.toPx()))
+    for (copy in 1..repeat.copies) {
+        val ticks = track.ticksAt(repeat.part.first + copy * repeat.every)
+        if (ticks in state.view.first..state.view.end) {
+            val x = geometry.xOf(ticks)
+            drawLine(color, Offset(x, 0f), Offset(x, size.height), BORDER.toPx(), pathEffect = dots)
+        }
+    }
+}
+
+/** The dotted line at the time of what a drag holds: across the large view, and across the lanes. */
+internal fun DrawScope.drawHeld(view: FrameRange, ticks: Long, color: Color) {
+    if (ticks !in view.first..view.end) {
+        return
+    }
+    val x = geometry(view).xOf(ticks)
+    val dots = PathEffect.dashPathEffect(floatArrayOf(DOT.toPx(), DOT.toPx()))
+    drawLine(color, Offset(x, 0f), Offset(x, size.height), BORDER.toPx(), pathEffect = dots)
+}
+
+/** The selection that the grips change: none while the Repeat tool is open, where it is the part and its copies. */
+private val TracksState.gripped: FrameRange? get() = selection.takeIf { repeat == null }
+
 /** The borders of the selection and their grips, each only if it is in the view. */
 private fun DrawScope.drawGrips(state: TracksState, track: Track, color: Color) {
-    val selection = state.selection ?: return
+    val selection = state.gripped ?: return
     val geometry = geometry(state.view)
     val radius = GRIP_RADIUS.toPx()
     for (edge in Edge.entries) {
@@ -223,7 +408,7 @@ private fun DrawScope.drawGrips(state: TracksState, track: Track, color: Color) 
 
 /** The grip to move from [position]: one within reach, the nearer of two. */
 private fun AwaitPointerEventScope.gripAt(state: TracksState, position: Offset): Edge? {
-    val selection = state.selection ?: return null
+    val selection = state.gripped ?: return null
     val track = state.current ?: return null
     val geometry = WaveformGeometry(state.view, size.width.toFloat(), TIME_MARGIN.toPx())
     val radius = GRIP_RADIUS.toPx()
@@ -245,9 +430,9 @@ private fun AwaitPointerEventScope.gripAt(state: TracksState, position: Offset):
     return nearest
 }
 
-/** The sound that a gesture started on is still there, at the same place. */
+/** The sound that a gesture started on is still there, at the same place and on the same time line. */
 internal fun Track.isStill(now: Track?): Boolean =
-    now != null && now.id == id && now.numFrames == numFrames && now.start == start
+    now != null && now.id == id && now.numFrames == numFrames && now.start == start && now.tempo == tempo
 
 /** What one finger, or the mouse, does from where it went down to where it is released. */
 internal interface FingerDrag {
@@ -387,7 +572,7 @@ internal class Drag(
         val range = range(scope, position.x, state) ?: return
         val drawn = maxOf(1f, scope.size.width - 2 * with(scope) { TIME_MARGIN.toPx() })
         val near = with(scope) { SNAP.toPx() } / drawn * (state.view.end - state.view.first)
-        val within = TimeLine.frames(near.toLong(), track.sampleRate)
+        val within = track.frames(near.toLong())
         val snapped = Selections.snapped(range, within, track.numFrames, track.minFrames)
         send(
             when (grip) {
@@ -405,7 +590,8 @@ internal class Drag(
             return
         }
         changed = false
-        val old = start.selection
+        // A drag ends the Repeat tool as Done does, which leaves no selection.
+        val old = start.gripped
         sent = if (grip == null) null else old
         if (old != null) {
             actions.select(old)
@@ -537,6 +723,8 @@ internal fun Spoken(
     val ticks by cursor.collectAsState()
     val track = state.current
     val touchable = state.touchable
+    // With the Tempo tool there is no selection, so none is offered.
+    val selects = state.tool != Tool.Tempo
     val label = phrase(name, TimeLine.text(track?.let { it.end - it.start } ?: 0))
     val selection = state.selection
     val description = if (track == null || selection == null) {
@@ -572,7 +760,7 @@ internal fun Spoken(
                 }
                 touchable
             }
-            customActions = first + listOf(
+            val selecting = listOf(
                 action(startHere) {
                     actions.value.select(
                         Selections.startHere(state.selection, it.frameAt(cursor.value), it.numFrames, it.minFrames),
@@ -585,6 +773,7 @@ internal fun Spoken(
                 },
                 action(remove) { actions.value.removeSelection() },
             )
+            customActions = if (selects) first + selecting else first
         },
     )
 }

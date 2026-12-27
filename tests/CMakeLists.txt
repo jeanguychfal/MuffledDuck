@@ -49,7 +49,8 @@ md_add_module_tests(profiles
   LINK muffledduck::profiles)
 
 md_add_module_tests(edit
-  SOURCES EditedSoundTest.cpp EditSessionTest.cpp PeaksTest.cpp
+  SOURCES EditedSoundTest.cpp EditSessionTest.cpp GainLayerTest.cpp LoudnessMeterTest.cpp PeaksTest.cpp
+    RepeatLayerTest.cpp
   LINK muffledduck::edit)
 
 md_add_module_tests(mix
@@ -61,6 +62,14 @@ md_add_module_tests(tune
   LINK muffledduck::tune)
 target_include_directories(md_tests_tune PRIVATE ${PROJECT_SOURCE_DIR}/tune/src)
 
+md_add_module_tests(tempo
+  SOURCES TempoSourceTest.cpp
+  LINK muffledduck::tempo)
+
+md_add_module_tests(beat
+  SOURCES BeatsTest.cpp MatchTest.cpp RisesTest.cpp
+  LINK muffledduck::beat)
+
 md_add_module_tests(engine
   SOURCES AnalysisEngineTest.cpp MiniaudioOutputTest.cpp OfflineAnalysisTest.cpp SpscRingBufferTest.cpp
     TakeRecorderTest.cpp TripleBufferTest.cpp
@@ -68,8 +77,8 @@ md_add_module_tests(engine
 target_compile_definitions(md_tests_engine PRIVATE MD_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/golden")
 
 md_add_module_tests(bridge
-  SOURCES ClipRendererTest.cpp MixWriterTest.cpp PitchFinderTest.cpp SoundImportTest.cpp ToneRendererTest.cpp
-    TrackSoundTest.cpp TunerHostTest.cpp
+  SOURCES ClipRendererTest.cpp MixWriterTest.cpp PitchFinderTest.cpp RisesFinderTest.cpp SoundImportTest.cpp
+    SplicePlannerTest.cpp ToneRendererTest.cpp TrackSoundTest.cpp TunerHostTest.cpp
   LINK muffledduck::bridge)
 target_compile_definitions(md_tests_bridge PRIVATE MD_SOUNDS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/sounds")
 

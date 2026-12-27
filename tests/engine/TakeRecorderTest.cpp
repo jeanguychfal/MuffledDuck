@@ -141,7 +141,17 @@ TEST(TakeRecorder, WritesTheFileWhileTheTakeGoesOn) {
     ASSERT_TRUE(recorder.start(path));
     recorder.onAudio(ramp(1000));
 
-    ASSERT_TRUE(waitFor([&path] { return std::filesystem::file_size(path) == 44U + 3000U; }));
+    // The samples are written before the counts of the header: the size can be right while the file says 0 frames.
+    ASSERT_TRUE(waitFor([&path] {
+        if (std::filesystem::file_size(path) != 44U + 3000U) {
+            return false;
+        }
+        try {
+            return readMono(path).size() == 1000U;
+        } catch (const io::WavError&) {
+            return false;  // read while the header was being written: not yet
+        }
+    }));
     EXPECT_EQ(readMono(path), ramp(1000));
     EXPECT_EQ(recorder.finish().numFrames, 1000u);
     std::filesystem::remove(path);

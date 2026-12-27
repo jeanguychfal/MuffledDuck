@@ -109,3 +109,4 @@ line here when the task is merged, so parallel tasks do not conflict.
 | [008-19](008-19.md) | apps | Tempo tried from end to end on the PC and on the CI phone | A progress that must not stop is tested by the time since its last change, not by its last value; native mutants need `test --rerun` |
 | [008-26](008-26.md) | shared | Match in one tap, the reference, and what is said of each track | A message that asks for something must go once it is done; a list of names needs a limit |
 | [008-27](008-27.md) | shared | Lines of the beats on the waveform, a tempo and a place adjusted by dragging them | A list of cases corrected one by one comes back: write one rule and test it on random cases |
+| [008-28](008-28.md) | apps/pc, android | Automatic tempo tested in both apps, from one tap to the exported file | A test must never close the real app in its own process: it ends Java, the tests after it do not run, and the build is green |

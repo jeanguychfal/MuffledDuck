@@ -55,6 +55,18 @@ tasks.withType<Test>().configureEach {
     environment("LC_ALL", "C.UTF-8")
     // The screen tests print their pictures: CI artifacts cannot be read where the app is developed (ADR 0006).
     testLogging.showStandardStreams = true
+    // A test that ends Java, as closing the app does, ends all the tests after it, and Gradle can call that a success.
+    if (System.getenv("CI") == "true") {
+        doLast {
+            val ran = reports.junitXml.outputLocation.get().asFile.list().orEmpty().toSet()
+            val classes = candidateClassFiles.files.filter { it.name.endsWith("Test.class") }.map { it.nameWithoutExtension }
+            val missing = classes.filter { name -> ran.none { it.endsWith(".$name.xml") } }
+            if (classes.isEmpty() || missing.isNotEmpty()) {
+                throw GradleException("Test classes that did not run: $missing of ${classes.size}")
+            }
+            logger.lifecycle("All ${classes.size} test classes ran")
+        }
+    }
 }
 
 // CI shares the tests between four machines: -Pmd.tests=tracks for the screens of the tracks window, -Pmd.tests=ui for the

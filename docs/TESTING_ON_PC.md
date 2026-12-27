@@ -284,8 +284,8 @@ tracks stay together is judged here, by ear. Do them on each, in this order, wit
       change. Tap "sax" and **Match**: it is matched again.
 - [ ] **The reference.** Beside the slider a button says **to guitar ▾**. Tap it: the menu lists the tracks, "guitar"
       marked. Choose "sax": no sound and no tempo changes, and the button says **to sax ▾**. Tap "guitar" and
-      **Match**: "guitar" is now put on the beats of "sax" (the line says "… BPM, as sax"). **Undo** once. Tap "sax",
-      then **to sax ▾**, and choose "guitar" again.
+      **Match**: the line says "… BPM, as sax", and nothing moves, as the two are together already (if the tempo or the
+      place of "guitar" did change, **Undo** once). Tap "sax", then **to sax ▾**, and choose "guitar" again.
 - [ ] **Done**, **⋮**, **Export…**: the new recording sounds as **▶** did. **Save** the tracks as a project, close the
       app completely, open the project: the same tempos and places, and **▶** sounds the same.
 - [ ] **A solo.** Remove "sax", so that only "guitar" is left (after opening a project, "sax" counts as set by hand,

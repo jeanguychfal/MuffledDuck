@@ -18,7 +18,7 @@ Unmix has the most unknowns: its design may start earlier, alongside another fea
 | [005-mix](#005-mix) | Merged into `main` on 2026-12-24 | One window in the Edit tab, phone and PC, to edit and mix up to 8 tracks; **Export** builds the audio file |
 | [006-projects](#006-projects) | Merged into `main` on 2026-12-25 | Save the work as a small project file, organize sounds by project, save an edited sound back |
 | [007-autotune](#007-autotune) | Merged into `main` on 2026-12-25 | Pitch detection |
-| [008-sound-tools](#008-sound-tools) | In development | The tracks window |
+| [008-sound-tools](#008-sound-tools) | Awaiting the review of the PO | The tracks window |
 | Unmix a file into tracks | Not started | [Brainstorm](brainstorm/plan-v2-separation.md) |
 
 ### 001-record-audio

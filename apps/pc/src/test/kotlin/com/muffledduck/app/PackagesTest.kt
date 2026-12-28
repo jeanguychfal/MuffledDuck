@@ -26,13 +26,16 @@ class PackagesTest {
 
     @Test
     fun eachPackageUsesOnlyThoseBelowIt() {
-        val name = Regex("""com\.muffledduck\.app\.((?:[a-z]+\.)*)\w+""")
+        // A name, or the * of a wildcard import, which counts for its package.
+        val name = Regex("""com\.muffledduck\.app\.((?:[a-z]+\.)*)(?:\w+|\*)""")
         val found = root.walk().filter { it.extension == "kt" && "ui" !in it.relativeTo(root).path.split(File.separator) }
         val refused = found.flatMap { file ->
             val own = file.parentFile.relativeTo(root).path
-            name.findAll(file.readText().substringAfter("\n")).map { it.groupValues[1].trimEnd('.') to it.value }
-                .filter { (used, _) -> used != own && used !in allowed[own].orEmpty() }
-                .map { (_, value) -> "${file.name}: $value" }
+            val (header, body) = file.readText().lines().partition { it.startsWith("package ") }
+            val moved = header - "package com.muffledduck.app${if (own.isEmpty()) "" else ".$own"}"
+            val used = name.findAll(body.joinToString("\n"))
+                .filter { it.groupValues[1].trimEnd('.').let { to -> to != own && to !in allowed[own].orEmpty() } }
+            (moved + used.map { it.value }).map { "${file.name}: $it" }
         }.toList()
         assertEquals(emptyList<String>(), refused)
         assertEquals(allowed.keys, found.map { it.parentFile.relativeTo(root).path }.toSet())

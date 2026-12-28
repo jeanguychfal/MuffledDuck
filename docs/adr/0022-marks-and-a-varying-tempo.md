@@ -134,7 +134,8 @@ Not real-time: nothing here runs on the audio thread.
 // beat/include/muffledduck/beat/Marks.hpp (slice 2). md_beat. Pure, any thread. Seconds of the edited sound
 struct MarkedBeats {
     Grid grid;                       ///< steady; beats: the marks and their counts, from 0. period 0: a single mark, no beat found.
-    std::optional<double> unsure;    ///< The middle of the first gap whose count is not sure.
+                                     ///< One mark on a found beat: the beats found, all moved, steady as they were.
+    std::optional<double> unsure;    ///< The middle of the earliest gap in time whose count is not sure.
     std::optional<double> next;      ///< Where a mark helps most. Empty: nowhere, the marks reach the ends.
     double apart = 0;                ///< The largest distance of a mark from its line.
     double slowest = 0, fastest = 0; ///< Beats a minute between two marks next to each other.
@@ -181,6 +182,8 @@ internal class SpeedMap(track: Track) { fun heard(frame: Long): Long; fun frame(
 
 **`beatsOfMarks`**
 
+- **Marks less than 0.15 s after the last one kept are left out**: a cut can bring two together. So `grid.beats` can be shorter than the marks given.
+- **Lines of a grid that is not steady** follow its beats, and go on evenly before the first and after the last.
 - **A found beat:** the counts are the nearest ones of `found`. Marks 8 beats apart or more give the spacing by least squares; otherwise the spacing found, moved by the mean of the marks.
 - **None:** the two nearest marks are one beat apart. With two marks only, the whole number of beats that brings the period nearest to `likely`, in octaves. Then outwards, one gap at a time: `q`, `S` = the period and the sum of squared counts from their mean, of the last 6 marks counted, or of all if these span under 8 beats; `x = gap / q`, count `D = round(x)`. **Sure** if `|x - D| + sqrt((2 * 0.0173 * D / (q sqrt(S)))² + (0.01 D)²) < 0.5`.
 - `next` = after the last mark, twice as many beats as are counted, 16 at most; if that is past the end, before the first mark in the same way.

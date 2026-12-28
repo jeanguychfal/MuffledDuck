@@ -17,7 +17,7 @@ Only these may change, plus the dev log `docs/devlog/010-04.md`. `S/` = `shared/
 
 - `S/tracks/{Track,TracksController,TracksState,MatchTool,TrackPlayer,BeatEngine,BeatSearch}.kt`, `S/record/PlaybackController.kt`: change
 - `S/tracks/{MarkTool,TrackTempo}.kt`: create
-- `PT/tracks/`, the test of `PlaybackController`, `FX/fakes/`: tests; `PT/tracks/MarkToolTest.kt`: create
+- `PT/tracks/`, `android/app/src/test/java/com/muffledduck/app/record/PlaybackControllerTest.kt`, `FX/fakes/`: tests; `PT/tracks/MarkToolTest.kt`: create; `tests/beat/MarksTest.cpp`: point 9 only
 
 ## To do
 
@@ -28,6 +28,8 @@ Only these may change, plus the dev log `docs/devlog/010-04.md`. `S/` = `shared/
 5. **Match** takes the grid of the marks, for the track and for the reference. One mark without a found beat: nothing is changed. One mark on a found beat: the found grid, moved.
 6. *Save this sound* removes the marks of its track until slice 3.
 7. Remove the default body of `BeatEngine.marked`; `NoBeatEngine` answers as its other functions do.
+8. (Review of 010-03) `grid.beats` can be shorter than the marks given, when a cut brings two within 0.15 s: never pair the two by index. The fake does not leave them out: make it, if a test needs it.
+9. (Review of 010-03) In `tests/beat/MarksTest.cpp`, cover the lines before the first beat of a drifting grid (a grid that starts at 2 s) and its halfway lines at a slow tempo.
 
 ## Done when
 

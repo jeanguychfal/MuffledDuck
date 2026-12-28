@@ -95,7 +95,8 @@ val TracksState.beatsPerMinute: BeatsPerMinute?
         var bpm = own.bpm * current.tempo / SAME_TEMPO
         val theirMarks = reference?.let { match.ofMarks(it.id) }
         val theirs = reference?.let {
-            theirMarks ?: pair?.reference ?: match.found[it.id]?.strongest ?: match.lines[it.id].takeIf { marks != null }
+            theirMarks ?: pair?.reference ?: match.found[it.id]?.strongest
+                ?: match.lines[it.id].takeIf { marks != null }
         }?.takeIf { it.frames.isNotEmpty() }
         val referenceBpm = theirs?.let { it.bpm * checkNotNull(reference).tempo / SAME_TEMPO }
         var count = 1f

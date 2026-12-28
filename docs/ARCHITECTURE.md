@@ -144,7 +144,7 @@ MuffledDuckApplication creates once
   AudioController       opens and closes the microphone; a take keeps it open, playback keeps it closed
   AppControllers        creates the controllers below and connects them (shared/, .../wiring/)
   RecordController      the take, the level meter, the list, the notice
-    RecorderEngine      NativeTunerEngine: JNI, on the same native object and stream as the tuner
+    RecorderEngine (audio/) NativeTunerEngine: JNI, on the same native object and stream as the tuner
     CallMonitor         AndroidCallMonitor: the audio mode
     RecordingStore      the folder: names, recovery of interrupted takes, rename, delete
     PlaybackController  one recording at a time, through FilePlayer (AndroidFilePlayer: MediaPlayer)

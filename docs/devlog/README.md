@@ -117,3 +117,4 @@ line here when the task is merged, so parallel tasks do not conflict.
 | [010-02](010-02.md) | shared | Beat lines in every lane, "no clear beat", progress of the search | `-Pmd.noGoogle` leaves out the screen tests and `BeatLinesTest`: only CI runs them |
 | [010-03](010-03.md) | beat, bridge, shared | `beatsOfMarks` and `linesAcross` turn marks into lines; `BeatEngine.marked` | About 1 random player in 2000 gets a count that is sure and wrong: tests of the counting use fixed seeds |
 | [010-04](010-04.md) | shared | Marks in the track, their lines, BPM and next place, and **Match** with them | A rule on a distance must be checked in every copy of a repeated part, not in the one that was tapped |
+| [010-05](010-05.md) | shared, android, apps/pc | **Mark a beat**, the marks, the place of the next one; the drag that stretched and the slider go | What takes a tap must be drawn: limit marks to the view, as lines are |

@@ -346,7 +346,10 @@ class TempoPanelTest {
             waitForIdle()
             tapOn(this, "tempo_more")
             onNodeWithTag("tempo_original").assertTextEquals("Original tempo").assertIsNotEnabled()
+            // The menu goes with the tool.
             tracks.closeTool()
+            waitForIdle()
+            gone("tempo_original")
             tracks.openTempo()
             tracks.setTempo(9_000)
             waitForIdle()

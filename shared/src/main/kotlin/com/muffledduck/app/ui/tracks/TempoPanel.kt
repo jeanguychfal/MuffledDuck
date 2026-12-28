@@ -40,6 +40,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.muffledduck.app.tracks.Tempos
 import com.muffledduck.app.tracks.Track
@@ -204,13 +205,17 @@ private fun Value(tracks: TracksController, state: TracksState, track: Track, on
             onClick = onType,
             enabled = usable,
             contentPadding = PaddingValues(horizontal = 4.dp),
-            modifier = Modifier.widthIn(min = VALUE_WIDTH).testTag("tempo_value").semantics {
+            // Measured after the two buttons: with large text in the narrow column, "BPM" goes under the number.
+            modifier = Modifier.weight(1f, fill = false).widthIn(min = VALUE_WIDTH).testTag("tempo_value").semantics {
                 contentDescription = label
                 liveRegion = LiveRegionMode.Polite
             },
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(if (number == null) phrase(Phrases.bpmUnknown) else phrase(Phrases.bpmValue, number))
+                Text(
+                    if (number == null) phrase(Phrases.bpmUnknown) else phrase(Phrases.bpmValue, number),
+                    textAlign = TextAlign.Center,
+                )
                 Text(phrase(Phrases.tempoValue, percent), style = MaterialTheme.typography.labelSmall)
             }
         }

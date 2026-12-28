@@ -68,14 +68,17 @@ internal object Tempos {
     }
 
     /** A BPM as it is shown, to a tenth. */
-    fun shown(bpm: Float): String = text((bpm * 10).roundToInt() * 10)
+    fun shown(bpm: Float): String = text(tenths(bpm) * 10)
+
+    /** Rounded as the second line writes it: in Float, 96.35, which is a little less, would round up. */
+    private fun tenths(bpm: Float): Int = (bpm.toDouble() * 10).roundToInt()
 
     /** The tempo, in hundredths of a percent, at which a track that has [bpm] at [tempo] has [wanted]. */
     fun at(tempo: Int, bpm: Float, wanted: Double): Int = (wanted * tempo / bpm).roundToInt()
 
     /** The whole number after what [shown] gives for [bpm], or before it. */
     fun next(bpm: Float, faster: Boolean): Int {
-        val tenths = (bpm * 10).roundToInt()
+        val tenths = tenths(bpm)
         return if (faster) tenths / 10 + 1 else (tenths + 9) / 10 - 1
     }
 }

@@ -358,6 +358,7 @@ class TempoToolTest : TempoToolScene(TestWindow()) {
         assertEquals("100.05", Tempos.text(10_005))
         assertEquals("a BPM is shown to a tenth", "96.8", Tempos.shown(96.77f))
         assertEquals("104", Tempos.shown(103.998f))
+        assertEquals("as the second line writes it", "96.3", Tempos.shown(96.35f))
         for (tempo in SLOWEST_TEMPO..FASTEST_TEMPO) {
             assertEquals(tempo, Tempos.parsed(Tempos.text(tempo)))
         }

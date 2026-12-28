@@ -208,9 +208,12 @@ class MatchRowTest {
     }
 
     @Test
-    fun aTrackThatCouldNotBePlacedHasTheOrdinaryLineOnceSetByHand() = onTracks { ui ->
+    fun aTrackThatCouldNotBePlacedHasTheOrdinaryLineOnceSetByHand() = onTracks(tool = false) { ui ->
         with(ui) {
+            // Before the search: the lines of the tool have none either.
             beats.noBeat.add(recording(SAX).file)
+            tracks.openTempo()
+            waitForIdle()
             tap("tempo_match")
             says("No clear beat in $SAX. Mark two beats.")
             tracks.setTempo(10_010)

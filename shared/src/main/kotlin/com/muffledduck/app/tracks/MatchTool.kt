@@ -4,17 +4,13 @@ import com.muffledduck.app.model.FrameRange
 import com.muffledduck.app.model.SAME_TEMPO
 import com.muffledduck.app.model.TICKS_PER_SECOND
 import com.muffledduck.app.model.TimeLine
-import kotlin.math.abs
-import kotlin.math.log2
-import kotlin.math.pow
-import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 
 /** A largest distance above this is said: the match is one "on average" (ADR 0019). In seconds. */
 private const val ON_AVERAGE = 0.05f
 
-/** Two BPM this near are the same, to a float's precision. */
-private const val AS_NEAR = 0.1001f
+/** The period that two marks alone should come near to, without a reference: that of 100 BPM. In seconds. */
+private const val LIKELY_PERIOD = 0.6
 
 /** What the last tap on Match did, until something else is done. */
 sealed interface MatchSaid {
@@ -47,6 +43,9 @@ sealed interface MatchSaid {
  * With the Tempo tool, and empty or null without it (ADR 0022): [lines], those of each track whose search has ended,
  * none of them in a track without a clear beat; [finding], how far the search of all tracks is, in percent, while the
  * lines of one are still to come. Read them with [linesOf] and [findingBeats].
+ *
+ * Also with the Tempo tool only: [marked], what the marks of each track that has some give. [told]: the marks of each
+ * track at the last tap, after which no place for the next one is named until they change (see [marking]).
  */
 data class MatchState(
     val reference: Int? = null,
@@ -58,6 +57,8 @@ data class MatchState(
     val unsure: Set<Int> = emptySet(),
     val lines: Map<Int, BeatLines> = emptyMap(),
     val finding: Int? = null,
+    val marked: Map<Int, MarkedLines> = emptyMap(),
+    val told: Map<Int, List<Long>> = emptyMap(),
 )
 
 /** **Match** can be tapped. */
@@ -65,90 +66,11 @@ val TracksState.canMatch: Boolean
     get() = tool == Tool.Tempo && ready && tracks.count { it.recording.file !in unopened } >= 2
 
 /**
- * The beats of the track [id] as they are found: from the search, and until it has said, from the last tap. Null: not
- * known. Only the search says that there is no clear beat: what a tap found may be of the sound before an edit.
- */
-private fun MatchState.own(id: Int): BeatLines? =
-    lines[id] ?: found[id]?.strongest?.takeIf { it.frames.isNotEmpty() }
-
-/**
- * The lines of the track [id], in frames of its recording (ADR 0022): those that a match used, else those found. Empty:
- * the track was searched and has no clear beat. Null: none are to be drawn, as without the Tempo tool, or while the track
- * is still being searched ([findingBeats]), or when its file cannot be read.
- */
-internal fun TracksState.linesOf(id: Int): BeatLines? {
-    val match = match?.takeIf { tool == Tool.Tempo } ?: return null
-    val used = if (id == match.reference) match.matched[currentId]?.reference else match.matched[id]?.track
-    return used ?: match.own(id)
-}
-
-/**
- * How far the search for the beats of all tracks is, in percent; null: no lines are still to come, no Tempo tool, or a
- * take, an export or a save has stopped the search.
+ * How far the search for the beats of all tracks is, in percent; null: no lines are still to come, no Tempo tool, or
+ * something has stopped the search: a take, an export, a save, an opening or an edit.
  */
 val TracksState.findingBeats: Int?
-    get() = match?.finding?.takeIf { tool == Tool.Tempo && !blocked && !exporting && !saving }
-
-/**
- * The lines of the large view (ADR 0019): [reference], those of the track [referenceId], and [track], those of the
- * current track. Null: none. If the current track is the reference, or the only one, it has [reference] only.
- */
-class ShownLines(val referenceId: Int, val reference: BeatLines?, val track: BeatLines?)
-
-/** The lines to draw; null: none, as without the Tempo tool or before any are found. */
-val TracksState.shownLines: ShownLines?
-    get() {
-        val match = match?.takeIf { tool == Tool.Tempo } ?: return null
-        val current = current ?: return null
-        val reference = match.reference ?: current.id
-        val matched = match.matched[current.id]
-        val theirs = (matched?.reference ?: match.own(reference))?.takeIf { it.frames.isNotEmpty() }
-        val ours = if (current.id == reference) {
-            null
-        } else {
-            (matched?.track ?: match.own(current.id))?.takeIf { it.frames.isNotEmpty() }
-        }
-        return if (theirs == null && ours == null) null else ShownLines(reference, theirs, ours)
-    }
-
-/**
- * The BPM of the current track as it is heard. [reference] and [referenceBpm]: those of the reference, in the same
- * count; null: the current track is the reference, or the reference has no clear beat. [asReference]: the two are
- * within 0.1.
- */
-data class BeatsPerMinute(
-    val bpm: Float,
-    val reference: Int? = null,
-    val referenceBpm: Float? = null,
-    val asReference: Boolean = false,
-)
-
-/**
- * What the second line can say of the current track; null: nothing, as without a clear beat or before a match. A track
- * that the last match could not place has its beats said again once its tempo is set by hand.
- */
-val TracksState.beatsPerMinute: BeatsPerMinute?
-    get() {
-        val match = match?.takeIf { tool == Tool.Tempo } ?: return null
-        val current = current ?: return null
-        val reference = tracks.firstOrNull { it.id == match.reference }?.takeIf { it.id != current.id }
-        val pair = match.matched[current.id].takeIf { reference != null }
-        val own = pair?.track ?: match.found[current.id]?.strongest
-        if (own == null || own.frames.isEmpty() || (pair == null && current.id in match.unsure && current.id !in byHand)) {
-            return null
-        }
-        var bpm = own.bpm * current.tempo / SAME_TEMPO
-        val theirs = reference?.let { pair?.reference ?: match.found[it.id]?.strongest }
-        if (reference == null || theirs == null || theirs.frames.isEmpty()) {
-            return BeatsPerMinute(bpm)
-        }
-        val referenceBpm = theirs.bpm * reference.tempo / SAME_TEMPO
-        if (pair == null) {
-            // Not matched: the two may be counted differently. The count of the reference is the nearest.
-            bpm *= 2f.pow(log2(referenceBpm / bpm).roundToInt())
-        }
-        return BeatsPerMinute(bpm, reference.id, referenceBpm, abs(bpm - referenceBpm) <= AS_NEAR)
-    }
+    get() = match?.finding?.takeIf { tool == Tool.Tempo && !blocked && !exporting && !saving && !busy && !opening }
 
 /** What the step of one tap on Match is known by: each is one of its own. */
 internal data class MatchUse(val press: Int)
@@ -173,6 +95,9 @@ internal class MatchTool(private val window: ToolWindow, private val search: Bea
      * the copies that a save makes; a sound that is written anew, or brought back by Undo, has others or none.
      */
     private var foundIn: Map<Int, FloatArray> = emptyMap()
+
+    /** What [BeatSearch.marked] gave each track, and out of what: it is asked again only when that changes. */
+    private val markedOf = mutableMapOf<Int, Pair<Marks, MarkedLines?>>()
 
     /** The Tempo tool has opened. */
     fun opened() {
@@ -235,6 +160,7 @@ internal class MatchTool(private val window: ToolWindow, private val search: Bea
         kept = null
         chosen = false
         foundIn = emptyMap()
+        markedOf.clear()
         search.clear()
     }
 
@@ -248,10 +174,10 @@ internal class MatchTool(private val window: ToolWindow, private val search: Bea
             match = match.copy(said = null)
         }
         if (previous.tracks != next.tracks) {
-            val edits = previous.tracks.associate { it.id to it.edits }
-            val same = next.tracks.filter { edits[it.id] == it.edits }.map { it.id }.toSet()
-            val edited = next.tracks.map { it.id }.filter { it in edits && it !in same }.toSet()
-            // The lines of a match are those of the sounds that it had: after an edit, they are searched again.
+            val before = previous.tracks.associate { it.id to (it.edits to it.marks) }
+            val same = next.tracks.filter { before[it.id] == (it.edits to it.marks) }.map { it.id }.toSet()
+            val edited = next.tracks.map { it.id }.filter { it in before && it !in same }.toSet()
+            // The lines of a match are those of the sounds and the marks that it had.
             val matched = if (match.reference in edited) emptyMap() else match.matched - edited
             match = match.copy(unsure = match.unsure intersect same, matched = matched)
         }
@@ -266,7 +192,7 @@ internal class MatchTool(private val window: ToolWindow, private val search: Bea
     /** [match] with the lines that the search has for the tracks of [s] as they are, and how far it is. */
     private fun searched(s: TracksState, match: MatchState): MatchState {
         if (s.tool != Tool.Tempo) {
-            return match.copy(lines = emptyMap(), finding = null)
+            return match.copy(lines = emptyMap(), finding = null, marked = emptyMap())
         }
         val usable = s.tracks.filter { it.recording.file !in s.unopened }
         val lines = usable
@@ -275,7 +201,28 @@ internal class MatchTool(private val window: ToolWindow, private val search: Bea
         val files = usable.map { it.recording.file }.distinct().filterNot(search::failed)
         val waiting = usable.any { it.id !in lines && !search.failed(it.recording.file) }
         val percent = if (waiting) minOf(99, files.sumOf(search::reached) / maxOf(1, files.size) / 10) else null
-        return match.copy(lines = lines, finding = percent)
+        return match.copy(lines = lines, finding = percent, marked = markedIn(s, match, lines))
+    }
+
+    /** What the marks give, of each track of [s] that has some: the reference first, whose beat the others take. */
+    private fun markedIn(s: TracksState, match: MatchState, lines: Map<Int, BeatLines>): Map<Int, MarkedLines> {
+        val marked = mutableMapOf<Int, MarkedLines>()
+        val reference = s.tracks.firstOrNull { it.id == match.reference }
+        var theirs: BeatLines? = null
+        val tracks = s.tracks.filter { it.recording.file !in s.unopened }.sortedBy { it.id != reference?.id }
+        for (track in tracks) {
+            val marks = marksOf(track, search.foundOf(track.recording.file, track.edits), reference, theirs)
+            val result = marks?.let {
+                val known = markedOf[track.id]?.takeIf { (of, _) -> of == marks }
+                    ?: (marks to marks.ask(search::marked)).also { markedOf[track.id] = it }
+                known.second
+            }
+            result?.let { marked[track.id] = it }
+            if (track.id == reference?.id) {
+                theirs = result?.beats?.strongest?.takeIf { it.frames.isNotEmpty() } ?: lines[track.id]
+            }
+        }
+        return marked
     }
 
     /** The search has gone further: the state shows what it has now. */
@@ -338,6 +285,39 @@ internal class MatchTool(private val window: ToolWindow, private val search: Bea
         }
     }
 
+    /** What [BeatEngine.marked] is asked for one track. */
+    private data class Marks(
+        val seconds: List<Double>,
+        val found: FoundBeats?,
+        val likely: Double,
+        val soundSeconds: Double,
+        val sampleRate: Int,
+        val pieces: List<Piece>,
+    ) {
+        fun ask(marked: (DoubleArray, FoundBeats?, Double, Double, Int, List<Piece>) -> MarkedLines?): MarkedLines? =
+            marked(seconds.toDoubleArray(), found, likely, soundSeconds, sampleRate, pieces)
+    }
+
+    /**
+     * Of the marks of [track], whose found beats are [found]; null: its edits leave none. [reference] and [theirs], its
+     * lines, say what two marks alone should come near to: its beat at the tempo of [track].
+     */
+    private fun marksOf(track: Track, found: FoundBeats?, reference: Track?, theirs: BeatLines?): Marks? {
+        val seconds = track.markSeconds()
+        if (seconds.isEmpty()) {
+            return null
+        }
+        val bpm = theirs?.bpm?.takeIf { it > 0 && reference != null && reference.id != track.id }
+        return Marks(
+            seconds.asList(),
+            found?.takeIf { it.strongest.bpm > 0 },
+            if (bpm == null) LIKELY_PERIOD else 60.0 * track.tempo / (bpm * checkNotNull(reference).tempo),
+            track.numFrames.toDouble() / track.sampleRate,
+            track.sampleRate,
+            EditedTime.pieces(track.recordedFrames, track.edits),
+        )
+    }
+
     /** What a match is worked out of. */
     private class Asked(
         val tracks: List<Track>,
@@ -385,7 +365,15 @@ internal class MatchTool(private val window: ToolWindow, private val search: Bea
             )
             track.id to (beats ?: NO_BEATS)
         }
-        fun clear(id: Int) = found[id]?.strongest?.frames?.isNotEmpty() == true
+        // The beats that the match takes: those of the marks of a track that has some.
+        val beats = found.toMutableMap()
+        fun mark(track: Track, reference: Track?) {
+            val theirs = reference?.let { beats[it.id]?.strongest }
+            val marks = marksOf(track, found[track.id], reference, theirs) ?: return
+            beats[track.id] = marks.ask(engine::marked)?.beats ?: NO_BEATS
+        }
+        asked.usable.forEach { mark(it, null) }
+        fun clear(id: Int) = beats[id]?.strongest?.frames?.isNotEmpty() == true
         // A kept reference that cannot be read is not replaced.
         if (asked.kept != null && asked.kept !in found) {
             return Worked(asked.kept, MatchSaid.Done(emptyList(), null, emptyList(), emptyList(), emptyList()),
@@ -408,8 +396,9 @@ internal class MatchTool(private val window: ToolWindow, private val search: Bea
         val noBeat = mutableListOf<Int>()
         val noRoom = mutableListOf<Int>()
         for (track in targets) {
+            mark(track, theirs)
             val match = theirs?.takeIf { clear(track.id) }?.let {
-                engine.match(placed(it, found.getValue(it.id)), placed(track, found.getValue(track.id)))
+                engine.match(placed(it, beats.getValue(it.id)), placed(track, beats.getValue(track.id)))
             }
             if (match == null) {
                 noBeat.add(track.id)
@@ -477,6 +466,7 @@ internal class MatchTool(private val window: ToolWindow, private val search: Bea
                     matched = old + worked.matched,
                     unsure = unsure + (done?.noBeat ?: emptyList()),
                     said = worked.said,
+                    told = asked.tracks.filter { it.marks.isNotEmpty() }.associate { it.id to it.marks },
                 ),
             ),
         )

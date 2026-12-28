@@ -7,6 +7,9 @@ import com.muffledduck.app.model.SAME_TEMPO
 import com.muffledduck.app.model.TimeLine
 import com.muffledduck.app.record.Recording
 
+/** The most marks of one track. */
+const val MAX_MARKS = 1000
+
 /**
  * A recording placed in the window: what project files will save, but the [id] and the [scale]. [recordedFrames] are
  * the file's, [numFrames] the edited sound's; [minFrames] is the shortest selection. [scale] is what the peaks are
@@ -28,6 +31,11 @@ data class Track(
     /** Null: never had one. */
     val autotune: Autotune? = null,
     val tempo: Int = SAME_TEMPO,
+    /**
+     * The beats marked by hand (ADR 0022): frames of the recording, in order, at most [MAX_MARKS]. They follow their
+     * sound through the edits; one in a part that is repeated is heard in each copy. See [heardMarks].
+     */
+    val marks: List<Long> = emptyList(),
 ) {
     /** In ticks. */
     val end: Long get() = ticksAt(numFrames)

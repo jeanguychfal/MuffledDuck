@@ -164,6 +164,20 @@ class TrackPlayerTest {
     }
 
     @Test
+    fun whatIsHeardNowIsAskedOfThePlayerAndNothingWhileAChangeIsOnItsWay() {
+        assertNull(tracks.heardNow())
+        play(program(start = 4), from = 6 * SECOND)
+        player.positionMs = 2_500
+        assertEquals(6 * SECOND + SECOND / 2, tracks.heardNow())
+        tracks.changeTo(program(level = -6, start = 4))
+        assertNull("the sound still heard is that of before", tracks.heardNow())
+        pass(300)
+        assertTrue(tracks.heardNow() != null)
+        tracks.pause()
+        assertNull(tracks.heardNow())
+    }
+
+    @Test
     fun aTimeOutsideTheRangeStartsAtItsStart() {
         play(program(start = 4), from = SECOND)
         assertEquals(0, player.positionMs)

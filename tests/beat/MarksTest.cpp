@@ -139,6 +139,39 @@ TEST(MarksTest, ASingleMarkMovesTheBeatsOfAPlayerWhoDriftsOntoItself) {
     }
 }
 
+TEST(MarksTest, TheLinesOfADriftingBeatThatStartsLateGoOnEvenlyBeforeItsFirst) {
+    Grid found = driftingGrid();
+    for (Beat& beat : found.beats) {
+        beat.time += 2.0;
+    }
+    found.first += 2.0;
+
+    const std::vector<double> lines = linesAcross(found, 40.0);
+
+    // 2.0, the first beat, and 3 lines a period of 0.54 apart before it: 1.46, 0.92, 0.38.
+    ASSERT_GT(lines.size(), 4u);
+    for (std::size_t i = 0; i <= 3; ++i) {
+        EXPECT_NEAR(lines[i], 2.0 - 0.54 * static_cast<double>(3 - i), 1e-9) << i;
+    }
+    EXPECT_NEAR(lines[4], found.beats[1].time, 1e-9);
+}
+
+TEST(MarksTest, ASlowBeatThatDriftsHasALineHalfwayBetweenEachTwoAlsoBeforeItsFirst) {
+    Grid found;
+    found.beats = {{3.0, 0.0}, {4.4, 1.0}, {5.9, 2.0}};
+    found.first = 3.0;
+    found.period = 1.45;
+    found.strength = 1.0f;
+
+    const std::vector<double> lines = linesAcross(found, 8.0);
+
+    const std::vector<double> expected{0.1, 0.825, 1.55, 2.275, 3.0, 3.7, 4.4, 5.15, 5.9, 6.625, 7.35};
+    ASSERT_EQ(lines.size(), expected.size());
+    for (std::size_t i = 0; i < lines.size(); ++i) {
+        EXPECT_NEAR(lines[i], expected[i], 1e-9) << i;
+    }
+}
+
 TEST(MarksTest, ExactMarksGiveLinesWithinAMillisecondAndTheirBpm) {
     const std::vector<double> marks = marksAt(1.3, 0.48, {0, 1, 2, 3, 9, 25});
 

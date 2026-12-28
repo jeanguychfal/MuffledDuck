@@ -83,6 +83,12 @@ class PlaybackController(
         releaseMic()
     }
 
+    /** Where the sound is at this instant: asks the player, not the last update. */
+    fun positionNowMs(): Long {
+        val current = _state.value
+        return if (current.playing && !opening) player.positionMs else current.positionMs
+    }
+
     fun seekTo(positionMs: Long) {
         val current = _state.value
         if (current.recording == null || current.failed) {

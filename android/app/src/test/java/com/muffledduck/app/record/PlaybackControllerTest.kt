@@ -111,6 +111,17 @@ class PlaybackControllerTest {
     }
 
     @Test
+    fun thePositionOfThisInstantIsAskedOfThePlayer() {
+        playback.play(first)
+        fake.positionMs = 700
+        assertEquals("not the last update", 700, playback.positionNowMs())
+        assertEquals(0, playback.state.value.positionMs)
+        playback.pause()
+        fake.positionMs = 9
+        assertEquals(700, playback.positionNowMs())
+    }
+
+    @Test
     fun pauseReopensTheMicAndPlayGoesOnFromThere() {
         playback.play(first)
         fake.positionMs = 1200

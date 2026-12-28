@@ -37,7 +37,7 @@ sealed interface ReadText {
  * The text of the project file, of the safety copy and of the journal of a save (ADR 0015): lines of "key=value" in
  * UTF-8, in sections, ended by "end". What is read is untrusted. Pure, any thread. A file is of the lowest version
  * that holds what is in it (ADR 0016): 5 with a tempo, else 4 with a Volume, else 3 with a Repeat, else 2 with an
- * autotune, else 1.
+ * autotune, else 1. Marks change no sample and need no version of their own (ADR 0022).
  *
  * Writing checks nothing: a document past a limit is written, and read as damaged.
  */
@@ -69,12 +69,13 @@ object ProjectText {
     private const val MAX_SOUNDS = 1000
     private const val MAX_LEFTOVERS = 1000
     private const val MAX_TEXT = 255
+    private const val MAX_MARKS = 1000
 
     // What the limits above can ever need. More would only use memory.
     /** The lines before the first section, and each sound, track and leftover. */
     private const val MAX_SECTIONS = 1 + MAX_SOUNDS + MAX_TRACKS + MAX_LEFTOVERS
 
-    private const val TRACK_LINES = 8 + MAX_EDITS
+    private const val TRACK_LINES = 9 + MAX_EDITS
     /** autotune, strength, a4, key and the fixes, of a track of a file of version [TUNED]. */
     private const val AUTOTUNE_LINES = 4 + MAX_FIXES
 
@@ -146,6 +147,9 @@ object ProjectText {
             text.value("muted", if (track.muted) "yes" else "no")
             for (edit in track.edits) {
                 text.edit(edit)
+            }
+            if (track.marks.isNotEmpty()) {
+                text.value("marks", track.marks.joinToString(" "))
             }
             if (track.tempo != SAME_TEMPO) {
                 text.value("tempo", track.tempo)
@@ -411,7 +415,7 @@ object ProjectText {
         val known = mapOf(
             null to if (unsaved) top + "project" else top,
             SOUND to if (unsaved) sound + "in" else sound + made,
-            TRACK to setOf("sound", "rate", "frames", "scale", "start", "level", "muted", "edit") +
+            TRACK to setOf("sound", "rate", "frames", "scale", "start", "level", "muted", "edit", "marks") +
                 (if (version >= TUNED) setOf("autotune", "key", "strength", "a4", "fix") else emptySet()) +
                 if (version >= STRETCHED) setOf("tempo") else emptySet(),
             LEFTOVER to setOf("file", "bytes", "modified"),
@@ -475,7 +479,22 @@ object ProjectText {
             muted = muted == "yes",
             autotune = if (version >= TUNED) autotune(section, frames) else null,
             tempo = tempo,
+            marks = marks(section, frames),
         )
+    }
+
+    /** "frame frame …", each after the one before, in the recording of [frames] frames. */
+    private fun marks(section: Section, frames: Long): List<Long> {
+        val line = section.optional("marks") ?: return emptyList()
+        // One word more than allowed is enough to tell: a line of spaces would only use memory.
+        val words = line.split(' ', limit = MAX_MARKS + 1)
+        check(words.size <= MAX_MARKS) { "more than $MAX_MARKS marks" }
+        var after = 0L
+        return words.map { word ->
+            val mark = number("a mark", word, after..frames - 1)
+            after = mark + 1
+            mark
+        }
     }
 
     /** Without the line, that of the recording, which is never written. */

@@ -201,11 +201,8 @@ class TracksController(
                 copies.mapValues { it.value.file },
                 rewritten?.let { id -> next.tracks.find { it.id == id }?.recording?.file },
             )
-            // The marks are frames of the sound that was written anew: they are removed until they are saved
-            // (slice 3 of ADR 0022).
-            val tracks = next.tracks.map { if (it.id == rewritten) it.copy(marks = emptyList()) else it }
             // The sounds that are not opened have their copies' files too.
-            state = next.copy(tracks = tracks, unopened = next.unopened + next.unopened.mapNotNull { copies[it]?.file })
+            state = next.copy(unopened = next.unopened + next.unopened.mapNotNull { copies[it]?.file })
             volumeTool.moved(copies)
             if (rewritten != null && state.tool == Tool.Volume) {
                 // The sound has its volumes built in: as an opening.

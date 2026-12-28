@@ -36,6 +36,8 @@ data class SavedTrack(
     val autotune: Autotune? = null,
     /** In hundredths of a percent. */
     val tempo: Int = SAME_TEMPO,
+    /** The beats marked by hand: frames of the recording, in order (ADR 0022). */
+    val marks: List<Long> = emptyList(),
 )
 
 /** A file that the app made, with what it was: only then may it be deleted. */

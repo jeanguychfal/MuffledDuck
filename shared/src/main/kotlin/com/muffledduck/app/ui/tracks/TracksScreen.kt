@@ -94,7 +94,7 @@ private val LEAST_LARGE = 140.dp
 private val PANEL_WIDTH = 208.dp
 
 /** Of a project's name, what "changes not saved" leaves beside it, at least: so many times the height of its letters. */
-private const val NAME_LEAST = 5
+internal const val NAME_LEAST = 5
 
 /**
  * The window of the tracks (design 005): the bar, the second line, the tracks, the navigator, the large view, ▶ and the

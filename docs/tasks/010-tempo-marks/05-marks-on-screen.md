@@ -27,6 +27,8 @@ Only these may change, plus the dev log `docs/devlog/010-05.md`. `S/` = `shared/
 5. Marks three times as thick as lines, with a round handle; in the lanes too.
 6. The next place: in the second line, and as a pale band two beats wide. The other texts of slice 2.
 7. Look at each new screenshot before accepting its hash.
+8. (Review of 010-04) `markAt` allows 5 ms and `tap` does not go to a mark: near a mark, put the cursor on the mark's own ticks (`heardMarks()`), or **Remove mark** never shows.
+9. A lane with large text shows "no clear beat" before the other extra texts, as the tempo is already in the panel.
 
 ## Done when
 

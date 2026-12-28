@@ -15,7 +15,7 @@ Marks are found again in a saved project, after *Save this sound* and after a cr
 
 Only these may change, plus the dev log `docs/devlog/010-06.md`. `S/` = `shared/src/main/kotlin/com/muffledduck/app/`, `PT/` = `apps/pc/src/test/kotlin/com/muffledduck/app/`, `AT/` = `android/app/src/test/`, `FX/` = `shared/src/testFixtures/kotlin/com/muffledduck/app/`.
 
-- `S/projects/{ProjectText,ProjectDocument}.kt`, `S/tracks/{ProjectWork,ProjectFiles,ProjectSession}.kt`: change
+- `S/projects/{ProjectText,ProjectDocument}.kt`, `S/tracks/{ProjectWork,ProjectFiles,ProjectSession}.kt`: change; `saved()` in `S/tracks/TracksController.kt`, which drops the marks until this task
 - `PT/tracks/`, `PT/projects/`: tests
 
 ## To do

@@ -865,7 +865,8 @@ class TracksScreenTest {
 
                 importThread.release()
                 waitForIdle()
-                text("tracks_info", "Drag a beat under the same beat of another track.")
+                // Nothing to say of the guitar before a Match or a mark.
+                text("tracks_info", "")
                 assertTrue(sax.saysNone())
                 assertFalse(guitar.saysNone())
             }

@@ -107,16 +107,8 @@ internal fun TracksScreen(context: ToolContext, landscape: Boolean) {
     val controlled by tracks.state.collectAsState()
     // By how many dB the volume under the finger is being dragged; the window alone knows.
     var draggedDb by remember { mutableStateOf<Int?>(null) }
-    // The end of the track under the finger, with the Tempo tool.
-    var hold by remember { mutableStateOf<TempoHold?>(null) }
-    // What is shown: the preview of those drags, over what the controller knows.
-    val state = remember(controlled, draggedDb, hold) {
-        val shown = previewed(previewed(controlled, draggedDb?.let(tracks::previewVolume)), hold)
-        // While a beat is dragged, what the last tap on Match said of the tracks is not true of what is shown.
-        if (hold?.applies(controlled) == true) shown.copy(match = shown.match?.copy(said = null)) else shown
-    }
-    // Where the dotted line of the Tempo drag is.
-    val held = hold?.takeIf { it.applies(controlled) }?.ticks
+    // What is shown: the preview of that drag, over what the controller knows.
+    val state = remember(controlled, draggedDb) { previewed(controlled, draggedDb?.let(tracks::previewVolume)) }
     // Where the track that is being dragged is shown.
     var dragged by remember { mutableStateOf<Long?>(null) }
     // By how many semitones the notes under the finger are being dragged.
@@ -194,12 +186,12 @@ internal fun TracksScreen(context: ToolContext, landscape: Boolean) {
                             Modifier.weight(1f),
                             most = { height -> (height * TRACKS_SHARE).toInt() },
                             top = { SecondLine(state, chosen = chosen, draggedBy = { draggedBy }) },
-                            lanes = { Lanes(tracks, state, controlled, held) { dragged = it } },
+                            lanes = { Lanes(tracks, state, controlled) { dragged = it } },
                             navigator = { NavigatorRow(tracks, state) },
                             large = {
                                 LargeView(
-                                    tracks, state, controlled, held, bars,
-                                    onDragged = { draggedBy = it }, onVolume = { draggedDb = it }, onTempo = { hold = it },
+                                    tracks, state, controlled, bars,
+                                    onDragged = { draggedBy = it }, onVolume = { draggedDb = it },
                                 )
                             },
                             navigatorLast = true,
@@ -222,12 +214,12 @@ internal fun TracksScreen(context: ToolContext, landscape: Boolean) {
                             SecondLine(state, chosen = chosen, draggedBy = { draggedBy })
                         }
                     },
-                    lanes = { Lanes(tracks, state, controlled, held) { dragged = it } },
+                    lanes = { Lanes(tracks, state, controlled) { dragged = it } },
                     navigator = { NavigatorRow(tracks, state) },
                     large = {
                         LargeView(
-                            tracks, state, controlled, held, bars,
-                            onDragged = { draggedBy = it }, onVolume = { draggedDb = it }, onTempo = { hold = it },
+                            tracks, state, controlled, bars,
+                            onDragged = { draggedBy = it }, onVolume = { draggedDb = it },
                         )
                     },
                     play = { PlayRow(tracks, state) },
@@ -579,10 +571,10 @@ private fun repeatText(track: Track, repeat: RepeatState): String {
     }
 }
 
-/** How long the track has become, or, at the tempo of its recording, what a drag is for. */
+/** How long the track has become; empty at the tempo of its recording, where there is nothing to say. */
 private fun tempoText(track: Track): String {
     if (track.tempo == SAME_TEMPO) {
-        return phrase(Phrases.tempoDragHint)
+        return ""
     }
     val recorded = track.copy(tempo = SAME_TEMPO)
     return phrase(
@@ -654,12 +646,11 @@ private fun Lanes(
     tracks: TracksController,
     state: TracksState,
     real: TracksState,
-    held: Long?,
     onDragged: (Long?) -> Unit,
 ) {
     TrackLanes(
         state, tracks.cursor, tracks::choose, tracks::moveTo, { id, by -> tracks.nudge(id, by, false) }, onDragged,
-        held = held, settled = real.tracks,
+        settled = real.tracks,
     )
 }
 
@@ -668,11 +659,9 @@ private fun LargeView(
     tracks: TracksController,
     state: TracksState,
     real: TracksState,
-    held: Long?,
     bars: List<ShownBar>,
     onDragged: (Int?) -> Unit,
     onVolume: (Int?) -> Unit,
-    onTempo: (TempoHold?) -> Unit,
 ) {
     // The state of the controller as it is: a drag gives up when a selection is not one of its own.
     if (state.notesShown) {
@@ -687,9 +676,6 @@ private fun LargeView(
             onVolumeDrag = onVolume,
             onVolumeChange = tracks::changeVolume,
             real = real,
-            held = held,
-            onTempoDrag = onTempo,
-            onTempoChange = { tracks.setTempo(it) },
             onHoldView = tracks::holdView,
         )
     }

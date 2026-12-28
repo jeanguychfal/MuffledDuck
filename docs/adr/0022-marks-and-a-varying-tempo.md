@@ -1,6 +1,6 @@
 # 0022: Marks are data of the recording, their lines are worked out in `beat`, and one tempo engine follows a tempo that varies
 
-- **Status:** Proposed
+- **Status:** Accepted by the PO on 2026-12-28. Slices 7, 9 and 10 wait for the PO's verdict on the sound
 - **Date:** 2026-12-28
 - **Feature:** 010-tempo-marks
 - **Design doc:** [010-tempo-marks](../design/010-tempo-marks.md)

@@ -20,7 +20,7 @@ Unmix has the most unknowns: its design may start earlier, alongside another fea
 | [007-autotune](#007-autotune) | Merged into `main` on 2026-12-25 | Pitch detection |
 | [008-sound-tools](#008-sound-tools) | Merged into `main` on 2026-12-27 | Repeat, Volume, Tempo and Match in the tracks window, phone and PC |
 | [009-cleanup](#009-cleanup) | Lines 1 to 3 merged into `main` on 2026-12-27; line 4 done, in three pull requests | Nothing changes for the user: less repeated code, faster tasks |
-| [010-tempo-marks](#010-tempo-marks) | Design approved by the PO on 2026-12-28; [ADR](adr/0022-marks-and-a-varying-tempo.md) to approve | Nothing yet |
+| [010-tempo-marks](#010-tempo-marks) | Design approved by the PO on 2026-12-28; [ADR](adr/0022-marks-and-a-varying-tempo.md) approved; slices 1 and 2 in progress | Nothing yet |
 | Unmix a file into tracks | Not started | [Brainstorm](brainstorm/plan-v2-separation.md) |
 
 ### 001-record-audio
@@ -213,7 +213,9 @@ Decided by the PO on 2026-12-28, after a mock-up:
 - Once a section has marks, its tempo can be made equal. This is **Even out**: the playing itself becomes steady, not only the marks.
 - The design is right. Small pull requests, each with its own value, instead of the whole feature.
 
-[Design](design/010-tempo-marks.md), and [ADR 0022](adr/0022-marks-and-a-varying-tempo.md), in ten small pull requests. Next: the PO's approval of the ADR and of the order, before any code.
+[Design](design/010-tempo-marks.md), and [ADR 0022](adr/0022-marks-and-a-varying-tempo.md), in ten small pull requests.
+
+The PO approved the plan and its order on 2026-12-28, and asked for the work to go on without further questions. So a slice may start from the branch of the one before while its pull request waits for the PO. Slices 7, 9 and 10 wait for the PO's verdict on the sound of **Even out**.
 
 ## Backlog
 

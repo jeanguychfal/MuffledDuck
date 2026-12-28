@@ -834,6 +834,7 @@ class ScreenshotTest {
         file: String,
         largeText: Boolean = false,
         done: List<String> = emptyList(),
+        noBeat: Boolean = false,
     ) = captureTracks(
         file.also { work = Dispatchers.Unconfined },
         waveform = if (largeText) null else 120f,
@@ -848,6 +849,9 @@ class ScreenshotTest {
             controllers.tracks.setTempo(10_420)
         },
     ) { app, controllers ->
+        if (noBeat) {
+            beats.noBeat.add(File(app.folder, "$longName.wav"))
+        }
         sing(app)
         controllers.openTracks(longName)
         controllers.tracks.openAutotune(440f)
@@ -863,6 +867,12 @@ class ScreenshotTest {
     )
     @Test @Config(qualifiers = RecordToolTest.SMALL_LANDSCAPE)
     fun tracksTempoLargeTextSmallLandscape() = tracksTempo("tracks_tempo_large_text_small_landscape", largeText = true)
+
+    /** All that a lane can say after a name: the name stays readable, and nothing goes onto the waveform. */
+    @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
+    fun tracksTempoNoBeatLargeTextSmallPortrait() = tracksTempo(
+        "tracks_tempo_no_beat_large_text_small_portrait", largeText = true, done = listOf("tempo_done"), noBeat = true,
+    )
 
     // Match (008, AC51). The large text is that of the Tempo pictures above.
 

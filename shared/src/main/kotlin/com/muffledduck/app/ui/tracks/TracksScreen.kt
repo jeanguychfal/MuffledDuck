@@ -62,6 +62,7 @@ import com.muffledduck.app.tracks.TracksController
 import com.muffledduck.app.tracks.TracksProblem
 import com.muffledduck.app.tracks.TracksState
 import com.muffledduck.app.tracks.Viewport
+import com.muffledduck.app.tracks.findingBeats
 import com.muffledduck.app.tracks.ticks
 import com.muffledduck.app.tracks.ticksAt
 import com.muffledduck.app.ui.Phrases
@@ -93,7 +94,7 @@ private val LEAST_LARGE = 140.dp
 private val PANEL_WIDTH = 208.dp
 
 /** Of a project's name, what "changes not saved" leaves beside it, at least: so many times the height of its letters. */
-private const val NAME_LEAST = 5
+internal const val NAME_LEAST = 5
 
 /**
  * The window of the tracks (design 005): the bar, the second line, the tracks, the navigator, the large view, ▶ and the
@@ -478,7 +479,8 @@ internal fun SecondLine(state: TracksState, chosen: ChosenNotes? = null, dragged
     val repeat = state.repeat
     val volume = state.volume
     val preparing = state.preparing
-    val beats = state.match?.percent
+    // What a tap on Match waits for, else what the lines wait for.
+    val beats = state.match?.percent ?: state.findingBeats
     val clarity = state.clarity.takeIf { state.tool == Tool.Autotune }
     var color = MaterialTheme.colorScheme.onSurface
     // What Match says, the longest form first: only where it is its turn to speak.

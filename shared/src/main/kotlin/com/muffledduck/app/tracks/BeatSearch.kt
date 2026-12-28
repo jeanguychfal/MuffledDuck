@@ -105,9 +105,10 @@ internal class BeatSearch(
         next()
     }
 
-    /** The files that could not be searched are tried again. */
+    /** The files that could not be searched, and the sounds whose beats failed, are tried again. */
     fun retry() {
         failed.clear()
+        found.values.removeAll { it === NO_BEATS }
     }
 
     /** As SpliceSearch.release: before files are replaced or deleted, after `follow(emptyList())`. */

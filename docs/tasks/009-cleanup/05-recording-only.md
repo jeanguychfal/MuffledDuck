@@ -24,13 +24,13 @@ No loop is left in the logic.
 
 ## Done when
 
-- [ ] The criteria of PR 2 and "For PR 1 and PR 2" in the ADR. The PM starts the manual CI run
-- [ ] Start, leaving the app, a take and closing do the same calls, on the same threads, in the same order: the dev log says how it was
+- [x] The criteria of PR 2 and "For PR 1 and PR 2" in the ADR. The PM starts the manual CI run
+- [x] Start, leaving the app, a take and closing do the same calls, on the same threads, in the same order: the dev log says how it was
       compared
-- [ ] App code: about +20 lines net. More than +50: stop and report
-- [ ] Tests: same names and assertions, in `RecordControllerTest` or `wiring/AppControllersTest`. A new test only for an order that none
+- [x] App code: about +20 lines net. More than +50: stop and report
+- [x] Tests: same names and assertions, in `RecordControllerTest` or `wiring/AppControllersTest`. A new test only for an order that none
       covers
-- [ ] Reviewer approved, dev log written
+- [x] Reviewer approved, dev log written
 
 ## Out of scope
 

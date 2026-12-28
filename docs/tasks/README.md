@@ -114,6 +114,6 @@ Kept by the Production Manager. Status: `Waiting` · `Todo` · `Ready` · `In pr
 | [009-01](../PRODUCT.md#009-cleanup) | 009-cleanup | Shared test setup | none | Merged | [PR 100](https://github.com/jeanguychfal/MuffledDuck/pull/100) |
 | [009-02](../PRODUCT.md#009-cleanup) | 009-cleanup | One search class | 009-01 | Merged | `claude/009-search-class` |
 | [009-03](../PRODUCT.md#009-cleanup) | 009-cleanup | Audio maths once | none | Merged | [PR 99](https://github.com/jeanguychfal/MuffledDuck/pull/99) |
-| [009-04](009-cleanup/04-shared-words.md) | 009-cleanup | Shared data in `model`, and the test that refuses a loop | 009-01, 009-02 | In progress | `feature/009-cleanup-loops` |
-| [009-05](009-cleanup/05-recording-only.md) | 009-cleanup | Recording only records | 009-04 | In progress | `feature/009-cleanup-record` |
-| [009-06](009-cleanup/06-tested-alone.md) | 009-cleanup | The window and the import tested alone | 009-05 | In progress | `feature/009-cleanup-window` |
+| [009-04](009-cleanup/04-shared-words.md) | 009-cleanup | Shared data in `model`, and the test that refuses a loop | 009-01, 009-02 | Merged | `feature/009-cleanup-loops` |
+| [009-05](009-cleanup/05-recording-only.md) | 009-cleanup | Recording only records | 009-04 | Merged | `feature/009-cleanup-record` |
+| [009-06](009-cleanup/06-tested-alone.md) | 009-cleanup | The window and the import tested alone | 009-05 | Merged | `feature/009-cleanup-window` |

@@ -22,10 +22,10 @@ What one feature does to another is tested in few places, with the whole app.
 
 ## Done when
 
-- [ ] The criteria of PR 3 in the ADR
-- [ ] Tests: the same methods and assertions. Those that move class are listed in the dev log
-- [ ] A test that moved to the window alone still fails if its behavior breaks: 3 trials at least, noted in the dev log
-- [ ] Reviewer approved, dev log written
+- [x] The criteria of PR 3 in the ADR
+- [x] Tests: the same methods and assertions. Those that move class are listed in the dev log
+- [x] A test that moved to the window alone still fails if its behavior breaks: 3 trials at least, noted in the dev log
+- [x] Reviewer approved, dev log written
 
 ## Out of scope
 

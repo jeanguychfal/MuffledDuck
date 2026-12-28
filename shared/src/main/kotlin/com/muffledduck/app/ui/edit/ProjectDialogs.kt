@@ -27,7 +27,7 @@ internal fun ProjectDialogs(context: ToolContext, asking: ProjectAsking?, about:
     }
     val record = context.record
     val take by record.state.collectAsState()
-    val state by record.projects.state.collectAsState()
+    val state by context.projects.state.collectAsState()
     // Null: not read yet, as after Android ended the app. The dialog waits for it.
     val list = state.projects ?: return
     val entry = list.firstOrNull { it.name == about }
@@ -42,7 +42,7 @@ internal fun ProjectDialogs(context: ToolContext, asking: ProjectAsking?, about:
             phrase(Phrases.unsavedDiscardQuestion),
             Phrases.unsavedDiscard,
             onConfirm = {
-                record.tracks.discardWork()
+                context.tracks.discardWork()
                 close()
             },
             onDismiss = close,
@@ -53,10 +53,10 @@ internal fun ProjectDialogs(context: ToolContext, asking: ProjectAsking?, about:
     when (asking) {
         ProjectAsking.Rename -> RenameDialog(
             project.name,
-            others = record.projects.takenNames() - project.name,
+            others = context.projects.takenNames() - project.name,
             onSave = {
-                record.tracks.clearMessage()
-                record.projects.rename(project, it)
+                context.tracks.clearMessage()
+                context.projects.rename(project, it)
                 close()
             },
             onDismiss = close,
@@ -66,11 +66,11 @@ internal fun ProjectDialogs(context: ToolContext, asking: ProjectAsking?, about:
         )
         ProjectAsking.Delete -> ConfirmDialog(
             "project_delete",
-            deleteQuestion(project, onPc = record.projects.showFolder != null),
+            deleteQuestion(project, onPc = context.projects.showFolder != null),
             Phrases.recordingDelete,
             onConfirm = {
-                record.tracks.clearMessage()
-                record.projects.delete(project)
+                context.tracks.clearMessage()
+                context.projects.delete(project)
                 close()
             },
             onDismiss = close,
@@ -80,8 +80,8 @@ internal fun ProjectDialogs(context: ToolContext, asking: ProjectAsking?, about:
             removeQuestion(project),
             Phrases.projectRemove,
             onConfirm = {
-                record.tracks.clearMessage()
-                record.projects.removeUnused(project)
+                context.tracks.clearMessage()
+                context.projects.removeUnused(project)
                 close()
             },
             onDismiss = close,

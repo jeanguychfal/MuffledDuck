@@ -12,6 +12,7 @@ import com.muffledduck.app.projects.Disk
 import com.muffledduck.app.projects.SystemDisk
 import com.muffledduck.app.record.RecordController
 import com.muffledduck.app.record.Recording
+import com.muffledduck.app.wiring.AppControllers
 import java.io.File
 import kotlin.coroutines.ContinuationInterceptor
 import kotlin.coroutines.CoroutineContext
@@ -54,8 +55,9 @@ interface TrackWindow {
     val projects: File
     val safety: File
 
-    /** The controller of the last [startApp], and its window. */
-    val record: RecordController
+    /** The controllers of the last [startApp]. */
+    val controllers: AppControllers
+    val record: RecordController get() = controllers.record
     val tracks: TracksController
     val state: TracksState get() = tracks.state.value
     val cursor: Long get() = tracks.cursor.value
@@ -158,9 +160,9 @@ class TestWindow(
     override val posted = mutableListOf<() -> Unit>()
     override var holdPosts = false
 
-    override lateinit var record: RecordController
+    override lateinit var controllers: AppControllers
         private set
-    override val tracks get() = record.tracks
+    override val tracks get() = controllers.tracks
 
     override fun writeRecordings(vararg names: String) {
         names.forEachIndexed { age, name ->
@@ -179,7 +181,7 @@ class TestWindow(
         disk: Disk,
         afterPost: () -> Unit,
     ) {
-        record = rig.create(
+        controllers = rig.create(
             engineDispatcher = engineDispatcher,
             importDispatcher = importDispatcher,
             postToMain = { work ->
@@ -199,7 +201,7 @@ class TestWindow(
         )
         player.durationMs = 60_000
         audio.setForeground(true)
-        record.start()
+        controllers.start()
     }
 }
 

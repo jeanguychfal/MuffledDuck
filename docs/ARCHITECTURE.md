@@ -89,7 +89,7 @@ passed in (`PlatformTexts`). The file picker of the Edit tab is a function that 
 
 ```
 Main                 one copy at a time (SingleInstance), log file, native library, window
-PcApp                creates once, outside the window: AudioController, RecordController, settings file, loop, closing
+PcApp                creates once, outside the window: AudioController, AppControllers, settings file, loop, closing
 PcLoop               8 ms turns, not tied to drawing: polls the take, checks the microphone, sees a sleep
 PcWindow             AppShell at the window's size; the state is kept when the layout changes
 Closing              saves the take, closes the microphone, writes settings and log, ends the process (5 s at most)
@@ -142,6 +142,7 @@ Reasons: [ADR 0004](adr/0004-take-recorder.md) (the file) and [ADR 0005](adr/000
 ```
 MuffledDuckApplication creates once
   AudioController       opens and closes the microphone; a take keeps it open, playback keeps it closed
+  AppControllers        creates the controllers below and connects them (shared/, .../wiring/)
   RecordController      the take, the level meter, the list, the notice
     RecorderEngine (audio/) NativeTunerEngine: JNI, on the same native object and stream as the tuner
     CallMonitor         AndroidCallMonitor: the audio mode
@@ -193,7 +194,7 @@ tune ([Autotune](#autotune)), heard together and exported as a new recording. Re
 ### Classes
 
 ```
-RecordController
+AppControllers
   TracksController      the window, once for the app: tracks, selection, cursor, view, one Undo, export (shared/, .../tracks/)
     TimeLine (model/) · Placing · TrackHistory · Program   pure: ticks, places, the undo steps, what is heard or written
     NoteRules           pure: from the notes found and the settings of a track, how far each note moves
@@ -316,7 +317,7 @@ phone   filesDir/projects/<name>/                filesDir/unsaved.muffledduck
 ```
 
 ```
-RecordController
+AppControllers
   projects: ProjectsController    the list of the first screen, its menus, the work that waits
   tracks: TracksController
     ProjectSession                the window's project: Save, Save as, open, questions (main thread)
@@ -328,7 +329,7 @@ RecordController
 
 - `projects/` in `shared/` is the files; `tracks/` and the screens know it, not the other way round. No native code:
   *Save this sound* uses the writing of **Export**.
-- Each app gives `createRecordController` the folder of projects, the file of the safety copy and, on the PC only,
+- Each app gives `AppControllers` the folder of projects, the file of the safety copy and, on the PC only,
   `showFolder`. Without a folder there are no projects (the tests of everything else).
 - **A save** copies the new sounds under new names, then replaces the project file in one rename. Ended at any moment,
   the project opens as before or as after.

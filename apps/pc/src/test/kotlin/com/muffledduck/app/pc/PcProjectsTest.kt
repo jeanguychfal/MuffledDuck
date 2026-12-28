@@ -4,7 +4,6 @@ import com.muffledduck.app.projects.ProjectText
 import com.muffledduck.app.projects.ReadText
 import com.muffledduck.app.projects.SystemDisk
 import com.muffledduck.app.projects.TextKind
-import com.muffledduck.app.record.RecordController
 import java.io.File
 import java.io.FileInputStream
 import java.io.RandomAccessFile
@@ -44,8 +43,9 @@ private fun levelsOfSafetyCopy(data: File): List<Int>? {
 /** The app as PcApp wires it, driven from a thread that is not Swing's. */
 private class Running(val data: File, val recordings: File) {
     val app = PcApp(PcOptions(), PcDirectories(data, recordings), LogFile(data))
-    val record: RecordController = app.context.record
-    val tracks get() = record.tracks
+    val controllers = app.context.controllers
+    val record = controllers.record
+    val tracks get() = controllers.tracks
 
     fun <T> onMain(work: () -> T): T {
         var result: T? = null
@@ -59,7 +59,7 @@ private class Running(val data: File, val recordings: File) {
         val begin = System.nanoTime()
         while (!onMain(condition)) {
             check(System.nanoTime() - begin < limitMs * 1_000_000) {
-                "not within $limitMs ms: $what (${tracks.state.value}, ${record.projects.state.value})"
+                "not within $limitMs ms: $what (${tracks.state.value}, ${controllers.projects.state.value})"
             }
             Thread.sleep(5)
         }
@@ -67,14 +67,14 @@ private class Running(val data: File, val recordings: File) {
     }
 
     fun start(): Running {
-        onMain { record.start() }
-        waitFor("the lists") { record.recordings.value != null && record.projects.state.value.projects != null }
+        onMain { controllers.start() }
+        waitFor("the lists") { record.recordings.value != null && controllers.projects.state.value.projects != null }
         return this
     }
 
     /** The first recording as a tap on it, and the others added. */
     fun openTracks(names: List<String>) {
-        onMain { record.edit(record.recordings.value!!.single { it.name == names.first() }) }
+        onMain { controllers.edit(record.recordings.value!!.single { it.name == names.first() }) }
         waitFor("the track") { tracks.state.value.tracks.size == 1 }
         if (names.size > 1) {
             onMain {
@@ -156,7 +156,7 @@ internal object ProjectsChild {
                 }
                 running.waitFor("the edit") { running.tracks.state.value.current?.edits?.size == 1 }
                 // The work is on the disk before the save begins: what is tested is the end during the save.
-                check(running.record.awaitSafetyCopy(5_000))
+                check(running.controllers.awaitSafetyCopy(5_000))
                 running.onMain { running.tracks.saveSound(replace = true, copyName = "") }
                 val folder = projectFile(File(recordings), "Jam").parentFile
                 while (folder.listFiles().orEmpty().none { it.name.endsWith(".saving") && it.length() > 100_000 }) {
@@ -238,7 +238,7 @@ class PcProjectsTest {
     /** The next start offers the work of "Jam", and Continue gives it back with [levels]. */
     private fun continued(levels: List<Int>): Running {
         val next = Running(data, recordings).start()
-        val waiting = next.record.projects.state.value.waiting
+        val waiting = next.controllers.projects.state.value.waiting
         assertNotNull("nothing offered", waiting)
         assertEquals("Jam", waiting!!.name)
         next.onMain { next.tracks.continueWork() }
@@ -258,9 +258,9 @@ class PcProjectsTest {
 
         val running = Running(data, recordings).start()
 
-        assertEquals(emptyList<Any>(), running.record.projects.state.value.projects)
-        assertNull(running.record.projects.state.value.waiting)
-        assertNotNull("Show in folder", running.record.projects.showFolder)
+        assertEquals(emptyList<Any>(), running.controllers.projects.state.value.projects)
+        assertNull(running.controllers.projects.state.value.waiting)
+        assertNotNull("Show in folder", running.controllers.projects.showFolder)
         assertEquals(listOf("old take", "other"), running.record.recordings.value!!.map { it.name }.sorted())
         assertEquals(before.keys, recordings.list()!!.toSet())
         assertTrue("no safety copy", !safetyFile(data).exists())
@@ -282,11 +282,11 @@ class PcProjectsTest {
             listOf("guitare.wav", "project.muffledduck", "sax.wav"),
             projectFile(music, "Été").parentFile.list()!!.sorted(),
         )
-        first.waitFor("the list") { first.record.projects.state.value.projects?.size == 1 }
+        first.waitFor("the list") { first.controllers.projects.state.value.projects?.size == 1 }
 
         val next = Running(data, music).start()
-        assertEquals(listOf("Été"), next.record.projects.state.value.projects!!.map { it.name })
-        assertNull("nothing was left to lose", next.record.projects.state.value.waiting)
+        assertEquals(listOf("Été"), next.controllers.projects.state.value.projects!!.map { it.name })
+        assertNull("nothing was left to lose", next.controllers.projects.state.value.waiting)
         next.openProject("Été")
         assertEquals(2, next.tracks.state.value.tracks.size)
     }
@@ -329,7 +329,7 @@ class PcProjectsTest {
 
         assertTrue(log(), "gave up" !in log())
         val next = Running(data, recordings).start()
-        assertNull("saved: nothing to offer", next.record.projects.state.value.waiting)
+        assertNull("saved: nothing to offer", next.controllers.projects.state.value.waiting)
         next.openProject("Jam")
         assertEquals(listOf(-6), next.levels())
         assertTrue("the sound has the fade", next.tracks.state.value.tracks[0].edits.isEmpty())
@@ -416,7 +416,7 @@ class PcProjectsTest {
         running.openTracks(listOf("guitar"))
         running.saveAsProject("Jam")
         running.onMain { running.tracks.leave() }
-        val projects = running.record.projects
+        val projects = running.controllers.projects
         running.waitFor("the list") { projects.state.value.projects?.size == 1 && !projects.state.value.changing }
 
         FileInputStream(File(recordings, "Projects/Jam/guitar.wav")).use {
@@ -449,7 +449,7 @@ class PcProjectsTest {
         val copyMs = next.waitFor("the safety copy", limitMs = 5_000) { levelsOfSafetyCopy(data)?.first() == -6 }
         next.setLevel(-7)
         val flushBegin = System.nanoTime()
-        assertTrue(next.record.awaitSafetyCopy(5_000))
+        assertTrue(next.controllers.awaitSafetyCopy(5_000))
         val flushMs = (System.nanoTime() - flushBegin) / 1_000_000
         assertEquals(-7, levelsOfSafetyCopy(data)!!.first())
 

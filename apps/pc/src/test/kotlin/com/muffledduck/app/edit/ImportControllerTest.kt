@@ -8,6 +8,7 @@ import com.muffledduck.app.record.RecordController
 import com.muffledduck.app.record.Recording
 import com.muffledduck.app.record.RecordingStore
 import com.muffledduck.app.record.TakePhase
+import com.muffledduck.app.wiring.AppControllers
 import java.io.File
 import java.io.FilterInputStream
 import java.io.FilterOutputStream
@@ -75,7 +76,8 @@ class ImportControllerTest {
 
     private val folder: File get() = rig.folder
     private val copies: File get() = rig.importCopies
-    private lateinit var record: RecordController
+    private lateinit var controllers: AppControllers
+    private val record get() = controllers.record
     private lateinit var importer: ImportController
 
     private val state: ImportState get() = importer.state.value
@@ -85,11 +87,11 @@ class ImportControllerTest {
         val old = File(folder, "$OLD.wav")
         FakeRecorderEngine.writeWav(old, 10_000)
         assertTrue(old.setLastModified(1_700_000_000_000L))
-        record = rig.create(
+        controllers = rig.create(
             engineDispatcher = dispatcher, importDispatcher = io, postToMain = postToMain, log = lines::add,
         )
-        importer = record.importer
-        record.start()
+        importer = controllers.importer
+        controllers.start()
         settle()
     }
 
@@ -100,7 +102,7 @@ class ImportControllerTest {
         }
     }
 
-    /** An importer of its own, with what RecordController does not pass on. */
+    /** An importer of its own, with what AppControllers does not pass on. */
     private fun direct(
         usableBytes: (File) -> Long = File::getUsableSpace,
         createCopy: (File) -> OutputStream = File::outputStream,
@@ -137,7 +139,7 @@ class ImportControllerTest {
     }
 
     /** The recording in the window. */
-    private fun opened(): Recording? = record.tracks.state.value.current?.recording
+    private fun opened(): Recording? = controllers.tracks.state.value.current?.recording
 
     private fun release(number: Int = posted.size) {
         repeat(number) { posted.removeAt(0).invoke() }
@@ -159,7 +161,7 @@ class ImportControllerTest {
         io.runNext()
         assertEquals(ImportState(ImportPhase.Adding, name = PICKED, progress = 1f), state)
         assertEquals("import-1.wav.saving", engine.targets.single().name)
-        assertFalse(record.canEdit())
+        assertFalse(controllers.canEdit())
         scope.runCurrent()
         assertEquals(ImportState(), state)
         assertEquals(listOf(PICKED, OLD), names())
@@ -311,7 +313,7 @@ class ImportControllerTest {
         assertEquals(ImportState(ImportPhase.Importing), state)
         settle()
         assertEquals(ImportProblem.TooLong, state.problem)
-        record.edit(recording(OLD))
+        controllers.edit(recording(OLD))
         assertEquals(ImportState(), state)
     }
 
@@ -331,7 +333,7 @@ class ImportControllerTest {
         assertNull(state.partlyRead)
         settle()
         assertEquals(partly, state.partlyRead)
-        record.edit(recording(PICKED))
+        controllers.edit(recording(PICKED))
         settle()
         assertNull(state.partlyRead)
         assertEquals(recording(PICKED).file, opened()?.file)
@@ -410,7 +412,7 @@ class ImportControllerTest {
             val expected = if (end == ImportStep.Done) listOf("second", OLD) else listOf(OLD)
             assertEquals(expected, names())
             assertEquals(expected.map { "$it.wav" }.sorted(), files())
-            record.tracks.leave()
+            controllers.tracks.leave()
             names().filter { it != OLD }.forEach { record.delete(recording(it)) }
             settle()
         }
@@ -594,7 +596,7 @@ class ImportControllerTest {
             assertEquals(PICKED, opened()?.name)
             assertEquals(emptyList<String>(), copied())
             assertTrue("import: the file cannot be closed: ${failure.javaClass.simpleName}" in lines)
-            record.tracks.leave()
+            controllers.tracks.leave()
             record.delete(recording(PICKED))
             settle()
         }
@@ -691,11 +693,11 @@ class ImportControllerTest {
     @Test
     fun editIsRefusedDuringAnImport() {
         importer.start(FakePickedSound())
-        assertFalse(record.canEdit())
-        record.edit(recording(OLD))
+        assertFalse(controllers.canEdit())
+        controllers.edit(recording(OLD))
         assertNull(opened())
         settle()
-        assertTrue(record.canEdit())
+        assertTrue(controllers.canEdit())
     }
 
     @Test
@@ -703,7 +705,7 @@ class ImportControllerTest {
         importer.start(FakePickedSound())
         record.setTabVisible(true)
         record.setTabVisible(false)
-        record.setForeground(false)
+        controllers.setForeground(false)
         settle()
         scope.advanceTimeBy(1000)
         assertEquals(listOf(PICKED, OLD), names())
@@ -721,7 +723,7 @@ class ImportControllerTest {
         for ((sound, name) in cases) {
             import(sound)
             assertEquals(name, opened()?.name)
-            record.tracks.leave()
+            controllers.tracks.leave()
         }
         assertTrue("import: name not known: SecurityException" in lines)
     }
@@ -730,7 +732,7 @@ class ImportControllerTest {
     fun theCopiesLeftByAnEarlierRunAreDeletedAtTheStart() {
         copies.mkdirs()
         File(copies, "import-1").writeText("left")
-        record.start()
+        controllers.start()
         settle()
         assertEquals(emptyList<String>(), copied())
     }

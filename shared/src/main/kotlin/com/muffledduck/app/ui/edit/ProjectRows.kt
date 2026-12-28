@@ -98,8 +98,8 @@ internal fun ProjectRow(
 ) {
     val record = context.record
     val take by record.state.collectAsState()
-    val importing by record.importer.state.collectAsState()
-    val projects by record.projects.state.collectAsState()
+    val importing by context.importer.state.collectAsState()
+    val projects by context.projects.state.collectAsState()
     val idle = take.phase == TakePhase.Idle && importing.phase == ImportPhase.Idle
     val tracks = entry.tracks
     // A damaged or newer project has no count: its texts are read as they are.
@@ -113,8 +113,8 @@ internal fun ProjectRow(
             Modifier.weight(1f)
                 .testTag("project_${entry.name}")
                 .clickable(enabled = idle && !projects.changing) {
-                    record.importer.clearMessage()
-                    record.tracks.openProject(entry.name)
+                    context.importer.clearMessage()
+                    context.tracks.openProject(entry.name)
                 }
                 .semantics { if (label != null) contentDescription = label }
                 .heightIn(min = 48.dp),
@@ -153,14 +153,14 @@ internal fun ProjectRow(
 /** Rename, Remove unused sounds, Show in folder (PC) and Delete. An item that cannot be used has its reason above. */
 @Composable
 private fun ProjectMenu(context: ToolContext, entry: ProjectEntry, enabled: Boolean, ask: (ProjectAsking, String) -> Unit) {
-    val controller = context.record.projects
+    val controller = context.projects
     var open by remember { mutableStateOf(false) }
     Box {
         MenuButton(entry.name, enabled, "project_menu_${entry.name}") { open = true }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             // Read here, so that the items follow a take or an import that starts while the menu is open.
             val take by context.record.state.collectAsState()
-            val importing by context.record.importer.state.collectAsState()
+            val importing by context.importer.state.collectAsState()
             val projects by controller.state.collectAsState()
             val now = take.phase == TakePhase.Idle && importing.phase == ImportPhase.Idle && !projects.changing
             // Its value follows `projects`, read above.

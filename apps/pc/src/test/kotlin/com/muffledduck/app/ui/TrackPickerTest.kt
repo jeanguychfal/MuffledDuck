@@ -106,7 +106,7 @@ class TrackPickerTest {
     fun anImportShowsItsProgressAndCancelStopsIt() = onThePicker { ui ->
         with(ui) {
             importThread.held = true
-            record.importer.start(FakePickedSound("song.mp3"))
+            controllers.importer.start(FakePickedSound("song.mp3"))
             waitForIdle()
             gone("picker_browse")
             onNodeWithTag("import_progress").assertIsDisplayed()
@@ -126,7 +126,7 @@ class TrackPickerTest {
             click("pick_drums")
             enabled("picker_add")
             importThread.held = true
-            record.importer.start(FakePickedSound("song.mp3"))
+            controllers.importer.start(FakePickedSound("song.mp3"))
             waitForIdle()
             onNodeWithTag("picker_add").assertIsNotEnabled()
             click("import_cancel")
@@ -140,10 +140,10 @@ class TrackPickerTest {
     fun cancelOfThePickerStopsTheImportToo() = onThePicker { ui ->
         with(ui) {
             importThread.held = true
-            record.importer.start(FakePickedSound("song.mp3"))
+            controllers.importer.start(FakePickedSound("song.mp3"))
             waitForIdle()
             click("picker_cancel")
-            assertEquals(ImportPhase.Idle, record.importer.state.value.phase)
+            assertEquals(ImportPhase.Idle, controllers.importer.state.value.phase)
             importThread.release()
             waitForIdle()
             assertEquals(names.size, record.recordings.value!!.size)
@@ -153,7 +153,7 @@ class TrackPickerTest {
     @Test
     fun whatIsImportedIsFirstAndTicked() = onThePicker { ui ->
         with(ui) {
-            record.importer.start(FakePickedSound("song.mp3"))
+            controllers.importer.start(FakePickedSound("song.mp3"))
             waitForIdle()
             // What the app will do at the end of an import (task 14).
             tracks.imported(recording("song"))
@@ -172,7 +172,7 @@ class TrackPickerTest {
         with(ui) {
             app.importing.durationMs = 41_000
             app.importing.partlyRead = PartlyRead(1_968_000, 2_040_000, 48_000)
-            record.importer.start(FakePickedSound("song.mp3"))
+            controllers.importer.start(FakePickedSound("song.mp3"))
             waitForIdle()
             onNodeWithTag("import_error").assertIsDisplayed()
             text("picker_add", "Add 0")
@@ -237,7 +237,7 @@ class TrackPickerTest {
     fun withoutRecordingsItSaysSo() = onThePicker(names = listOf("guitar_E2")) { ui ->
         with(ui) {
             record.recordings.value!!.single().file.delete()
-            record.start()
+            controllers.start()
             waitForIdle()
             onNodeWithText("No recordings yet.").assertIsDisplayed()
         }
@@ -355,7 +355,7 @@ class TrackPickerProjectTest {
     fun whatIsImportedIsSeenUnderTheRecordings() = onAProject { ui ->
         with(ui) {
             click("tracks_add")
-            record.importer.start(FakePickedSound("song.mp3"))
+            controllers.importer.start(FakePickedSound("song.mp3"))
             waitForIdle()
             tracks.imported(recording("song"))
             waitForIdle()

@@ -31,7 +31,7 @@ class ScreensTest {
     private val app = TestApp(Settings(instrument = Instrument.TenorSax, theme = ThemeMode.Dark))
 
     private fun context(texts: PlatformTexts = PlatformTexts()) =
-        ToolContext(app.audio, app.store, app.record, AppPlatform(version = "1.2.3", texts = texts))
+        ToolContext(app.audio, app.store, app.controllers, AppPlatform(version = "1.2.3", texts = texts))
 
     private fun DesktopComposeUiTest.show(context: ToolContext, width: Int, height: Int, onRetry: (() -> Unit)? = null) {
         setContent {
@@ -68,7 +68,7 @@ class ScreensTest {
     private fun eachTabAt(width: Int, height: Int, layout: ToolLayout) = runDesktopComposeUiTest(width, height) {
         val landscape = layout == ToolLayout.Landscape
         FakeRecorderEngine.writeWav(File(app.folder, "guitar_E2.wav"), 3000)
-        app.record.start()
+        app.controllers.start()
         show(context(), width, height)
         displayed(if (landscape) "layout_landscape" else "layout_portrait")
         val size = "${width}x$height"
@@ -123,7 +123,7 @@ class ScreensTest {
             readingsHelp = Phrase("its own readings help"),
         )
         FakeRecorderEngine.writeWav(File(app.folder, "take.wav"), 3000)
-        app.record.start()
+        app.controllers.start()
         show(context(texts), 1000, 640)
         open("record")
         app.recorder.peak = 1f

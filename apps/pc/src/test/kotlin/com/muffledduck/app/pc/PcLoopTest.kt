@@ -2,13 +2,13 @@ package com.muffledduck.app.pc
 
 import androidx.compose.runtime.MonotonicFrameClock
 import com.muffledduck.app.audio.AudioNeed
-import com.muffledduck.app.createRecordController
 import com.muffledduck.app.fakes.FakeRecordingSharer
 import com.muffledduck.app.fakes.FakePickedSound
 import com.muffledduck.app.fakes.FakeRecorderEngine
 import com.muffledduck.app.record.RecordNotice
 import com.muffledduck.app.record.TakePhase
 import com.muffledduck.app.ui.TestApp
+import com.muffledduck.app.wiring.AppControllers
 import java.io.File
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
@@ -48,7 +48,7 @@ class PcLoopTest {
         app.audio.setNeeds(setOf(AudioNeed.InputLevel))
         val dispatcher = StandardTestDispatcher(scope.testScheduler)
         return PcLoop(
-            app.audio, app.record, scope.backgroundScope, frames, { slept }, { drains++ }, dispatcher,
+            app.audio, app.controllers, scope.backgroundScope, frames, { slept }, { drains++ }, dispatcher,
             keepAwake = awake::add,
         ).apply { start() }
     }
@@ -124,7 +124,7 @@ class PcLoopTest {
         start()
         scope.runCurrent()
         app.importing.onStep = { scope.runCurrent() }
-        app.record.importer.start(FakePickedSound())
+        app.controllers.importer.start(FakePickedSound())
         scope.runCurrent()
         assertEquals(listOf(false, true, false), awake)
     }
@@ -133,7 +133,7 @@ class PcLoopTest {
     fun theComputerIsKeptAwakeFromPlayingTheTracksUntilItIsPausedOrEnds() {
         FakeRecorderEngine.writeWav(File(app.folder, "old.wav"), 3000)
         start()
-        val tracks = app.record.tracks
+        val tracks = app.controllers.tracks
         tracks.open(app.record.recordings.value!!.first { it.name == "old" })
         scope.runCurrent()
         // A sound at another level is written before it is heard; one as recorded is heard from its own file.
@@ -164,30 +164,31 @@ class PcLoopTest {
     @Test
     fun theComputerIsKeptAwakeDuringASave() {
         val disk = StandardTestDispatcher(scope.testScheduler)
-        val record = createRecordController(
+        val controllers = AppControllers(
             app.audio, app.recorder, app.folder, app.calls, app.player, FakeRecordingSharer(), scope.backgroundScope,
             engineDispatcher = disk, postToMain = { it() }, previewFile = app.preview, trackEngine = app.tracking,
             projectsFolder = app.projects, safetyFile = app.safety,
         )
+        val record = controllers.record
         FakeRecorderEngine.writeWav(File(app.folder, "old.wav"), 3000)
-        PcLoop(app.audio, record, scope.backgroundScope, frames, { slept }, {}, disk, keepAwake = awake::add).start()
+        PcLoop(app.audio, controllers, scope.backgroundScope, frames, { slept }, {}, disk, keepAwake = awake::add).start()
         scope.runCurrent()
-        record.tracks.open(record.recordings.value!!.single())
+        controllers.tracks.open(record.recordings.value!!.single())
         scope.runCurrent()
-        record.tracks.save()
+        controllers.tracks.save()
         scope.runCurrent()
-        record.tracks.saveNamed("Jam")
-        assertTrue(record.tracks.state.value.saving)
+        controllers.tracks.saveNamed("Jam")
+        assertTrue(controllers.tracks.state.value.saving)
         scope.runCurrent()
         assertEquals("on during the save, off after it", listOf(false, true, false), awake)
-        assertEquals("Jam", record.tracks.state.value.savedAs)
+        assertEquals("Jam", controllers.tracks.state.value.savedAs)
     }
 
     @Test
     fun theComputerIsKeptAwakeWhileTheNotesAreSearched() {
         FakeRecorderEngine.writeWav(File(app.folder, "old.wav"), 10_000)
         start()
-        val tracks = app.record.tracks
+        val tracks = app.controllers.tracks
         tracks.open(app.record.recordings.value!!.first { it.name == "old" })
         scope.runCurrent()
         var whileSearched = emptyList<Boolean>()

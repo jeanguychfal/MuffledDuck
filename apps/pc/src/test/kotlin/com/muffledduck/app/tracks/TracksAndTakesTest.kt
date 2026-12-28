@@ -4,7 +4,6 @@ import com.muffledduck.app.audio.AudioNeed
 import com.muffledduck.app.model.EditKind
 import com.muffledduck.app.model.FrameRange
 import com.muffledduck.app.model.TICKS_PER_SECOND
-import com.muffledduck.app.record.RecordController
 import com.muffledduck.app.record.Recording
 import com.muffledduck.app.record.TakePhase
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -213,7 +212,7 @@ class TracksAndTakesTest private constructor(private val window: TestWindow) : T
         recorder.startSucceeds = true
         record.record()
         hear()
-        record.setForeground(false)
+        controllers.setForeground(false)
         run()
         assertFalse(state.blocked)
     }
@@ -222,14 +221,14 @@ class TracksAndTakesTest private constructor(private val window: TestWindow) : T
     fun leavingTheAppPausesAndAnExportGoesOn() {
         openWithAnEdit()
         play()
-        record.setForeground(false)
+        controllers.setForeground(false)
         assertFalse(state.playing)
         assertFalse(player.playing)
-        record.setForeground(true)
+        controllers.setForeground(true)
         run()
         assertFalse("never by itself", state.playing)
         tracks.export("Mix", false)
-        record.setForeground(false)
+        controllers.setForeground(false)
         run()
         assertEquals("Mix", state.exportedAs)
     }
@@ -250,12 +249,12 @@ class TracksAndTakesTest private constructor(private val window: TestWindow) : T
         assertEquals(sax.file, player.file)
     }
 
-    // RecordController.edit and canEdit, the doors of the Record tab into the window.
+    // AppControllers.edit and canEdit, the doors of the Record tab into the window.
 
     @Test
     fun editOpensARecordingInTheWindow() {
-        assertTrue(record.canEdit())
-        record.edit(guitar)
+        assertTrue(controllers.canEdit())
+        controllers.edit(guitar)
         run()
         assertEquals(listOf(GUITAR), state.tracks.map { it.recording.name })
     }
@@ -263,32 +262,32 @@ class TracksAndTakesTest private constructor(private val window: TestWindow) : T
     @Test
     fun nothingCanBeEditedFromTheTapOnRecordUntilTheTakeIsSaved() {
         record.record()
-        assertFalse(record.canEdit())
-        record.edit(guitar)
+        assertFalse(controllers.canEdit())
+        controllers.edit(guitar)
         run()
         assertTrue(state.tracks.isEmpty())
         hear()
-        assertFalse(record.canEdit())
+        assertFalse(controllers.canEdit())
         stopTake()
-        assertTrue(record.canEdit())
+        assertTrue(controllers.canEdit())
     }
 
     @Test
     fun nothingCanBeEditedWhileASoundIsOpenedAnEditWorkedOutOrTheTracksExported() {
         tracks.open(guitar)
-        assertFalse("opening", record.canEdit())
+        assertFalse("opening", controllers.canEdit())
         run()
-        assertTrue(record.canEdit())
+        assertTrue(controllers.canEdit())
         tracks.select(FrameRange(48_000, 3 * 48_000))
         tracks.apply(EditKind.FadeIn)
-        assertFalse("an edit", record.canEdit())
+        assertFalse("an edit", controllers.canEdit())
         run()
         tracks.export("Mix", false)
-        assertFalse("an export", record.canEdit())
-        record.edit(sax)
+        assertFalse("an export", controllers.canEdit())
+        controllers.edit(sax)
         assertNull(state.question)
         run()
-        assertTrue(record.canEdit())
+        assertTrue(controllers.canEdit())
         assertEquals(1, state.tracks.size)
     }
 
@@ -297,11 +296,11 @@ class TracksAndTakesTest private constructor(private val window: TestWindow) : T
         tracks.open(guitar)
         run()
         tracks.openAutotune(440f)
-        assertFalse(record.canEdit())
-        record.edit(sax)
+        assertFalse(controllers.canEdit())
+        controllers.edit(sax)
         assertNull(state.question)
         run()
-        assertTrue(record.canEdit())
+        assertTrue(controllers.canEdit())
     }
 
     @Test

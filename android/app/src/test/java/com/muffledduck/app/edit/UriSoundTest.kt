@@ -132,11 +132,11 @@ class UriSoundTest {
     @Test
     fun theImportCopiesItAndNamesTheRecordingAfterIt() {
         val app = TestApp()
-        app.record.start()
+        app.controllers.start()
 
-        app.record.importer.start(sound())
+        app.controllers.importer.start(sound())
 
-        assertEquals(ImportState(), app.record.importer.state.value)
+        assertEquals(ImportState(), app.controllers.importer.state.value)
         assertEquals("sax solo", app.record.recordings.value!!.single().name)
         assertEquals(listOf("a sound"), app.importing.sources)
         assertTrue(app.importCopies.list().orEmpty().isEmpty())
@@ -147,7 +147,7 @@ class UriSoundTest {
     @Test
     fun anErrorOfAnyClassEndsInTheMessageAndAnotherImportWorks() {
         val app = TestApp()
-        app.record.start()
+        app.controllers.start()
         val failures = listOf<() -> Unit>(
             { provider.openFailure = SecurityException("no right to sax solo") },
             { provider.openFailure = FileNotFoundException("sax solo is gone") },
@@ -160,16 +160,16 @@ class UriSoundTest {
             provider.givesNoFile = false
             fail()
 
-            app.record.importer.start(sound())
+            app.controllers.importer.start(sound())
 
-            assertEquals(ImportState(problem = ImportProblem.NotASound), app.record.importer.state.value)
+            assertEquals(ImportState(problem = ImportProblem.NotASound), app.controllers.importer.state.value)
             assertTrue(app.record.recordings.value!!.isEmpty())
         }
         provider.givesNoFile = false
         // A name that cannot be asked for is no reason to refuse the sound.
         provider.queryFailure = AssertionError("sax solo")
 
-        app.record.importer.start(sound())
+        app.controllers.importer.start(sound())
 
         assertEquals("Imported sound", app.record.recordings.value!!.single().name)
     }

@@ -35,7 +35,7 @@ data class ImportState(
 )
 
 /**
- * The import of one chosen sound at a time into the recordings (ADR 0010). Created by RecordController, once for the
+ * The import of one chosen sound at a time into the recordings (ADR 0010). Created by AppControllers, once for the
  * app.
  *
  * Called on the main thread. The file is read and decoded on [importDispatcher], which gives each import a thread of

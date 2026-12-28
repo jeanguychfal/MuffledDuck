@@ -42,7 +42,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.muffledduck.app.projects.Place
 import com.muffledduck.app.record.PlaybackState
-import com.muffledduck.app.record.RecordController
 import com.muffledduck.app.record.Recording
 import com.muffledduck.app.record.TakePhase
 import com.muffledduck.app.ui.Phrase
@@ -50,6 +49,7 @@ import com.muffledduck.app.ui.Phrases
 import com.muffledduck.app.ui.PlatformTexts
 import com.muffledduck.app.ui.phrase
 import com.muffledduck.app.ui.tuner.dimColor
+import com.muffledduck.app.wiring.AppControllers
 
 private const val BYTES_PER_MB = 1_000_000f
 private const val DIMMED_ALPHA = 0.38f
@@ -63,12 +63,13 @@ private enum class Asking { Rename, Delete }
  */
 @Composable
 fun RecordingList(
-    record: RecordController,
+    controllers: AppControllers,
     texts: PlatformTexts,
     oneLine: Boolean,
     onEdit: (Recording) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val record = controllers.record
     val state by record.state.collectAsState()
     val recordings by record.recordings.collectAsState()
     val playback by record.playback.state.collectAsState()
@@ -96,7 +97,7 @@ fun RecordingList(
                     recording,
                     open = playback.takeIf { it.recording?.file == recording.file },
                     enabled = idle,
-                    record = record,
+                    controllers = controllers,
                     oneLine = oneLine,
                     share = texts.share,
                     onPlay = { record.playback.play(recording) },
@@ -179,7 +180,7 @@ private fun RecordingRow(
     recording: Recording,
     open: PlaybackState?,
     enabled: Boolean,
-    record: RecordController,
+    controllers: AppControllers,
     oneLine: Boolean,
     share: Phrase,
     onPlay: () -> Unit,
@@ -233,7 +234,7 @@ private fun RecordingRow(
                 },
                 onPause = onPause,
             )
-            RowMenu(record, recording, enabled, share, onEdit, onRename, onShare, onDelete)
+            RowMenu(controllers, recording, enabled, share, onEdit, onRename, onShare, onDelete)
         }
         if (open != null) {
             if (open.failed) {
@@ -278,7 +279,7 @@ internal fun PlayButton(name: String, playing: Boolean, enabled: Boolean, onPlay
  */
 @Composable
 private fun RowMenu(
-    record: RecordController,
+    controllers: AppControllers,
     recording: Recording,
     enabled: Boolean,
     share: Phrase,
@@ -293,17 +294,17 @@ private fun RowMenu(
         MenuButton(name, enabled, "menu_$name") { open = true }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             // Read here, so that the items follow an import or a save that starts or ends while the menu is open.
-            val take by record.state.collectAsState()
-            val importing by record.importer.state.collectAsState()
-            val window by record.tracks.state.collectAsState()
-            val used by record.tracks.used.collectAsState()
-            val projects by record.projects.state.collectAsState()
+            val take by controllers.record.state.collectAsState()
+            val importing by controllers.importer.state.collectAsState()
+            val window by controllers.tracks.state.collectAsState()
+            val used by controllers.tracks.used.collectAsState()
+            val projects by controllers.projects.state.collectAsState()
             val needed = projects.waiting?.document?.sounds.orEmpty()
                 .any { it.place == Place.Recordings && it.file == recording.file.name }
             val canEdit = remember(
                 take.phase, importing.phase, window.exporting, window.saving, window.opening, window.busy, window.finding,
             ) {
-                record.canEdit()
+                controllers.canEdit()
             }
             val free = recording.file !in used
             DropdownMenuItem(

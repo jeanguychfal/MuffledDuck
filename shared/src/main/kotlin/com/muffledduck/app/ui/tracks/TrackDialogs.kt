@@ -268,7 +268,7 @@ private fun <T : Any> Typed(
  */
 @Composable
 internal fun ExportDialog(context: ToolContext, state: TracksState, onDismiss: () -> Unit) {
-    val tracks = context.record.tracks
+    val tracks = context.tracks
     val recordings by context.record.recordings.collectAsState()
     val run = runOf(tracks)
     var only by rememberSaveable(key = "tracks_export_only_$run") { mutableStateOf(false) }

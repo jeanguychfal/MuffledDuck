@@ -3,8 +3,8 @@ package com.muffledduck.app.pc
 import androidx.compose.runtime.MonotonicFrameClock
 import com.muffledduck.app.audio.AudioController
 import com.muffledduck.app.edit.ImportPhase
-import com.muffledduck.app.record.RecordController
 import com.muffledduck.app.record.TakePhase
+import com.muffledduck.app.wiring.AppControllers
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -27,7 +27,7 @@ private const val SLEEP_MS = 500L
  */
 class PcLoop(
     private val audio: AudioController,
-    private val record: RecordController,
+    private val controllers: AppControllers,
     private val scope: CoroutineScope,
     private val frames: MonotonicFrameClock,
     private val sleptMs: () -> Long,
@@ -37,11 +37,11 @@ class PcLoop(
 ) {
     /** Main thread, once: recovers the interrupted takes, opens the microphone and starts the loop. */
     fun start() {
-        record.start()
+        controllers.start()
         audio.setForeground(true)
         scope.launch {
             combine(
-                record.state, record.playback.state, record.importer.state, record.tracks.state,
+                controllers.record.state, controllers.record.playback.state, controllers.importer.state, controllers.tracks.state,
             ) { take, playback, import, tracks ->
                 take.phase != TakePhase.Idle || playback.playing || tracks.playing || tracks.saving ||
                     tracks.finding != null || import.phase != ImportPhase.Idle
@@ -54,10 +54,10 @@ class PcLoop(
                 frames.withFrameNanos { now ->
                     val sleptNow = sleptMs()
                     if (sleptNow - slept > SLEEP_MS) {
-                        scope.launch { record.interrupt() }
+                        scope.launch { controllers.record.interrupt() }
                     }
                     slept = sleptNow
-                    record.pollOnce(now)
+                    controllers.record.pollOnce(now)
                     val last = checkedAtNanos
                     if (last == null) {
                         checkedAtNanos = now

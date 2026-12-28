@@ -112,8 +112,8 @@ internal fun EditHome(context: ToolContext, landscape: Boolean) {
     }
     ProjectDialogs(context, asking, askingAbout) { asking = null }
     // Unsaved work waits, or a project is damaged: asked here while there is no window.
-    val window by context.record.tracks.state.collectAsState()
-    Questions(context.record.tracks, window)
+    val window by context.tracks.state.collectAsState()
+    Questions(context.tracks, window)
 }
 
 /**
@@ -123,8 +123,8 @@ internal fun EditHome(context: ToolContext, landscape: Boolean) {
 @Composable
 private fun ImportArea(context: ToolContext, modifier: Modifier) {
     val take by context.record.state.collectAsState()
-    val importing by context.record.importer.state.collectAsState()
-    val window by context.record.tracks.state.collectAsState()
+    val importing by context.importer.state.collectAsState()
+    val window by context.tracks.state.collectAsState()
     val idle = take.phase == TakePhase.Idle
     val pick = LocalPickSound.current
     val style = MaterialTheme.typography.bodyMedium
@@ -141,7 +141,7 @@ private fun ImportArea(context: ToolContext, modifier: Modifier) {
                 textAlign = TextAlign.Center,
             )
         } else {
-            Importing(importing, context.record.importer::cancel)
+            Importing(importing, context.importer::cancel)
         }
         val error = importError(importing)
         if (error != null) {
@@ -255,9 +255,9 @@ private fun problemText(problem: TracksProblem): String = when (problem) {
 @Composable
 private fun Lists(context: ToolContext, oneLine: Boolean, ask: (ProjectAsking, String?) -> Unit, modifier: Modifier) {
     val take by context.record.state.collectAsState()
-    val importing by context.record.importer.state.collectAsState()
+    val importing by context.importer.state.collectAsState()
     val recordings by context.record.recordings.collectAsState()
-    val projects by context.record.projects.state.collectAsState()
+    val projects by context.projects.state.collectAsState()
     val enabled = take.phase == TakePhase.Idle && importing.phase == ImportPhase.Idle
     val listState = rememberLazyListState()
     val all = projects.projects.orEmpty()
@@ -286,8 +286,8 @@ private fun Lists(context: ToolContext, oneLine: Boolean, ask: (ProjectAsking, S
                             waiting,
                             enabled,
                             onContinue = {
-                                context.record.importer.clearMessage()
-                                context.record.tracks.continueWork()
+                                context.importer.clearMessage()
+                                context.tracks.continueWork()
                             },
                             onDiscard = { ask(ProjectAsking.Discard, null) },
                         )
@@ -329,7 +329,7 @@ private fun Lists(context: ToolContext, oneLine: Boolean, ask: (ProjectAsking, S
                     phrase(Phrases.editRowWithLength, recording.name, duration)
                 }
                 RecordingChoice(recording, label, "edit_row_${recording.name}", enabled, oneLine) {
-                    context.record.edit(recording)
+                    context.controllers.edit(recording)
                 }
             }
             // With projects, at the end of the list: kept in sight, they would leave a low screen no list.
@@ -362,7 +362,7 @@ private fun Notes(context: ToolContext, folder: File?) {
     Text(phrase(Phrases.editListKept), Modifier.padding(top = 4.dp).testTag("edit_footer"), dimColor(), style = style)
     if (folder != null) {
         // Only the PC has a folder that the user can reach.
-        val text = if (context.record.projects.showFolder == null) {
+        val text = if (context.projects.showFolder == null) {
             phrase(Phrases.projectsUninstall)
         } else {
             phrase(Phrases.projectsFolder, folder.path)

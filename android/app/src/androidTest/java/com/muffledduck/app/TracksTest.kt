@@ -135,8 +135,9 @@ class TracksTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val app: MuffledDuckApplication = ApplicationProvider.getApplicationContext()
     private val audio get() = app.toolContext.audio
+    private val controllers get() = app.toolContext.controllers
     private val record get() = app.toolContext.record
-    private val tracks get() = record.tracks
+    private val tracks get() = controllers.tracks
     private val device: UiDevice = UiDevice.getInstance(instrumentation)
     private val folder = File(app.filesDir, "recordings")
 
@@ -600,7 +601,7 @@ class TracksTest {
             focused
         }
         // The list is read again, with the files of the test, as at the start of the app.
-        onMain { record.start() }
+        onMain { controllers.start() }
         waitUntil("the files in the list") {
             val names = record.recordings.value.orEmpty().map { it.file.name }
             (files() - filesBefore).all { it in names }
@@ -737,7 +738,7 @@ class TracksTest {
         recording("two minutes", frames, 0)
         openRecordTab().use {
             // The list is read again, as at the start of the app.
-            onMain { record.start() }
+            onMain { controllers.start() }
             waitUntil("the file in the list") { record.recordings.value.orEmpty().any { it.name == "two minutes" } }
             openWindow(record.recordings.value!!.first { it.name == "two minutes" })
             onMain { tracks.select(FrameRange(0, frames.toLong())) }

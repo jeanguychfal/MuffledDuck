@@ -146,33 +146,34 @@ class AppShellTest {
         val app = TestApp()
         // The audio-control thread, held: the save waits there for as long as the test wants.
         val disk = TestCoroutineScheduler()
-        val record = app.rig.create(engineDispatcher = StandardTestDispatcher(disk), withProjects = true)
+        val controllers = app.rig.create(engineDispatcher = StandardTestDispatcher(disk), withProjects = true)
+        val record = controllers.record
         FakeRecorderEngine.writeWav(File(app.folder, "old.wav"), 3000)
-        record.start()
+        controllers.start()
         disk.runCurrent()
-        record.tracks.open(record.recordings.value!!.single())
+        controllers.tracks.open(record.recordings.value!!.single())
         disk.runCurrent()
         var keptOn = false
         compose.setContent {
             MuffledDuckApp(
-                ToolContext(app.audio, app.store, record), onRequestMicPermission = {}, initialToolId = "edit",
+                ToolContext(app.audio, app.store, controllers), onRequestMicPermission = {}, initialToolId = "edit",
                 onKeepScreenOn = { keptOn = it },
             )
         }
         compose.waitForIdle()
         assertFalse(keptOn)
         compose.runOnUiThread {
-            record.tracks.save()
+            controllers.tracks.save()
             disk.runCurrent()
-            record.tracks.saveNamed("Jam")
+            controllers.tracks.saveNamed("Jam")
         }
         compose.waitForIdle()
-        assertTrue(record.tracks.state.value.saving)
+        assertTrue(controllers.tracks.state.value.saving)
         assertTrue("the screen can lock during the save", keptOn)
 
         compose.runOnUiThread { disk.runCurrent() }
         compose.waitForIdle()
-        assertEquals("Jam", record.tracks.state.value.savedAs)
+        assertEquals("Jam", controllers.tracks.state.value.savedAs)
         assertFalse(keptOn)
     }
 

@@ -11,7 +11,6 @@ import com.muffledduck.app.NativeAudioEngine
 import com.muffledduck.app.audio.AudioController
 import com.muffledduck.app.audio.InputSource
 import com.muffledduck.app.audio.NativeTunerEngine
-import com.muffledduck.app.createRecordController
 import com.muffledduck.app.edit.ImportState
 import com.muffledduck.app.edit.NativeImportEngine
 import com.muffledduck.app.model.Autotune
@@ -21,7 +20,6 @@ import com.muffledduck.app.model.FrameRange
 import com.muffledduck.app.model.NoteFix
 import com.muffledduck.app.model.TICKS_PER_SECOND
 import com.muffledduck.app.record.CallMonitor
-import com.muffledduck.app.record.RecordController
 import com.muffledduck.app.record.Recording
 import com.muffledduck.app.record.RecordingSharer
 import com.muffledduck.app.record.TakePhase
@@ -40,6 +38,7 @@ import com.muffledduck.app.tracks.beatsPerMinute
 import com.muffledduck.app.ui.tracks.TIME_MARGIN
 import com.muffledduck.app.ui.tracks.beatsOf
 import com.muffledduck.app.ui.waitFor
+import com.muffledduck.app.wiring.AppControllers
 import java.io.File
 import java.io.RandomAccessFile
 import java.nio.ByteBuffer
@@ -153,7 +152,8 @@ internal object EndedDuringExport {
         val data = File(args[1])
         val recordings = File(args[2])
         val app = PcApp(PcOptions(), PcDirectories(data, recordings), LogFile(data))
-        val record = app.context.record
+        val controllers = app.context.controllers
+        val record = controllers.record
         fun waitFor(condition: () -> Boolean) {
             var met = false
             while (!met) {
@@ -161,56 +161,56 @@ internal object EndedDuringExport {
                 Thread.sleep(5)
             }
         }
-        SwingUtilities.invokeAndWait { record.start() }
+        SwingUtilities.invokeAndWait { controllers.start() }
         waitFor { record.recordings.value != null }
-        SwingUtilities.invokeAndWait { record.edit(record.recordings.value!!.single()) }
-        waitFor { record.tracks.state.value.tracks.size == 1 }
+        SwingUtilities.invokeAndWait { controllers.edit(record.recordings.value!!.single()) }
+        waitFor { controllers.tracks.state.value.tracks.size == 1 }
         println(if (args[0] == "search") "searching" else "exporting")
         System.out.flush()
         if (args[0] == "repeat, kill") {
             // A part repeated and exported, then the app killed once the safety copy is on the disk.
             SwingUtilities.invokeAndWait {
-                record.tracks.select(REPEATED)
-                record.tracks.openRepeat()
-                record.tracks.setCopies(3)
-                record.tracks.closeTool()
-                record.tracks.export("Mix", only = false)
+                controllers.tracks.select(REPEATED)
+                controllers.tracks.openRepeat()
+                controllers.tracks.setCopies(3)
+                controllers.tracks.closeTool()
+                controllers.tracks.export("Mix", only = false)
             }
-            waitFor { record.tracks.state.value.exportedAs == "Mix" }
+            waitFor { controllers.tracks.state.value.exportedAs == "Mix" }
             // Once exported, nothing would be lost: a change after it is work that only the safety copy has.
-            SwingUtilities.invokeAndWait { record.tracks.setLevel(record.tracks.state.value.currentId!!, -3) }
-            check(record.awaitSafetyCopy(5_000))
+            SwingUtilities.invokeAndWait { controllers.tracks.setLevel(controllers.tracks.state.value.currentId!!, -3) }
+            check(controllers.awaitSafetyCopy(5_000))
             Runtime.getRuntime().halt(KILLED)
         } else if (args[0] == "volume, kill") {
             // The second sound made 9 dB louder and exported, then the app killed as above.
-            SwingUtilities.invokeAndWait { record.tracks.openVolume() }
-            waitFor { record.tracks.state.value.volume?.finding == false }
+            SwingUtilities.invokeAndWait { controllers.tracks.openVolume() }
+            waitFor { controllers.tracks.state.value.volume?.finding == false }
             SwingUtilities.invokeAndWait {
-                record.tracks.tap(ms(SOUNDS[1].first + SOUND_MS / 2))
-                record.tracks.changeVolume(9)
-                record.tracks.closeTool()
-                record.tracks.export("Mix", only = false)
+                controllers.tracks.tap(ms(SOUNDS[1].first + SOUND_MS / 2))
+                controllers.tracks.changeVolume(9)
+                controllers.tracks.closeTool()
+                controllers.tracks.export("Mix", only = false)
             }
-            waitFor { record.tracks.state.value.exportedAs == "Mix" }
-            SwingUtilities.invokeAndWait { record.tracks.setLevel(record.tracks.state.value.currentId!!, -3) }
-            check(record.awaitSafetyCopy(5_000))
+            waitFor { controllers.tracks.state.value.exportedAs == "Mix" }
+            SwingUtilities.invokeAndWait { controllers.tracks.setLevel(controllers.tracks.state.value.currentId!!, -3) }
+            check(controllers.awaitSafetyCopy(5_000))
             Runtime.getRuntime().halt(KILLED)
         } else if (args[0] == "tempo, kill") {
             // At 80 % and exported, then the app killed as above.
             SwingUtilities.invokeAndWait {
-                record.tracks.openTempo()
-                record.tracks.setTempo(8_000)
-                record.tracks.closeTool()
-                record.tracks.export("Mix", only = false)
+                controllers.tracks.openTempo()
+                controllers.tracks.setTempo(8_000)
+                controllers.tracks.closeTool()
+                controllers.tracks.export("Mix", only = false)
             }
-            waitFor { record.tracks.state.value.exportedAs == "Mix" }
-            SwingUtilities.invokeAndWait { record.tracks.setLevel(record.tracks.state.value.currentId!!, -3) }
-            check(record.awaitSafetyCopy(5_000))
+            waitFor { controllers.tracks.state.value.exportedAs == "Mix" }
+            SwingUtilities.invokeAndWait { controllers.tracks.setLevel(controllers.tracks.state.value.currentId!!, -3) }
+            check(controllers.awaitSafetyCopy(5_000))
             Runtime.getRuntime().halt(KILLED)
         } else if (args[0] == "search") {
-            SwingUtilities.invokeLater { record.tracks.openAutotune(440f) }
+            SwingUtilities.invokeLater { controllers.tracks.openAutotune(440f) }
             waitFor {
-                val tracks = record.tracks.state.value
+                val tracks = controllers.tracks.state.value
                 if (tracks.problem != null) {
                     exitProcess(2)
                 }
@@ -224,11 +224,11 @@ internal object EndedDuringExport {
         } else if (args[0] == "close") {
             // In one turn of the main thread: the export is queued before what the closing waits for.
             SwingUtilities.invokeLater {
-                record.tracks.export("Mix", only = false)
+                controllers.tracks.export("Mix", only = false)
                 app.close()
             }
         } else {
-            SwingUtilities.invokeLater { record.tracks.export("Mix", only = false) }
+            SwingUtilities.invokeLater { controllers.tracks.export("Mix", only = false) }
             while (recordings.listFiles().orEmpty().none { it.name.endsWith(".saving") && it.length() > 100_000 }) {
                 Thread.sleep(2)
             }
@@ -312,7 +312,7 @@ class PcTracksTest {
             engine, tone, scope, log = ::log, engineDispatcher = engineThread.asCoroutineDispatcher(),
             postToMain = postToMain,
         )
-        val record: RecordController = createRecordController(
+        val controllers = AppControllers(
             audio, engine, folder, CallMonitor { false }, PcFilePlayer(scope, ::log, clips), RecordingSharer {}, scope,
             engineThread.asCoroutineDispatcher(), postToMain, ::log,
             previewFile = preview, importEngine = NativeImportEngine(), trackEngine = NativeTrackEngine(),
@@ -320,7 +320,8 @@ class PcTracksTest {
             projectsFolder = data?.let { File(folder, "Projects") },
             safetyFile = data?.let { File(it, "unsaved.muffledduck") },
         )
-        val tracks: TracksController = record.tracks
+        val record = controllers.record
+        val tracks: TracksController = controllers.tracks
 
         fun <T> onMain(work: () -> T): T = main.submit(work).get(10, TimeUnit.SECONDS)
 
@@ -328,7 +329,7 @@ class PcTracksTest {
             onMain {
                 audio.setInput(InputSource.TestTone(440f))
                 audio.setForeground(true)
-                record.start()
+                controllers.start()
             }
             waitFor("the list") { record.recordings.value != null }
         }
@@ -357,7 +358,7 @@ class PcTracksTest {
 
         /** As a tap on its row: the window opens on it. */
         fun open(name: String, limitMs: Long = 20_000): TracksState {
-            onMain { record.edit(recording(name)) }
+            onMain { controllers.edit(recording(name)) }
             waitFor("$name opened", limitMs) { tracks.state.value.current?.recording?.name == name }
             return state()
         }
@@ -457,7 +458,7 @@ class PcTracksTest {
 
         override fun close() {
             onMain {
-                record.importer.cancel()
+                controllers.importer.cancel()
                 tracks.pause()
             }
             // Nothing may still be reading an engine when it is destroyed: the poll loop and the work of the
@@ -784,9 +785,9 @@ class PcTracksTest {
             assertEquals(3, app.list().size)
 
             // Without the picker, an import only adds to the recordings.
-            app.onMain { app.record.importer.start(FileSound(chosen)) }
+            app.onMain { app.controllers.importer.start(FileSound(chosen)) }
             app.waitFor("the import") {
-                app.record.importer.state.value == ImportState() && app.record.recordings.value!!.size == 4
+                app.controllers.importer.state.value == ImportState() && app.record.recordings.value!!.size == 4
             }
             assertUnchanged()
 
@@ -807,7 +808,7 @@ class PcTracksTest {
             // With the picker open, what is imported is ticked, and added with the rest.
             app.onMain {
                 app.tracks.openPicker()
-                app.record.importer.start(FileSound(chosen))
+                app.controllers.importer.start(FileSound(chosen))
             }
             app.waitFor("the import is ticked") { app.tracks.state.value.picked?.size == 1 }
             app.onMain { app.tracks.addPicked() }
@@ -963,7 +964,7 @@ class PcTracksTest {
 
         Run(recordings, data).use { app ->
             app.start()
-            app.waitFor("the work that waits") { app.record.projects.state.value.waiting != null }
+            app.waitFor("the work that waits") { app.controllers.projects.state.value.waiting != null }
             app.onMain { app.tracks.continueWork() }
             app.waitFor("the work back") { app.tracks.state.value.tracks.size == 1 }
             val repeat = Edit(EditKind.Repeat, REPEATED, 3, REPEATED.end - REPEATED.first)
@@ -1221,7 +1222,7 @@ class PcTracksTest {
 
         Run(recordings, data).use { app ->
             app.start()
-            app.waitFor("the work that waits") { app.record.projects.state.value.waiting != null }
+            app.waitFor("the work that waits") { app.controllers.projects.state.value.waiting != null }
             app.onMain { app.tracks.continueWork() }
             app.waitFor("the work back") { app.tracks.state.value.tracks.size == 1 }
             val volume = app.state().current!!.edits.single()
@@ -1359,7 +1360,7 @@ class PcTracksTest {
 
         Run(recordings, data).use { app ->
             app.start()
-            app.waitFor("the work that waits") { app.record.projects.state.value.waiting != null }
+            app.waitFor("the work that waits") { app.controllers.projects.state.value.waiting != null }
             app.onMain { app.tracks.continueWork() }
             app.waitFor("the work back") { app.tracks.state.value.tracks.size == 1 }
             assertEquals(8_000, app.state().current!!.tempo)
@@ -1683,11 +1684,12 @@ class PcTracksTest {
         hits(File(recordings, "one.wav"), BEAT, FIRST_BEAT, 9)
         hits(File(recordings, "two.wav"), FASTER_BEAT, OTHER_FIRST_BEAT, 9)
         val app = PcApp(PcOptions(), PcDirectories(data, recordings), LogFile(data))
-        val record = app.context.record
-        val tracks = record.tracks
+        val controllers = app.context.controllers
+        val record = controllers.record
+        val tracks = controllers.tracks
         fun state() = runOnUiThread { tracks.state.value }
         setContent { PcContent(app.context, "edit", onRetryMicrophone = {}) }
-        runOnUiThread { record.start() }
+        runOnUiThread { controllers.start() }
         waitFor("the list") { record.recordings.value?.size == 2 }
         fun recording(name: String) = record.recordings.value!!.single { it.name == name }
         fun alone(): IntArray {
@@ -1703,7 +1705,7 @@ class PcTracksTest {
             return samplesOf(recording(name).file)
         }
 
-        runOnUiThread { record.edit(recording("one")) }
+        runOnUiThread { controllers.edit(recording("one")) }
         waitFor("the first track") { tracks.state.value.let { it.tracks.size == 1 && it.ready } }
         runOnUiThread {
             tracks.openPicker()
@@ -2281,7 +2283,7 @@ class PcTracksTest {
             val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(waitSeconds)
             while (app.files() != listOf("private.wav") && System.nanoTime() < deadline) {
                 Thread.sleep(50)
-                app.onMain { app.record.start() }
+                app.onMain { app.controllers.start() }
             }
 
             assertEquals(listOf("private.wav"), app.files())
@@ -2326,28 +2328,29 @@ class PcTracksTest {
         val recordings = File(data, "recordings").apply { mkdirs() }
         silence(File(recordings, "old.wav"), 2L * RATE)
         val app = PcApp(PcOptions(), PcDirectories(data, recordings), LogFile(data))
-        val record = app.context.record
+        val controllers = app.context.controllers
+        val record = controllers.record
         fun waitFor(what: String, condition: () -> Boolean) {
             val end = System.nanoTime() + 5_000_000_000
             var met = false
             while (!met) {
-                assertTrue("not within 5 s: $what (${record.tracks.state.value})", System.nanoTime() < end)
+                assertTrue("not within 5 s: $what (${controllers.tracks.state.value})", System.nanoTime() < end)
                 Thread.sleep(10)
                 SwingUtilities.invokeAndWait { met = condition() }
             }
         }
 
-        SwingUtilities.invokeAndWait { record.start() }
+        SwingUtilities.invokeAndWait { controllers.start() }
         waitFor("the list") { record.recordings.value != null }
-        SwingUtilities.invokeAndWait { record.edit(record.recordings.value!!.single()) }
-        waitFor("the track") { record.tracks.state.value.tracks.size == 1 }
+        SwingUtilities.invokeAndWait { controllers.edit(record.recordings.value!!.single()) }
+        waitFor("the track") { controllers.tracks.state.value.tracks.size == 1 }
         SwingUtilities.invokeAndWait {
-            record.tracks.select(FrameRange(0, RATE.toLong()))
-            record.tracks.apply(EditKind.Cut)
+            controllers.tracks.select(FrameRange(0, RATE.toLong()))
+            controllers.tracks.apply(EditKind.Cut)
         }
-        waitFor("the cut") { record.tracks.state.value.current?.edits?.size == 1 }
-        SwingUtilities.invokeAndWait { record.tracks.export("cut", only = false) }
-        waitFor("the export") { record.tracks.state.value.exportedAs == "cut" }
+        waitFor("the cut") { controllers.tracks.state.value.current?.edits?.size == 1 }
+        SwingUtilities.invokeAndWait { controllers.tracks.export("cut", only = false) }
+        waitFor("the export") { controllers.tracks.state.value.exportedAs == "cut" }
 
         assertEquals(44 + RATE * 3L, File(recordings, "cut.wav").length())
     }
@@ -2359,25 +2362,26 @@ class PcTracksTest {
         val recordings = File(data, "recordings").apply { mkdirs() }
         melody(File(recordings, "old.wav"), 1)
         val app = PcApp(PcOptions(), PcDirectories(data, recordings), LogFile(data))
-        val record = app.context.record
+        val controllers = app.context.controllers
+        val record = controllers.record
         fun waitFor(what: String, condition: () -> Boolean) {
             val end = System.nanoTime() + 5_000_000_000
             var met = false
             while (!met) {
-                assertTrue("not within 5 s: $what (${record.tracks.state.value})", System.nanoTime() < end)
+                assertTrue("not within 5 s: $what (${controllers.tracks.state.value})", System.nanoTime() < end)
                 Thread.sleep(10)
                 SwingUtilities.invokeAndWait { met = condition() }
             }
         }
 
-        SwingUtilities.invokeAndWait { record.start() }
+        SwingUtilities.invokeAndWait { controllers.start() }
         waitFor("the list") { record.recordings.value != null }
-        SwingUtilities.invokeAndWait { record.edit(record.recordings.value!!.single()) }
-        waitFor("the track") { record.tracks.state.value.tracks.size == 1 }
-        SwingUtilities.invokeAndWait { record.tracks.openAutotune(440f) }
-        waitFor("the autotune") { record.tracks.state.value.current?.autotune != null }
+        SwingUtilities.invokeAndWait { controllers.edit(record.recordings.value!!.single()) }
+        waitFor("the track") { controllers.tracks.state.value.tracks.size == 1 }
+        SwingUtilities.invokeAndWait { controllers.tracks.openAutotune(440f) }
+        waitFor("the autotune") { controllers.tracks.state.value.current?.autotune != null }
 
-        assertEquals(PLAYED.size, record.tracks.state.value.pitchMaps.values.single().notes.size)
+        assertEquals(PLAYED.size, controllers.tracks.state.value.pitchMaps.values.single().notes.size)
     }
 
     /** The note [index] of [melody] with the silence that follows it: it alone is chosen. */

@@ -258,7 +258,7 @@ class RecordBannerTest {
     @Test
     fun theScreenStaysOnWhilePlaying() {
         addRecording("old.wav")
-        app.record.start()
+        app.controllers.start()
         show()
         play()
         assertEquals(listOf(false, true), keepOn)
@@ -284,7 +284,7 @@ class RecordBannerTest {
     @Test
     fun leavingTheRecordTabPausesPlaybackWithoutOpeningTheMicrophone() {
         addRecording("old.wav")
-        app.record.start()
+        app.controllers.start()
         show()
         openTab("level")
         play()
@@ -301,7 +301,7 @@ class RecordBannerTest {
     private val frames = ManualFrames()
 
     private fun foreground() =
-        AppForeground(app.audio, app.record, CoroutineScope(Dispatchers.Unconfined), frames, Dispatchers.Unconfined)
+        AppForeground(app.audio, app.controllers, CoroutineScope(Dispatchers.Unconfined), frames, Dispatchers.Unconfined)
 
     @Test
     fun theAppRecoversTheInterruptedTakesWhenItStarts() {
@@ -350,8 +350,9 @@ class RecordBannerTest {
     fun theRecordingWorksOnTheGivenThread() {
         val engineThread = TestCoroutineScheduler()
         addRecording("old.wav")
-        val record = app.rig.create(engineDispatcher = StandardTestDispatcher(engineThread))
-        record.start()
+        val controllers = app.rig.create(engineDispatcher = StandardTestDispatcher(engineThread))
+        val record = controllers.record
+        controllers.start()
         assertNull(record.recordings.value)
         engineThread.runCurrent()
         record.playback.play(record.recordings.value!!.single())

@@ -70,8 +70,8 @@ private const val SCRIM_ALPHA = 0.6f
 @Composable
 internal fun TrackPicker(context: ToolContext) {
     val close = {
-        context.record.importer.clearMessage()
-        context.record.tracks.closePicker()
+        context.importer.clearMessage()
+        context.tracks.closePicker()
     }
     SystemBack(close)
     BoxWithConstraints(
@@ -91,9 +91,9 @@ internal fun TrackPicker(context: ToolContext) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Choices(context: ToolContext, onCancel: () -> Unit) {
-    val tracks = context.record.tracks
+    val tracks = context.tracks
     val state by tracks.state.collectAsState()
-    val importing by context.record.importer.state.collectAsState()
+    val importing by context.importer.state.collectAsState()
     val recordings by context.record.recordings.collectAsState()
     val pick = LocalPickSound.current
     val picked = state.picked ?: return
@@ -131,7 +131,7 @@ private fun Choices(context: ToolContext, onCancel: () -> Unit) {
                         }
                     }
                     if (!idle) {
-                        Importing(importing, context.record.importer::cancel)
+                        Importing(importing, context.importer::cancel)
                     }
                     val error = importError(importing)
                     if (error != null) {
@@ -186,7 +186,7 @@ private fun Choices(context: ToolContext, onCancel: () -> Unit) {
             }
             Button(
                 onClick = {
-                    context.record.importer.clearMessage()
+                    context.importer.clearMessage()
                     tracks.addPicked()
                 },
                 // An import would go on unseen, and what it says be cleared by the next opening.

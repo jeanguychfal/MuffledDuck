@@ -79,7 +79,7 @@ internal fun PcContent(
     log: (String) -> Unit = {},
 ) {
     // Above the layouts: it is the same one after a resize.
-    val pickSound = remember(context) { soundPicker(chooseSound, context.record.importer::start, log) }
+    val pickSound = remember(context) { soundPicker(chooseSound, context.importer::start, log) }
     BoxWithConstraints {
         val width = maxWidth.value.toInt()
         val height = maxHeight.value.toInt()

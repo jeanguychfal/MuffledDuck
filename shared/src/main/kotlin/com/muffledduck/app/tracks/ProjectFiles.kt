@@ -108,10 +108,10 @@ class ProjectFiles internal constructor(
         }
     }
 
-    /** Main thread. Gets each list read after a save or a tidy. Set by RecordController. */
+    /** Main thread. Gets each list read after a save or a tidy. Set by AppControllers. */
     internal var onList: (List<ProjectEntry>) -> Unit = {}
 
-    /** Main thread. The waiting work is continued or discarded. Set by RecordController. */
+    /** Main thread. The waiting work is continued or discarded. Set by AppControllers. */
     internal var onAnswered: () -> Unit = {}
 
     /**

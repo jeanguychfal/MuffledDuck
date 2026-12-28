@@ -17,10 +17,10 @@ import com.muffledduck.app.projects.TextKind
 import com.muffledduck.app.record.AndroidCallMonitor
 import com.muffledduck.app.record.AndroidFilePlayer
 import com.muffledduck.app.record.AndroidRecordingSharer
-import com.muffledduck.app.record.RecordController
 import com.muffledduck.app.tracks.Answer
 import com.muffledduck.app.tracks.NativeTrackEngine
 import com.muffledduck.app.tracks.TracksState
+import com.muffledduck.app.wiring.AppControllers
 import java.io.File
 import java.io.RandomAccessFile
 import java.nio.ByteBuffer
@@ -53,8 +53,9 @@ private const val RATE = 48_000
 class ProjectsTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val app: MuffledDuckApplication = ApplicationProvider.getApplicationContext()
+    private val controllers get() = app.toolContext.controllers
     private val record get() = app.toolContext.record
-    private val tracks get() = record.tracks
+    private val tracks get() = controllers.tracks
     private val device: UiDevice = UiDevice.getInstance(instrumentation)
     private val folder = File(app.filesDir, "recordings")
     private val projects = File(app.filesDir, "projects")
@@ -79,7 +80,7 @@ class ProjectsTest {
         val begin = System.currentTimeMillis()
         while (!onMainNow(condition)) {
             check(System.currentTimeMillis() - begin < timeoutMs) {
-                "timed out waiting for: $what (window ${tracks.state.value}, projects ${record.projects.state.value}, " +
+                "timed out waiting for: $what (window ${tracks.state.value}, projects ${controllers.projects.state.value}, " +
                     "safety copy ${safety.length()} bytes, in front ${device.currentPackageName})"
             }
             Thread.sleep(5)
@@ -89,7 +90,7 @@ class ProjectsTest {
 
     private fun state(): TracksState = tracks.state.value
 
-    private fun closeTheWindow(controller: RecordController) {
+    private fun closeTheWindow(controller: AppControllers) {
         val window = controller.tracks
         poll("the window at rest") {
             val s = window.state.value
@@ -106,7 +107,7 @@ class ProjectsTest {
 
     @Before
     fun setUp() {
-        closeTheWindow(record)
+        closeTheWindow(controllers)
         poll("no safety copy") { !safety.exists() }
         folder.mkdirs()
         filesBefore = folder.list().orEmpty().toSet()
@@ -115,7 +116,7 @@ class ProjectsTest {
     @After
     fun tearDown() {
         others.forEach { it.close() }
-        closeTheWindow(record)
+        closeTheWindow(controllers)
         poll("no safety copy") { !safety.exists() }
         projects.deleteRecursively()
         folder.listFiles().orEmpty().filter { it.name !in filesBefore }.forEach { it.delete() }
@@ -123,11 +124,11 @@ class ProjectsTest {
     }
 
     private fun readTheListsAgain() {
-        onMain { record.start() }
+        onMain { controllers.start() }
         poll("the lists") {
             val names = record.recordings.value?.map { it.file.name }
             names != null && names.toSet() == folder.list().orEmpty().filter { it.endsWith(".wav") }.toSet() &&
-                record.projects.state.value.projects?.map { it.name }?.toSet() == projects.list().orEmpty().toSet()
+                controllers.projects.state.value.projects?.map { it.name }?.toSet() == projects.list().orEmpty().toSet()
         }
     }
 
@@ -157,7 +158,7 @@ class ProjectsTest {
 
     private fun open(names: List<String>) {
         readTheListsAgain()
-        onMain { record.edit(record.recordings.value!!.single { it.name == names.first() }) }
+        onMain { controllers.edit(record.recordings.value!!.single { it.name == names.first() }) }
         poll("the track") { state().tracks.size == 1 }
         if (names.size > 1) {
             onMain {
@@ -188,7 +189,7 @@ class ProjectsTest {
     private inner class Other(recordings: File, projectsFolder: File, safetyFile: File) {
         private val thread: ExecutorService = Executors.newSingleThreadExecutor()
         private val scope = MainScope()
-        lateinit var record: RecordController
+        lateinit var controllers: AppControllers
             private set
 
         init {
@@ -201,19 +202,21 @@ class ProjectsTest {
                     engine, NativeAudioEngine(), scope, log = log, engineDispatcher = dispatcher,
                     postToMain = { handler.post(it) },
                 )
-                record = createRecordController(
+                controllers = AppControllers(
                     audio, engine, recordings, AndroidCallMonitor(app), AndroidFilePlayer(app, log),
                     AndroidRecordingSharer(app), scope, dispatcher, { handler.post(it) }, log,
                     previewFile = File(app.cacheDir, "preview-next.wav"), trackEngine = NativeTrackEngine(),
                     projectsFolder = projectsFolder, safetyFile = safetyFile,
                 )
-                record.start()
+                controllers.start()
             }
-            poll("the next start") { record.recordings.value != null && record.projects.state.value.projects != null }
+            poll("the next start") {
+                controllers.record.recordings.value != null && controllers.projects.state.value.projects != null
+            }
         }
 
         fun close() {
-            onMain { record.tracks.pause() }
+            onMain { controllers.tracks.pause() }
             scope.cancel()
             thread.shutdown()
         }
@@ -223,7 +226,7 @@ class ProjectsTest {
         recordings: File = folder,
         projectsFolder: File = projects,
         safetyFile: File = safety,
-    ): RecordController = Other(recordings, projectsFolder, safetyFile).also { others.add(it) }.record
+    ): AppControllers = Other(recordings, projectsFolder, safetyFile).also { others.add(it) }.controllers
 
     @Test
     fun aFileIsReplacedInOneStepAndAFolderSynced() {
@@ -266,7 +269,7 @@ class ProjectsTest {
             assertEquals(emptyList<Any>(), next.projects.state.value.projects)
             assertNull(next.projects.state.value.waiting)
             assertNull("the phone shows no folder", next.projects.showFolder)
-            assertEquals(listOf("old take"), next.recordings.value!!.map { it.name })
+            assertEquals(listOf("old take"), next.record.recordings.value!!.map { it.name })
             assertArrayEquals(before, File(recordings, "old take.wav").readBytes())
             assertEquals("nothing else is made", listOf("recordings"), root.list()!!.toList())
         } finally {
@@ -317,7 +320,7 @@ class ProjectsTest {
             assertEquals(9, File(projects, "Measured").list()!!.size)
             comeBack()
 
-            closeTheWindow(record)
+            closeTheWindow(controllers)
             val opening = System.currentTimeMillis()
             onMain { tracks.openProject("Measured") }
             poll("opened", timeoutMs = 120_000) { state().tracks.size == 8 }

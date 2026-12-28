@@ -102,7 +102,7 @@ private const val NAME_LEAST = 5
  */
 @Composable
 internal fun TracksScreen(context: ToolContext, landscape: Boolean) {
-    val tracks = context.record.tracks
+    val tracks = context.tracks
     val controlled by tracks.state.collectAsState()
     // By how many dB the volume under the finger is being dragged; the window alone knows.
     var draggedDb by remember { mutableStateOf<Int?>(null) }
@@ -363,7 +363,7 @@ private fun TopBar(
     onExport: () -> Unit,
     onSaveSound: () -> Unit,
 ) {
-    val tracks = context.record.tracks
+    val tracks = context.tracks
     val projects = state.hasProjects
     val bar = Modifier.fillMaxWidth().padding(start = 4.dp, end = if (projects) 4.dp else 12.dp, top = 4.dp)
     val back = @Composable {
@@ -384,7 +384,7 @@ private fun TopBar(
         FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(between, Alignment.End)) {
             OutlinedButton(
                 onClick = {
-                    context.record.importer.clearMessage()
+                    context.importer.clearMessage()
                     tracks.openPicker()
                 },
                 enabled = state.canAdd,

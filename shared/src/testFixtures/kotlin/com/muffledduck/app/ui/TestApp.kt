@@ -4,14 +4,14 @@ import com.muffledduck.app.TestRig
 import com.muffledduck.app.fakes.FakeTunerEngine
 import com.muffledduck.app.model.Instrument
 import com.muffledduck.app.model.TunerReading
-import com.muffledduck.app.record.RecordController
 import com.muffledduck.app.settings.InMemorySettingsStore
 import com.muffledduck.app.settings.Settings
+import com.muffledduck.app.wiring.AppControllers
 import java.io.File
 
 /**
  * The real controller and UI, with fake engines: what the app looks like with a fixed reading. [withProjects]: there is
- * a folder of projects and a safety copy, read at [RecordController.start]. [showFolder] is null on the phone.
+ * a folder of projects and a safety copy, read at [AppControllers.start]. [showFolder] is null on the phone.
  */
 class TestApp(settings: Settings = Settings(), withProjects: Boolean = false, showFolder: ((File) -> Unit)? = null) {
     /** For a test that needs a controller of its own: [TestRig.create]. */
@@ -31,8 +31,9 @@ class TestApp(settings: Settings = Settings(), withProjects: Boolean = false, sh
     val importCopies = rig.importCopies
     val projects = rig.projects
     val safety = rig.safety
-    val record = rig.create(withProjects = withProjects, showFolder = showFolder)
-    val context = ToolContext(audio, store, record)
+    val controllers = rig.create(withProjects = withProjects, showFolder = showFolder)
+    val record = controllers.record
+    val context = ToolContext(audio, store, controllers)
 
     init {
         audio.setForeground(true)

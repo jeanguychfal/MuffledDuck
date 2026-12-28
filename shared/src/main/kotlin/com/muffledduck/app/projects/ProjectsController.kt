@@ -26,7 +26,7 @@ data class ProjectsState(
 
 /**
  * The list of projects of the first screen of the Edit tab, its menus and the waiting work (ADR 0015). Created by
- * RecordController, once for the app.
+ * AppControllers, once for the app.
  *
  * Called on the main thread. [store] is used on [engineDispatcher] only (the audio-control thread, the same instance
  * as the takes and the saves, so that its order replaces locks), and the outcome is posted back with [postToMain].

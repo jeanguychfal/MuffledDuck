@@ -5,29 +5,12 @@ import com.muffledduck.app.audio.InputHold
 import com.muffledduck.app.audio.InputSource
 import com.muffledduck.app.audio.RecorderEngine
 import com.muffledduck.app.audio.TakeResult
-import com.muffledduck.app.edit.ImportController
-import com.muffledduck.app.edit.ImportEngine
-import com.muffledduck.app.edit.ImportPhase
-import com.muffledduck.app.model.Edit
-import com.muffledduck.app.projects.ProjectsController
-import com.muffledduck.app.tracks.Loudness
-import com.muffledduck.app.tracks.MixWriting
-import com.muffledduck.app.tracks.BeatEngine
-import com.muffledduck.app.tracks.NoBeatEngine
-import com.muffledduck.app.tracks.NoPitchEngine
-import com.muffledduck.app.tracks.PitchEngine
-import com.muffledduck.app.tracks.Program
-import com.muffledduck.app.tracks.ProjectFiles
-import com.muffledduck.app.tracks.SoundShape
-import com.muffledduck.app.tracks.TrackEngine
-import com.muffledduck.app.tracks.TracksController
 import java.io.File
 import java.time.Clock
 import java.time.LocalDateTime
 import kotlin.math.log10
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -53,23 +36,13 @@ data class RecordState(
 /** Apart from RecordState, so that 60 updates per second only redraw the meter. Null level = microphone off. */
 data class LevelState(val levelDb: Float? = null, val tooLoud: Boolean = false)
 
-/** No sound can be read or written: until the app gives a real engine. */
-internal object NoTrackEngine : TrackEngine {
-    override fun read(file: File, edits: List<Edit>): SoundShape? = null
-
-    override fun loudness(file: File, edits: List<Edit>): Loudness? = null
-
-    override fun write(program: Program, target: File, durable: Boolean): MixWriting? = null
-}
-
 /**
- * The take, the level meter, the list of recordings, the notice, the window of the [tracks] and the [importer].
- * Created once for the whole app, and given to the screens as `context.record`.
+ * The take, the level meter, the list of recordings and the notice. Created by AppControllers, once for the app.
  *
  * Called on the main thread, except [pollOnce]. Every blocking call runs on [engineDispatcher] (the audio-control
  * thread, the same instance as [AudioController], so that its order replaces locks) and the outcome is posted back
- * with [postToMain]. [scope] is a main-thread scope. [clock] names the takes. Imports are decoded, and the notes of
- * the tracks searched with [pitchEngine], on [importDispatcher].
+ * with [postToMain]. [scope] is a main-thread scope. [clock] names the takes. [onTakeStarts] is called before a take
+ * gets the microphone, and [onTakeEnds] once it is saved or given up. [inUse]: a file that is not renamed or deleted.
  */
 class RecordController(
     private val engine: RecorderEngine,
@@ -87,18 +60,9 @@ class RecordController(
     private val log: (String) -> Unit = {},
     val playback: PlaybackController,
     val sharer: RecordingSharer,
-    /** What the tracks play when it is not a recording itself. Deleted at the start. */
-    private val previewFile: File? = null,
-    importEngine: ImportEngine = ImportEngine { _, _ -> null },
-    /** Where a chosen file that is not a local one is copied. Emptied at the start. */
-    importCopies: File? = null,
-    importDispatcher: CoroutineDispatcher = Dispatchers.IO,
-    trackEngine: TrackEngine = NoTrackEngine,
-    /** The files of the projects; null: there are none. */
-    private val projectFiles: ProjectFiles? = null,
-    showFolder: ((File) -> Unit)? = null,
-    pitchEngine: PitchEngine = NoPitchEngine,
-    beatEngine: BeatEngine = NoBeatEngine,
+    private val onTakeStarts: () -> Unit = {},
+    private val onTakeEnds: () -> Unit = {},
+    private val inUse: (File) -> Boolean = { false },
 ) {
     /** Why a take ends, or was never started. [words] is what its log line says. */
     private enum class End(val words: String) {
@@ -137,37 +101,6 @@ class RecordController(
     /** Newest first; null until read once. */
     val recordings: StateFlow<List<Recording>?> = _recordings.asStateFlow()
 
-    /** Blocked while a take runs. */
-    val tracks: TracksController = TracksController(
-        trackEngine, store, previewFile, playback, scope, engineDispatcher, postToMain, pitchEngine, importDispatcher, log,
-        names = { _recordings.value.orEmpty().map { it.name } },
-        cancelImport = { importer.cancel() },
-        onSaved = { _recordings.value = it },
-        projects = projectFiles,
-        beatEngine = beatEngine,
-    )
-
-    /** The list of projects; it does nothing without a folder of them. */
-    val projects: ProjectsController = ProjectsController(
-        projectFiles?.store, scope, engineDispatcher, postToMain, log,
-        canChange = { canEdit() && tracks.state.value.tracks.isEmpty() },
-        showFolder = showFolder,
-    )
-
-    /** Stopped by a take, and nothing is imported during one. */
-    val importer: ImportController = ImportController(
-        importEngine, store, importCopies, scope, engineDispatcher, importDispatcher, postToMain, log,
-        blocked = { _state.value.phase != TakePhase.Idle },
-    ) { list, toOpen ->
-        _recordings.value = list
-        toOpen?.let { tracks.imported(it) }
-    }
-
-    init {
-        projectFiles?.onList = { projects.changed(it) }
-        projectFiles?.onAnswered = { projects.answered() }
-    }
-
     /** The take in progress, if any. Written on the main thread. */
     @Volatile private var take: Take? = null
     private var tabVisible = false
@@ -180,32 +113,24 @@ class RecordController(
     private var loudInTake = false
     private var loudUntilNanos: Long? = null
 
-    /** Waits until the safety copy is written, [limitMs] at most. Not on the main thread. */
-    fun awaitSafetyCopy(limitMs: Long): Boolean = projectFiles?.awaitWritten(limitMs) ?: true
+    /** The recordings folder was read again. */
+    internal fun show(list: List<Recording>) {
+        _recordings.value = list
+    }
 
     /**
-     * At app start: deletes the previews and the imports' copies, recovers the takes, reads the safety copy, recovers
-     * the projects, then shows both lists.
+     * At app start: recovers the takes, then shows the list. Before and after the recovery, on the engine thread,
+     * [first] and [then] do the rest of the app's start; what [then] gives is done with the list, on the main thread.
      */
-    fun start() {
+    fun start(first: () -> Unit = {}, then: () -> (() -> Unit) = { {} }) {
         scope.launch(engineDispatcher) {
-            previewFile?.let {
-                if (!it.delete() && it.exists()) {
-                    log("the preview cannot be deleted")
-                }
-            }
-            tracks.deletePreview()
-            importer.deleteCopies()
+            first()
             val recovered = store.recover()
-            val atStart = projectFiles?.readAtStart()
+            val showRest = then()
             val list = store.list()
             postToMain {
                 _recordings.value = list
-                atStart?.let {
-                    projectFiles?.started(it)
-                    projects.started(it.projects, it.waiting)
-                    tracks.waitingFound()
-                }
+                showRest()
                 // A take that cannot be read gets no notice.
                 recovered.firstOrNull { it.durationMs != null }?.let {
                     val notice = RecordNotice.StoppedEarly(it.name)
@@ -223,10 +148,7 @@ class RecordController(
         if (_state.value.phase != TakePhase.Idle) {
             return
         }
-        // An import ends here, and says why.
-        importer.stopForTake()
-        // Before the hold too: its pause gives up its hold on the microphone, before the take takes its own.
-        tracks.setBlocked(true)
+        onTakeStarts()
         val mine = Take()
         take = mine
         _state.value = RecordState(TakePhase.Starting)
@@ -256,24 +178,6 @@ class RecordController(
         heldNotice = null
     }
 
-    /**
-     * False during a take, an import, an export or a save, while a sound is opened or an edit worked out, and while notes
-     * are searched.
-     */
-    fun canEdit(): Boolean {
-        val window = tracks.state.value
-        return _state.value.phase == TakePhase.Idle && importer.state.value.phase == ImportPhase.Idle &&
-            !window.exporting && !window.saving && !window.opening && !window.busy && window.finding == null
-    }
-
-    /** Opens [recording] in the window of the tracks, which may ask first: see [TracksController.open]. Nothing if not [canEdit]. */
-    fun edit(recording: Recording) {
-        if (canEdit()) {
-            importer.clearMessage()
-            tracks.open(recording)
-        }
-    }
-
     fun rename(recording: Recording, newName: String) {
         changeFile(recording) { store.rename(recording, newName) }
     }
@@ -295,16 +199,14 @@ class RecordController(
         }
     }
 
-    /** False: ends the take and pauses playback, the tracks' too. Call it before [AudioController.setForeground]. */
+    /** False: ends the take and pauses playback. Call it before [AudioController.setForeground]. */
     fun setForeground(value: Boolean) {
         if (value) {
             return
         }
         // A take that is already ending keeps its notice: the user did not leave first.
         take?.takeUnless { it.ending }?.let { end(it, End.LeftApp) }
-        tracks.pause()
         playback.pause()
-        projectFiles?.flush()
     }
 
     /** Once per display frame, off the UI thread. [nowNanos] is a monotonic time. */
@@ -409,7 +311,7 @@ class RecordController(
             _recordings.value = list
             take = null
             _state.value = RecordState(notice = notice)
-            tracks.setBlocked(false)
+            onTakeEnds()
             audio.setInputHold(InputHold.None)
         }
     }
@@ -426,7 +328,7 @@ class RecordController(
 
     private fun changeFile(recording: Recording, change: () -> Unit) {
         // The recordings of the tracks keep their files.
-        if (_state.value.phase != TakePhase.Idle || recording.file in tracks.used.value) {
+        if (_state.value.phase != TakePhase.Idle || inUse(recording.file)) {
             return
         }
         if (playback.state.value.recording?.file == recording.file) {

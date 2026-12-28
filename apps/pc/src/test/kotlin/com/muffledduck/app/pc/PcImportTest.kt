@@ -4,7 +4,6 @@ import com.muffledduck.app.NativeAudioEngine
 import com.muffledduck.app.audio.AudioController
 import com.muffledduck.app.audio.InputSource
 import com.muffledduck.app.audio.NativeTunerEngine
-import com.muffledduck.app.createRecordController
 import com.muffledduck.app.edit.ImportPhase
 import com.muffledduck.app.edit.ImportState
 import com.muffledduck.app.edit.NativeImportEngine
@@ -12,12 +11,12 @@ import com.muffledduck.app.fakes.FakeFilePlayer
 import com.muffledduck.app.model.EditKind
 import com.muffledduck.app.model.FrameRange
 import com.muffledduck.app.record.CallMonitor
-import com.muffledduck.app.record.RecordController
 import com.muffledduck.app.record.RecordingSharer
 import com.muffledduck.app.record.TakePhase
 import com.muffledduck.app.tracks.NativeTrackEngine
 import com.muffledduck.app.tracks.Track
 import com.muffledduck.app.tracks.TracksController
+import com.muffledduck.app.wiring.AppControllers
 import java.io.File
 import java.io.RandomAccessFile
 import java.nio.ByteBuffer
@@ -58,10 +57,11 @@ internal object ClosedDuringImport {
         val data = File(args[0])
         val recordings = File(args[1])
         val app = PcApp(PcOptions(), PcDirectories(data, recordings), LogFile(data))
-        val record = app.context.record
+        val controllers = app.context.controllers
+        val record = controllers.record
         SwingUtilities.invokeAndWait {
-            record.start()
-            record.importer.start(FileSound(File(args[2])))
+            controllers.start()
+            controllers.importer.start(FileSound(File(args[2])))
         }
         while (recordings.listFiles().orEmpty().none { it.name.endsWith(".saving") && it.length() > 100_000 }) {
             Thread.sleep(2)
@@ -97,13 +97,14 @@ class PcImportTest {
             engine, tone, scope, log = ::log, engineDispatcher = engineThread.asCoroutineDispatcher(),
             postToMain = postToMain,
         )
-        val record: RecordController = createRecordController(
+        val controllers = AppControllers(
             audio, engine, folder, CallMonitor { false }, FakeFilePlayer(), RecordingSharer {}, scope,
             engineThread.asCoroutineDispatcher(), postToMain, ::log,
             previewFile = File(temporary.root, "preview.wav"), trackEngine = NativeTrackEngine(),
             importEngine = NativeImportEngine(),
         )
-        val tracks: TracksController = record.tracks
+        val record = controllers.record
+        val tracks: TracksController = controllers.tracks
 
         fun <T> onMain(work: () -> T): T = main.submit(work).get(10, TimeUnit.SECONDS)
 
@@ -111,7 +112,7 @@ class PcImportTest {
             onMain {
                 audio.setInput(InputSource.TestTone(440f))
                 audio.setForeground(true)
-                record.start()
+                controllers.start()
             }
             waitFor("the list") { record.recordings.value != null }
         }
@@ -120,7 +121,7 @@ class PcImportTest {
             val end = System.nanoTime() + 20_000_000_000
             while (!onMain(condition)) {
                 assertTrue(
-                    "not within 20 s: $what (${record.importer.state.value}, ${tracks.state.value})",
+                    "not within 20 s: $what (${controllers.importer.state.value}, ${tracks.state.value})",
                     System.nanoTime() < end,
                 )
                 Thread.sleep(5)
@@ -129,9 +130,9 @@ class PcImportTest {
 
         /** Until the window has opened the copy. */
         fun import(source: File) {
-            onMain { record.importer.start(FileSound(source)) }
+            onMain { controllers.importer.start(FileSound(source)) }
             waitFor("the import of ${source.extension}") {
-                record.importer.state.value == ImportState() && tracks.state.value.current != null
+                controllers.importer.state.value == ImportState() && tracks.state.value.current != null
             }
         }
 
@@ -173,7 +174,7 @@ class PcImportTest {
 
         override fun close() {
             onMain {
-                record.importer.cancel()
+                controllers.importer.cancel()
                 tracks.pause()
             }
             // Nothing may still be reading an engine when it is destroyed: the poll loop and the work of the
@@ -244,7 +245,7 @@ class PcImportTest {
         val long = temporary.newFile("long.wav").apply { silentStereo(this, LONG_FRAMES) }
         Run(folder()).use { app ->
             app.start()
-            app.onMain { app.record.importer.start(FileSound(long)) }
+            app.onMain { app.controllers.importer.start(FileSound(long)) }
             val end = System.nanoTime() + 20_000_000_000
             while (app.files().none { it.endsWith(".saving") }) {
                 assertTrue("no partial file", System.nanoTime() < end)
@@ -252,9 +253,9 @@ class PcImportTest {
             }
 
             app.onMain {
-                assertEquals(ImportPhase.Importing, app.record.importer.state.value.phase)
-                app.record.importer.cancel()
-                assertEquals(ImportState(), app.record.importer.state.value)
+                assertEquals(ImportPhase.Importing, app.controllers.importer.state.value.phase)
+                app.controllers.importer.cancel()
+                assertEquals(ImportState(), app.controllers.importer.state.value)
             }
             app.import(File(sounds, "tone.flac"))
 
@@ -299,7 +300,7 @@ class PcImportTest {
             val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(waitSeconds)
             while (app.files().isNotEmpty() && System.nanoTime() < deadline) {
                 Thread.sleep(50)
-                app.onMain { app.record.start() }
+                app.onMain { app.controllers.start() }
             }
 
             assertEquals(emptyList<String>(), app.files())

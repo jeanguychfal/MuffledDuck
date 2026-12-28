@@ -74,7 +74,7 @@ class RecordToolTest {
 
     private fun showWith(vararg names: String) {
         names.forEachIndexed { index, name -> add(name, age = names.size - index) }
-        app.record.start()
+        app.controllers.start()
         show()
     }
 
@@ -120,7 +120,7 @@ class RecordToolTest {
         show()
         compose.onNodeWithText("No recordings yet.").assertDoesNotExist()
         compose.onNodeWithText(warning).assertIsDisplayed()
-        app.record.start()
+        app.controllers.start()
         compose.waitForIdle()
         compose.onNodeWithText("No recordings yet.").assertIsDisplayed()
     }
@@ -213,10 +213,11 @@ class RecordToolTest {
     fun whileTheTakeIsSavedNothingCanBeTapped() {
         add("old")
         val engineThread = TestCoroutineScheduler()
-        val record = app.rig.create(engineDispatcher = StandardTestDispatcher(engineThread))
-        record.start()
+        val controllers = app.rig.create(engineDispatcher = StandardTestDispatcher(engineThread))
+        val record = controllers.record
+        controllers.start()
         engineThread.runCurrent()
-        show(ToolContext(app.audio, app.store, record))
+        show(ToolContext(app.audio, app.store, controllers))
         record.record()
         engineThread.runCurrent()
         app.recorder.hear(1000)
@@ -347,7 +348,7 @@ class RecordToolTest {
         val file = File(app.folder, "long.wav")
         file.writeText("42000".padStart(6_000_000, '0'))
         add("damaged", durationMs = null)
-        app.record.start()
+        app.controllers.start()
         show()
         compose.onNodeWithText("0:42 · 6.0 MB").assertIsDisplayed()
         // Listed without a length.
@@ -423,7 +424,7 @@ class RecordToolTest {
     @Test
     fun theListStaysWhereItIsWhenTheScreenIsRecreated() {
         thirty.forEachIndexed { index, name -> add(name, age = thirty.size - index) }
-        app.record.start()
+        app.controllers.start()
         val restoration = StateRestorationTester(compose)
         restoration.setContent { MuffledDuckApp(app.context, onRequestMicPermission = {}, initialToolId = "record") }
         scrollTo("take 29")
@@ -434,7 +435,7 @@ class RecordToolTest {
     @Test
     fun aTakeThatAppearsWhileTheScreenIsRecreatedIsShown() {
         thirty.forEachIndexed { index, name -> add(name, age = thirty.size - index) }
-        app.record.start()
+        app.controllers.start()
         var whileGone = {}
         val restoration = StateRestorationTester(compose)
         restoration.setContent {
@@ -517,7 +518,7 @@ class RecordToolTest {
     @Config(qualifiers = SMALL_LANDSCAPE)
     fun anUnreadableRecordingHasNoLengthInLandscape() {
         add("damaged", durationMs = null)
-        app.record.start()
+        app.controllers.start()
         show()
         compose.onNodeWithText("damaged").assertIsDisplayed()
         compose.onNodeWithText("0:00", substring = true).assertExists() // the time above the meter, and no other
@@ -545,7 +546,7 @@ class RecordToolTest {
     @Config(qualifiers = SMALL_PORTRAIT)
     fun withLargeTextStopCanBeUsedAndTheListKeepsSomeHeight() {
         add("old")
-        app.record.start()
+        app.controllers.start()
         compose.setContent {
             LargeText { MuffledDuckApp(app.context, onRequestMicPermission = {}, initialToolId = "record") }
         }
@@ -564,7 +565,7 @@ class RecordToolTest {
 
     private fun recreatedDuring(begin: () -> Unit, check: () -> Unit) {
         add("old")
-        app.record.start()
+        app.controllers.start()
         val keepOn = mutableListOf<Boolean>()
         val restoration = StateRestorationTester(compose)
         restoration.setContent {

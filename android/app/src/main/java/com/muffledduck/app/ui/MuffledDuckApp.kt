@@ -54,7 +54,7 @@ private fun rememberSoundPicker(context: ToolContext): () -> Unit {
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         open = false
         if (uri != null) {
-            context.record.importer.start(UriSound(resolver, uri))
+            context.importer.start(UriSound(resolver, uri))
         }
     }
     return remember(launcher) {

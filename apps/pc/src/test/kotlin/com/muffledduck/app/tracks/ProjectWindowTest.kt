@@ -197,7 +197,7 @@ class ProjectWindowTest private constructor(private val window: TestWindow) : Tr
 
     private fun projectFiles(name: String = "Jam") = File(projects, name).list()!!.sorted()
 
-    private fun names() = record.projects.state.value.projects.orEmpty().map { it.name }
+    private fun names() = controllers.projects.state.value.projects.orEmpty().map { it.name }
 
     private fun assertClosed() {
         assertTrue(state.tracks.isEmpty())
@@ -700,12 +700,12 @@ class ProjectWindowTest private constructor(private val window: TestWindow) : Tr
         save()
         tracks.saveNamed("Jam")
         assertTrue(state.saving)
-        assertFalse(record.canEdit())
+        assertFalse(controllers.canEdit())
         val shown = state.copy()
 
         // Without running the audio-control thread: the save waits there.
         tracks.leave()
-        record.edit(drums)
+        controllers.edit(drums)
         tracks.open(drums)
         tracks.openProject("x")
         tracks.openPicker()
@@ -785,9 +785,9 @@ class ProjectWindowTest private constructor(private val window: TestWindow) : Tr
         pass(1_000)
         assertFalse(safety.exists())
         change()
-        record.setForeground(false)
+        controllers.setForeground(false)
         assertEquals("Jam", copyDocument().project)
-        assertTrue(record.awaitSafetyCopy(1_000))
+        assertTrue(controllers.awaitSafetyCopy(1_000))
         tracks.undo()
         run()
         assertFalse(safety.exists())
@@ -830,15 +830,15 @@ class ProjectWindowTest private constructor(private val window: TestWindow) : Tr
         projectFile().writeBytes(ProjectText.write(written, TextKind.Project))
 
         start()
-        assertEquals("Jam", record.projects.state.value.waiting?.name)
-        assertEquals(2, record.projects.state.value.waiting?.tracks)
+        assertEquals("Jam", controllers.projects.state.value.waiting?.name)
+        assertEquals(2, controllers.projects.state.value.waiting?.tracks)
         assertTrue(leftover.exists())
         openProject()
         assertTrue(state.tracks.isEmpty())
         answer(Answer.Cancel)
         open(drums)
         pass(2_000)
-        record.setForeground(false)
+        controllers.setForeground(false)
         assertArrayEquals(waiting, safety.readBytes())
         assertTrue("not while the copy waits", leftover.exists())
     }
@@ -869,7 +869,7 @@ class ProjectWindowTest private constructor(private val window: TestWindow) : Tr
         safety.writeText(newer)
 
         start()
-        assertNull(record.projects.state.value.waiting)
+        assertNull(controllers.projects.state.value.waiting)
         open()
         leave()
         assertEquals(newer, safety.readText())
@@ -971,7 +971,7 @@ class ProjectWindowTest private constructor(private val window: TestWindow) : Tr
         tracks.save()
         tracks.saveAs()
         tracks.openProject("Jam")
-        record.projects.delete(record.projects.state.value.projects!!.single())
+        controllers.projects.delete(controllers.projects.state.value.projects!!.single())
         run()
         assertNull(state.naming)
         assertFalse(state.saving)
@@ -1009,7 +1009,7 @@ class ProjectWindowTest private constructor(private val window: TestWindow) : Tr
         safety.writeBytes(old)
         start()
         assertFalse(safety.exists())
-        assertNull(record.projects.state.value.waiting)
+        assertNull(controllers.projects.state.value.waiting)
     }
 
     @Test
@@ -1252,7 +1252,7 @@ class ProjectWindowTest private constructor(private val window: TestWindow) : Tr
         assertEquals(TracksProblem.ProjectNewer("Jam"), state.problem)
         assertFalse(state.opening)
         assertTrue(state.tracks.isEmpty())
-        assertNull(record.projects.state.value.projects!!.single().tracks)
+        assertNull(controllers.projects.state.value.projects!!.single().tracks)
 
         File(projects, "Jam").deleteRecursively()
         openProject()
@@ -1289,15 +1289,15 @@ class ProjectWindowTest private constructor(private val window: TestWindow) : Tr
     fun theListCannotChangeWhileAWindowIsOpen() {
         savedJam()
         openProject()
-        record.projects.delete(record.projects.state.value.projects!!.single())
+        controllers.projects.delete(controllers.projects.state.value.projects!!.single())
         run()
         assertTrue(projectFile().exists())
         leave()
-        record.projects.rename(record.projects.state.value.projects!!.single(), "Blues")
+        controllers.projects.rename(controllers.projects.state.value.projects!!.single(), "Blues")
         run()
         assertEquals(listOf("Blues"), names())
-        assertNull(record.projects.state.value.problem)
-        assertFalse(record.projects.state.value.problem == ProjectsProblem.NotChanged)
+        assertNull(controllers.projects.state.value.problem)
+        assertFalse(controllers.projects.state.value.problem == ProjectsProblem.NotChanged)
     }
 
     @Test
@@ -1346,14 +1346,14 @@ class ProjectWindowTest private constructor(private val window: TestWindow) : Tr
         run()
     }
 
-    private val waiting get() = record.projects.state.value.waiting
+    private val waiting get() = controllers.projects.state.value.waiting
 
-    private fun entry(name: String = "Jam") = record.projects.state.value.projects!!.single { it.name == name }
+    private fun entry(name: String = "Jam") = controllers.projects.state.value.projects!!.single { it.name == name }
 
     @Test
     fun continueGivesTheWorkBackInItsProjectAsNotSaved() {
         waitingJam()
-        assertTrue(record.projects.isLocked(entry()))
+        assertTrue(controllers.projects.isLocked(entry()))
 
         tracks.continueWork()
         assertTrue(state.opening)
@@ -1525,7 +1525,7 @@ class ProjectWindowTest private constructor(private val window: TestWindow) : Tr
         discardWork()
         assertNull(waiting)
         assertFalse(safety.exists())
-        assertFalse(record.projects.isLocked(entry()))
+        assertFalse(controllers.projects.isLocked(entry()))
         assertArrayEquals(before, projectFile().readBytes())
         assertEquals(files, projectFiles())
         assertClosed()
@@ -1539,7 +1539,7 @@ class ProjectWindowTest private constructor(private val window: TestWindow) : Tr
         waitingJam()
         val bytes = safety.readBytes()
         engine.reads.clear()
-        record.edit(drums)
+        controllers.edit(drums)
         run()
         assertEquals(Question.WorkWaits(DRUMS, Target.Sound(drums)), state.question)
         assertTrue(state.tracks.isEmpty())
@@ -1555,7 +1555,7 @@ class ProjectWindowTest private constructor(private val window: TestWindow) : Tr
         assertNotNull(waiting)
         assertArrayEquals(bytes, safety.readBytes())
 
-        record.edit(drums)
+        controllers.edit(drums)
         answer(Answer.Discard)
         assertNull(waiting)
         assertEquals(listOf(DRUMS), state.tracks.map { it.recording.name })
@@ -1804,7 +1804,7 @@ class ProjectWindowTest private constructor(private val window: TestWindow) : Tr
         change()
         pass(1_000)
         start()
-        assertTrue(record.projects.isLocked(entry()))
+        assertTrue(controllers.projects.isLocked(entry()))
         continueWork()
         assertNull(state.project)
         assertEquals("Jam", state.soundsFrom)
@@ -2012,9 +2012,9 @@ class ProjectWindowTest private constructor(private val window: TestWindow) : Tr
         assertSaves()
         leave()
 
-        record.projects.rename(entry("Two"), "Three")
+        controllers.projects.rename(entry("Two"), "Three")
         run()
-        record.projects.removeUnused(entry("Three"))
+        controllers.projects.removeUnused(entry("Three"))
         run()
         openProject("Three")
         change(-8)
@@ -2228,11 +2228,11 @@ class ProjectWindowTest private constructor(private val window: TestWindow) : Tr
     @Test
     fun theTestAppHasProjectsWhenAsked() {
         val plain = TestApp()
-        plain.record.start()
-        assertFalse(plain.record.tracks.state.value.hasProjects)
+        plain.controllers.start()
+        assertFalse(plain.controllers.tracks.state.value.hasProjects)
         val app = TestApp(withProjects = true)
-        app.record.start()
-        assertTrue(app.record.tracks.state.value.hasProjects)
+        app.controllers.start()
+        assertTrue(app.controllers.tracks.state.value.hasProjects)
         assertEquals(app.projects, File(app.folder, "Projects"))
     }
 
@@ -2880,7 +2880,7 @@ class ProjectWindowTest private constructor(private val window: TestWindow) : Tr
         openProject()
         assertTrue(state.blocked)
         assertNull(state.finding)
-        record.setForeground(false)
+        controllers.setForeground(false)
         run()
         assertFalse(state.blocked)
         assertTrue(state.tracks.all { map(it) != null })

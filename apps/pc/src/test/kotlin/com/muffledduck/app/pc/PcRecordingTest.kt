@@ -4,11 +4,10 @@ import com.muffledduck.app.NativeAudioEngine
 import com.muffledduck.app.audio.AudioController
 import com.muffledduck.app.audio.InputSource
 import com.muffledduck.app.audio.NativeTunerEngine
-import com.muffledduck.app.createRecordController
 import com.muffledduck.app.record.CallMonitor
-import com.muffledduck.app.record.RecordController
 import com.muffledduck.app.record.RecordingSharer
 import com.muffledduck.app.record.TakePhase
+import com.muffledduck.app.wiring.AppControllers
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -56,17 +55,18 @@ class PcRecordingTest {
             engine, tone, scope, log = ::log, engineDispatcher = engineThread.asCoroutineDispatcher(),
             postToMain = postToMain,
         )
-        val record: RecordController = createRecordController(
+        val controllers = AppControllers(
             audio, engine, folder, CallMonitor { false }, PcFilePlayer(scope, ::log), RecordingSharer {}, scope,
             engineThread.asCoroutineDispatcher(), postToMain, ::log,
         )
+        val record = controllers.record
 
         fun <T> onMain(work: () -> T): T = main.submit(work).get(10, TimeUnit.SECONDS)
 
         fun start() = onMain {
             audio.setInput(InputSource.TestTone(TONE_HZ.toFloat()))
             audio.setForeground(true)
-            record.start()
+            controllers.start()
         }
 
         fun recordFor(ms: Long) {
@@ -133,7 +133,7 @@ class PcRecordingTest {
             app.start()
             app.recordFor(3000)
             app.onMain {
-                Closing(app.audio, app.record, app.engineThread, finish = {}, log = ::log) { ended.countDown() }.close()
+                Closing(app.audio, app.controllers, app.engineThread, finish = {}, log = ::log) { ended.countDown() }.close()
             }
             assertTrue(ended.await(5, TimeUnit.SECONDS))
         }

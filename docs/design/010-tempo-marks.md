@@ -1,7 +1,7 @@
 # 010-tempo-marks: See the beats, mark them by hand, set the BPM, let Match do the rest
 
 - **Status:** [Approved by the PO](#decided-by-the-po) on 2026-12-28, after a mock-up. Aligned with the ADR, in [ten slices](#slices)
-- **ADRs:** [0022](../adr/0022-marks-and-a-varying-tempo.md). Builds on [0018](../adr/0018-tempo-by-splices.md) (sound) and [0019](../adr/0019-automatic-tempo.md) (beats)
+- **ADRs:** [0022](../adr/0022-marks-and-a-varying-tempo.md), and [0023](../adr/0023-sections.md) for sections. Builds on [0018](../adr/0018-tempo-by-splices.md) (sound) and [0019](../adr/0019-automatic-tempo.md) (beats)
 - **Changes:** Tempo and Automatic tempo of [008](008-sound-tools.md). What is not said here stays as in 008
 
 ## Goal
@@ -140,7 +140,7 @@ Landscape and a wide PC window: the drawings are the same. The column of 208 dp 
 | Two | Both marks are on lines (or the found tempo, as above) |
 | Three or more | One tempo, the best for all. If a mark stays more than 0.05 s away, the second line says it and what helps |
 
-- **What helps:** the app tries each mark as a split, with at least three marks on each side, that mark included. If one at least halves the distance: "Up to 0.16 s apart. Split near 0:23." Otherwise: "Up to 0.08 s apart. Try ⋮ Even out." It names a place well for a steady player, less so for one who wavers. It never splits or evens by itself. 
+- **What helps:** the app tries each mark as a split, with at least three marks on each side, that mark included. If one brings the distance down to a third or less: "Up to 0.16 s apart. Split near 0:23." Otherwise: "Up to 0.08 s apart. Try ⋮ Even out." It names a place well for a steady player, less so for one who wavers. It never splits or evens by itself. 
 - **Marks on the reference** correct or replace its lines in the same way. The reference never moves. It is chosen in advance: the first other track with a clear beat **or two marks**. **Neither has a clear beat:** mark two beats or more in each. Tap "guitar" in the list, mark, tap "sax", mark, **Match**.
 - **A beat off?** The app knows beats, not bars. Drag the track in the list by a beat: it sticks to the lines, as today.
 - **A result under 90% or over 110% is told, in place of the calm text:** "Large change: 75.3%. Check the marks, or Undo." For another track: "Large change: *bass* 131%. Check it, or Undo." Two marks badly placed and close together do this.
@@ -161,6 +161,7 @@ Landscape and a wide PC window: the drawings are the same. The column of 208 dp 
 
 - **A section starts on a mark**, so that the count of the beats goes on. **Split here** splits at the cursor, and first puts a mark there if there is none: one step. Disabled while playing, and less than 2 seconds from an end of the track or of a section. **To move the start of a section, drag its mark. To remove it, tap it, then Join with section *n***, or **Remove mark**.
 - **The section is the one where the cursor is:** tap in it. The name above the large view says "sax, section 2/3"; the BPM, the second line and the menu are its own. The lane says "sax · 3 sections".
+- **A section heard twice**, by a repeat across a split: **Match** does the sections up to it. ***Save this sound*** first to do the rest.
 - **No gap and no overlap, ever.** A section starts exactly where the one before ends, so a new tempo moves what follows. The other tracks never move. Splitting changes no sound. Joining two tempos, or moving a start between them, does: the first tempo goes on until the next **Match**.
 - **Match works from the first section to the last**, going on with the count, so all stay in step. The mark at a split counts for both sides.
 
@@ -169,7 +170,7 @@ Landscape and a wide PC window: the drawings are the same. The column of 208 dp 
 | Marks, or a found beat of its own (8 beats) | Its own best tempo |
 | Nothing, in the middle | The smallest change that keeps the next section in step |
 | Nothing, first or last | It keeps its tempo. The first one moves with its end |
-| A BPM set by hand, cursor elsewhere | It is kept. In the middle, changed by half a beat over its length at most (1.5% for 20 s), to keep the next one in step |
+| A BPM set by hand, cursor elsewhere | It is kept, until the project is opened again. In the middle, changed by half a beat over its length at most (1.5% for 20 s), to keep the next one in step |
 
 ### Without dragging, and spoken
 
@@ -212,7 +213,7 @@ Each is one small pull request that the PO can use alone. The criteria keep thei
 | 6 `move-marks` | Drag a mark, and do everything with the spoken actions | AC12, AC19 |
 | 7 `even-out` | Make uneven playing steady | AC21 to AC25 |
 | 8 `count` | **Count double** and **Count half** | AC8 |
-| 9 `sections` | Split a track where its tempo changes | AC26 to AC29, AC31 |
+| 9 `sections` | Split a track where its tempo changes. Two pull requests ([0023](../adr/0023-sections.md)): **9a** split and set the BPM of each part, **9b** **Match** and **Even out** by section | 9a: AC26, AC27, AC29, AC31. 9b: AC28 |
 | 10 `split-advice` | Be told where to split | AC30 |
 
 | The panel after slice | Row 1 | Row 2 |
@@ -251,7 +252,7 @@ Each is one small pull request that the PO can use alone. The criteria keep thei
 - **AC19:** (Test, then by the PO) All works with the spoken actions alone, and fits on two rows at 360 dp. A solo of 2 minutes played steadily is matched to a guitar in under a minute.
 **Slice 7, and 0**
 - **AC20:** (By the PO) An uneven take, evened, is listened to and accepted before the screens are built.
-- **AC21:** After **Even out**, in a track without a repeated part, every mark is within 0.02 s of its line. The BPM shown and the first line do not move, unless the track would then begin before 0:00: it begins there. Pitch within 5 cents, no click, the same samples in **▶** and **Export**.
+- **AC21:** After **Even out**, in a track without a repeated part, every mark is within 0.02 s of its line. The BPM shown and the first line do not move, unless the track would then begin before 0:00: it begins there. In a section that another one follows, the BPM may move by 1% at most, so that the next ones stay in step. Pitch within 5 cents, no click, the same samples in **▶** and **Export**.
 - **AC22:** After a new BPM or a **Match** to a steady reference, every mark is still within 0.02 s of its line, and after the **Match** of a line of the reference.
 - **AC23:** It is one step of **Undo**. **As played** gives the samples of the same BPM without it, also after opening the project again.
 - **AC24:** Marks changed afterwards change no sample until **Even out** is tapped again.
@@ -261,7 +262,7 @@ Each is one small pull request that the PO can use alone. The criteria keep thei
 **Slice 9**
 - **AC26:** **Split here** makes a section, adding the mark if needed, in one step, without changing a sample. **Join** and **Remove mark** on its start join it to the one before.
 - **AC27:** The end of a section is the start of the next, to the frame, after any change. Other tracks do not move.
-- **AC28:** Two even sections, 6% apart, with three marks in each: after **Match** every mark is within 0.05 s of a line of the reference. Four in a row do not drift, also with a middle one without marks or set by hand.
+- **AC28:** Two even sections, 6% apart, with three marks in each, four beats apart or less, or whose count the app is sure of: after **Match** every mark is within 0.05 s of a line of the reference. Four in a row do not drift, also with a middle one without marks or set by hand.
 - **AC29:** The BPM, the second line, the name and the menu are those of the section at the cursor.
 - **AC31:** Sections follow cuts, copies, **Undo**, ***Save this sound*** and the project, and work with the spoken actions.
 **Slice 10**

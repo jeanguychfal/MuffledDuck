@@ -27,6 +27,7 @@ becomes `Superseded by NNNN`. Start from [TEMPLATE.md](TEMPLATE.md).
 | [0020](0020-nightly-checks.md) | A pull request is checked in 5 minutes; the Android emulator and the Windows tests run at night; a push to `main` only publishes | CI | Accepted |
 | [0021](0021-kotlin-packages-without-loops.md) | The Kotlin packages of `shared/` depend on each other in one direction: shared data in `model`, the controllers connected in `wiring`, a test that refuses a loop. Three pull requests of 009 | shared, android, apps/pc | Accepted |
 | [0022](0022-marks-and-a-varying-tempo.md) | Marks are frames of the recording; their lines, count and match are worked out in `beat`; the splices follow a tempo that varies, tried on a prototype. Project files of versions 6 and 7. Ten small pull requests, and what can run in parallel. Objections to the design | beat, tempo, bridge, shared, android, apps/pc | Accepted |
+| [0023](0023-sections.md) | A section is a start and a tempo in the track, handled as a track of its own; **Match** is one least-squares fit over all sections; where to split. Slice 9 of 010 in two pull requests. Objections to the design | beat, bridge, shared | Accepted |
 
 Decisions made before this index (YIN, our own FFT, Oboe, miniaudio, lock-free buffers) are explained in
 [plan v1](../brainstorm/plan-v1-realtime.md) and [ARCHITECTURE.md](../ARCHITECTURE.md).

@@ -22,7 +22,7 @@ Only these may change, plus the dev log `docs/devlog/010-11.md`. `S/` = `shared/
 ## To do
 
 1. Tests first.
-2. `SpeedMap` first, as its own commit pushed early: 010-12 and 010-13 start from it. It is the one place that knows where a frame of the edited sound is heard, both ways, and gives the nodes for the engine (`MixPart.nodes`: a flat list, sound then heard).
+2. `SpeedMap` first, as its own commit pushed early: 010-12 and 010-13 start from it. It is the one place that knows where a frame of the edited sound is heard, both ways, and gives the nodes for the engine, with a node only where the speed changes ([0023](../../adr/0023-sections.md) needs it) (`MixPart.nodes`: a flat list, sound then heard).
 3. `evening` in the track, kept for stretches of the recording, so that later cuts and copies change no speed. Every place of the ADR's list that assumes one tempo asks `SpeedMap`.
 4. **Even out**, **As played**: one step of **Undo** each. The start moves so that the first line stays, to 0:00 at the least. A part outside 70 to 150% changes nothing and is named; one more than 10% from the rest is told.
 5. Marks changed afterwards change no sample; the state says so, for "Marks changed. Even out again?".

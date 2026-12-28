@@ -187,6 +187,17 @@ internal class TrackPlayer(
         }
     }
 
+    /**
+     * The time of the time line that is heard at this instant; null: nothing is heard, or a changed sound is being
+     * prepared.
+     */
+    fun heardNow(): Long? {
+        if (program == null || !following || !holds() || restartJob?.isActive == true || !playback.state.value.playing) {
+            return null
+        }
+        return heardStart + TimeLine.ofMs(playback.positionNowMs())
+    }
+
     /** Also gives up a preparation and a restart. Reports where the sound stopped, if it played. */
     fun pause() {
         if (program == null) {

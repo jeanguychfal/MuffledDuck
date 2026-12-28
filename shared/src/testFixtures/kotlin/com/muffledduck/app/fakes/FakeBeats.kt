@@ -3,11 +3,16 @@ package com.muffledduck.app.fakes
 import com.muffledduck.app.tracks.BeatEngine
 import com.muffledduck.app.tracks.BeatLines
 import com.muffledduck.app.tracks.BeatMatch
+import com.muffledduck.app.tracks.BeatTime
 import com.muffledduck.app.tracks.FoundBeats
+import com.muffledduck.app.tracks.MarkedLines
 import com.muffledduck.app.tracks.Piece
 import com.muffledduck.app.tracks.PlacedBeats
 import com.muffledduck.app.tracks.RisesSearch
 import java.io.File
+import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.floor
 import kotlin.math.log2
 import kotlin.math.pow
 import kotlin.math.roundToInt
@@ -25,6 +30,10 @@ fun beatLines(bpm: Float = 120f, sampleRate: Int = 48_000, recordedFrames: Long 
  * gone, and fails when the file goes during the search, or is in [failing]; its beats fail if it is in [beatsFailing]. A recording has the lines that [lines] has
  * for it, or those of 120 BPM; one in [noBeat] has no clear beat. A match brings the track to the BPM of the reference,
  * halved or doubled to be near 100%, and leaves its start; [answer] can change that, or give null: not sure.
+ *
+ * Marks count from the first: each gap is the whole number of beats (at least 1) of the found BPM, or else of the likely
+ * period, nearest to it. The lines are even, from the first mark to both ends. A single mark has the found BPM, or no
+ * line and 0. Never unsure; the next place is as the real one. [markedAnswer] can change that, or give null: failed.
  */
 class FakeBeatEngine : BeatEngine {
     val lines = mutableMapOf<File, BeatLines>()
@@ -39,6 +48,11 @@ class FakeBeatEngine : BeatEngine {
     var onStep: (Int) -> Unit = {}
 
     var answer: (reference: File, track: File, match: BeatMatch) -> BeatMatch? = { _, _, match -> match }
+
+    var markedAnswer: (MarkedLines) -> MarkedLines? = { it }
+
+    /** The marks of each call of [marked], with its likely period. */
+    val markedCalls = mutableListOf<Pair<List<Double>, Double>>()
 
     /** The files asked for, also those refused. */
     val opens = mutableListOf<File>()
@@ -58,7 +72,8 @@ class FakeBeatEngine : BeatEngine {
     /** The rises of a search, and the grids of its beats, are only the place of the recording in this list. */
     private val recorded = mutableListOf<Recorded>()
 
-    fun fileOf(beats: FoundBeats): File = recorded[beats.grids[0].toInt()].file
+    /** For marked beats without found ones, which belong to no file: File(""). */
+    fun fileOf(beats: FoundBeats): File = recorded.getOrNull(beats.grids[0].toInt())?.file ?: File("")
 
     override fun open(file: File, sampleRate: Int, recordedFrames: Long): RisesSearch? {
         opens.add(file)
@@ -87,7 +102,8 @@ class FakeBeatEngine : BeatEngine {
         val theirs = fileOf(reference.beats)
         val ours = fileOf(track.beats)
         matches.add(theirs to ours)
-        if (theirs in noBeat || ours in noBeat) {
+        // No clear beat and no marks that give one.
+        if (reference.beats.strongest.bpm == 0f || track.beats.strongest.bpm == 0f) {
             return null
         }
         val own = track.beats.strongest
@@ -103,6 +119,53 @@ class FakeBeatEngine : BeatEngine {
             BeatLines(own.frames, own.bpm / count),
         )
         return answer(theirs, ours, match)
+    }
+
+    override fun marked(
+        marks: DoubleArray,
+        found: FoundBeats?,
+        likely: Double,
+        soundSeconds: Double,
+        sampleRate: Int,
+        pieces: List<Piece>,
+    ): MarkedLines? {
+        markedCalls.add(marks.toList() to likely)
+        val foundBpm = found?.strongest?.bpm ?: 0f
+        val unit = if (foundBpm > 0f) 60.0 / foundBpm else likely
+        val counts = IntArray(marks.size)
+        for (i in 1 until marks.size) {
+            counts[i] = counts[i - 1] + maxOf(1, ((marks[i] - marks[i - 1]) / unit).roundToInt())
+        }
+        val span = counts.last()
+        val period = when {
+            span > 0 -> (marks.last() - marks.first()) / span
+            foundBpm > 0f -> unit
+            else -> 0.0
+        }
+        val lines = if (period > 0) {
+            val from = ceil(-marks[0] / period).toInt()
+            val to = floor((soundSeconds - marks[0]) / period).toInt()
+            DoubleArray(to - from + 1) { marks[0] + (from + it) * period }
+        } else {
+            DoubleArray(0)
+        }
+        val bpm = if (period > 0) (60 / period).toFloat() else 0f
+        val ahead = minOf(2 * span, 16) * period
+        val next = when {
+            ahead <= 0 -> null
+            marks.last() + ahead <= soundSeconds -> marks.last() + ahead
+            marks.first() - ahead >= 0 -> marks.first() - ahead
+            else -> null
+        }
+        val between = (1 until marks.size).map { 60 * (counts[it] - counts[it - 1]) / (marks[it] - marks[it - 1]) }
+        val beats = FoundBeats(
+            found?.grids ?: doubleArrayOf(-1.0),
+            BeatLines(BeatTime.recordingFrames(lines, sampleRate, pieces), bpm),
+        )
+        val apart = marks.indices.maxOf { abs(marks[it] - marks[0] - counts[it] * period) }
+        return markedAnswer(
+            MarkedLines(beats, null, next, apart, between.minOrNull() ?: 0.0, between.maxOrNull() ?: 0.0),
+        )
     }
 
     private inner class Search(private val file: File, private val place: Int) : RisesSearch {

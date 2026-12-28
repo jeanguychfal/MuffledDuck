@@ -7,7 +7,13 @@ import kotlin.math.roundToInt
 /** What a step gives once the search is done, as BeatJni.cpp; below 0, it failed. */
 private const val DONE = 1000
 
-/** BeatEngine backed by the C++ RisesFinder, findBeats and match, through JNI. The native side logs why it failed. */
+/** The numbers before the grid of marked beats, as BeatJni.cpp. */
+private const val BEFORE_GRID = 5
+
+/**
+ * BeatEngine backed by the C++ RisesFinder, findBeats, match and beatsOfMarks, through JNI. The native side logs why it
+ * failed.
+ */
 class NativeBeatEngine : BeatEngine {
     override fun open(file: File, sampleRate: Int, recordedFrames: Long): RisesSearch? {
         // As UTF-8 bytes: JNI strings would break names with an emoji.
@@ -17,6 +23,32 @@ class NativeBeatEngine : BeatEngine {
 
     override fun beats(rises: FloatArray, sampleRate: Int, pieces: List<Piece>): FoundBeats? {
         val numbers = nativeBeats(BeatTime.through(rises, sampleRate, pieces)) ?: return null
+        return found(numbers, sampleRate, pieces)
+    }
+
+    override fun marked(
+        marks: DoubleArray,
+        found: FoundBeats?,
+        likely: Double,
+        soundSeconds: Double,
+        sampleRate: Int,
+        pieces: List<Piece>,
+    ): MarkedLines? {
+        val numbers = nativeMarked(marks, found?.grids, likely, soundSeconds) ?: return null
+        val beats = found(numbers.copyOfRange(BEFORE_GRID, numbers.size), sampleRate, pieces)
+        val (unsure, next, apart, slowest, fastest) = numbers
+        return MarkedLines(
+            beats,
+            unsure.takeUnless { it.isNaN() },
+            next.takeUnless { it.isNaN() },
+            apart,
+            slowest,
+            fastest,
+        )
+    }
+
+    /** The beats of the grids that the native side wrote, their lines turned into frames of the recording. */
+    private fun found(numbers: DoubleArray, sampleRate: Int, pieces: List<Piece>): FoundBeats {
         val grids = Grids.read(numbers) { BeatTime.recordingFrames(it, sampleRate, pieces) }
         val strongest = grids.grids.firstOrNull()?.let { BeatLines(it.frames, it.linesPerMinute.toFloat()) }
         return FoundBeats(grids.numbers, strongest ?: BeatLines(LongArray(0), 0f))
@@ -122,6 +154,12 @@ class NativeBeatEngine : BeatEngine {
         @JvmStatic external fun nativeRises(handle: Long): FloatArray?
         @JvmStatic external fun nativeClose(handle: Long)
         @JvmStatic external fun nativeBeats(rises: FloatArray): DoubleArray?
+        @JvmStatic external fun nativeMarked(
+            marks: DoubleArray,
+            found: DoubleArray?,
+            likely: Double,
+            soundSeconds: Double,
+        ): DoubleArray?
         @JvmStatic external fun nativeMatch(
             reference: DoubleArray,
             referenceTempo: Int,

@@ -385,7 +385,7 @@ class TempoPanelTest {
             assertEquals("a scroll is no tap", cursor, tracks.cursor.value)
             assertNull(state.selection)
             // Back, and not past the start.
-            drag(this, 1, 7)
+            drag(this, 5, 11)
             assertEquals(FrameRange(0, 8 * SECOND), state.view)
         }
     }

@@ -865,8 +865,8 @@ class TracksScreenTest {
 
                 importThread.release()
                 waitForIdle()
-                // The sax, which is current, says what to do.
-                text("tracks_info", "No clear beat in sax solo. Mark two beats.")
+                // The guitar, which is current, has its BPM.
+                text("tracks_info", "120.0 BPM")
                 assertTrue(sax.saysNone())
                 assertFalse(guitar.saysNone())
             }

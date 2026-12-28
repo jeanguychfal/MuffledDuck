@@ -230,7 +230,8 @@ private fun beatsForms(state: TracksState, track: Track, tapped: Boolean): List<
     if (beats == null) {
         // Set by hand, as was asked: the line of any track at its tempo.
         val none = (tapped || track.id !in state.byHand) &&
-            (track.id in match.unsure || match.found[track.id]?.strongest?.frames?.isEmpty() == true)
+            (track.id in match.unsure ||
+            (match.lines[track.id] ?: match.found[track.id]?.strongest)?.frames?.isEmpty() == true)
         return when {
             marking != null -> listOf(phrase(TempoPhrases.markOneMore))
             !none -> emptyList()

@@ -166,21 +166,26 @@ internal fun sameTempo(bpm: Float, reference: Float): Boolean =
  * Those of [view], one in 2, 4, 8… where they would be less than [apart] ticks from one another. Of the current track,
  * the ones drawn are those nearest to the drawn ones of the reference, so that matched lines still make one line, also
  * after a cut or a copy. Where the reference has no line, before it, after it or in its silences, every so many from
- * the ones beside it. At two tempos no lines are one: each track is thinned by its own.
+ * the ones beside it. At two tempos, a line that would be too near the one drawn before is passed over.
  */
 internal fun Beats.inView(view: FrameRange, apart: Long): DrawnBeats {
     val theirStep = theirs?.let { step(it.spacing, apart) } ?: 1
     val drawnOurs = when {
         ours == null || ours.size == 0 -> LongArray(0)
-        theirs == null || theirs.size == 0 || !sameTempo(ours.heardBpm, theirs.heardBpm) ->
-            ours.drawn(view, step(ours.spacing, apart), 0)
-        else -> ours.beside(theirs, theirStep, view, step(ours.spacing, apart))
+        theirs == null || theirs.size == 0 -> ours.drawn(view, step(ours.spacing, apart), 0)
+        else -> ours.beside(theirs, theirStep, view, step(ours.spacing, apart), apart)
     }
     return DrawnBeats(theirs?.drawn(view, theirStep, 0) ?: LongArray(0), drawnOurs)
 }
 
 /** The lines of [view] that are drawn beside one in [theirStep] of [theirs], which has lines; [step] elsewhere. */
-private fun TrackBeats.beside(theirs: TrackBeats, theirStep: Int, view: FrameRange, step: Int): LongArray {
+private fun TrackBeats.beside(
+    theirs: TrackBeats,
+    theirStep: Int,
+    view: FrameRange,
+    step: Int,
+    apart: Long,
+): LongArray {
     // All are drawn: there is nothing to choose.
     if (step == 1) {
         return drawn(view, 1, 0)
@@ -195,12 +200,27 @@ private fun TrackBeats.beside(theirs: TrackBeats, theirStep: Int, view: FrameRan
         val own = lowerBound(at - early)
         return if (own < size && at(own) - at <= half) own else -1
     }
-    // Back to the last line taken before the view, which what is drawn at its start is counted from.
+    // Far enough after the line at [last] to be drawn too: [step] lines on, or [apart] where a silence is between.
+    fun farEnough(own: Int, last: Int) = own - last >= step || at(own) - at(last) >= apart
+    // Back to a line before the view that is drawn whatever comes before it, being far enough from the one that the
+    // reference takes before it: what is drawn in the view is counted from there, the same for every view.
     var index = theirs.lowerBound(view.first - half) / theirStep * theirStep
+    var found = -1
+    var foundAt = 0
     while (index > 0) {
         index -= theirStep
         val own = takenBy(index)
-        if ((own >= 0 && at(own) < view.first) || theirs.at(index) < at(0) - half) {
+        if (own >= 0 && own != found) {
+            if (found >= 0 && farEnough(found, own)) {
+                index = foundAt
+                break
+            }
+            if (at(own) < view.first) {
+                found = own
+                foundAt = index
+            }
+        }
+        if (theirs.at(index) < at(0) - half) {
             break
         }
     }
@@ -215,7 +235,7 @@ private fun TrackBeats.beside(theirs: TrackBeats, theirStep: Int, view: FrameRan
     var last = -1
     while (index < theirs.size && theirs.at(index) - at(size - 1) <= early) {
         val own = takenBy(index)
-        if (own >= 0 && own != last) {
+        if (own >= 0 && (last < 0 || (own > last && farEnough(own, last)))) {
             val before = if (last < 0) own % step until own step step else last + step..own - step step step
             for (between in before) {
                 draw(between)

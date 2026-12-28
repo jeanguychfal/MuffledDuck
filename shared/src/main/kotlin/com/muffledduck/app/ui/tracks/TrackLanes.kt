@@ -10,7 +10,6 @@ import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -43,10 +42,12 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.isPrimaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -411,36 +412,52 @@ private fun Lane(
         // The label says it all.
         val inside = Modifier.fillMaxWidth().padding(top = TOP_PADDING, bottom = BOTTOM_PADDING)
         Column(inside.clearAndSetSemantics {}) {
-            Row(Modifier.padding(horizontal = NAME_INSET)) {
-                val style = MaterialTheme.typography.bodySmall
-                val color = if (track.muted) dimColor() else MaterialTheme.colorScheme.onSurface
-                Text(
-                    track.recording.name,
-                    modifier = Modifier.weight(1f, fill = false),
-                    style = style,
-                    color = color,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (tuned) {
-                    Text(phrase(Phrases.mixMutedAfterName, phrase(Phrases.autotuneInLane)), style = style, color = color)
-                }
-                if (tempo != null) {
-                    Text(phrase(Phrases.mixMutedAfterName, tempo), style = style, color = color)
-                }
-                if (noBeat) {
-                    Text(phrase(Phrases.mixMutedAfterName, phrase(Phrases.beatNoneInLane)), style = style, color = color)
-                }
-                if (track.muted) {
-                    Text(phrase(Phrases.mixMutedAfterName, phrase(Phrases.mixMuted)), style = style, color = color)
-                }
-            }
+            val extras = listOfNotNull(
+                if (tuned) phrase(Phrases.autotuneInLane) else null,
+                tempo,
+                if (noBeat) phrase(Phrases.beatNoneInLane) else null,
+                if (track.muted) phrase(Phrases.mixMuted) else null,
+            ).map { phrase(Phrases.mixMutedAfterName, it) }.joinToString("")
+            LaneTitle(
+                track.recording.name,
+                extras,
+                if (track.muted) dimColor() else MaterialTheme.colorScheme.onSurface,
+                Modifier.padding(horizontal = NAME_INSET),
+            )
             // The lines are not clipped with the shape: one at an end of the view is whole, as in the large view.
             Box(Modifier.fillMaxWidth().height(SHAPE_HEIGHT).laneBeats(view, beats, lineColors)) {
                 Box(Modifier.fillMaxSize().padding(horizontal = TIME_MARGIN).clipToBounds()) {
                     LaneShape(track, peaks, view, start, onColumns)
                 }
             }
+        }
+    }
+}
+
+/**
+ * The name of a lane and [extras] after it, on one line. Where the two do not fit, what follows the name is cut with an
+ * ellipsis, and the name too, but not to less than [NAME_LEAST] letters are high.
+ */
+@Composable
+private fun LaneTitle(name: String, extras: String, color: Color, modifier: Modifier) {
+    val style = MaterialTheme.typography.bodySmall
+    val text = @Composable { line: String ->
+        Text(line, style = style, color = color, softWrap = false, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+    Layout(
+        content = {
+            text(name)
+            text(extras)
+        },
+        modifier = modifier,
+    ) { (first, second), constraints ->
+        val width = constraints.maxWidth
+        val least = minOf(first.maxIntrinsicWidth(constraints.maxHeight), (style.fontSize.toPx() * NAME_LEAST).toInt())
+        val after = second.measure(Constraints(maxWidth = maxOf(0, width - least)))
+        val named = first.measure(Constraints(maxWidth = width - after.width))
+        layout(named.width + after.width, maxOf(named.height, after.height)) {
+            named.placeRelative(0, 0)
+            after.placeRelative(named.width, 0)
         }
     }
 }

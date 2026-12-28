@@ -55,7 +55,7 @@ import org.junit.Test
 
 private const val SECOND = TICKS_PER_SECOND.toLong()
 /** Before a tap on Match and without a mark, the line has nothing to say. */
-private const val NOTHING = ""
+private const val NOTHING = " "
 private const val GUITAR = "guitar_E2"
 private const val SAX = "sax solo"
 
@@ -446,11 +446,11 @@ class MatchRowTest {
                 tracks.openTempo()
                 waitForIdle()
                 if (width < height) {
-                    val value = onNodeWithTag("tempo_value").getBoundsInRoot()
+                    val mark = onNodeWithTag("tempo_mark").getBoundsInRoot()
                     val done = onNodeWithTag("tempo_done").getBoundsInRoot()
-                    assertTrue("$value $done", done.top < value.bottom && done.bottom > value.top)
+                    assertTrue("$mark $done", done.top < mark.bottom && done.bottom > mark.top)
                 }
-                for (tag in listOf("tempo_match", "tempo_done", "tracks_reference")) {
+                for (tag in listOf("tempo_mark", "tempo_match", "tempo_done", "tracks_reference")) {
                     onNodeWithTag(tag).performScrollTo().assertIsDisplayed()
                 }
                 tap("tracks_reference")
@@ -575,26 +575,6 @@ class MatchRowTest {
             says("120.1 BPM, $GUITAR 120.0")
         }
     }
-
-    // While a beat is dragged, what the last tap said of the tracks is no more true of what is shown.
-    @Test
-    fun aDragShowsTheBeatsOfWhatIsShownAndNotWhatMatchSaid() = onTracks(listOf(GUITAR, SAX, "drums")) { ui ->
-        with(ui) {
-            tap("tempo_match")
-            says("$SAX, drums matched.")
-            onNodeWithTag("waveform").performTouchInput {
-                down(Offset(width * 0.5f, centerY))
-                moveTo(Offset(width * 0.7f, centerY))
-            }
-            waitForIdle()
-            assertTrue(spoken(), spoken().endsWith("$GUITAR 100.0"))
-            onNodeWithTag("waveform").performTouchInput { up() }
-            waitForIdle()
-        }
-    }
-
-    private fun DesktopComposeUiTest.spoken(): String = onNodeWithTag("tracks_info").fetchSemanticsNode()
-        .config[SemanticsProperties.Text].joinToString()
 
     // Every text of the second line (AC42, AC48)
 

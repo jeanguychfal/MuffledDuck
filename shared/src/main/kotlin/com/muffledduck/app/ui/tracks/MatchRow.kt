@@ -390,7 +390,8 @@ internal fun TempoLine(
             Modifier
         }
         Text(
-            shown ?: text,
+            // An empty text has no height: the line keeps its own also with nothing to say.
+            shown ?: text.ifEmpty { " " },
             modifier = textModifier.then(spoken),
             style = style,
             color = color,

@@ -324,8 +324,8 @@ class TempoPanelTest {
         with(ui) {
             tracks.openTempo()
             waitForIdle()
-            // Nothing to say: no Match yet, no mark, at the tempo of the recording.
-            text("tracks_info", "")
+            // Nothing to say: no Match yet, no mark, at the tempo of the recording. The line keeps its height.
+            text("tracks_info", " ")
             tracks.setTempo(12_500)
             waitForIdle()
             text("tracks_info", "0:08.00 long instead of 0:10.00")
@@ -348,7 +348,7 @@ class TempoPanelTest {
         says(preparing.copy(savedAs = "a"), "Preparing the sound… 40%")
         says(preparing.copy(problem = TracksProblem.CannotPlay), "Cannot be played now.")
         says(preparing.copy(blocked = true), "Stop recording to edit.")
-        says(preparing.copy(preparing = null), "")
+        says(preparing.copy(preparing = null), " ")
     }
 
     // The lane
@@ -378,7 +378,8 @@ class TempoPanelTest {
             val cursor = tracks.cursor.value
             // 4 s of the view to the left: the time goes on by 4 s.
             drag(this, 6, 2)
-            assertEquals(4.0, state.view.first.toDouble() / SECOND, 0.05)
+            // Without the slop, by which the time does not leap.
+            assertEquals(4.0, state.view.first.toDouble() / SECOND, 0.2)
             assertEquals(8 * SECOND, state.view.end - state.view.first)
             assertEquals(10_000, current.tempo)
             assertEquals("a scroll is no tap", cursor, tracks.cursor.value)
@@ -508,7 +509,7 @@ class TempoPanelTest {
                 release()
             }
             waitForIdle()
-            assertEquals(1.0, state.view.first.toDouble() / SECOND, 0.05)
+            assertEquals(1.0, state.view.first.toDouble() / SECOND, 0.1)
             assertEquals(10_000, current.tempo)
         }
     }

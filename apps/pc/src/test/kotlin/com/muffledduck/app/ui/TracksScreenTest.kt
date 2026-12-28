@@ -865,8 +865,8 @@ class TracksScreenTest {
 
                 importThread.release()
                 waitForIdle()
-                // Nothing to say of the guitar before a Match or a mark.
-                text("tracks_info", "")
+                // The sax, which is current, says what to do.
+                text("tracks_info", "No clear beat in sax solo. Mark two beats.")
                 assertTrue(sax.saysNone())
                 assertFalse(guitar.saysNone())
             }

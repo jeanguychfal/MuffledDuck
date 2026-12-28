@@ -118,3 +118,4 @@ line here when the task is merged, so parallel tasks do not conflict.
 | [010-03](010-03.md) | beat, bridge, shared | `beatsOfMarks` and `linesAcross` turn marks into lines; `BeatEngine.marked` | About 1 random player in 2000 gets a count that is sure and wrong: tests of the counting use fixed seeds |
 | [010-04](010-04.md) | shared | Marks in the track, their lines, BPM and next place, and **Match** with them | A rule on a distance must be checked in every copy of a repeated part, not in the one that was tapped |
 | [010-06](010-06.md) | shared | Marks in the project, the safety copy and after *Save this sound* | *Save this sound* turns the mark of a repeated part into one mark per copy: off the beat, the BPM can double |
+| [010-10](010-10.md) | tempo, bridge, shared | `TempoSource` follows a tempo that varies, 12.5 ms at most from its place | After a test is shortened, remove its rule again: the short one may no longer fail |

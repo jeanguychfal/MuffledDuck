@@ -215,7 +215,7 @@ Decided by the PO on 2026-12-28, after a mock-up:
 
 [Design](design/010-tempo-marks.md), and [ADR 0022](adr/0022-marks-and-a-varying-tempo.md), in ten small pull requests.
 
-The PO approved the plan and its order on 2026-12-28, and asked for the work to go on without further questions. So a slice may start from the branch of the one before while its pull request waits for the PO. Slices 7, 9 and 10 wait for the PO's verdict on the sound of **Even out**.
+The PO approved the plan and its order on 2026-12-28, and asked for the work to go on without further questions. So a slice may start from the branch of the one before while its pull request waits for the PO. Later the same day the PO said: "Continue on every PR, I'll check once they'll all be ready". So slices 7, 9 and 10 go on too, before the PO's verdict on the sound of **Even out**; each pull request waits for the PO, and nothing is merged into `main` before.
 
 ## Backlog
 

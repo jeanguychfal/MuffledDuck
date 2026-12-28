@@ -40,7 +40,6 @@ import com.muffledduck.app.tracks.TracksController
 import com.muffledduck.app.tracks.TracksState
 import com.muffledduck.app.tracks.beatsPerMinute
 import com.muffledduck.app.tracks.canMatch
-import com.muffledduck.app.tracks.linesOf
 import com.muffledduck.app.tracks.marking
 import com.muffledduck.app.ui.Phrases
 import com.muffledduck.app.ui.TempoPhrases
@@ -231,7 +230,7 @@ private fun beatsForms(state: TracksState, track: Track, tapped: Boolean): List<
     if (beats == null) {
         // Set by hand, as was asked: the line of any track at its tempo.
         val none = (tapped || track.id !in state.byHand) &&
-            (track.id in match.unsure || state.linesOf(track.id)?.frames?.isEmpty() == true)
+            (track.id in match.unsure || match.found[track.id]?.strongest?.frames?.isEmpty() == true)
         return when {
             marking != null -> listOf(phrase(TempoPhrases.markOneMore))
             !none -> emptyList()

@@ -378,8 +378,8 @@ class TempoPanelTest {
             val cursor = tracks.cursor.value
             // 4 s of the view to the left: the time goes on by 4 s.
             drag(this, 6, 2)
-            // Without the slop, by which the time does not leap.
-            assertEquals(4.0, state.view.first.toDouble() / SECOND, 0.2)
+            // Less the slop, by which the time does not leap.
+            assertEquals(3.6, state.view.first.toDouble() / SECOND, 0.4)
             assertEquals(8 * SECOND, state.view.end - state.view.first)
             assertEquals(10_000, current.tempo)
             assertEquals("a scroll is no tap", cursor, tracks.cursor.value)

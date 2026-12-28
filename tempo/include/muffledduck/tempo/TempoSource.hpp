@@ -48,8 +48,9 @@ public:
     /// increasing. `known`: a plan of the same sound and nodes, or part of one. Two nodes whose length is that of a
     /// tempo in hundredths of a percent are read as that tempo, and give its samples; where a sound is so short that
     /// several tempos have that length (under 15000 frames), as the nearest one. A node is a whole frame: each pair may
-    /// be one frame of the result beyond 70 or 150%, either way. Throws std::invalid_argument also: nodes that do not
-    /// fit the sound, a speed between two of them further outside.
+    /// be one frame of the result beyond 70 or 150%, either way. But a pair of a few frames that is off by one counts
+    /// as the steepest one and shortens every fade: callers give no pair that short. Throws std::invalid_argument
+    /// also: nodes that do not fit the sound, a speed between two of them further outside.
     TempoSource(std::unique_ptr<core::ISampleSource> sound, std::uint32_t sampleRate, std::vector<Node> nodes,
                 SplicePlan known = {});
     ~TempoSource() override;

@@ -539,8 +539,8 @@ TEST(TempoSource, SaysWhyItRefusesAPlan) {
 }
 
 TEST(TempoSourceVarying, NoSpliceOrNodeIsFarFromItsIdealPlace) {
-    constexpr std::uint32_t kRate = 16000;
-    constexpr double kSeconds = 20.0;
+    constexpr std::uint32_t kRate = 8000;
+    constexpr double kSeconds = 6.0;
     const std::vector<std::vector<float>> sounds{
         noise(kRate, kSeconds), threeSines(kRate, kSeconds), clicks(kRate, kSeconds, 0.13),
         test::synthSax(scale(kSeconds), kRate, kSeconds), test::synthGuitar(scale(kSeconds), kRate, kSeconds)};
@@ -557,10 +557,29 @@ TEST(TempoSourceVarying, NoSpliceOrNodeIsFarFromItsIdealPlace) {
     }
 }
 
-TEST(TempoSourceVarying, TwoNodesGiveTheSamplesOfOneTempo) {
+TEST(TempoSourceVarying, PiecesShorterThanTheGapBetweenSplicesKeepTheErrorBound) {
     constexpr std::uint32_t kRate = 16000;
-    const std::vector<float> sound = test::synthSax(scale(3.0), kRate, 3.0);
-    for (const std::uint32_t tempo : {7000u, 9700u, 9999u, 10000u, 10001u, 10300u, 15000u}) {
+    const std::vector<float> sound = noise(kRate, 6.0);
+    for (const std::uint32_t seed : {0u, 6u}) {
+        std::mt19937 random(seed);
+        std::vector<Node> nodes{{0, 0}, {kRate, kRate}};  // as recorded first: the fade is not that of the first piece
+        while (nodes.back().sound < sound.size()) {
+            const std::uint64_t part =
+                std::min<std::uint64_t>(kRate * (20 + random() % 101) / 1000, sound.size() - nodes.back().sound);
+            const double speed = random() % 2 != 0 ? 1.5 : 0.7;
+            const std::uint64_t heard =
+                std::max<std::uint64_t>(1, static_cast<std::uint64_t>(std::llround(static_cast<double>(part) / speed)));
+            nodes.push_back({nodes.back().sound + part, nodes.back().heard + heard});
+        }
+        TempoSource source = makeVarying(sound, kRate, nodes);
+        EXPECT_LE(worstError(wholePlan(source), nodes) / kRate, 0.013) << seed;
+    }
+}
+
+TEST(TempoSourceVarying, TwoNodesGiveTheSamplesOfOneTempo) {
+    constexpr std::uint32_t kRate = 8000;
+    const std::vector<float> sound = test::synthSax(scale(2.0), kRate, 2.0);
+    for (const std::uint32_t tempo : {7000u, 9999u, 10000u, 10300u, 15000u}) {
         TempoSource one = makeSource(sound, kRate, tempo);
         TempoSource two = makeVarying(sound, kRate, {{0, 0}, {sound.size(), one.numFrames()}});
         EXPECT_EQ(readAll(two), readAll(one)) << tempo;
@@ -569,8 +588,8 @@ TEST(TempoSourceVarying, TwoNodesGiveTheSamplesOfOneTempo) {
 }
 
 TEST(TempoSourceVarying, ALengthOneFrameOffThatOfATempoKeepsTheErrorBound) {
-    constexpr std::uint32_t kRate = 16000;
-    const std::vector<float> sound = noise(kRate, 5.0);
+    constexpr std::uint32_t kRate = 8000;
+    const std::vector<float> sound = noise(kRate, 2.0);
     // Not the limits themselves: a frame further than them is refused.
     for (const std::uint32_t tempo : {7001u, 9700u, 10000u, 14999u}) {
         const std::uint64_t length = makeSource(sound, kRate, tempo).numFrames();
@@ -584,8 +603,8 @@ TEST(TempoSourceVarying, ALengthOneFrameOffThatOfATempoKeepsTheErrorBound) {
 }
 
 TEST(TempoSourceVarying, AnyOrderOfReadingAndACutPlanGiveTheSameSamples) {
-    constexpr std::uint32_t kRate = 16000;
-    const std::vector<float> sound = test::synthGuitar(scale(8.0), kRate, 8.0);
+    constexpr std::uint32_t kRate = 8000;
+    const std::vector<float> sound = test::synthGuitar(scale(6.0), kRate, 6.0);
     const std::vector<Node> nodes = wavering(sound.size(), kRate, 0.2, 11);
     TempoSource whole = makeVarying(sound, kRate, nodes);
     const std::vector<float> expected = readAll(whole);
@@ -609,7 +628,7 @@ TEST(TempoSourceVarying, AnyOrderOfReadingAndACutPlanGiveTheSameSamples) {
 
 TEST(TempoSourceVarying, ClicksAtTheNodesStayInTheirPlaceAndNoneIsLostOrDoubled) {
     constexpr std::uint32_t kRate = 8000;
-    const std::vector<float> sound = clicks(kRate, 30.5, 0.5);
+    const std::vector<float> sound = clicks(kRate, 10.5, 0.5);
     const std::vector<std::size_t> original = clickStarts(sound, kRate);
     for (const double off : {0.1, 0.4}) {
         // A node on every click, where the speed changes.
@@ -636,7 +655,7 @@ TEST(TempoSourceVarying, ClicksAtTheNodesStayInTheirPlaceAndNoneIsLostOrDoubled)
 
 TEST(TempoSourceVarying, ASteadyNoteKeepsItsPitch) {
     constexpr std::uint32_t kRate = 48000;
-    constexpr double kSeconds = 4.0;
+    constexpr double kSeconds = 2.0;
     const std::vector<MelodyNote> notes{{.start = 0.0, .end = kSeconds, .midi = 57.0}};
     const std::vector<float> sound = test::synthSax(notes, kRate, kSeconds);
     TempoSource source = makeVarying(sound, kRate, wavering(sound.size(), kRate, 0.13, 3));

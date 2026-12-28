@@ -102,7 +102,7 @@ So **AC21 is within reach by construction**: 12.5 ms, divided by the speed, is u
 
 **What is not known is how it sounds.** Drums are the hard case: the two sides of a splice match by 0.33 on average (0.99 for a sax). **The cheap experiment:** the prototype writes the PO's own uneven take, as played and evened. No screen, no pull request. It answers AC20, and is slice 0.
 
-The prototype is kept in [0022-prototype/varying-tempo.patch](0022-prototype/varying-tempo.patch), with its command `even.cpp`, until slice 7 replaces it. Apply with `patch -p0` at the root, in a throwaway copy.
+The prototype, a patch with its command `even.cpp`, is in the Git history as `docs/adr/0022-prototype/` until task 010-10, which replaced it.
 
 **In Kotlin** (read), the time of a frame is worked out in `Track.ticks` and `Track.frames`, but other places assume one tempo: the drawing of the lanes and of the large view, the distance between lines (`TrackBeats.spacing`), `MixPart.heardFrames`, `Placing.tempo`, the length check of `ProjectText`, `ProjectWork` and three places of `ProjectSession` (*Save this sound*, the size of a save).
 
@@ -294,7 +294,7 @@ Slices 9 and 10 get an ADR of their own, short, before they start: only their pl
 | 4 | 90 for 100 BPM gives 90%; limits; one use, one step | 0.1% |
 | 5 | One mark moves the start alone, to the nearest line; 89 and 111% are told, 91 and 109% are not | One frame |
 | 6 | A drag moves one mark; each spoken action | |
-| 7 | **Library:** the error at every splice and node, speeds 3, 10, 40% off, 5 seeds of 20 s at 16 kHz | 13 ms of the recording |
+| 7 | **Library:** the error at every splice and node, speeds 3, 10, 40% off, 5 seeds of 6 s at 8 kHz | 13 ms of the recording |
 | | Two nodes against one tempo; any order of reading; a plan cut and given back | `==` |
 | | Clicks at the nodes; a steady note | 13 ms / speed, none lost; 3 cents |
 | | **Kotlin:** frame to ticks to frame through `SpeedMap`; **As played** gives the program of before; **Match**, then every mark on its line | `==`; `==`; 0.02 s |

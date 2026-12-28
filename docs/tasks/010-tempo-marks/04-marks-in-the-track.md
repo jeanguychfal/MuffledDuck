@@ -30,6 +30,7 @@ Only these may change, plus the dev log `docs/devlog/010-04.md`. `S/` = `shared/
 7. Remove the default body of `BeatEngine.marked`; `NoBeatEngine` answers as its other functions do.
 8. (Review of 010-03) `grid.beats` can be shorter than the marks given, when a cut brings two within 0.15 s: never pair the two by index. The fake does not leave them out: make it, if a test needs it.
 9. (Review of 010-03) In `tests/beat/MarksTest.cpp`, cover the lines before the first beat of a drifting grid (a grid that starts at 2 s) and its halfway lines at a slow tempo.
+10. (Review of 010-02) `findingBeats` does not exclude `busy` and `opening`, which also stop the search: exclude them.
 
 ## Done when
 

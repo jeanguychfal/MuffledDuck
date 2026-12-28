@@ -118,8 +118,8 @@ Kept by the Production Manager. Status: `Waiting` · `Todo` · `Ready` · `In pr
 | [009-05](009-cleanup/05-recording-only.md) | 009-cleanup | Recording only records | 009-04 | Merged | `feature/009-cleanup-record` |
 | [009-06](009-cleanup/06-tested-alone.md) | 009-cleanup | The window and the import tested alone | 009-05 | Merged | `feature/009-cleanup-window` |
 | [010-01](010-tempo-marks/01-search.md) | 010-tempo-marks | The beats of every track as soon as Tempo opens | none | Merged | [PR 107](https://github.com/jeanguychfal/MuffledDuck/pull/107) |
-| [010-02](010-tempo-marks/02-lines-on-screen.md) | 010-tempo-marks | Lines, "no clear beat" and progress on the screen | 010-01 | In progress | `task/010-tempo-marks-02` |
+| [010-02](010-tempo-marks/02-lines-on-screen.md) | 010-tempo-marks | Lines, "no clear beat" and progress on the screen | 010-01 | In progress (changes after its review) | [PR 108](https://github.com/jeanguychfal/MuffledDuck/pull/108) |
 | [010-03](010-tempo-marks/03-marks-library.md) | 010-tempo-marks | The library that turns marks into lines | none | Merged | [PR 106](https://github.com/jeanguychfal/MuffledDuck/pull/106) |
-| [010-04](010-tempo-marks/04-marks-in-the-track.md) | 010-tempo-marks | Marks in the track, and Match with them | 010-02, 010-03 | Todo | `task/010-tempo-marks-04` |
+| [010-04](010-tempo-marks/04-marks-in-the-track.md) | 010-tempo-marks | Marks in the track, and Match with them | 010-02, 010-03 | In progress | `task/010-tempo-marks-04` |
 | [010-05](010-tempo-marks/05-marks-on-screen.md) | 010-tempo-marks | The button, the marks and the next place on the screen | 010-04 | Todo | `task/010-tempo-marks-05` |
 | [010-06](010-tempo-marks/06-keep-marks.md) | 010-tempo-marks | Marks in the project | 010-04 | Todo | `task/010-tempo-marks-06` |

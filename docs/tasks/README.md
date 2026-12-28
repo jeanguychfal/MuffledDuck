@@ -116,4 +116,4 @@ Kept by the Production Manager. Status: `Waiting` · `Todo` · `Ready` · `In pr
 | [009-03](../PRODUCT.md#009-cleanup) | 009-cleanup | Audio maths once | none | Merged | [PR 99](https://github.com/jeanguychfal/MuffledDuck/pull/99) |
 | [009-04](009-cleanup/04-shared-words.md) | 009-cleanup | Shared data in `model`, and the test that refuses a loop | 009-01, 009-02 | Merged | `feature/009-cleanup-loops` |
 | [009-05](009-cleanup/05-recording-only.md) | 009-cleanup | Recording only records | 009-04 | Merged | `feature/009-cleanup-record` |
-| [009-06](../adr/0021-kotlin-packages-without-loops.md#parts-and-tasks) | 009-cleanup | The window and the import tested alone | 009-05 | Waiting | `feature/009-cleanup-window` |
+| [009-06](009-cleanup/06-tested-alone.md) | 009-cleanup | The window and the import tested alone | 009-05 | Merged | `feature/009-cleanup-window` |

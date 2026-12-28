@@ -36,20 +36,16 @@ private const val DRUMS = "drums"
 private const val RATE = 48_000L
 private const val SECOND = TICKS_PER_SECOND.toLong()
 
-/**
- * The window with fakes (ADR 0012, "What happens"). The audio-control thread is a test dispatcher: what is asked of
- * it happens at [run]. Every recording is 10 s at 48 kHz.
- */
+/** What the tests of this file start from, with the window alone or among the other controllers. */
 @OptIn(ExperimentalCoroutinesApi::class)
-class TracksControllerTest private constructor(private val window: TestWindow) : TrackWindow by window {
-    constructor() : this(TestWindow())
+abstract class TracksControllerScene(window: TestWindow) : TrackWindow by window {
 
     @get:Rule
     override val temporary = window.temporary
 
-    private lateinit var guitar: Recording
-    private lateinit var sax: Recording
-    private lateinit var drums: Recording
+    protected lateinit var guitar: Recording
+    protected lateinit var sax: Recording
+    protected lateinit var drums: Recording
 
     @Before
     fun setUp() {
@@ -62,45 +58,151 @@ class TracksControllerTest private constructor(private val window: TestWindow) :
         lines.clear()
     }
 
-    private fun names(): List<String> = record.recordings.value!!.map { it.name }
+    protected fun names(): List<String> = recordings.map { it.name }
 
-    private fun open(recording: Recording = guitar): Int = openSound(recording)
+    protected fun open(recording: Recording = guitar): Int = openSound(recording)
 
-    private fun add(vararg recordings: Recording): List<Int> = addTracks(*recordings)
+    protected fun add(vararg recordings: Recording): List<Int> = addTracks(*recordings)
 
-    private fun seconds(from: Long, to: Long) = FrameRange(from * RATE, to * RATE)
+    protected fun seconds(from: Long, to: Long) = FrameRange(from * RATE, to * RATE)
 
-    private fun select(from: Long, to: Long) {
+    protected fun select(from: Long, to: Long) {
         tracks.select(seconds(from, to))
     }
 
-    private fun apply(kind: EditKind, from: Long, to: Long) {
+    protected fun apply(kind: EditKind, from: Long, to: Long) {
         select(from, to)
         tracks.apply(kind)
         run()
     }
 
     /** Without a [name], with the one that is proposed. */
-    private fun export(name: String = tracks.proposedName(false), only: Boolean = false) {
+    protected fun export(name: String = tracks.proposedName(false), only: Boolean = false) {
         tracks.export(name, only)
         run()
     }
 
-    private fun show(from: Long, to: Long) = tracks.show(FrameRange(from * SECOND, to * SECOND))
+    protected fun show(from: Long, to: Long) = tracks.show(FrameRange(from * SECOND, to * SECOND))
 
-    private fun view(from: Long, to: Long) = FrameRange(from * SECOND, to * SECOND)
+    protected fun view(from: Long, to: Long) = FrameRange(from * SECOND, to * SECOND)
 
-    private fun assertPlayingThePreview() {
+    protected fun assertPlayingThePreview() {
         assertTrue(state.playing)
         assertTrue(player.playing)
         assertEquals(preview, player.file)
     }
 
-    private fun assertEmpty() {
+    protected fun assertEmpty() {
         assertEquals(TracksState(), state)
         assertEquals(0, cursor)
         assertTrue(tracks.used.value.isEmpty())
     }
+
+    /** A dispatcher that a test can change from virtual time to a thread of its own. */
+    protected class Switch(var to: CoroutineDispatcher) : CoroutineDispatcher() {
+        override fun dispatch(context: CoroutineContext, block: Runnable) = to.dispatch(context, block)
+    }
+
+    protected val control = Switch(dispatcher)
+    protected val worker = Switch(dispatcher)
+    protected val beatEngine = FakeBeatEngine()
+    protected val threads = mutableListOf<ExecutorService>()
+
+    @After
+    fun stopTheThreads() {
+        threads.forEach { it.shutdownNow() }
+    }
+
+    /** The window again, with projects, a search for notes and threads of its own. */
+    protected fun withProjects() {
+        startApp(
+            engineDispatcher = control, importDispatcher = worker, withProjects = true, beatEngine = beatEngine,
+        )
+        run()
+    }
+
+    protected fun atTempo(tempo: Int) {
+        tracks.openTempo()
+        tracks.setTempo(tempo)
+        tracks.closeTool()
+        run()
+    }
+
+    /** Does [then] during the first step of the next search, of three steps. Gives the steps taken. */
+    protected fun duringAStep(then: () -> Unit): () -> Int {
+        var steps = 0
+        engine.planSteps = 3
+        engine.onPlanStep = {
+            if (++steps == 1) {
+                then()
+            }
+        }
+        pass(300)
+        return { steps }
+    }
+
+    /** Opens the guitar, at 90%, and lets [then] end the idle state during the first step of its search. */
+    protected fun givenUp(then: () -> Unit) {
+        open()
+        atTempo(9_000)
+        val steps = duringAStep(then)
+        assertEquals("it stops at the end of its step", 1, steps())
+        assertEquals(1, engine.planCloses)
+    }
+
+    protected fun startsAgain() {
+        val before = engine.plannings.size
+        engine.onPlanStep = {}
+        pass(299)
+        assertEquals(before, engine.plannings.size)
+        pass(1)
+        assertEquals(before + 1, engine.plannings.size)
+    }
+
+    /** Runs the next search on a thread of its own, in a step that lasts until the latch opens. */
+    protected fun heldStep(): CountDownLatch {
+        val inStep = CountDownLatch(1)
+        val mayEnd = CountDownLatch(1)
+        engine.onPlanStep = {
+            inStep.countDown()
+            assertTrue(mayEnd.await(10, TimeUnit.SECONDS))
+        }
+        worker.to = Executors.newSingleThreadExecutor().also { threads.add(it) }.asCoroutineDispatcher()
+        pass(300)
+        assertTrue(inStep.await(10, TimeUnit.SECONDS))
+        return mayEnd
+    }
+
+    /**
+     * Audio-control gets a thread of its own, [asked] puts work on it, and it waits for the step under way before doing
+     * it: nothing there replaces or deletes a file that the search holds. No real wait.
+     */
+    protected fun waitsForTheStep(asked: () -> Unit, meanwhile: () -> Unit) {
+        val mayEnd = heldStep()
+        var audioThread: Thread? = null
+        val audioControl = Executors.newSingleThreadExecutor().also { threads.add(it) }
+        audioControl.submit { audioThread = Thread.currentThread() }.get()
+        control.to = audioControl.asCoroutineDispatcher()
+        asked()
+        val last = audioControl.submit {}
+        val end = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
+        while (audioThread!!.state != Thread.State.BLOCKED && !last.isDone && System.nanoTime() < end) {
+            Thread.yield()
+        }
+        assertFalse("audio-control does not wait for the step", last.isDone)
+        meanwhile()
+        mayEnd.countDown()
+        last.get(10, TimeUnit.SECONDS)
+        assertEquals(1, engine.planCloses)
+    }
+}
+
+/**
+ * The window with fakes (ADR 0012, "What happens"). The audio-control thread is a test dispatcher: what is asked of
+ * it happens at [run]. Every recording is 10 s at 48 kHz.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+class TracksControllerTest : TracksControllerScene(TestWindow()) {
 
     @Test
     fun nothingOffersRepeatAsACommandOfTheSelection() {
@@ -185,15 +287,6 @@ class TracksControllerTest private constructor(private val window: TestWindow) :
         engine.loudest = 0f
         open()
         assertEquals(20f, current.scale, 0f)
-    }
-
-    @Test
-    fun openingLeavesThePlaybackOfTheList() {
-        record.playback.play(sax)
-        run()
-        open()
-        assertTrue(player.playing)
-        assertEquals(sax.file, player.file)
     }
 
     @Test
@@ -500,64 +593,6 @@ class TracksControllerTest private constructor(private val window: TestWindow) :
         assertEquals(listOf(sax), state.picked)
         repeat(7) { tracks.imported(Recording("r$it", File(folder, "r$it.wav"), 1, 1)) }
         assertEquals("if there is room", 7, state.picked!!.size)
-    }
-
-    @Test
-    fun closingThePickerStopsAnImportInProgress() {
-        open()
-        tracks.openPicker()
-        controllers.importer.start(FakePickedSound("song.mp3"))
-        tracks.closePicker()
-        run()
-        assertNull(state.picked)
-        assertEquals(1, state.tracks.size)
-        assertEquals(listOf(GUITAR, SAX, DRUMS), names())
-        assertTrue(folder.list()!!.none { it.endsWith(".saving") })
-    }
-
-    @Test
-    fun thePickerClosesDuringATakeToo() {
-        open()
-        tracks.openPicker()
-        tracks.toggle(sax)
-        record.record()
-        run()
-        assertTrue(state.blocked)
-        tracks.closePicker()
-        assertNull(state.picked)
-        assertEquals(setOf(guitar.file), tracks.used.value)
-    }
-
-    @Test
-    fun closingTheWindowStopsAnImportInProgress() {
-        open()
-        tracks.openPicker()
-        controllers.importer.start(FakePickedSound("song.mp3"))
-        tracks.leave()
-        run()
-        assertEmpty()
-        assertEquals(listOf(GUITAR, SAX, DRUMS), names())
-    }
-
-    @Test
-    fun whatIsTickedInThePickerKeepsItsFile() {
-        open()
-        tracks.openPicker()
-        tracks.toggle(sax)
-        tracks.imported(drums)
-        assertEquals(setOf(guitar.file, sax.file, drums.file), tracks.used.value)
-        record.delete(sax)
-        record.rename(drums, "other")
-        run()
-        assertTrue(sax.file.exists())
-        assertTrue(drums.file.exists())
-        tracks.toggle(drums)
-        assertEquals(setOf(guitar.file, sax.file), tracks.used.value)
-        tracks.closePicker()
-        assertEquals(setOf(guitar.file), tracks.used.value)
-        record.delete(sax)
-        run()
-        assertFalse(sax.file.exists())
     }
 
     // choose
@@ -1543,24 +1578,6 @@ class TracksControllerTest private constructor(private val window: TestWindow) :
     // used and the log (AC29, AC33)
 
     @Test
-    fun aTracksFileIsKeptWhileUndoCanBringItBack() {
-        open()
-        add(sax)
-        tracks.remove(state.tracks.last().id)
-        record.delete(sax)
-        record.rename(guitar, "other")
-        run()
-        assertTrue(sax.file.exists())
-        assertTrue(guitar.file.exists())
-        tracks.leave()
-        tracks.answer(Answer.Close)
-        run()
-        record.delete(sax)
-        run()
-        assertFalse(sax.file.exists())
-    }
-
-    @Test
     fun noLineOfTheLogHoldsANameOrAPath() {
         engine.unreadable.add(drums.file)
         open()
@@ -1726,68 +1743,7 @@ class TracksControllerTest private constructor(private val window: TestWindow) :
         assertTrue(engine.plannings.isEmpty())
     }
 
-    /** A dispatcher that a test can change from virtual time to a thread of its own. */
-    private class Switch(var to: CoroutineDispatcher) : CoroutineDispatcher() {
-        override fun dispatch(context: CoroutineContext, block: Runnable) = to.dispatch(context, block)
-    }
-
-    private val control = Switch(dispatcher)
-    private val worker = Switch(dispatcher)
-    private val beatEngine = FakeBeatEngine()
-    private val threads = mutableListOf<ExecutorService>()
-
-    @After
-    fun stopTheThreads() {
-        threads.forEach { it.shutdownNow() }
-    }
-
-    /** The window again, with projects, a search for notes and threads of its own. */
-    private fun withProjects() {
-        startApp(
-            engineDispatcher = control, importDispatcher = worker, withProjects = true, beatEngine = beatEngine,
-        )
-        run()
-    }
-
-    private fun atTempo(tempo: Int) {
-        tracks.openTempo()
-        tracks.setTempo(tempo)
-        tracks.closeTool()
-        run()
-    }
-
     private fun prepared(): List<File> = engine.plannings.map { it.file }
-
-    /** Does [then] during the first step of the next search, of three steps. Gives the steps taken. */
-    private fun duringAStep(then: () -> Unit): () -> Int {
-        var steps = 0
-        engine.planSteps = 3
-        engine.onPlanStep = {
-            if (++steps == 1) {
-                then()
-            }
-        }
-        pass(300)
-        return { steps }
-    }
-
-    /** Opens the guitar, at 90%, and lets [then] end the idle state during the first step of its search. */
-    private fun givenUp(then: () -> Unit) {
-        open()
-        atTempo(9_000)
-        val steps = duringAStep(then)
-        assertEquals("it stops at the end of its step", 1, steps())
-        assertEquals(1, engine.planCloses)
-    }
-
-    private fun startsAgain() {
-        val before = engine.plannings.size
-        engine.onPlanStep = {}
-        pass(299)
-        assertEquals(before, engine.plannings.size)
-        pass(1)
-        assertEquals(before + 1, engine.plannings.size)
-    }
 
     @Test
     fun aTempoIsPreparedAThirdOfASecondAfterItsRelease() {
@@ -1854,15 +1810,6 @@ class TracksControllerTest private constructor(private val window: TestWindow) :
         apply(EditKind.FadeIn, 1, 3)
         pass(300)
         assertEquals(listOf(0, 1), engine.plannings.map { it.edits.size })
-    }
-
-    @Test
-    fun aTakeGivesItUpAndItStartsAgainAfterTheTake() {
-        givenUp { record.record() }
-        pass(1_000)
-        assertEquals(1, engine.plannings.size)
-        tracks.setBlocked(false)
-        startsAgain()
     }
 
     @Test
@@ -2051,41 +1998,121 @@ class TracksControllerTest private constructor(private val window: TestWindow) :
         assertTrue(engine.plannings.isEmpty())
     }
 
-    /** Runs the next search on a thread of its own, in a step that lasts until the latch opens. */
-    private fun heldStep(): CountDownLatch {
-        val inStep = CountDownLatch(1)
-        val mayEnd = CountDownLatch(1)
-        engine.onPlanStep = {
-            inStep.countDown()
-            assertTrue(mayEnd.await(10, TimeUnit.SECONDS))
-        }
-        worker.to = Executors.newSingleThreadExecutor().also { threads.add(it) }.asCoroutineDispatcher()
-        pass(300)
-        assertTrue(inStep.await(10, TimeUnit.SECONDS))
-        return mayEnd
+    @Test
+    fun aSaveRightAfterAChangeComesOnceTheFileIsClosed() {
+        withProjects()
+        open()
+        tracks.save()
+        run()
+        tracks.saveNamed("set")
+        run()
+        atTempo(9_000)
+        waitsForTheStep(asked = { tracks.save() }, meanwhile = { assertTrue(state.saving) })
+        assertFalse(state.saving)
+        assertEquals("set", state.savedAs)
+    }
+}
+
+/** What a take, an import or the list do to it: with all the controllers. */
+@OptIn(ExperimentalCoroutinesApi::class)
+class TracksControllerAndTakesTest private constructor(private val app: TestAppWindow) : TracksControllerScene(app) {
+    constructor() : this(TestAppWindow())
+
+    private val record get() = app.record
+    private val controllers get() = app.controllers
+
+    @Test
+    fun openingLeavesThePlaybackOfTheList() {
+        record.playback.play(sax)
+        run()
+        open()
+        assertTrue(player.playing)
+        assertEquals(sax.file, player.file)
     }
 
-    /**
-     * Audio-control gets a thread of its own, [asked] puts work on it, and it waits for the step under way before doing
-     * it: nothing there replaces or deletes a file that the search holds. No real wait.
-     */
-    private fun waitsForTheStep(asked: () -> Unit, meanwhile: () -> Unit) {
-        val mayEnd = heldStep()
-        var audioThread: Thread? = null
-        val audioControl = Executors.newSingleThreadExecutor().also { threads.add(it) }
-        audioControl.submit { audioThread = Thread.currentThread() }.get()
-        control.to = audioControl.asCoroutineDispatcher()
-        asked()
-        val last = audioControl.submit {}
-        val end = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
-        while (audioThread!!.state != Thread.State.BLOCKED && !last.isDone && System.nanoTime() < end) {
-            Thread.yield()
-        }
-        assertFalse("audio-control does not wait for the step", last.isDone)
-        meanwhile()
-        mayEnd.countDown()
-        last.get(10, TimeUnit.SECONDS)
-        assertEquals(1, engine.planCloses)
+    @Test
+    fun closingThePickerStopsAnImportInProgress() {
+        open()
+        tracks.openPicker()
+        controllers.importer.start(FakePickedSound("song.mp3"))
+        tracks.closePicker()
+        run()
+        assertNull(state.picked)
+        assertEquals(1, state.tracks.size)
+        assertEquals(listOf(GUITAR, SAX, DRUMS), names())
+        assertTrue(folder.list()!!.none { it.endsWith(".saving") })
+    }
+
+    @Test
+    fun thePickerClosesDuringATakeToo() {
+        open()
+        tracks.openPicker()
+        tracks.toggle(sax)
+        record.record()
+        run()
+        assertTrue(state.blocked)
+        tracks.closePicker()
+        assertNull(state.picked)
+        assertEquals(setOf(guitar.file), tracks.used.value)
+    }
+
+    @Test
+    fun closingTheWindowStopsAnImportInProgress() {
+        open()
+        tracks.openPicker()
+        controllers.importer.start(FakePickedSound("song.mp3"))
+        tracks.leave()
+        run()
+        assertEmpty()
+        assertEquals(listOf(GUITAR, SAX, DRUMS), names())
+    }
+
+    @Test
+    fun whatIsTickedInThePickerKeepsItsFile() {
+        open()
+        tracks.openPicker()
+        tracks.toggle(sax)
+        tracks.imported(drums)
+        assertEquals(setOf(guitar.file, sax.file, drums.file), tracks.used.value)
+        record.delete(sax)
+        record.rename(drums, "other")
+        run()
+        assertTrue(sax.file.exists())
+        assertTrue(drums.file.exists())
+        tracks.toggle(drums)
+        assertEquals(setOf(guitar.file, sax.file), tracks.used.value)
+        tracks.closePicker()
+        assertEquals(setOf(guitar.file), tracks.used.value)
+        record.delete(sax)
+        run()
+        assertFalse(sax.file.exists())
+    }
+
+    @Test
+    fun aTracksFileIsKeptWhileUndoCanBringItBack() {
+        open()
+        add(sax)
+        tracks.remove(state.tracks.last().id)
+        record.delete(sax)
+        record.rename(guitar, "other")
+        run()
+        assertTrue(sax.file.exists())
+        assertTrue(guitar.file.exists())
+        tracks.leave()
+        tracks.answer(Answer.Close)
+        run()
+        record.delete(sax)
+        run()
+        assertFalse(sax.file.exists())
+    }
+
+    @Test
+    fun aTakeGivesItUpAndItStartsAgainAfterTheTake() {
+        givenUp { record.record() }
+        pass(1_000)
+        assertEquals(1, engine.plannings.size)
+        tracks.setBlocked(false)
+        startsAgain()
     }
 
     @Test
@@ -2102,19 +2129,5 @@ class TracksControllerTest private constructor(private val window: TestWindow) :
             meanwhile = { assertTrue(guitar.file.exists()) },
         )
         assertFalse(guitar.file.exists())
-    }
-
-    @Test
-    fun aSaveRightAfterAChangeComesOnceTheFileIsClosed() {
-        withProjects()
-        open()
-        tracks.save()
-        run()
-        tracks.saveNamed("set")
-        run()
-        atTempo(9_000)
-        waitsForTheStep(asked = { tracks.save() }, meanwhile = { assertTrue(state.saving) })
-        assertFalse(state.saving)
-        assertEquals("set", state.savedAs)
     }
 }

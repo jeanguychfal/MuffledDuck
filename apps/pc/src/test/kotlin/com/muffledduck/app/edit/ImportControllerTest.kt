@@ -4,16 +4,11 @@ import com.muffledduck.app.TestRig
 import com.muffledduck.app.fakes.FakePickedSound
 import com.muffledduck.app.fakes.FakeRecorderEngine
 import com.muffledduck.app.fakes.HandDispatcher
-import com.muffledduck.app.record.RecordController
 import com.muffledduck.app.record.Recording
 import com.muffledduck.app.record.RecordingStore
-import com.muffledduck.app.record.TakePhase
-import com.muffledduck.app.wiring.AppControllers
 import java.io.File
-import java.io.FilterInputStream
 import java.io.FilterOutputStream
 import java.io.IOException
-import java.io.InputStream
 import java.io.OutputStream
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -26,12 +21,10 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
-import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeFalse
@@ -43,55 +36,55 @@ import org.junit.rules.TemporaryFolder
 private const val OLD = "guitar_E2"
 private const val PICKED = "sax solo"
 
-/**
- * The import, from the chosen file to the list (ADR 0010), with fakes. The audio-control thread is a test dispatcher and
- * the import thread one advanced by hand: nothing happens before [settle] or a single step of one of them.
- */
+/** What the tests of the import start from, with the import alone or among the other controllers. */
 @OptIn(ExperimentalCoroutinesApi::class)
-class ImportControllerTest {
+abstract class ImportScene {
     @get:Rule
     val temporary = TemporaryFolder()
 
-    private val scope = TestScope(StandardTestDispatcher())
-    private val dispatcher = StandardTestDispatcher(scope.testScheduler)
-    private val io = HandDispatcher()
+    protected val scope = TestScope(StandardTestDispatcher())
+    protected val dispatcher = StandardTestDispatcher(scope.testScheduler)
+    protected val io = HandDispatcher()
 
     /** The folder of the copies is not there before an import makes it. */
-    private val rig = TestRig(scope, dispatcher) { name ->
+    protected val rig = TestRig(scope, dispatcher) { name ->
         if (name == "import") {
             File(temporary.root, "cache").apply { mkdirs() }.resolve(name)
         } else {
             temporary.newFolder(name)
         }
     }
-    private val engine = rig.importing
-    private val recorder = rig.recorder
-    private val audio = rig.audio
-    private val lines = mutableListOf<String>()
+    protected val engine = rig.importing
+    protected val recorder = rig.recorder
+    protected val audio = rig.audio
+    protected val lines = mutableListOf<String>()
 
     /** Outcomes posted to the main thread wait here while [holdPosts] is set. */
-    private val posted = mutableListOf<() -> Unit>()
-    private var holdPosts = false
-    private val postToMain: (() -> Unit) -> Unit = { work -> if (holdPosts) posted.add(work) else work() }
+    protected val posted = mutableListOf<() -> Unit>()
+    protected var holdPosts = false
+    protected val postToMain: (() -> Unit) -> Unit = { work -> if (holdPosts) posted.add(work) else work() }
 
-    private val folder: File get() = rig.folder
-    private val copies: File get() = rig.importCopies
-    private lateinit var controllers: AppControllers
-    private val record get() = controllers.record
-    private lateinit var importer: ImportController
+    protected val folder: File get() = rig.folder
+    protected val copies: File get() = rig.importCopies
+    protected lateinit var importer: ImportController
 
-    private val state: ImportState get() = importer.state.value
+    protected val state: ImportState get() = importer.state.value
+
+    /** Creates [importer] on the files that are there, and starts it. */
+    protected abstract fun create()
+
+    /** The list of recordings as last shown. */
+    protected abstract val recordings: List<Recording>
+
+    /** The recording that was to be opened in the window. */
+    protected abstract fun opened(): Recording?
 
     @Before
     fun setUp() {
         val old = File(folder, "$OLD.wav")
         FakeRecorderEngine.writeWav(old, 10_000)
         assertTrue(old.setLastModified(1_700_000_000_000L))
-        controllers = rig.create(
-            engineDispatcher = dispatcher, importDispatcher = io, postToMain = postToMain, log = lines::add,
-        )
-        importer = controllers.importer
-        controllers.start()
+        create()
         settle()
     }
 
@@ -102,78 +95,69 @@ class ImportControllerTest {
         }
     }
 
-    /** An importer of its own, with what AppControllers does not pass on. */
-    private fun direct(
-        usableBytes: (File) -> Long = File::getUsableSpace,
-        createCopy: (File) -> OutputStream = File::outputStream,
-    ) = ImportController(
-        engine, RecordingStore(folder, recorder::wavDurationMs, lines::add), copies, scope, dispatcher, io,
-        postToMain, lines::add, blocked = { false }, usableBytes, createCopy,
-    ) { _, _ -> }
-
     /** Until neither thread has anything to do. */
-    private fun settle() {
+    protected fun settle() {
         do {
             scope.runCurrent()
         } while (io.runNext())
     }
 
-    private fun import(sound: FakePickedSound = FakePickedSound()) {
+    protected fun import(sound: FakePickedSound = FakePickedSound()) {
         importer.start(sound)
         settle()
     }
 
-    private fun recording(name: String): Recording = record.recordings.value!!.single { it.name == name }
+    protected fun recording(name: String): Recording = recordings.single { it.name == name }
 
-    private fun names(): List<String> = record.recordings.value!!.map { it.name }
+    protected fun names(): List<String> = recordings.map { it.name }
 
-    private fun files(): List<String> = folder.list().orEmpty().sorted()
+    protected fun files(): List<String> = folder.list().orEmpty().sorted()
 
-    private fun copied(): List<String> = copies.list().orEmpty().toList()
+    protected fun copied(): List<String> = copies.list().orEmpty().toList()
 
-    private fun assertNothingAdded() {
+    protected fun assertNothingAdded() {
         assertEquals(listOf("$OLD.wav"), files())
         assertEquals(emptyList<String>(), copied())
         assertEquals(listOf(OLD), names())
         assertNull(opened())
     }
 
-    /** The recording in the window. */
-    private fun opened(): Recording? = controllers.tracks.state.value.current?.recording
-
-    private fun release(number: Int = posted.size) {
+    protected fun release(number: Int = posted.size) {
         repeat(number) { posted.removeAt(0).invoke() }
         settle()
     }
+}
+
+/**
+ * The import, from the chosen file to the list (ADR 0010), with fakes. The audio-control thread is a test dispatcher and
+ * the import thread one advanced by hand: nothing happens before [settle] or a single step of one of them.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+class ImportControllerTest : ImportScene() {
+    override var recordings = emptyList<Recording>()
+    private var toOpen: Recording? = null
+
+    override fun create() {
+        recordings = RecordingStore(folder, recorder::wavDurationMs, lines::add).list()
+        importer = direct(onImported = { list, recording ->
+            recordings = list
+            recording?.let { toOpen = it }
+        })
+    }
+
+    override fun opened(): Recording? = toOpen
+
+    /** With what AppControllers does not pass on. */
+    private fun direct(
+        usableBytes: (File) -> Long = File::getUsableSpace,
+        createCopy: (File) -> OutputStream = File::outputStream,
+        onImported: (List<Recording>, Recording?) -> Unit = { _, _ -> },
+    ) = ImportController(
+        engine, RecordingStore(folder, recorder::wavDurationMs, lines::add), copies, scope, dispatcher, io,
+        postToMain, lines::add, blocked = { false }, usableBytes, createCopy, onImported,
+    )
 
     // The table "One import"
-
-    @Test
-    fun theImportGoesThroughItsStepsAndTheWindowOpensOnTheCopy() {
-        val sound = FakePickedSound(content = "the bytes")
-        engine.onStep = { assertEquals(ImportPhase.Importing, state.phase) }
-        importer.start(sound)
-        assertEquals(ImportState(ImportPhase.Importing), state)
-        assertEquals("the name is asked on the import thread", listOf("$OLD.wav"), files())
-        io.runNext()
-        assertEquals(ImportState(ImportPhase.Importing, name = PICKED), state)
-        scope.runCurrent()
-        io.runNext()
-        assertEquals(ImportState(ImportPhase.Adding, name = PICKED, progress = 1f), state)
-        assertEquals("import-1.wav.saving", engine.targets.single().name)
-        assertFalse(controllers.canEdit())
-        scope.runCurrent()
-        assertEquals(ImportState(), state)
-        assertEquals(listOf(PICKED, OLD), names())
-        assertEquals(3000L, recording(PICKED).durationMs)
-        assertEquals(listOf("$OLD.wav", "$PICKED.wav"), files())
-        assertEquals(recording(PICKED).file, opened()?.file)
-        assertEquals(listOf("the bytes"), engine.sources)
-        assertEquals(copies, engine.sourceFiles.single().parentFile)
-        assertEquals("the copy is deleted", emptyList<String>(), copied())
-        assertEquals(1, engine.closes)
-        assertTrue(lines.any { it.startsWith("import: done in ") && it.endsWith("3.0 s of sound") })
-    }
 
     @Test
     fun aLocalFileIsReadInPlaceAndNotChanged() {
@@ -208,30 +192,6 @@ class ImportControllerTest {
         io.runNext()
         assertEquals(ImportPhase.Adding, state.phase)
         assertNull(state.progress)
-    }
-
-    @Test
-    fun nothingStartsWhileOneRunsOrDuringATakeButDoesWithASoundOpen() {
-        val second = FakePickedSound("other.mp3")
-        importer.start(FakePickedSound())
-        importer.start(second)
-        settle()
-        assertEquals(listOf(PICKED, OLD), names())
-        assertEquals(PICKED, opened()?.name)
-        importer.start(second)
-        settle()
-        assertEquals("imported with a sound open, which stays", PICKED, opened()?.name)
-        assertEquals(3, names().size)
-        lines.clear()
-        record.record()
-        val third = FakePickedSound("third.mp3")
-        importer.start(third)
-        assertEquals(ImportState(), state)
-        settle()
-        assertEquals(0, third.opens)
-        assertEquals(2, engine.sources.size)
-        // Said in the log, without the name of the file.
-        assertTrue("import: not started: a take is running" in lines)
     }
 
     // Problems
@@ -302,43 +262,6 @@ class ImportControllerTest {
         assertEquals(listOf(content), engine.sources)
     }
 
-    @Test
-    fun theMessageStaysUntilTheNextImportOrTheOpeningOfARecording() {
-        engine.end = ImportStep.TooLong
-        import()
-        record.setTabVisible(true)
-        record.setTabVisible(false)
-        assertEquals(ImportProblem.TooLong, state.problem)
-        importer.start(FakePickedSound())
-        assertEquals(ImportState(ImportPhase.Importing), state)
-        settle()
-        assertEquals(ImportProblem.TooLong, state.problem)
-        controllers.edit(recording(OLD))
-        assertEquals(ImportState(), state)
-    }
-
-    // A part is missing
-
-    @Test
-    fun aPartlyReadSoundIsKeptAndNothingOpens() {
-        val partly = PartlyRead(framesRead = 95, framesStated = 100, sampleRate = 48_000)
-        engine.partlyRead = partly
-        import()
-        assertEquals(ImportState(partlyRead = partly), state)
-        assertEquals(listOf(PICKED, OLD), names())
-        assertNull(opened())
-        assertTrue(lines.any { it.startsWith("import: done in ") && it.endsWith("a part is missing") })
-        // Gone with the next import, or with the opening of a recording.
-        importer.start(FakePickedSound())
-        assertNull(state.partlyRead)
-        settle()
-        assertEquals(partly, state.partlyRead)
-        controllers.edit(recording(PICKED))
-        settle()
-        assertNull(state.partlyRead)
-        assertEquals(recording(PICKED).file, opened()?.file)
-    }
-
     // Cancel
 
     @Test
@@ -392,30 +315,6 @@ class ImportControllerTest {
         assertEquals(0, sound.cancels)
         settle()
         assertEquals(listOf(PICKED, OLD), names())
-    }
-
-    @Test
-    fun whatAGivenUpImportPostsLateChangesNothingInTheNextOne() {
-        for (end in listOf(ImportStep.Done, ImportStep.TooLong)) {
-            engine.end = end
-            // The first one has run to its end, but the main thread has not heard of it.
-            holdPosts = true
-            importer.start(FakePickedSound("first.mp3"))
-            settle()
-            holdPosts = false
-            assertTrue(posted.size > 2)
-            importer.cancel()
-            importer.start(FakePickedSound("second.mp3"))
-            release()
-            // settle() has also run the second one to its end.
-            assertEquals(ImportProblem.TooLong.takeIf { end == ImportStep.TooLong }, state.problem)
-            val expected = if (end == ImportStep.Done) listOf("second", OLD) else listOf(OLD)
-            assertEquals(expected, names())
-            assertEquals(expected.map { "$it.wav" }.sorted(), files())
-            controllers.tracks.leave()
-            names().filter { it != OLD }.forEach { record.delete(recording(it)) }
-            settle()
-        }
     }
 
     @Test
@@ -523,21 +422,6 @@ class ImportControllerTest {
         assertEquals(emptyList<File>(), engine.sourceFiles)
     }
 
-    @Test
-    fun aCancelThatThrowsStillGivesTheImportUpAndTheTakeStarts() {
-        val sound = FakePickedSound().apply { onCancel = { throw IllegalStateException("$PICKED cannot stop") } }
-        engine.onStep = {
-            if (it == 2) {
-                record.record()
-            }
-        }
-        import(sound)
-        assertEquals(ImportState(problem = ImportProblem.RecordingStarted), state)
-        assertEquals(1, recorder.starts)
-        assertNothingAddedButTheTake()
-        assertTrue("import: the file cannot be cancelled: IllegalStateException" in lines)
-    }
-
     // Failures of the engine and of the files
 
     @Test
@@ -582,27 +466,6 @@ class ImportControllerTest {
     }
 
     @Test
-    fun aChosenFileThatCannotBeClosedIsStillImported() {
-        for (failure in listOf(IOException("$PICKED is gone"), IllegalStateException("$PICKED was closed"))) {
-            lines.clear()
-            val sound = object : PickedSound by FakePickedSound() {
-                override fun open(): InputStream = object : FilterInputStream("a sound".byteInputStream()) {
-                    override fun close() = throw failure
-                }
-            }
-            importer.start(sound)
-            settle()
-            assertEquals(ImportState(), state)
-            assertEquals(PICKED, opened()?.name)
-            assertEquals(emptyList<String>(), copied())
-            assertTrue("import: the file cannot be closed: ${failure.javaClass.simpleName}" in lines)
-            controllers.tracks.leave()
-            record.delete(recording(PICKED))
-            settle()
-        }
-    }
-
-    @Test
     fun thePartialFileIsDiscardedAfterARenameThatFails() {
         importer.start(FakePickedSound())
         io.runNext()
@@ -625,115 +488,5 @@ class ImportControllerTest {
             held?.close()
             folder.setWritable(true)
         }
-    }
-
-    // A take during an import
-
-    @Test
-    fun recordStopsTheImportAndTheTakeStarts() {
-        engine.onStep = {
-            if (it == 2) {
-                record.record()
-            }
-        }
-        val sound = FakePickedSound()
-        import(sound)
-        assertEquals(ImportState(problem = ImportProblem.RecordingStarted), state)
-        assertEquals(1, sound.cancels)
-        assertEquals(1, recorder.starts)
-        assertNothingAddedButTheTake()
-        recorder.hear(1000)
-        record.pollOnce(0)
-        record.stop()
-        settle()
-        assertEquals(2, names().size)
-        assertEquals("the message stays", ImportProblem.RecordingStarted, state.problem)
-    }
-
-    private fun assertNothingAddedButTheTake() {
-        assertEquals(2, files().size)
-        assertTrue(files().none { it.endsWith(".saving") })
-        assertEquals(emptyList<String>(), copied())
-    }
-
-    @Test
-    fun recordDuringTheRenameKeepsTheImportAndTheTakeStarts() {
-        var keptBeforeTheTake = false
-        recorder.onStartTake = { keptBeforeTheTake = File(folder, "$PICKED.wav").exists() }
-        importer.start(FakePickedSound())
-        io.runNext()
-        scope.runCurrent()
-        io.runNext()
-        assertEquals(ImportPhase.Adding, state.phase)
-        record.record()
-        settle()
-        assertTrue(keptBeforeTheTake)
-        assertEquals(ImportState(), state)
-        assertEquals(listOf(PICKED, OLD), names())
-        assertNull("not opened during the take", opened())
-        assertEquals(TakePhase.Starting, record.state.value.phase)
-        recorder.hear(1000)
-        record.pollOnce(0)
-        record.stop()
-        settle()
-        assertEquals(3, names().size)
-    }
-
-    @Test
-    fun aTakeKeepsTheMessageOfAFailedImport() {
-        engine.end = ImportStep.TooLong
-        import()
-        record.record()
-        settle()
-        assertEquals(ImportProblem.TooLong, state.problem)
-    }
-
-    // The rest of the app
-
-    @Test
-    fun editIsRefusedDuringAnImport() {
-        importer.start(FakePickedSound())
-        assertFalse(controllers.canEdit())
-        controllers.edit(recording(OLD))
-        assertNull(opened())
-        settle()
-        assertTrue(controllers.canEdit())
-    }
-
-    @Test
-    fun anImportGoesOnWhenTheTabChangesAndTheAppIsLeft() {
-        importer.start(FakePickedSound())
-        record.setTabVisible(true)
-        record.setTabVisible(false)
-        controllers.setForeground(false)
-        settle()
-        scope.advanceTimeBy(1000)
-        assertEquals(listOf(PICKED, OLD), names())
-    }
-
-    @Test
-    fun theNameOfTheRecordingFollowsTheRules() {
-        // Taken ignoring case, without a name, and with a name that cannot be asked.
-        val failing = FakePickedSound().apply { onName = { throw SecurityException("$PICKED is gone") } }
-        val cases = listOf(
-            FakePickedSound("GUITAR_e2.flac") to "GUITAR_e2 (2)",
-            FakePickedSound(fileName = null) to "Imported sound",
-            failing to "Imported sound (2)",
-        )
-        for ((sound, name) in cases) {
-            import(sound)
-            assertEquals(name, opened()?.name)
-            controllers.tracks.leave()
-        }
-        assertTrue("import: name not known: SecurityException" in lines)
-    }
-
-    @Test
-    fun theCopiesLeftByAnEarlierRunAreDeletedAtTheStart() {
-        copies.mkdirs()
-        File(copies, "import-1").writeText("left")
-        controllers.start()
-        settle()
-        assertEquals(emptyList<String>(), copied())
     }
 }

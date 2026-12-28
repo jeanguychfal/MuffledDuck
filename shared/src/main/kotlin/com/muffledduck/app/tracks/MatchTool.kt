@@ -45,7 +45,7 @@ sealed interface MatchSaid {
  * lines of one are still to come. Read them with [linesOf] and [findingBeats].
  *
  * Also with the Tempo tool only: [marked], what the marks of each track that has some give. [told]: the marks of each
- * track as the last tap that matched it had them: no place for the next one is named until they change (see [marking]).
+ * track as the last tap that matched it, or another one to it, had them: no place for the next one is named until they change (see [marking]).
  */
 data class MatchState(
     val reference: Int? = null,
@@ -453,6 +453,8 @@ internal class MatchTool(private val window: ToolWindow, private val search: Bea
         val tried = (done?.run { matched + noBeat + noRoom } ?: emptyList()).toSet()
         val old = if (sameReference) before.matched.filterKeys { it !in tried } else emptyMap()
         val unsure = if (sameReference) before.unsure - tried else emptySet()
+        // The reference was part of a match that matched at least one track.
+        val placed = worked.matched.keys + listOfNotNull(worked.reference.takeIf { worked.matched.isNotEmpty() })
         foundIn = asked.tracks
             .filter { it.id in worked.found }
             .associate { it.id to asked.rises.getValue(it.recording.file) }
@@ -467,7 +469,7 @@ internal class MatchTool(private val window: ToolWindow, private val search: Bea
                     unsure = unsure + (done?.noBeat ?: emptyList()),
                     said = worked.said,
                     told = after.match.told +
-                        asked.tracks.filter { it.id in worked.matched }.associate { it.id to it.marks },
+                        asked.tracks.filter { it.id in placed }.associate { it.id to it.marks },
                 ),
             ),
         )

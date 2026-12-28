@@ -30,7 +30,8 @@ function(md_add_module_tests module)
   target_include_directories(${target} PRIVATE .)
   target_link_libraries(${target} PRIVATE ${ARG_LINK} GTest::gtest_main)
   md_set_warnings(${target})
-  gtest_discover_tests(${target} PROPERTIES LABELS ${module})
+  # The build runs each program to list its tests. The default limit, 5 seconds, is too short on a busy Windows runner.
+  gtest_discover_tests(${target} DISCOVERY_TIMEOUT 60 PROPERTIES LABELS ${module})
 endfunction()
 
 md_add_module_tests(core

@@ -124,6 +124,6 @@ Kept by the Production Manager. Status: `Waiting` · `Todo` · `Ready` · `In pr
 | [010-05](010-tempo-marks/05-marks-on-screen.md) | 010-tempo-marks | The button, the marks and the next place on the screen | 010-04 | In progress | `task/010-tempo-marks-05` |
 | [010-06](010-tempo-marks/06-keep-marks.md) | 010-tempo-marks | Marks in the project | 010-04 | Merged | [PR 113](https://github.com/jeanguychfal/MuffledDuck/pull/113) |
 | [010-07](010-tempo-marks/07-bpm.md) | 010-tempo-marks | The tempo in BPM | 010-05 | Todo | `task/010-tempo-marks-07` |
-| [010-08](010-tempo-marks/08-match-help.md) | 010-tempo-marks | One mark, and what Match says | 010-05 | Todo | `task/010-tempo-marks-08` |
+| [010-08](010-tempo-marks/08-match-help.md) | 010-tempo-marks | One mark, and what Match says | 010-05 | In progress | `task/010-tempo-marks-08` |
 | [010-09](010-tempo-marks/09-move-marks.md) | 010-tempo-marks | Drag a mark, and the spoken actions | 010-07, 010-08 | Todo | `task/010-tempo-marks-09` |
-| [010-10](010-tempo-marks/10-varying-engine.md) | 010-tempo-marks | A tempo that varies, in the engine | none | In progress | `task/010-tempo-marks-10` |
+| [010-10](010-tempo-marks/10-varying-engine.md) | 010-tempo-marks | A tempo that varies, in the engine | none | In review | [PR 114](https://github.com/jeanguychfal/MuffledDuck/pull/114) |

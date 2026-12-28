@@ -937,6 +937,30 @@ TEST_F(MixWriterTest, AtTheSameTempoTheSamplesAreThoseOfTheSoundWhateverPlanCome
     EXPECT_TRUE(bytesOf(target()) == bytesOf(only.file));
 }
 
+TEST_F(MixWriterTest, ASoundWithNodesFollowsThemWhateverItsTempo) {
+    const std::vector<std::int32_t> values = music(3 * kRate);
+    Sound only = sound("a.wav", values);
+    // Also two nodes of a sound at 100%: the tempo alone would give the file as it is.
+    for (const std::vector<tempo::Node>& nodes :
+         {std::vector<tempo::Node>{{0, 0}, {kRate, kRate + 900}, {3 * kRate, 3 * kRate}},
+          std::vector<tempo::Node>{{0, 0}, {3 * kRate, 2 * kRate}}}) {
+        only.nodes = nodes;
+
+        static_cast<void>(mixed({only}));
+
+        tempo::TempoSource source(std::make_unique<test::MemorySound>(floatsOf(values)), kRate, nodes);
+        std::vector<float> wanted(static_cast<std::size_t>(source.numFrames()));
+        source.read(0, wanted);
+        EXPECT_TRUE(bytesOf(target()) == fileOf(wanted, kRate, file("wanted.wav"))) << nodes.size();
+    }
+
+    std::filesystem::remove(target());
+    only.nodes = {{0, 0}, {3 * kRate - 1, 3 * kRate}};  // not those of this sound
+    MixWriter writer = writerOf({only});
+    EXPECT_THROW(static_cast<void>(writer.step()), std::invalid_argument);
+    EXPECT_FALSE(std::filesystem::exists(target()));
+}
+
 TEST_F(MixWriterTest, ARangeOfStretchedSoundsIsThatPartOfTheWhole) {
     Sound first = sound("a.wav", music(12 * kRate), 0, -6.0f);
     first.tempo = kSlower;

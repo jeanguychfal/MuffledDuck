@@ -136,6 +136,7 @@ class NativeTracksTest {
             null, arrayOf(path), rates, frames, edits, arrayOfNulls<DoubleArray>(1), arrayOfNulls<FloatArray>(1),
             arrayOfNulls<DoubleArray>(1), arrayOfNulls<FloatArray>(1), starts, levels, rate, first, end,
             target.absolutePath.toByteArray(), false, intArrayOf(10_000), arrayOfNulls<DoubleArray>(1),
+            arrayOf(LongArray(0)),
         ) as Long
         val refused = listOf(
             open(rates = intArrayOf()), open(frames = longArrayOf(1, 1)), open(edits = emptyArray()),

@@ -110,6 +110,19 @@ TEST_F(SplicePlannerTest, GivesThePlanOfTheWriterByStepsOf5SecondsAndClosesTheFi
     expectSamePlan(planner.splices(), planOfTheMix(mixed));
 }
 
+TEST_F(SplicePlannerTest, PlansASoundWithNodesAsTheWriterDoes) {
+    MixWriter::Sound only = sound(12);
+    only.tempo = tempo::kSameTempo;
+    only.nodes = {{0, 0}, {6 * kRate, 7 * kRate}, {12 * kRate, 12 * kRate}};
+    SplicePlanner planner(only);
+
+    while (!planner.step()) {
+    }
+
+    EXPECT_FALSE(planner.splices().splices.empty());
+    expectSamePlan(planner.splices(), planOfTheMix(only));
+}
+
 TEST_F(SplicePlannerTest, APlanGivenUpIsTakenOver) {
     MixWriter::Sound only = sound(12);
     {

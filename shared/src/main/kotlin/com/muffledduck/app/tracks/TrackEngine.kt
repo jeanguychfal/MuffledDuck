@@ -30,7 +30,15 @@ data class MixPart(
     val tuning: Tuning? = null,
     /** After the edits, in hundredths of a percent. */
     val tempo: Int = SAME_TEMPO,
-)
+    /**
+     * A tempo that varies along the edited sound (ADR 0022): for each node, a frame of the sound and the frame where it
+     * is heard, both at [sampleRate], from 0, 0 to the two lengths. Empty: [tempo] alone.
+     */
+    val nodes: List<Long> = emptyList(),
+) {
+    /** Heard other than as recorded: its splices have to be planned. */
+    internal val isStretched: Boolean get() = tempo != SAME_TEMPO || nodes.isNotEmpty()
+}
 
 enum class MixStep { More, Done, SoundGone, NotWritten }
 

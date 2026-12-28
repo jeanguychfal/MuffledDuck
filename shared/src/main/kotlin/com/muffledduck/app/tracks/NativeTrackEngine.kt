@@ -3,7 +3,6 @@ package com.muffledduck.app.tracks
 import com.muffledduck.app.loadNativeLibrary
 import com.muffledduck.app.model.Edit
 import com.muffledduck.app.model.EditKind
-import com.muffledduck.app.model.SAME_TEMPO
 import java.io.File
 
 /** The codes of a step, as TrackJni.cpp: from SOUND_GONE on, a sound cannot be read, and the code says which. */
@@ -38,7 +37,7 @@ class NativeTrackEngine internal constructor(private val plans: SplicePlans) : T
     override fun write(program: Program, target: File, durable: Boolean): MixWriting? {
         val parts = program.parts
         // Before the files are opened; null for a sound that needs no plan.
-        val keys = parts.map { if (it.tempo == SAME_TEMPO) null else plans.keyOf(it) }
+        val keys = parts.map { if (it.isStretched) plans.keyOf(it) else null }
         val handle = nativeOpen(
             Array(parts.size) { parts[it].file.utf8Path() },
             IntArray(parts.size) { parts[it].sampleRate },
@@ -57,12 +56,13 @@ class NativeTrackEngine internal constructor(private val plans: SplicePlans) : T
             durable,
             IntArray(parts.size) { parts[it].tempo },
             Array(parts.size) { index -> keys[index]?.let { plans.of(it) } },
+            Array(parts.size) { parts[it].nodes.toLongArray() },
         )
         return if (handle != 0L) Writing(handle, keys) else null
     }
 
     override fun planning(part: MixPart): Planning? {
-        if (part.tempo == SAME_TEMPO) {
+        if (!part.isStretched) {
             return null
         }
         val key = plans.keyOf(part)
@@ -77,6 +77,7 @@ class NativeTrackEngine internal constructor(private val plans: SplicePlans) : T
             part.tuning?.let { numbersOfMoves(it.moves) },
             part.tempo,
             plans.of(key),
+            part.nodes.toLongArray(),
         )
         return if (handle != 0L) Ahead(handle, key) else null
     }
@@ -217,6 +218,7 @@ class NativeTrackEngine internal constructor(private val plans: SplicePlans) : T
             durable: Boolean,
             tempos: IntArray,
             plans: Array<DoubleArray?>,
+            nodes: Array<LongArray>,
         ): Long
 
         @JvmStatic external fun nativeStep(handle: Long): Int
@@ -239,6 +241,7 @@ class NativeTrackEngine internal constructor(private val plans: SplicePlans) : T
             moves: FloatArray?,
             tempo: Int,
             plan: DoubleArray?,
+            nodes: LongArray,
         ): Long
 
         @JvmStatic external fun nativePlanStep(handle: Long): Int

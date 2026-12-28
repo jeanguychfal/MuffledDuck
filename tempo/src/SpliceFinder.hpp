@@ -2,22 +2,26 @@
 
 #include "AttackFinder.hpp"
 #include "ReducedSound.hpp"
+#include "Warp.hpp"
 
 #include "muffledduck/core/ISampleSource.hpp"
 #include "muffledduck/tempo/TempoSource.hpp"
 
 #include <cstdint>
 #include <optional>
+#include <utility>
 #include <vector>
 
 namespace muffledduck::tempo {
 
-/// The splices of one sound at one tempo, one after the other (ADR 0018, The plan). The next one depends only on the
-/// sound, the tempo and the last one: caches apart, it keeps no state.
+/// The splices of one sound along its broken line of tempo, one after the other (ADR 0018, The plan; ADR 0022, The
+/// splices). The next one depends only on the sound, the line and the last one: caches apart, it keeps no state.
 class SpliceFinder {
 public:
     /// `sound` outlives this.
-    SpliceFinder(core::ISampleSource& sound, std::uint32_t sampleRate, std::uint32_t tempo, std::uint64_t numResult);
+    SpliceFinder(core::ISampleSource& sound, std::uint32_t sampleRate, Warp warp, std::uint64_t numResult);
+
+    [[nodiscard]] const Warp& warp() const noexcept { return m_warp; }
 
     [[nodiscard]] std::uint64_t fadeFrames() const noexcept { return static_cast<std::uint64_t>(m_fade); }
     /// From a splice to the frames that the next one can change.
@@ -37,8 +41,20 @@ private:
         double cost = 0.0;
     };
 
+    /// Where the next splice must be: the first frame where the error leaves its bound, `numResult` if none does.
+    struct Deadline {
+        std::int64_t at = 0;
+        std::int64_t since = 0;  ///< Where the speed last crossed 100%.
+    };
+
+    /// Positive on the side that the next splice leaves, which is where the splice jumps to.
     [[nodiscard]] double errorAt(std::int64_t shift, std::int64_t at) const noexcept;
-    [[nodiscard]] std::optional<Candidate> search(std::int64_t from, std::int64_t deadline, std::int64_t shift);
+    /// The smallest and the largest error from `first` to `last`.
+    [[nodiscard]] std::pair<double, double> errorRange(std::int64_t shift, std::int64_t first,
+                                                       std::int64_t last) const noexcept;
+    /// Also sets m_sign.
+    [[nodiscard]] Deadline deadlineAfter(const std::optional<Splice>& previous) noexcept;
+    [[nodiscard]] std::optional<Candidate> search(std::int64_t from, std::int64_t last, std::int64_t shift);
     void searchAt(std::int64_t at, std::int64_t shift, double levelMean, std::optional<Candidate>& best);
     [[nodiscard]] double attackCost(const Candidate& candidate, std::int64_t shift, double error);
     [[nodiscard]] double levelBefore(std::int64_t deadline, std::int64_t shift);
@@ -52,9 +68,9 @@ private:
     AttackFinder m_attacks;
     std::uint32_t m_sampleRate = 0;
     std::int64_t m_numResult = 0;
-    std::int64_t m_sign = 1;   ///< +1 above 100%, -1 below.
-    std::int64_t m_slope = 0;  ///< |tempo - 10000|: the slope times 10000.
-    double m_bound = 0.0;      ///< E, the error allowed, in frames.
+    std::int64_t m_sign = 1;  ///< +1 where the sound is faster than recorded, -1 where slower: at the next splice.
+    Warp m_warp;
+    double m_bound = 0.0;  ///< E, the error allowed, in frames.
     std::int64_t m_fade = 0;
     std::int64_t m_gap = 0;
     std::int64_t m_step = 0;           ///< Between two places tried: 10 ms.

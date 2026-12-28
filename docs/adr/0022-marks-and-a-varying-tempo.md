@@ -102,7 +102,7 @@ So **AC21 is within reach by construction**: 12.5 ms, divided by the speed, is u
 
 **What is not known is how it sounds.** Drums are the hard case: the two sides of a splice match by 0.33 on average (0.99 for a sax). **The cheap experiment:** the prototype writes the PO's own uneven take, as played and evened. No screen, no pull request. It answers AC20, and is slice 0.
 
-The prototype is kept in [0022-prototype/varying-tempo.patch](0022-prototype/varying-tempo.patch), with its command `even.cpp`, until slice 7 replaces it. Apply with `patch -p0` at the root, in a throwaway copy.
+The prototype, a patch with its command `even.cpp`, is in the Git history as `docs/adr/0022-prototype/` until task 010-10, which replaced it.
 
 **In Kotlin** (read), the time of a frame is worked out in `Track.ticks` and `Track.frames`, but other places assume one tempo: the drawing of the lanes and of the large view, the distance between lines (`TrackBeats.spacing`), `MixPart.heardFrames`, `Placing.tempo`, the length check of `ProjectText`, `ProjectWork` and three places of `ProjectSession` (*Save this sound*, the size of a save).
 
@@ -148,7 +148,8 @@ struct MarkedBeats {
 // tempo/TempoSource.hpp (slice 7)
 struct Node { std::uint64_t sound = 0; std::uint64_t heard = 0; };                        ///< Frames. Evenly between two.
 /// nodes: from {0, 0} to {frames of the sound, frames of the result}, both increasing. Throws std::invalid_argument also: nodes that do
-/// not fit the sound, a speed between two outside 70 to 150%. Two nodes give the samples of the constructor with one tempo.
+/// not fit the sound, a speed between two outside 70 to 150% by more than one frame of the result (a node is a whole
+/// frame). Two nodes whose length is that of a tempo in hundredths of a percent are read as it: that tempo's samples.
 TempoSource(std::unique_ptr<core::ISampleSource> sound, std::uint32_t sampleRate, std::vector<Node> nodes, SplicePlan known = {});
 // bridge/MixWriter.hpp, last in Sound (slice 7)
 std::vector<tempo::Node> nodes{};                                                         ///< Empty: `tempo` alone.
@@ -193,7 +194,7 @@ internal class SpeedMap(track: Track) { fun heard(frame: Long): Long; fun frame(
 - A track with marks gives `match` the one grid of `beatsOfMarks`, also as the reference. One mark on a found beat: the found grid, moved. The tempo is always from 70.7 to 141.4%, as half and double go together.
 - One mark and no found beat (slice 5): only the start moves, so that the mark is on the nearest drawn line, with `TrackBeats.nearest`. Before that slice, nothing is changed: "Mark one more beat."
 
-**The splices** (slice 7). `ideal(n)` is the broken line. The *deadline* is the first frame where the error leaves ±12.5 ms, and the sign of the jump is that of the piece there. Places are tried only since the speed last crossed 100%. If the speed changes before the next splice is possible, the jump is bounded by the largest and the smallest error up to there: without this rule the error reached 21 ms. The fade is that of the steepest piece. Errors are worked out in whole numbers, piece by piece, so that one piece gives today's samples.
+**The splices** (slice 7). `ideal(n)` is the broken line. The *deadline* is the first frame where the error leaves ±12.5 ms, and the sign of the jump is that of the piece there. Places are tried only since the speed last crossed 100%. If the speed changes before the next splice is possible, the jump is bounded by the largest and the smallest error up to there: without this rule the error reached 21 ms. The fade is that of the steepest piece. Errors are worked out in whole numbers, piece by piece, so that one piece gives today's samples: two nodes are one piece at exactly the tempo that has their length (the nearest, under 15,000 frames, where several do).
 
 **Even out** (slice 7). With `m` the marks in time at 100% and their line `a + p c`: from one mark to the next the sound gets the length `p (c[i+1] - c[i])` instead of `m[i+1] - m[i]`, and keeps its own outside the marks. That ratio is kept for the stretch of the *recording* between the two (`evening`), so later cuts and copies change no speed. **Limit:** in a track with a repeated part, the time over a joint is not evened; *Save this sound* first, then **Even out**, does it. The start moves by `a + p c[0] - m[0]`, divided by the tempo, so that the first line stays. The tempo comes after, so AC22 needs no code. **As played** empties `evening`. *Save this sound* writes it into the sound, and moves the marks to where they are heard.
 
@@ -293,7 +294,7 @@ Slices 9 and 10 get an ADR of their own, short, before they start: only their pl
 | 4 | 90 for 100 BPM gives 90%; limits; one use, one step | 0.1% |
 | 5 | One mark moves the start alone, to the nearest line; 89 and 111% are told, 91 and 109% are not | One frame |
 | 6 | A drag moves one mark; each spoken action | |
-| 7 | **Library:** the error at every splice and node, speeds 3, 10, 40% off, 5 seeds of 20 s at 16 kHz | 13 ms of the recording |
+| 7 | **Library:** the error at every splice and node, speeds 3, 10, 40% off, 5 seeds of 6 s at 8 kHz | 13 ms of the recording |
 | | Two nodes against one tempo; any order of reading; a plan cut and given back | `==` |
 | | Clicks at the nodes; a steady note | 13 ms / speed, none lost; 3 cents |
 | | **Kotlin:** frame to ticks to frame through `SpeedMap`; **As played** gives the program of before; **Match**, then every mark on its line | `==`; `==`; 0.02 s |

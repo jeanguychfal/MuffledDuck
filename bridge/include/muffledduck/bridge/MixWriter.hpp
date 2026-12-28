@@ -41,7 +41,10 @@ public:
         std::vector<tune::NoteMove> moves{};  ///< One for each note of `pitch`. Refused by TunedSource:
                                               ///< mix::SoundReadError.
         std::uint32_t tempo = tempo::kSameTempo;  ///< Of the edited sound (ADR 0018). Hundredths of a percent.
-        tempo::SplicePlan splices{};  ///< What is planned already, of this sound at this tempo. Unused at 100%.
+        tempo::SplicePlan splices{};  ///< What is planned already, of this sound at this tempo. Unused at 100% without
+                                      ///< nodes.
+        std::vector<tempo::Node> nodes{};  ///< Of a tempo that varies along the edited sound (ADR 0022). Empty:
+                                           ///< `tempo` alone. Refused by TempoSource: std::invalid_argument.
     };
 
     using Range = MixRange;
@@ -52,8 +55,8 @@ public:
               Range range = {});
 
     /// The first opens the files; each works out 1 s of the mix. Before that, it plans the splices that the second
-    /// needs, at most 5 s of one sound at each call, and works out nothing while some are missing. A plan that TempoSource
-    /// refuses: std::invalid_argument, and no target. Done: complete, synced if durable, every file closed.
+    /// needs, at most 5 s of one sound at each call, and works out nothing while some are missing. A plan or nodes that
+    /// TempoSource refuses: std::invalid_argument, and no target. Done: complete, synced if durable, every file closed.
     /// Throws mix::SoundReadError (also: missing, not mono, changed), or WavError or std::system_error: the target. All
     /// files are then closed, and the caller deletes the target. After Done or a failure, every call gives the same
     /// answer and does nothing. An empty range is known once the files are open: std::invalid_argument, and no target.
@@ -85,8 +88,12 @@ private:
 
     /// The file of `sound`, tuned and edited, at its own rate and tempo. Throws mix::SoundReadError with `index`.
     [[nodiscard]] static std::unique_ptr<core::ISampleSource> editedFile(const Sound& sound, std::size_t index);
-    /// `source` at the tempo of `sound`; takes a copy of its plan. Throws std::invalid_argument for a wrong plan,
-    /// which is then forgotten.
+    /// Whether `sound` is heard other than as recorded: a tempo other than 100%, or nodes.
+    [[nodiscard]] static bool isStretched(const Sound& sound) noexcept {
+        return !sound.nodes.empty() || sound.tempo != tempo::kSameTempo;
+    }
+    /// `source` at the tempo or the nodes of `sound`; takes a copy of its plan. Throws std::invalid_argument for wrong
+    /// nodes or a wrong plan; the plan is then forgotten.
     [[nodiscard]] static std::unique_ptr<tempo::TempoSource> atTempo(std::unique_ptr<core::ISampleSource> source,
                                                                      Sound& sound);
 

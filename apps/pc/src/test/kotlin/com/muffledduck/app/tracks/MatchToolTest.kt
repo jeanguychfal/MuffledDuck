@@ -982,6 +982,58 @@ class MatchToolTest private constructor(private val window: TestWindow) : TrackW
         assertTrue(state.linesOf(sax) === beats.lines[recording(SAX).file])
     }
 
+    @Test
+    fun aFileThatCannotBeReadLeavesNoSearchShownAndNoLine() {
+        val (guitar, sax) = open(GUITAR, SAX)
+        beats.failing.add(recording(SAX).file)
+        openTempo()
+        assertNull(state.findingBeats)
+        assertNull("not \"no clear beat\"", state.linesOf(sax))
+        assertNotNull(state.linesOf(guitar))
+    }
+
+    @Test
+    fun beatsThatFailedAreSearchedAgainAtTheNextTap() {
+        val (guitar, _) = open(GUITAR, SAX)
+        beats.beatsFailing.add(recording(GUITAR).file)
+        openTempo()
+        tap()
+        beats.beatsFailing.clear()
+        tap()
+        // The reference, when it is current, has no lines of a match: those of the search.
+        tracks.choose(guitar)
+        assertTrue(state.linesOf(guitar) === beats.lines[recording(GUITAR).file])
+    }
+
+    @Test
+    fun afterACutATrackWithoutAClearBeatHasNoLinesUntilItIsSearchedAgain() {
+        val (_, sax) = open(GUITAR, SAX)
+        beats.noBeat.add(recording(SAX).file)
+        openTempo()
+        tap()
+        tracks.closeTool()
+        tracks.select(FrameRange(0, RATE))
+        tracks.apply(EditKind.Cut)
+        run()
+        worker.held = true
+        openTempo()
+        assertNull("still searching", state.linesOf(sax))
+        work()
+        assertEquals("no clear beat", 0, state.linesOf(sax)?.frames?.size)
+    }
+
+    /** An export or a save stops the search, a take too: how far it was is not left on the screen. */
+    @Test
+    fun aSearchThatIsStoppedIsNotShown() {
+        val searching = TracksState(tool = Tool.Tempo, match = MatchState(finding = 40))
+        assertEquals(40, searching.findingBeats)
+        for (stopped in listOf(
+            searching.copy(exporting = true), searching.copy(saving = true), searching.copy(blocked = true),
+        )) {
+            assertNull(stopped.findingBeats)
+        }
+    }
+
     // ---- Projects (AC46, AC50) ----
 
     private fun save(name: String) {
@@ -1093,7 +1145,8 @@ class MatchToolTest private constructor(private val window: TestWindow) : TrackW
         for (id in listOf(sax, drums)) {
             tracks.choose(id)
             assertNull(state.beatsPerMinute?.referenceBpm)
-            assertTrue("those of the written sound", state.shownLines?.reference !== old)
+            // The fake finds 120 BPM in a file that it was not told of.
+            assertEquals("those of the written sound", 120f, state.shownLines?.reference?.bpm)
             assertNotNull("its own stay", state.shownLines?.track)
         }
         assertTrue(match.matched.isEmpty())
@@ -1116,7 +1169,8 @@ class MatchToolTest private constructor(private val window: TestWindow) : TrackW
         run()
         assertEquals(9_000, track(sax).tempo)
         assertNull(state.beatsPerMinute)
-        assertTrue("those of the recording, searched again", state.shownLines?.track !== written)
+        val recorded = beats.lines[recording(SAX).file]
+        assertTrue("those of the recording", state.shownLines?.track === recorded)
 
         // And by a new save, after it: what is found is of the sound that is there.
         tracks.closeTool()

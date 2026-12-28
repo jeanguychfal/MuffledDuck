@@ -132,6 +132,15 @@ class BeatLinesTest {
         assertArrayEquals(ticks(2.0, 4.0, 6.0, 8.0), drawn.ours)
     }
 
+    /** Of two tempos, no line is one with another: each track is thinned by its own lines. */
+    @Test
+    fun theThinnedLinesOfTwoTemposAreNoNearerThanAsked() {
+        val theirs = TrackBeats(track(), LongArray(9) { it * RATE * 6L / 5 }, bpm = 50f)
+        val ours = TrackBeats(track(), LongArray(14) { it * RATE * 7L / 10 }, bpm = 600f / 7)
+        val drawn = Beats(theirs, ours, full = false).inView(FrameRange(0, 10 * SECOND), SECOND)
+        assertArrayEquals(ticks(0.0, 1.4, 2.8, 4.2, 5.6, 7.0, 8.4), drawn.ours)
+    }
+
     @Test
     fun twoTempoAreOneGridWithinATenthOfABpmOrHalfOrDouble() {
         for (bpm in listOf(100f, 100.1f, 99.9f, 50f, 200.1f)) {
@@ -415,6 +424,42 @@ class BeatLinesTest {
             val lines = image()
             assertLines("above", lines.columnsThatDiffer(plain, plain.upper), plain.width, state.view, from(2.5, 11.5))
             assertLines("below", lines.columnsThatDiffer(plain, plain.lower), plain.width, state.view, from(2.5, 11.5))
+        }
+    }
+
+    // The lanes (design 010)
+
+    @Test
+    fun theLanesHaveTheLinesOfTheirTracks16DpApartAlsoWhileOneIsDragged() = onTracks(240f, 240f, match = false) { ui ->
+        with(ui) {
+            val (guitar, sax) = state.tracks.map { "lane_${it.id}" }
+            tracks.closeTool()
+            waitForIdle()
+            val plain = listOf(image(guitar), image(sax))
+            tracks.openTempo()
+            waitFor("lines") { state.findingBeats == null }
+            waitForIdle()
+            fun lines(lane: Int, tag: String) = image(tag).columnsThatDiffer(plain[lane], 0 until plain[lane].height)
+            fun halves(first: Double, last: Double) =
+                generateSequence(first) { it + 0.5 }.takeWhile { it <= last }.toList()
+            // Beats 0.25 s apart are about 12 dp apart here: one in two is drawn.
+            assertLines("guitar", lines(0, guitar), plain[0].width, state.view, halves(0.0, 9.5))
+            assertLines("sax", lines(1, sax), plain[1].width, state.view, halves(2.5, 12.0))
+
+            val at = image(sax)
+            onNodeWithTag(sax).performTouchInput {
+                down(Offset(width * 0.4f, centerY))
+                moveBy(Offset(viewConfiguration.touchSlop + 1, 0f))
+                moveBy(Offset(100f, 0f))
+            }
+            waitForIdle()
+            assertTrue("the lines go with the track", image(sax).columnsThatDiffer(at, 0 until at.height).isNotEmpty())
+            onNodeWithTag(sax).performTouchInput { up() }
+            waitForIdle()
+
+            tracks.closeTool()
+            waitForIdle()
+            assertEquals(emptyList<Int>(), lines(0, guitar))
         }
     }
 

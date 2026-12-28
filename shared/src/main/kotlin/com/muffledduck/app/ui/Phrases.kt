@@ -402,6 +402,7 @@ object Phrases {
     val matchBpmAs = Phrase("%1\$.1f BPM, as %2\$s")
     val matchBpmBeside = Phrase("%1\$.1f BPM, %2\$s %3\$.1f")
     val matchOnAverage = Phrase("Matched on average: beats up to %1\$.2f s apart.")
+    val beatNoneInLane = Phrase("no clear beat")
     val matchNoBeatIn = Phrase("No clear beat in %1\$s. Set the tempo by hand.")
     val matchNoBeatInReference = Phrase("No clear beat in %1\$s. Match to another track.")
     val matchNoBeat = Phrase("No clear beat found. Set the tempo by hand.")

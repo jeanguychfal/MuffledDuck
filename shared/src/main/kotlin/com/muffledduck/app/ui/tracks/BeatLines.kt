@@ -2,6 +2,8 @@ package com.muffledduck.app.ui.tracks
 
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -12,6 +14,7 @@ import com.muffledduck.app.tracks.EditedTime
 import com.muffledduck.app.tracks.Track
 import com.muffledduck.app.tracks.TracksState
 import com.muffledduck.app.tracks.WaveformGeometry
+import com.muffledduck.app.tracks.linesOf
 import com.muffledduck.app.tracks.shownLines
 import com.muffledduck.app.tracks.ticks
 import com.muffledduck.app.tracks.ticksAt
@@ -127,6 +130,17 @@ internal fun beatsOf(state: TracksState): Beats? {
 }
 
 /**
+ * The lines of the lane of [track], shown at [start], thinned as in the large view: beside those of the reference, so
+ * that matched lines are one under the other. Null: none.
+ */
+internal fun beatsOfLane(state: TracksState, track: Track, start: Long): Beats? {
+    val lines = state.linesOf(track.id)?.takeIf { it.frames.isNotEmpty() } ?: return null
+    val reference = state.tracks.firstOrNull { it.id == state.match?.reference && it.id != track.id }
+    val theirs = reference?.let { other -> state.linesOf(other.id)?.let { TrackBeats(other, it.frames, it.bpm) } }
+    return Beats(theirs, TrackBeats(track.copy(start = start), lines.frames, lines.bpm), full = theirs == null)
+}
+
+/**
  * What a drag of the track [id] in the list can stick to: its lines, from its start, and those of the reference. None
  * without both, where one of them has lines nearer than [apart] ticks, or where the two are not at the same tempo; none
  * either for the reference.
@@ -152,13 +166,14 @@ internal fun sameTempo(bpm: Float, reference: Float): Boolean =
  * Those of [view], one in 2, 4, 8… where they would be less than [apart] ticks from one another. Of the current track,
  * the ones drawn are those nearest to the drawn ones of the reference, so that matched lines still make one line, also
  * after a cut or a copy. Where the reference has no line, before it, after it or in its silences, every so many from
- * the ones beside it.
+ * the ones beside it. At two tempos no lines are one: each track is thinned by its own.
  */
 internal fun Beats.inView(view: FrameRange, apart: Long): DrawnBeats {
     val theirStep = theirs?.let { step(it.spacing, apart) } ?: 1
     val drawnOurs = when {
         ours == null || ours.size == 0 -> LongArray(0)
-        theirs == null || theirs.size == 0 -> ours.drawn(view, step(ours.spacing, apart), 0)
+        theirs == null || theirs.size == 0 || !sameTempo(ours.heardBpm, theirs.heardBpm) ->
+            ours.drawn(view, step(ours.spacing, apart), 0)
         else -> ours.beside(theirs, theirStep, view, step(ours.spacing, apart))
     }
     return DrawnBeats(theirs?.drawn(view, theirStep, 0) ?: LongArray(0), drawnOurs)
@@ -257,14 +272,39 @@ internal fun beatColors(): BeatColors =
 internal fun DrawScope.drawBeats(view: FrameRange, beats: DrawnBeats, full: Boolean, colors: BeatColors) {
     val geometry = WaveformGeometry(view, size.width, TIME_MARGIN.toPx())
     val half = size.height / 2
-    fun lines(ticks: LongArray, top: Float, bottom: Float) {
-        for (at in ticks) {
-            val x = geometry.xOf(at)
-            val width = LINE_WIDTH.toPx()
-            drawLine(colors.edge, Offset(x, top), Offset(x, bottom), width + 2 * EDGE_WIDTH.toPx())
-            drawLine(colors.line, Offset(x, top), Offset(x, bottom), width)
+    drawLines(geometry, beats.theirs, 0f, half, colors)
+    drawLines(geometry, beats.ours, if (full) 0f else half, size.height, colors)
+}
+
+private fun DrawScope.drawLines(
+    geometry: WaveformGeometry,
+    ticks: LongArray,
+    top: Float,
+    bottom: Float,
+    colors: BeatColors,
+) {
+    val width = LINE_WIDTH.toPx()
+    for (at in ticks) {
+        val x = geometry.xOf(at)
+        drawLine(colors.edge, Offset(x, top), Offset(x, bottom), width + 2 * EDGE_WIDTH.toPx())
+        drawLine(colors.line, Offset(x, top), Offset(x, bottom), width)
+    }
+}
+
+/** The lines of a lane, over its shape: those of [beats] that are its own, [LIST_APART] or more from one another. */
+internal fun Modifier.laneBeats(view: FrameRange, beats: Beats?, colors: BeatColors): Modifier =
+    if (beats == null) {
+        this
+    } else {
+        drawWithCache {
+            val margin = TIME_MARGIN.toPx()
+            val width = maxOf(1f, size.width - 2 * margin)
+            val apart = (LIST_APART.toPx().toDouble() / width * (view.end - view.first)).toLong()
+            val ticks = beats.inView(view, apart).ours
+            val geometry = WaveformGeometry(view, size.width, margin)
+            onDrawWithContent {
+                drawContent()
+                drawLines(geometry, ticks, 0f, size.height, colors)
+            }
         }
     }
-    lines(beats.theirs, 0f, half)
-    lines(beats.ours, if (full) 0f else half, size.height)
-}

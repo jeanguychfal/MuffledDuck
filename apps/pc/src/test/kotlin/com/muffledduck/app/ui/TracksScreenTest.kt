@@ -13,6 +13,7 @@ import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.DesktopComposeUiTest
@@ -846,6 +847,30 @@ class TracksScreenTest {
     // The large view: the waveform or the notes (the table of ADR 0014)
 
     /** C4, D4 and E4, over 80 000 frames from 40 000, 200 000 and 360 000. */
+    @Test
+    fun whileTheBeatsAreSearchedTheSecondLineSaysHowFarAndOnlyThenALaneSaysThatThereIsNone() =
+        onTheWindow(open = listOf("guitar_E2", "sax solo")) { ui ->
+            with(ui) {
+                beats.noBeat.add(recording("sax solo").file)
+                importThread.held = true
+                tracks.openTempo()
+                waitForIdle()
+                val (guitar, sax) = state.tracks.map { onNodeWithTag("lane_${it.id}") }
+                fun SemanticsNodeInteraction.saysNone() = fetchSemanticsNode()
+                    .config[SemanticsProperties.ContentDescription].single().contains("no clear beat")
+                text("tracks_info", "Finding the beats\u2026 0%")
+                assertFalse(sax.saysNone())
+                enabled("tempo_plus", "tempo_match", "tempo_done")
+                assertTrue(state.canPlay)
+
+                importThread.release()
+                waitForIdle()
+                text("tracks_info", "Drag a beat under the same beat of another track.")
+                assertTrue(sax.saysNone())
+                assertFalse(guitar.saysNone())
+            }
+        }
+
     private fun TracksApp.threeNotes() {
         app.pitch.maps[current.recording.file] = pitchMap(midis = listOf(60.0, 62.0, 64.0))
     }

@@ -62,6 +62,7 @@ import com.muffledduck.app.tracks.TracksController
 import com.muffledduck.app.tracks.TracksProblem
 import com.muffledduck.app.tracks.TracksState
 import com.muffledduck.app.tracks.Viewport
+import com.muffledduck.app.tracks.findingBeats
 import com.muffledduck.app.tracks.ticks
 import com.muffledduck.app.tracks.ticksAt
 import com.muffledduck.app.ui.Phrases
@@ -478,7 +479,8 @@ internal fun SecondLine(state: TracksState, chosen: ChosenNotes? = null, dragged
     val repeat = state.repeat
     val volume = state.volume
     val preparing = state.preparing
-    val beats = state.match?.percent
+    // What a tap on Match waits for, else what the lines wait for.
+    val beats = state.match?.percent ?: state.findingBeats
     val clarity = state.clarity.takeIf { state.tool == Tool.Autotune }
     var color = MaterialTheme.colorScheme.onSurface
     // What Match says, the longest form first: only where it is its turn to speak.

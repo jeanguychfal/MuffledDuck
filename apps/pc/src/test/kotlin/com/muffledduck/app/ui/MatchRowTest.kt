@@ -652,9 +652,9 @@ class MatchRowTest {
         line("Finding the beats… 40%", finding.copy(savedAs = "a"))
         line("Cannot be played now.", finding.copy(problem = TracksProblem.CannotPlay))
 
-        line("No clear beat in guitar. Match to another track.", said(MatchSaid.NoBeatInReference(1)))
-        // No beat anywhere: the current track is told what to mark.
-        line("No clear beat in sax. Mark two beats.", with { copy(found = mapOf(2 to noLines), said = MatchSaid.NoBeat) })
+        line("No clear beat in guitar. Mark two beats in it.", said(MatchSaid.NoBeatInReference(1)))
+        // No beat anywhere.
+        line("No clear beat found. Mark two beats in each track.", with { copy(found = mapOf(2 to noLines), said = MatchSaid.NoBeat) })
         // The current track alone, matched: its beats say it.
         line("96.0 BPM, guitar 100.0", said(done(matched = listOf(2))))
         line("drums matched.", said(done(matched = listOf(3))))

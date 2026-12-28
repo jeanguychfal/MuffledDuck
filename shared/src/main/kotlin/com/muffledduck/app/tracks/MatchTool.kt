@@ -4,6 +4,7 @@ import com.muffledduck.app.model.FrameRange
 import com.muffledduck.app.model.SAME_TEMPO
 import com.muffledduck.app.model.TICKS_PER_SECOND
 import com.muffledduck.app.model.TimeLine
+import kotlin.math.abs
 import kotlin.math.roundToLong
 
 /** A largest distance above this is said: the match is one "on average" (ADR 0019). In seconds. */
@@ -11,6 +12,10 @@ private const val ON_AVERAGE = 0.05f
 
 /** The period that two marks alone should come near to, without a reference: that of 100 BPM. In seconds. */
 private const val LIKELY_PERIOD = 0.6
+
+/** A match that gives a tempo under or over these is told (design 010), in hundredths of a percent. */
+private const val SMALLEST_USUAL = SAME_TEMPO * 9 / 10
+private const val LARGEST_USUAL = SAME_TEMPO * 11 / 10
 
 /** What the last tap on Match did, until something else is done. */
 sealed interface MatchSaid {
@@ -23,7 +28,8 @@ sealed interface MatchSaid {
     /**
      * [matched]: the tracks that are now at the beats of the reference. [apart]: the largest distance of their beats, in
      * seconds, if it is more than 0.05: "on average". Left as they were: [noBeat], without a clear beat or not sure;
-     * [byHand], set by hand; [noRoom], which would end after 31 minutes.
+     * [byHand], set by hand; [noRoom], which would end after 31 minutes. [onBeat]: without a found beat and with one
+     * mark, only moved so that the mark is on a line of the reference; they are not in [matched].
      */
     data class Done(
         val matched: List<Int>,
@@ -31,7 +37,17 @@ sealed interface MatchSaid {
         val noBeat: List<Int>,
         val byHand: List<Int>,
         val noRoom: List<Int>,
+        val onBeat: List<Int> = emptyList(),
     ) : MatchSaid
+}
+
+/**
+ * The track whose large change [done] is warned of: the current one, else the one furthest from its own tempo. Null:
+ * no track matched has a tempo under 90% or over 110%.
+ */
+internal fun TracksState.largeChange(done: MatchSaid.Done): Track? {
+    val large = tracks.filter { it.id in done.matched && (it.tempo < SMALLEST_USUAL || it.tempo > LARGEST_USUAL) }
+    return large.firstOrNull { it.id == currentId } ?: large.maxByOrNull { abs(it.tempo - SAME_TEMPO) }
 }
 
 /**
@@ -266,8 +282,15 @@ internal class MatchTool(private val window: ToolWindow, private val search: Bea
             return null
         }
         val usable = s.tracks.filter { it.recording.file !in s.unopened }
-        return usable.firstOrNull { it.id == kept }?.id ?: usable.firstOrNull { it.id != s.currentId }?.id
+        // In advance: the first other track that a match could take; while that is not known, the first other one.
+        val others = usable.filter { it.id != s.currentId }
+        return usable.firstOrNull { it.id == kept }?.id ?: (others.firstOrNull(::hasBeat) ?: others.firstOrNull())?.id
     }
+
+    /** It has a found beat, as far as the search knows, or two marks. */
+    private fun hasBeat(track: Track): Boolean =
+        search.foundOf(track.recording.file, track.edits)?.strongest?.frames?.isNotEmpty() == true ||
+            keptMarks(track.markSeconds()) >= 2
 
     /** While a tap waits: says how far the search is, and matches once every file is searched. */
     fun advance() {
@@ -396,8 +419,23 @@ internal class MatchTool(private val window: ToolWindow, private val search: Bea
         val changed = mutableListOf<Track>()
         val noBeat = mutableListOf<Int>()
         val noRoom = mutableListOf<Int>()
+        val onBeat = mutableListOf<Int>()
         for (track in targets) {
             mark(track, theirs)
+            val alone = found[track.id]?.strongest?.frames?.isEmpty() == true && keptMarks(track.markSeconds()) == 1
+            if (theirs != null && alone) {
+                val start = onLine(track, theirs, beats.getValue(theirs.id).strongest)
+                val next = track.copy(start = start)
+                if (next.end > TimeLine.LONGEST) {
+                    noRoom.add(track.id)
+                    continue
+                }
+                onBeat.add(track.id)
+                if (next != track) {
+                    changed.add(next)
+                }
+                continue
+            }
             val match = theirs?.takeIf { clear(track.id) }?.let {
                 engine.match(placed(it, beats.getValue(it.id)), placed(track, beats.getValue(track.id)))
             }
@@ -417,8 +455,26 @@ internal class MatchTool(private val window: ToolWindow, private val search: Bea
             }
         }
         val apart = matched.values.maxOfOrNull { it.apart }?.takeIf { it > ON_AVERAGE }
-        val said = MatchSaid.Done(matched.keys.toList(), apart, noBeat, byHand.map { it.id }, noRoom)
+        val said = MatchSaid.Done(matched.keys.toList(), apart, noBeat, byHand.map { it.id }, noRoom, onBeat)
         return Worked(reference, said, changed, found, matched)
+    }
+
+    /**
+     * The start that puts the one mark of [track] on the line of [reference] that is nearest to it; on the next one,
+     * where the track would begin before 0:00. [lines] are those of the reference, and there is one at least.
+     */
+    private fun onLine(track: Track, reference: Track, lines: BeatLines): Long {
+        val into = track.ticks((track.markSeconds().first() * track.sampleRate).roundToLong())
+        val mark = track.start + into
+        // Where the lines are heard, as they are drawn: in each copy of the part that one is in.
+        val heard = EditedTime.pieces(reference.recordedFrames, reference.edits).flatMap { piece ->
+            lines.frames
+                .filter { it >= piece.recorded && it < piece.recorded + piece.length }
+                .map { reference.ticksAt(piece.first + it - piece.recorded) }
+        }
+        // No line after the mark's own time: the track begins at 0:00.
+        val line = heard.filter { it >= into }.minByOrNull { abs(it - mark) }
+        return line?.let { it - into } ?: 0
     }
 
     private fun placed(track: Track, beats: FoundBeats) =
@@ -451,11 +507,12 @@ internal class MatchTool(private val window: ToolWindow, private val search: Bea
         val after = window.state
         val done = worked.said as? MatchSaid.Done
         // What was tried now replaces what was known of these tracks; a track set by hand keeps its own.
-        val tried = (done?.run { matched + noBeat + noRoom } ?: emptyList()).toSet()
+        val tried = (done?.run { matched + onBeat + noBeat + noRoom } ?: emptyList()).toSet()
         val old = if (sameReference) before.matched.filterKeys { it !in tried } else emptyMap()
         val unsure = if (sameReference) before.unsure - tried else emptySet()
         // The reference was part of a match that matched at least one track.
-        val placed = worked.matched.keys + listOfNotNull(worked.reference.takeIf { worked.matched.isNotEmpty() })
+        val moved = worked.matched.keys + (done?.onBeat ?: emptyList())
+        val placed = moved + listOfNotNull(worked.reference.takeIf { moved.isNotEmpty() })
         foundIn = asked.tracks
             .filter { it.id in worked.found }
             .associate { it.id to asked.rises.getValue(it.recording.file) }

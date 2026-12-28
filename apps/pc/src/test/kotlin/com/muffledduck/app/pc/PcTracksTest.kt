@@ -1,12 +1,9 @@
 package com.muffledduck.app.pc
 
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.runDesktopComposeUiTest
-import androidx.compose.ui.unit.dp
 import com.muffledduck.app.NativeAudioEngine
 import com.muffledduck.app.audio.AudioController
 import com.muffledduck.app.audio.InputSource
@@ -23,6 +20,7 @@ import com.muffledduck.app.record.CallMonitor
 import com.muffledduck.app.record.Recording
 import com.muffledduck.app.record.RecordingSharer
 import com.muffledduck.app.record.TakePhase
+import com.muffledduck.app.tracks.heardMarks
 import com.muffledduck.app.tracks.MatchSaid
 import com.muffledduck.app.tracks.NativeBeatEngine
 import com.muffledduck.app.tracks.NativePitchEngine
@@ -35,8 +33,6 @@ import com.muffledduck.app.tracks.TracksProblem
 import com.muffledduck.app.tracks.TracksState
 import com.muffledduck.app.tracks.VolumeState
 import com.muffledduck.app.tracks.beatsPerMinute
-import com.muffledduck.app.ui.tracks.TIME_MARGIN
-import com.muffledduck.app.ui.tracks.beatsOf
 import com.muffledduck.app.ui.waitFor
 import com.muffledduck.app.wiring.AppControllers
 import java.io.File
@@ -1543,7 +1539,7 @@ class PcTracksTest {
                 val (one, two, three) = app.tracks.state.value.tracks
                 app.tracks.moveTo(one.id, ms(REFERENCE_AT_MS))
                 app.tracks.moveTo(two.id, ms(OTHER_AT_MS))
-                app.tracks.moveTo(three.id, ms(1_000))
+                app.tracks.moveTo(three.id, ms(1_000L))
                 app.tracks.choose(two.id)
             }
             val before = app.state().tracks
@@ -1670,19 +1666,20 @@ class PcTracksTest {
         }
     }
 
-    /** The correction by a line, with a mouse on the screen of the PC app, which is wired as the app is. */
+    /** Mark and match, with the buttons of the screen of the PC app, which is wired as the app is. */
     @Test
-    fun aLineDraggedOntoOneOfTheReferenceCorrectsAWrongTempo() {
+    fun aSoundWithoutABeatIsMarkedAndMatched() {
         // Drawing needs Google's libraries, which -Pmd.noGoogle leaves out, as it does the screen tests.
         assumeTrue(runCatching { Class.forName("androidx.collection.MutableScatterSet") }.isSuccess)
-        correctByALine()
+        markAndMatch()
     }
 
-    private fun correctByALine() = runDesktopComposeUiTest(1000, 640) {
+    private fun markAndMatch() = runDesktopComposeUiTest(1000, 640) {
         val data = temporary.newFolder("data")
         val recordings = File(data, "recordings").apply { mkdirs() }
         hits(File(recordings, "one.wav"), BEAT, FIRST_BEAT, 9)
-        hits(File(recordings, "two.wav"), FASTER_BEAT, OTHER_FIRST_BEAT, 9)
+        // A held note: no beat.
+        tone(File(recordings, "two.wav"), RATE, 9 * RATE, 523.0)
         val app = PcApp(PcOptions(), PcDirectories(data, recordings), LogFile(data))
         val controllers = app.context.controllers
         val record = controllers.record
@@ -1692,19 +1689,6 @@ class PcTracksTest {
         runOnUiThread { controllers.start() }
         waitFor("the list") { record.recordings.value?.size == 2 }
         fun recording(name: String) = record.recordings.value!!.single { it.name == name }
-        fun alone(): IntArray {
-            var name = ""
-            runOnUiThread {
-                tracks.setOnly(true)
-                name = tracks.proposedName(true)
-                tracks.export(name, true)
-            }
-            waitFor("the export", 20_000) { tracks.state.value.exportedAs == name }
-            runOnUiThread { tracks.setOnly(false) }
-            waitFor("the list") { record.recordings.value!!.any { it.name == name } }
-            return samplesOf(recording(name).file)
-        }
-
         runOnUiThread { controllers.edit(recording("one")) }
         waitFor("the first track") { tracks.state.value.let { it.tracks.size == 1 && it.ready } }
         runOnUiThread {
@@ -1716,55 +1700,32 @@ class PcTracksTest {
         runOnUiThread {
             val (one, two) = tracks.state.value.tracks
             tracks.moveTo(one.id, ms(REFERENCE_AT_MS))
-            tracks.moveTo(two.id, ms(OTHER_AT_MS))
+            tracks.moveTo(two.id, ms(1_000L))
             tracks.choose(two.id)
             tracks.openTempo()
         }
-        waitForIdle()
+        waitFor("the beats", 60_000) { tracks.state.value.match?.finding == null }
+        // Two beats of 1.25 s in all, where those of the reference are 1.2 s.
+        for (at in listOf(3_150L, 4_400L)) {
+            runOnUiThread { tracks.tap(ms(at)) }
+            waitForIdle()
+            onNodeWithTag("tempo_mark").performClick()
+            waitForIdle()
+        }
         onNodeWithTag("tempo_match").performClick()
         waitFor("matched", 60_000) { tracks.state.value.match?.said != null }
         val matched = state().current!!
-
-        // The line of the track that is matched to a beat some seconds on, and where it is.
-        val (line, target) = runOnUiThread {
-            val beats = beatsOf(tracks.state.value)!!
-            val theirs = beats.theirs!!
-            val ours = beats.ours!!
-            val at = theirs.at(theirs.nearest(ms(REFERENCE_AT_MS) + ms(3_600)))
-            ours.nearest(at) to at
+        assertEquals(1.25 / (2 * BEAT) * 10_000, matched.tempo.toDouble(), 30.0)
+        val first = REFERENCE_AT_MS / 1_000.0 + FIRST_BEAT
+        val off = matched.heardMarks().map {
+            val beats = (it.ticks.toDouble() / TICKS_PER_SECOND - first) / BEAT
+            abs(beats - round(beats)) * BEAT
         }
-        runOnUiThread {
-            // A wrong tempo by hand: every later beat comes late.
-            tracks.setTempo(matched.tempo * 88 / 100)
-            tracks.show(FrameRange(ms(1_500), ms(7_000)))
-        }
-        waitForIdle()
-        val wrong = state().current!!
-        assertTrue("nothing to correct", offTheGrid(alone(), wrong.start).any { abs(it) > 0.05 })
-        waitForIdle()
-
-        val from = runOnUiThread { beatsOf(tracks.state.value)!!.ours!!.at(line) }
-        onNodeWithTag("waveform").performMouseInput {
-            val view = state().view
-            val margin = TIME_MARGIN.toPx()
-            fun across(ticks: Long) =
-                margin + (ticks - view.first).toFloat() / (view.end - view.first) * (width - 2 * margin)
-            moveTo(Offset(across(from), height * 0.75f))
-            press()
-            // 5 dp beside the line of the reference: it sticks to it.
-            moveTo(Offset((across(from) + across(target)) / 2, height * 0.75f))
-            moveTo(Offset(across(target) + 5.dp.toPx(), height * 0.75f))
-            release()
-        }
-        waitForIdle()
-        val corrected = state().current!!
-        assertEquals("the start stays", wrong.start, corrected.start)
-        assertEquals("the tempo of the match", matched.tempo.toDouble(), corrected.tempo.toDouble(), 10.0)
-        assertOnTheGrid(alone(), corrected.start)
-
-        waitForIdle()
+        assertEquals(2, off.size)
+        assertTrue("marks off by $off s", off.all { it < 0.02 })
         onNodeWithTag("tracks_undo").performClick()
-        waitFor("one Undo gives the wrong tempo back") { tracks.state.value.current?.tempo == wrong.tempo }
+        waitFor("one Undo takes the match back") { tracks.state.value.current?.tempo == 10_000 }
+        assertEquals(2, state().current!!.marks.size)
         // The app is not closed: PcApp.close ends the Java process, and the tests after this one with it.
     }
 

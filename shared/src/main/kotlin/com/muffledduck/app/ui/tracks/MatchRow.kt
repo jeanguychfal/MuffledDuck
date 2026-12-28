@@ -31,6 +31,8 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
+import com.muffledduck.app.model.TICKS_PER_SECOND
+import com.muffledduck.app.tracks.BeatsPerMinute
 import com.muffledduck.app.tracks.MatchSaid
 import com.muffledduck.app.tracks.Tool
 import com.muffledduck.app.tracks.Track
@@ -38,7 +40,9 @@ import com.muffledduck.app.tracks.TracksController
 import com.muffledduck.app.tracks.TracksState
 import com.muffledduck.app.tracks.beatsPerMinute
 import com.muffledduck.app.tracks.canMatch
+import com.muffledduck.app.tracks.marking
 import com.muffledduck.app.ui.Phrases
+import com.muffledduck.app.ui.TempoPhrases
 import com.muffledduck.app.ui.phrase
 
 /** A name in a sentence of the second line has so many letters at most. */
@@ -192,52 +196,93 @@ private fun TracksState.named(ids: List<Int>, names: Int): String {
 }
 
 /**
- * What the second line says of **Match** with the Tempo tool (design 008): what the last tap did, otherwise the beats of
- * the current track [track]. In the longest form first, then the shorter ones for a line that cannot hold it: fewer
- * names, then counts. Empty: nothing, as before the first tap.
+ * What the second line says of the beats with the Tempo tool (designs 008 and 010): what the last tap on **Match** did,
+ * otherwise what the current track [track] has and what to mark next. In the longest form first, then the shorter ones
+ * for a line that cannot hold it: fewer names, then counts. Empty: nothing, as before the search.
  */
 internal fun matchForms(state: TracksState, track: Track): List<String> {
     val match = state.match?.takeIf { state.tool == Tool.Tempo } ?: return emptyList()
     val forms = when (val last = match.said) {
-        null -> emptyList()
-        MatchSaid.NoBeat -> listOf(phrase(Phrases.matchNoBeat))
+        null, MatchSaid.NoBeat -> emptyList()
         is MatchSaid.NoBeatInReference -> NAME_LENGTHS.mapNotNull { most ->
             state.shorter(last.id, most)?.let { phrase(Phrases.matchNoBeatInReference, it) }
         }
         is MatchSaid.Done -> DONE_FORMS.mapNotNull { (names, most) -> doneText(state, last, names, most) }
     }
-    return forms.ifEmpty { (NAME_LENGTHS + 0).mapNotNull { beatsText(state, track, it) } }.distinct()
+    return forms.ifEmpty { beatsForms(state, track, tapped = match.said == MatchSaid.NoBeat) }.distinct()
 }
 
-/** The beats of [track], with names of [most] letters at most; 0: with the count in place of its own name. */
-private fun beatsText(state: TracksState, track: Track, most: Int): String? {
-    val match = state.match ?: return null
+/** Under so many beats between the first and the last mark, the next place is all that the line says. */
+private const val FEW_BEATS = 8
+
+/**
+ * The beats of [track], the current one, and what to mark. [tapped]: **Match** found no beat anywhere, which is said of
+ * a track set by hand too.
+ */
+private fun beatsForms(state: TracksState, track: Track, tapped: Boolean): List<String> {
+    val match = state.match ?: return emptyList()
+    val marking = state.marking
+    val unsure = marking?.unsure
+    if (unsure != null) {
+        return listOf(phrase(TempoPhrases.notSure, minutes(unsure)))
+    }
     val beats = state.beatsPerMinute
     if (beats == null) {
         // Set by hand, as was asked: the line of any track at its tempo.
-        val none = track.id !in state.byHand &&
-            (track.id in match.unsure || match.found[track.id]?.strongest?.frames?.isEmpty() == true)
-        if (!none) {
-            return null
-        }
-        return if (most == 0) {
-            "${phrase(Phrases.matchNoBeatInOne)} ${phrase(Phrases.matchSetByHand)}"
-        } else {
-            state.shorter(track.id, most)?.let { phrase(Phrases.matchNoBeatIn, it) }
+        val none = (tapped || track.id !in state.byHand) &&
+            (track.id in match.unsure ||
+            (match.lines[track.id] ?: match.found[track.id]?.strongest)?.frames?.isEmpty() == true)
+        return when {
+            marking != null -> listOf(phrase(TempoPhrases.markOneMore))
+            !none -> emptyList()
+            else -> NAME_LENGTHS.mapNotNull { most ->
+                state.shorter(track.id, most)?.let { phrase(TempoPhrases.noBeatIn, it) }
+            } + "${phrase(Phrases.matchNoBeatInOne)} ${phrase(TempoPhrases.markTwo)}"
         }
     }
-    if (most == 0) {
-        return null
+    val next = marking?.next
+    val said = NAME_LENGTHS.mapNotNull { bpmText(state, beats, it) }
+    return when {
+        next == null -> said
+        marking.beats < FEW_BEATS -> listOf(phrase(TempoPhrases.markNext, minutes(next)))
+        // Where the reference does not fit, it goes before the place does.
+        else -> (said + bpmAlone(beats)).map { phrase(TempoPhrases.nextNear, it, minutes(next)) }
     }
-    val reference = beats.reference?.let { state.shorter(it, most) ?: return null }
+}
+
+/** The BPM, with the reference named in [most] letters at most; null: its name tells nothing in so many. */
+private fun bpmText(state: TracksState, beats: BeatsPerMinute, most: Int): String? {
+    val id = beats.reference
     val theirs = beats.referenceBpm
-    return if (reference == null || theirs == null) {
-        phrase(Phrases.matchBpm, beats.bpm)
+    if (id == null || theirs == null) {
+        return bpmAlone(beats)
+    }
+    val reference = state.shorter(id, most) ?: return null
+    val slowest = beats.slowest
+    val fastest = beats.fastest
+    return if (slowest != null && fastest != null) {
+        phrase(TempoPhrases.unevenBpmBeside, slowest, fastest, reference, theirs)
     } else if (beats.asReference) {
         phrase(Phrases.matchBpmAs, beats.bpm, reference)
     } else {
         phrase(Phrases.matchBpmBeside, beats.bpm, reference, theirs)
     }
+}
+
+private fun bpmAlone(beats: BeatsPerMinute): String {
+    val slowest = beats.slowest
+    val fastest = beats.fastest
+    return if (slowest != null && fastest != null) {
+        phrase(TempoPhrases.unevenBpm, slowest, fastest)
+    } else {
+        phrase(Phrases.matchBpm, beats.bpm)
+    }
+}
+
+/** "0:09": a place is about there, so without the hundredths. */
+private fun minutes(ticks: Long): String {
+    val seconds = (ticks + TICKS_PER_SECOND / 2) / TICKS_PER_SECOND
+    return "%d:%02d".format(seconds / 60, seconds % 60)
 }
 
 /**
@@ -269,9 +314,13 @@ private fun doneText(state: TracksState, done: MatchSaid.Done, names: Int, most:
     if (done.noBeat.isNotEmpty()) {
         val alone = sentences.isEmpty() && done.byHand.isEmpty() && done.noRoom.isEmpty() &&
             done.noBeat.none { it in state.byHand }
+        // The current track with a single mark: what it lacks is said in place of this.
+        if (alone && done.noBeat == listOf(state.currentId) && state.marking != null) {
+            return null
+        }
         sentences.add(
             if (names > 0) {
-                val text = if (alone) Phrases.matchNoBeatIn else Phrases.matchNoBeatAmong
+                val text = if (alone) TempoPhrases.noBeatIn else Phrases.matchNoBeatAmong
                 phrase(text, named(done.noBeat, names) ?: return null)
             } else {
                 val count = if (done.noBeat.size == 1) {
@@ -279,7 +328,7 @@ private fun doneText(state: TracksState, done: MatchSaid.Done, names: Int, most:
                 } else {
                     phrase(Phrases.matchNoBeatInCount, done.noBeat.size)
                 }
-                if (alone) "$count ${phrase(Phrases.matchSetByHand)}" else count
+                if (alone) "$count ${phrase(TempoPhrases.markTwo)}" else count
             },
         )
     }
@@ -306,8 +355,8 @@ private fun doneText(state: TracksState, done: MatchSaid.Done, names: Int, most:
 }
 
 /**
- * The second line with the Tempo tool. It is as high as the hint that the tool opens with, at this width and text size,
- * so that what **Match** says takes nothing from the drawings. It shows [text], or the first of [forms] that fits in
+ * The second line with the Tempo tool. It is as high as the longest of its usual sentences, at this width and text
+ * size, so that what it says takes nothing from the drawings. It shows [text], or the first of [forms] that fits in
  * that height, the last one cut with an ellipsis; a screen reader says the first. [modifier] places it, [textModifier]
  * is that of the text itself.
  */
@@ -324,9 +373,10 @@ internal fun TempoLine(
         val measurer = rememberTextMeasurer()
         val width = Constraints(maxWidth = constraints.maxWidth)
         val density = LocalDensity.current
-        val hint = phrase(Phrases.tempoDragHint)
-        val lines = remember(measurer, hint, style, width, density) {
-            measurer.measure(hint, style, constraints = width).lineCount
+        // The longest of the usual sentences.
+        val usual = phrase(TempoPhrases.notSure, "0:00")
+        val lines = remember(measurer, usual, style, width, density) {
+            measurer.measure(usual, style, constraints = width).lineCount
         }
         // Measured when the sentence or the room changes, not at each frame.
         val shown = remember(measurer, forms, lines, style, width, density) {
@@ -340,7 +390,8 @@ internal fun TempoLine(
             Modifier
         }
         Text(
-            shown ?: text,
+            // An empty text has no height: the line keeps its own also with nothing to say.
+            shown ?: text.ifEmpty { " " },
             modifier = textModifier.then(spoken),
             style = style,
             color = color,

@@ -1,10 +1,11 @@
-// JNI glue: NativeBeatEngine.kt <-> RisesFinder, findBeats and match. Keep it thin: no logic here.
+// JNI glue: NativeBeatEngine.kt <-> RisesFinder, findBeats, match and beatsOfMarks. Keep it thin: no logic here.
 // Compiled into each app's JNI library, as JniBridge.cpp is.
 //
 // The beats cross JNI as one array of numbers, laid out as in NativeBeatEngine.kt:
 //   the number of grids, then for each grid: first, period, strength, between, steady (0 or 1), lines per minute,
 //   the number of beats, time and count of each, the number of lines, the time of each.
 // The lines are in seconds of the sound of the rises; Kotlin turns them into frames of the recording.
+// The beats of marks are unsure and next (NaN: none), apart, slowest, fastest, and then the array above with one grid.
 //
 // The message of a failure can hold a path, so only the class of an exception is logged.
 
@@ -12,6 +13,7 @@
 #include "JniSupport.hpp"
 
 #include "muffledduck/beat/Beats.hpp"
+#include "muffledduck/beat/Marks.hpp"
 #include "muffledduck/beat/Match.hpp"
 #include "muffledduck/bridge/RisesFinder.hpp"
 
@@ -20,6 +22,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <optional>
 #include <span>
 #include <stdexcept>
@@ -42,7 +45,9 @@ jdoubleArray doubles(JNIEnv* env, const std::vector<jdouble>& values) {
     return array;
 }
 
-std::vector<jdouble> numbersOf(const beat::Beats& beats) {
+/// `linesOfGrid` gives the lines to draw for a grid.
+template <typename LinesOf>
+std::vector<jdouble> numbersOf(const beat::Beats& beats, const LinesOf& linesOfGrid) {
     std::vector<jdouble> numbers{static_cast<jdouble>(beats.grids.size())};
     for (const beat::Grid& grid : beats.grids) {
         numbers.insert(numbers.end(), {grid.first, grid.period, grid.strength, grid.between, grid.steady ? 1.0 : 0.0,
@@ -50,7 +55,7 @@ std::vector<jdouble> numbersOf(const beat::Beats& beats) {
         for (const beat::Beat& each : grid.beats) {
             numbers.insert(numbers.end(), {each.time, each.count});
         }
-        const std::vector<double> lines = beat::linesOf(grid);
+        const std::vector<double> lines = linesOfGrid(grid);
         numbers.push_back(static_cast<jdouble>(lines.size()));
         numbers.insert(numbers.end(), lines.begin(), lines.end());
     }
@@ -136,7 +141,30 @@ JNIEXPORT jdoubleArray JNICALL Java_com_muffledduck_app_tracks_NativeBeatEngine_
     return platform::orFallback("beats not found", jdoubleArray{nullptr}, [env, rises] {
         std::vector<float> values(static_cast<std::size_t>(env->GetArrayLength(rises)));
         env->GetFloatArrayRegion(rises, 0, static_cast<jsize>(values.size()), values.data());
-        return doubles(env, numbersOf(beat::findBeats(values)));
+        return doubles(env, numbersOf(beat::findBeats(values), beat::linesOf));
+    });
+}
+
+/// `found`: the beats of the track, or null; its strongest grid is used. Null: failed.
+JNIEXPORT jdoubleArray JNICALL Java_com_muffledduck_app_tracks_NativeBeatEngine_nativeMarked(
+    JNIEnv* env, jclass, jdoubleArray marks, jdoubleArray found, jdouble likely, jdouble soundSeconds) {
+    return platform::orFallback("beats not marked", jdoubleArray{nullptr}, [&] {
+        if (!std::isfinite(soundSeconds)) {
+            throw std::invalid_argument("a length that no sound has");
+        }
+        std::vector<double> times(static_cast<std::size_t>(env->GetArrayLength(marks)));
+        env->GetDoubleArrayRegion(marks, 0, static_cast<jsize>(times.size()), times.data());
+        const beat::Beats theirs = found != nullptr ? Numbers(env, found).beats() : beat::Beats{};
+        const beat::MarkedBeats marked =
+            beat::beatsOfMarks(times, theirs.grids.empty() ? nullptr : &theirs.grids.front(), likely, soundSeconds);
+        constexpr double kNone = std::numeric_limits<double>::quiet_NaN();
+        std::vector<jdouble> numbers{marked.unsure.value_or(kNone), marked.next.value_or(kNone), marked.apart,
+                                     marked.slowest, marked.fastest};
+        const std::vector<jdouble> grid = numbersOf(beat::Beats{{marked.grid}}, [soundSeconds](const beat::Grid& each) {
+            return beat::linesAcross(each, soundSeconds);
+        });
+        numbers.insert(numbers.end(), grid.begin(), grid.end());
+        return doubles(env, numbers);
     });
 }
 

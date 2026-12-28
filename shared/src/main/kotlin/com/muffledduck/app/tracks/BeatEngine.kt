@@ -10,13 +10,29 @@ interface BeatEngine {
     fun open(file: File, sampleRate: Int, recordedFrames: Long): RisesSearch?
 
     /**
-     * The beats of a track: the [rises] of its recording, moved through the [pieces] that its edits leave of it. Without
-     * a clear beat, it has no line. Null: failed, and the reason is logged.
+     * The beats of a track: the [rises] of its recording, moved through the [pieces] that its edits leave of it.
+     * Without a clear beat, it has no line. Null: failed, and the reason is logged.
      */
     fun beats(rises: FloatArray, sampleRate: Int, pieces: List<Piece>): FoundBeats?
 
     /** The tempo and start that put the beats of [track] on those of [reference]. Null: not sure, or failed and logged. */
     fun match(reference: PlacedBeats, track: PlacedBeats): BeatMatch?
+
+    /**
+     * The beats that marks made by hand give a track (ADR 0022). [marks], in order and not empty, [likely] and
+     * [soundSeconds] are seconds of the edited sound, as are [MarkedLines.unsure] and [MarkedLines.next]; the lines
+     * are frames of the recording, through [pieces], as those of [beats]. [found] are the beats of the track, null if
+     * not known. [likely] is the period that two marks alone should come near to. Pure: any thread, the main one too.
+     * Null: failed, and the reason is logged. An engine without an implementation gives null.
+     */
+    fun marked(
+        marks: DoubleArray,
+        found: FoundBeats?,
+        likely: Double,
+        soundSeconds: Double,
+        sampleRate: Int,
+        pieces: List<Piece>,
+    ): MarkedLines? = null
 }
 
 /** The rises of a recording being made. Worker thread. */
@@ -43,6 +59,21 @@ class FoundBeats(val grids: DoubleArray, val strongest: BeatLines)
 
 /** The beats of a track, and how it is heard now: [tempo] in hundredths of a percent, [startSeconds] on the time line. */
 class PlacedBeats(val beats: FoundBeats, val tempo: Int, val startSeconds: Double)
+
+/**
+ * The beats of marked beats. [beats] has one grid, what [BeatEngine.match] takes, and its lines; a single mark without
+ * a clear beat has no line, and a BPM of 0. [unsure] is the middle of a gap whose count is not sure, and [next] the
+ * place where a mark helps most: seconds of the edited sound, null: none. [apart] is the largest distance in seconds of
+ * a mark from its line; [slowest] and [fastest] are the beats a minute between marks next to each other.
+ */
+class MarkedLines(
+    val beats: FoundBeats,
+    val unsure: Double?,
+    val next: Double?,
+    val apart: Double,
+    val slowest: Double,
+    val fastest: Double,
+)
 
 /**
  * What a match gives the track: a [tempo] in hundredths of a percent and a start. [apart] is the largest distance in
@@ -82,9 +113,9 @@ internal object BeatTime {
     }
 
     /**
-     * The frames of the recording that are heard at [lines], seconds of the edited sound, in order. A line where there is no sound
-     * of the recording is left out, and so is one in a part that an earlier [pieces] has already: a copy shows the lines
-     * of what it repeats.
+     * The frames of the recording that are heard at [lines], seconds of the edited sound, in order. A line where there
+     * is no sound of the recording is left out, and so is one in a part that an earlier [pieces] has already: a copy
+     * shows the lines of what it repeats.
      */
     fun recordingFrames(lines: DoubleArray, sampleRate: Int, pieces: List<Piece>): LongArray {
         val frames = LongArray(lines.size)

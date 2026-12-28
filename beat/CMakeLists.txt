@@ -2,6 +2,7 @@
 # No file, no thread, no UI.
 add_library(md_beat
   include/muffledduck/beat/Beats.hpp
+  include/muffledduck/beat/Marks.hpp
   include/muffledduck/beat/Match.hpp
   include/muffledduck/beat/Rises.hpp
   src/BeatLine.cpp
@@ -10,6 +11,7 @@ add_library(md_beat
   src/BeatPath.hpp
   src/Beats.cpp
   src/LeastSquares.hpp
+  src/Marks.cpp
   src/Match.cpp
   src/Repetition.cpp
   src/Repetition.hpp

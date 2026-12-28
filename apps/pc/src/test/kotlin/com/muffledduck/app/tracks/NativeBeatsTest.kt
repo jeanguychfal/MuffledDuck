@@ -428,6 +428,59 @@ class NativeBeatsTest {
         assertEquals(1, log().size)
     }
 
+    // ---- Marks ----
+
+    /** The rules are tested in C++ (MarksTest): here, what crosses JNI, and the lines in the recording. */
+    @Test
+    fun marksGiveLinesOfTheRecordingThroughTheEdits() {
+        // 2 to 4 s cut away from 30 s: a mark at a time of the sound is 2 s later in the recording from 2 s on.
+        val cut = listOf(Edit(EditKind.Cut, FrameRange(2L * RATE, 4L * RATE)))
+        val pieces = EditedTime.pieces(30L * RATE, cut)
+        val marks = doubleArrayOf(1.0, 1.5, 2.0, 2.5)
+
+        val marked = checkNotNull(engine.marked(marks, null, 0.6, 28.0, RATE, pieces))
+
+        assertEquals(120f, marked.beats.strongest.bpm, 0.01f)
+        val lines = marked.beats.strongest.frames
+        assertEquals("none at the end itself", 56, lines.size)
+        assertArrayEquals(longArrayOf(0, 8_000, 16_000, 24_000, 64_000, 72_000), lines.copyOf(6))
+        assertNull(marked.unsure)
+        assertEquals(5.5, checkNotNull(marked.next), 1e-6)
+        assertEquals(0.0, marked.apart, 1e-6)
+        assertEquals(120.0, marked.slowest, 1e-6)
+        assertEquals(120.0, marked.fastest, 1e-6)
+        assertEquals(emptyList<String>(), log())
+    }
+
+    @Test
+    fun marksOnAFoundBeatMoveItAndAMatchTakesThem() {
+        val whole = EditedTime.pieces(30L * RATE, emptyList())
+        val grid = listOf(0.3, 0.5, 1.0, 0.0, 1.0, 120.0, 20.0) +
+            List(20) { listOf(0.3 + 0.5 * it, it.toDouble()) }.flatten() + 0.0
+        val found = FoundBeats((listOf(1.0) + grid).toDoubleArray(), BeatLines(LongArray(0), 0f))
+
+        // One mark: the found beat, moved onto it. Two marks, 8 beats apart: their spacing.
+        val one = checkNotNull(engine.marked(doubleArrayOf(1.4), found, 0.6, 30.0, RATE, whole))
+        val two = checkNotNull(engine.marked(doubleArrayOf(1.3, 5.46), found, 0.6, 30.0, RATE, whole))
+
+        assertEquals(120f, one.beats.strongest.bpm, 0.01f)
+        assertEquals(0.4 * RATE, one.beats.strongest.frames.first().toDouble(), 1.0)
+        assertNull(one.next)
+        assertEquals(60 / 0.52, two.beats.strongest.bpm.toDouble(), 0.01)
+        val match = checkNotNull(
+            engine.match(PlacedBeats(found, 10_000, 0.0), PlacedBeats(two.beats, 10_000, 0.3 + 0.5 * 4 - 1.3)),
+        )
+        assertEquals(10_400.0, match.tempo.toDouble(), 10.0)
+        assertArrayEquals(two.beats.strongest.frames, match.track.frames)
+        assertEquals(emptyList<String>(), log())
+    }
+
+    @Test
+    fun marksOutOfOrderAreRefusedWithALogLine() {
+        assertNull(engine.marked(doubleArrayOf(2.0, 1.0), null, 0.6, 30.0, RATE, emptyList()))
+        assertEquals(listOf("error: beats not marked: marks out of order"), log())
+    }
+
     // ---- Helpers ----
 
     private fun log(): List<String> =

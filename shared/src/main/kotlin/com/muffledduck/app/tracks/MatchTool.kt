@@ -45,7 +45,8 @@ sealed interface MatchSaid {
  * lines of one are still to come. Read them with [linesOf] and [findingBeats].
  *
  * Also with the Tempo tool only: [marked], what the marks of each track that has some give. [told]: the marks of each
- * track as the last tap that matched it, or another one to it, had them: no place for the next one is named until they change (see [marking]).
+ * track as the last tap that matched it, or another one to it, had them: no place for the next one is named until they
+ * change (see [marking]).
  */
 data class MatchState(
     val reference: Int? = null,

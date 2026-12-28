@@ -487,62 +487,29 @@ class TracksTest {
         assertEquals(2L * TICKS_PER_SECOND, tracks.cursor.value)
     }
 
-    /** 008, AC37. The screen tests of the PC cannot take a touch away. */
+    /** 010, AC14. The screen tests of the PC cannot take a touch away. */
     @Test
-    fun aCancelledDragOfTheTempoSetsNothingAndAFinishedOneDoes() {
+    fun aDragWithTheTempoToolScrollsAndACancelledTouchThereIsNoTap() {
         show()
-        ui { tracks.openTempo() }
-        touch {
-            down(at(5 * RATE))
-            moveTo(at(8 * RATE))
+        ui {
+            tracks.openTempo()
+            tracks.show(FrameRange(0, 8L * TICKS_PER_SECOND))
         }
-        compose.onNodeWithTag("tempo_value").assertTextEquals("70%")
-        touch { cancel() }
-        compose.onNodeWithTag("tempo_value").assertTextEquals("100%")
-        assertEquals(10_000, state.current!!.tempo)
-        assertFalse(state.undoable)
+        val cursor = tracks.cursor.value
         touch {
             down(at(5 * RATE))
-            moveTo(at(4 * RATE))
+            cancel()
+        }
+        assertEquals(cursor, tracks.cursor.value)
+        touch {
+            down(at(5 * RATE))
+            moveTo(at(3 * RATE))
             up()
         }
-        assertEquals(12_500.0, state.current!!.tempo.toDouble(), 100.0)
-        assertNull(state.selection)
-    }
-
-    /** 008, AC49: the same with a beat line under the finger. */
-    @Test
-    fun aCancelledDragOfABeatLineSetsNothing() {
-        show("sax solo")
-        for (name in listOf("guitar_E2", "sax solo")) {
-            beats.lines[recording(name).file] = beatLines(60f)
-        }
-        ui {
-            val (guitar, sax) = state.tracks.map { it.id }
-            tracks.moveTo(guitar, 0)
-            tracks.moveTo(sax, 0)
-            tracks.choose(sax)
-            // A line each second, 39 dp apart.
-            tracks.show(FrameRange(0, 8L * TICKS_PER_SECOND))
-            tracks.openTempo()
-            tracks.match()
-        }
-        val before = state.tracks
-        val steps = state.undoable
-        fun TouchInjectionScope.second(at: Float): Offset {
-            val margin = 24.dp.toPx()
-            return Offset(margin + at / 8 * (width - 2 * margin), height / 2f)
-        }
-        // 0.2 s from the line of 5 s, which goes to 6.5 s.
-        touch {
-            down(second(5.2f))
-            moveTo(second(6.7f))
-        }
-        compose.onNodeWithTag("tempo_value").assertTextEquals("76.92%")
-        touch { cancel() }
-        compose.onNodeWithTag("tempo_value").assertTextEquals("100%")
-        assertEquals(before, state.tracks)
-        assertEquals(steps, state.undoable)
+        assertTrue(state.view.first > 0)
+        assertEquals(10_000, state.current!!.tempo)
+        assertEquals(cursor, tracks.cursor.value)
+        assertFalse(state.undoable)
     }
 
     /** 008, AC51: the phone's back gives the search for the beats up, as Done does. */

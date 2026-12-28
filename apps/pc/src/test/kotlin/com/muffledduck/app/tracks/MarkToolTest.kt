@@ -347,6 +347,9 @@ class MarkToolTest private constructor(private val window: TestWindow) : TrackWi
         assertEquals(listOf(sax), (match.said as MatchSaid.Done).matched)
         // The guitar at 100 BPM, the sax at 120.
         assertEquals(8_333, track(sax).tempo)
+        assertNull(state.marking!!.next)
+        tracks.choose(guitar)
+        assertNull("the reference was part of the match too", state.marking!!.next)
     }
 
     @Test

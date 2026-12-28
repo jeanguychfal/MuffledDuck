@@ -105,7 +105,8 @@ val TracksState.beatsPerMinute: BeatsPerMinute?
             bpm *= count
         }
         val uneven = match.marked[current.id]?.takeIf {
-            marks != null && keptMarks(current.markSeconds()) >= UNEVEN_MARKS && it.apart * SAME_TEMPO / current.tempo > UNEVEN
+            marks != null && keptMarks(current.markSeconds()) >= UNEVEN_MARKS &&
+                it.apart * SAME_TEMPO / current.tempo > UNEVEN
         }
         val heard = current.tempo * count / SAME_TEMPO
         return BeatsPerMinute(

@@ -126,6 +126,18 @@ class MarkScreenTest {
             onNodeWithTag("tempo_mark").assertTextEquals("Mark a beat")
             assertEquals(6 * SECOND, tapBeside(14f))
             onNodeWithTag("tempo_mark").assertTextEquals("Remove mark")
+            // A mark 8 px left of the margin, out of the view and not drawn, takes no tap 4 px right of it.
+            val drawn = onNodeWithTag("waveform").fetchSemanticsNode().size.width - 2 * SIDE
+            val first = 6 * SECOND + (8 / drawn * 4 * SECOND).toInt()
+            tracks.show(FrameRange(first, first + 4 * SECOND))
+            waitForIdle()
+            onNodeWithTag("waveform").performTouchInput {
+                down(Offset(SIDE + 4, height / 4f))
+                up()
+            }
+            waitForIdle()
+            assertTrue("${tracks.cursor.value}", tracks.cursor.value > first)
+            onNodeWithTag("tempo_mark").assertTextEquals("Mark a beat")
         }
     }
 
@@ -160,6 +172,15 @@ class MarkScreenTest {
             val x = across(two.width, 6.0).toInt() + 8
             assertTrue("the band", two[x, two.height - 2] != plain[x, two.height - 2])
             assertEquals("not higher up", plain[x, two.height * 3 / 4], two[x, two.height * 3 / 4])
+            // A mark of the reference, the guitar, is in the upper half, with its handle.
+            val (guitar, sax) = state.tracks.map { it.id }
+            tracks.choose(guitar)
+            markAt(this, 8)
+            tracks.choose(sax)
+            tracks.tap(SECOND)
+            waitForIdle()
+            val theirs = widths(image("waveform"), two, 2 until two.height / 2 - 2)
+            assertTrue("a mark of the reference: $theirs", theirs.min() in 4..6 && theirs.max() >= 12)
         }
     }
 

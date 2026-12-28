@@ -37,6 +37,7 @@ class MatchHelpScreenTest {
     }
 
     private fun DesktopComposeUiTest.says(text: String) {
+        println("SAYS " + onNodeWithTag("tracks_info").fetchSemanticsNode().config + " WANT " + text)
         onNodeWithTag("tracks_info").assertTextEquals(text)
     }
 

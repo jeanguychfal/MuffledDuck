@@ -41,7 +41,8 @@ public:
         std::vector<tune::NoteMove> moves{};  ///< One for each note of `pitch`. Refused by TunedSource:
                                               ///< mix::SoundReadError.
         std::uint32_t tempo = tempo::kSameTempo;  ///< Of the edited sound (ADR 0018). Hundredths of a percent.
-        tempo::SplicePlan splices{};  ///< What is planned already, of this sound at this tempo. Unused at 100% without nodes.
+        tempo::SplicePlan splices{};  ///< What is planned already, of this sound at this tempo. Unused at 100% without
+                                      ///< nodes.
         std::vector<tempo::Node> nodes{};  ///< Of a tempo that varies along the edited sound (ADR 0022). Empty:
                                            ///< `tempo` alone. Refused by TempoSource: std::invalid_argument.
     };

@@ -577,8 +577,8 @@ TEST(TempoSourceVarying, PiecesShorterThanTheGapBetweenSplicesKeepTheErrorBound)
 }
 
 TEST(TempoSourceVarying, TwoNodesGiveTheSamplesOfOneTempo) {
-    constexpr std::uint32_t kRate = 8000;
-    const std::vector<float> sound = test::synthSax(scale(2.0), kRate, 2.0);
+    constexpr std::uint32_t kRate = 16000;
+    const std::vector<float> sound = test::synthSax(scale(1.0), kRate, 1.0);
     for (const std::uint32_t tempo : {7000u, 9999u, 10000u, 10300u, 15000u}) {
         TempoSource one = makeSource(sound, kRate, tempo);
         TempoSource two = makeVarying(sound, kRate, {{0, 0}, {sound.size(), one.numFrames()}});

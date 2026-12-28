@@ -191,7 +191,7 @@ internal class SpeedMap(track: Track) { fun heard(frame: Long): Long; fun frame(
 **Match with marks**
 
 - A track with marks gives `match` the one grid of `beatsOfMarks`, also as the reference. One mark on a found beat: the found grid, moved. The tempo is always from 70.7 to 141.4%, as half and double go together.
-- One mark and no found beat (slice 5): only the start moves, so that the mark is on the nearest drawn line, with `TrackBeats.nearest`. Before that slice, nothing is changed: "Mark one more beat."
+- One mark and no found beat (slice 5): only the start moves, so that the mark is on the nearest line of the reference, whose lines go on at their spacing past both ends, as for `match`; the nearest of those that keep the start at 0:00 or later. Before that slice, nothing is changed: "Mark one more beat."
 
 **The splices** (slice 7). `ideal(n)` is the broken line. The *deadline* is the first frame where the error leaves ±12.5 ms, and the sign of the jump is that of the piece there. Places are tried only since the speed last crossed 100%. If the speed changes before the next splice is possible, the jump is bounded by the largest and the smallest error up to there: without this rule the error reached 21 ms. The fade is that of the steepest piece. Errors are worked out in whole numbers, piece by piece, so that one piece gives today's samples.
 

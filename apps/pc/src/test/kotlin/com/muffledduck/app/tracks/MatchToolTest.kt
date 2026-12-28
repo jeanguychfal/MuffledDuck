@@ -168,7 +168,7 @@ class MatchToolTest private constructor(private val window: TestWindow) : TrackW
         val (guitar, sax, drums) = open(GUITAR, SAX, DRUMS)
         beats.noBeat.add(recording(GUITAR).file)
         openTempo()
-        assertEquals("in advance, before anything is known", guitar, match.reference)
+        assertEquals("in advance, before any tap", sax, match.reference)
         tap()
         assertEquals(sax, match.reference)
         assertFalse(match.chosen)

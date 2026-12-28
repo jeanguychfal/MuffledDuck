@@ -353,14 +353,13 @@ class MarkToolTest private constructor(private val window: TestWindow) : TrackWi
     }
 
     @Test
-    fun matchChangesNothingWithOneMarkAndNoFoundBeat() {
+    fun matchChangesNoTempoWithOneMarkAndNoFoundBeat() {
         val (_, sax) = openBoth()
         mark(1.0)
-        val before = state.tracks
         tracks.match()
         run()
-        assertEquals(listOf(sax), (match.said as MatchSaid.Done).noBeat)
-        assertEquals(before, state.tracks)
+        assertEquals(listOf(sax), (match.said as MatchSaid.Done).onBeat)
+        assertEquals(10_000, track(sax).tempo)
     }
 
     @Test

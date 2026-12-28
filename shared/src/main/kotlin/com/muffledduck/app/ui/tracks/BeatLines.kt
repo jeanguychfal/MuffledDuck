@@ -5,37 +5,44 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.unit.dp
 import com.muffledduck.app.model.FrameRange
 import com.muffledduck.app.model.SAME_TEMPO
+import com.muffledduck.app.model.TICKS_PER_SECOND
 import com.muffledduck.app.tracks.EditedTime
+import com.muffledduck.app.tracks.Tool
 import com.muffledduck.app.tracks.Track
 import com.muffledduck.app.tracks.TracksState
 import com.muffledduck.app.tracks.WaveformGeometry
+import com.muffledduck.app.tracks.heardMarks
 import com.muffledduck.app.tracks.linesOf
+import com.muffledduck.app.tracks.marking
 import com.muffledduck.app.tracks.shownLines
 import com.muffledduck.app.tracks.ticks
 import com.muffledduck.app.tracks.ticksAt
 import kotlin.math.abs
+import kotlin.math.roundToLong
 
 /** Where lines would be nearer than this, only one in 2, 4, 8… is drawn (design 008). */
 internal val LINE_APART = 8.dp
-
-/** A line is held only where the lines are drawn this far apart. */
-internal val HOLD_APART = 32.dp
-
-/** How near the finger must be to the line that it holds. */
-internal val HOLD_REACH = 16.dp
-
-/** How near a held line comes to one of the reference before it sticks. */
-internal val STICK_WITHIN = 8.dp
 
 /** In the list, a start sticks only where the lines are this far apart. */
 internal val LIST_APART = 16.dp
 private val LINE_WIDTH = 1.dp
 private val EDGE_WIDTH = 1.dp
+
+/** Three times a line, so that the two are told apart without colour (design 010). */
+private val MARK_WIDTH = LINE_WIDTH * 3
+private val HANDLE_RADIUS = 6.dp
+private val LANE_HANDLE_RADIUS = 4.dp
+
+/** The band of the next place, at the bottom. */
+private val BAND_HEIGHT = 12.dp
+private val LANE_BAND_HEIGHT = 6.dp
+private const val BAND_ALPHA = 0.35f
 
 /** Two BPM this near are the same, to a float's precision (ADR 0019). */
 private const val AS_NEAR = 0.1001f
@@ -311,20 +318,115 @@ private fun DrawScope.drawLines(
     }
 }
 
-/** The lines of a lane, over its shape: those of [beats] that are its own, [LIST_APART] or more from one another. */
-internal fun Modifier.laneBeats(view: FrameRange, beats: Beats?, colors: BeatColors): Modifier =
-    if (beats == null) {
+/**
+ * The marks that are drawn in the large view, in ticks and in order: those of the reference and those of the current
+ * track. [full]: the current track is the reference, or the only one, and its marks are [ours].
+ */
+internal class DrawnMarks(val theirs: LongArray, val ours: LongArray, val full: Boolean)
+
+private fun Track.markTicks(): LongArray = heardMarks().let { marks -> LongArray(marks.size) { marks[it].ticks } }
+
+/** The marks of [state]: none without the Tempo tool. */
+internal fun marksOf(state: TracksState): DrawnMarks {
+    val current = state.current?.takeIf { state.tool == Tool.Tempo }
+        ?: return DrawnMarks(LongArray(0), LongArray(0), full = true)
+    val reference = state.tracks.firstOrNull { it.id == state.match?.reference && it.id != current.id }
+    return DrawnMarks(reference?.markTicks() ?: LongArray(0), current.markTicks(), full = reference == null)
+}
+
+/** The marks of the lane of [track], shown at [start]. */
+internal fun marksOfLane(state: TracksState, track: Track, start: Long): LongArray =
+    if (state.tool == Tool.Tempo) track.copy(start = start).markTicks() else LongArray(0)
+
+/**
+ * Where the current track of [state] is best marked next: two of its beats around that place, in ticks, moved by
+ * [moved] as its lane is while dragged. Null: no place is named.
+ */
+internal fun nextPlace(state: TracksState, moved: Long = 0): FrameRange? {
+    val next = state.marking?.next ?: return null
+    val current = state.current ?: return null
+    val bpm = state.linesOf(current.id)?.bpm?.takeIf { it > 0f } ?: return null
+    val beat = (TICKS_PER_SECOND * 60.0 * SAME_TEMPO / (bpm.toDouble() * current.tempo)).roundToLong()
+    return FrameRange(maxOf(0, next + moved - beat), maxOf(0, next + moved + beat))
+}
+
+/** The pale band of the next [place], along the bottom: about here, not here. */
+private fun DrawScope.drawPlace(view: FrameRange, place: FrameRange, height: Float, color: Color) {
+    val first = maxOf(place.first, view.first)
+    val end = minOf(place.end, view.end)
+    if (end <= first) {
+        return
+    }
+    val geometry = WaveformGeometry(view, size.width, TIME_MARGIN.toPx())
+    val left = geometry.xOf(first)
+    drawRect(color.copy(alpha = BAND_ALPHA), Offset(left, size.height - height), Size(geometry.xOf(end) - left, height))
+}
+
+/** Those of [ticks] that are in [view], from [top] to [bottom], with a round handle of [radius] at the bottom. */
+private fun DrawScope.drawMarks(
+    view: FrameRange,
+    ticks: LongArray,
+    top: Float,
+    bottom: Float,
+    radius: Float,
+    colors: BeatColors,
+) {
+    val geometry = WaveformGeometry(view, size.width, TIME_MARGIN.toPx())
+    val width = MARK_WIDTH.toPx()
+    val edge = EDGE_WIDTH.toPx()
+    for (at in ticks) {
+        if (at !in view.first..view.end) {
+            continue
+        }
+        val x = geometry.xOf(at)
+        drawLine(colors.edge, Offset(x, top), Offset(x, bottom), width + 2 * edge)
+        drawLine(colors.line, Offset(x, top), Offset(x, bottom), width)
+        val handle = Offset(x, bottom - radius - edge)
+        drawCircle(colors.edge, radius + edge, handle)
+        drawCircle(colors.line, radius, handle)
+    }
+}
+
+/** The marks of the large view, each in the half of its track, as the lines are. */
+internal fun DrawScope.drawMarks(view: FrameRange, marks: DrawnMarks, colors: BeatColors) {
+    val half = size.height / 2
+    val radius = HANDLE_RADIUS.toPx()
+    drawMarks(view, marks.theirs, 0f, half, radius, colors)
+    drawMarks(view, marks.ours, if (marks.full) 0f else half, size.height, radius, colors)
+}
+
+/** The band of the next place in the large view. */
+internal fun DrawScope.drawNextPlace(view: FrameRange, place: FrameRange, colors: BeatColors) {
+    drawPlace(view, place, BAND_HEIGHT.toPx(), colors.line)
+}
+
+/**
+ * The lines of a lane, over its shape: those of [beats] that are its own, [LIST_APART] or more from one another; its
+ * [marks], all of them; and the band of the [next] place.
+ */
+internal fun Modifier.laneBeats(
+    view: FrameRange,
+    beats: Beats?,
+    marks: LongArray,
+    next: FrameRange?,
+    colors: BeatColors,
+): Modifier =
+    if (beats == null && marks.isEmpty() && next == null) {
         this
     } else {
         drawWithCache {
             val margin = TIME_MARGIN.toPx()
             val width = maxOf(1f, size.width - 2 * margin)
             val apart = (LIST_APART.toPx().toDouble() / width * (view.end - view.first)).toLong()
-            val ticks = beats.inView(view, apart).ours
+            val ticks = beats?.inView(view, apart)?.ours ?: LongArray(0)
             val geometry = WaveformGeometry(view, size.width, margin)
             onDrawWithContent {
                 drawContent()
+                if (next != null) {
+                    drawPlace(view, next, LANE_BAND_HEIGHT.toPx(), colors.line)
+                }
                 drawLines(geometry, ticks, 0f, size.height, colors)
+                drawMarks(view, marks, 0f, size.height, LANE_HANDLE_RADIUS.toPx(), colors)
             }
         }
     }

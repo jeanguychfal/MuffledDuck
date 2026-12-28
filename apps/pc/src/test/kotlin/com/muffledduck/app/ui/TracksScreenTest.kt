@@ -865,7 +865,8 @@ class TracksScreenTest {
 
                 importThread.release()
                 waitForIdle()
-                text("tracks_info", "Drag a beat under the same beat of another track.")
+                // The sax, which is current, says what to do.
+                text("tracks_info", "No clear beat in sax solo. Mark two beats.")
                 assertTrue(sax.saysNone())
                 assertFalse(guitar.saysNone())
             }

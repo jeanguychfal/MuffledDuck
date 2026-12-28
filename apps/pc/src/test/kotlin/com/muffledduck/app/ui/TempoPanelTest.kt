@@ -32,7 +32,6 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.runDesktopComposeUiTest
 import androidx.compose.ui.unit.dp
-import com.muffledduck.app.model.FASTEST_TEMPO
 import com.muffledduck.app.model.FrameRange
 import com.muffledduck.app.model.TICKS_PER_SECOND
 import com.muffledduck.app.record.Recording
@@ -53,7 +52,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 private const val SECOND = TICKS_PER_SECOND.toLong()
-private const val HINT = "Drag a beat under the same beat of another track."
 private const val UNREADABLE = "Type a percentage from 70 to 150."
 
 /** The window with the panel of the Tempo tool, and the drag of a track's end (design 008, part 3). */
@@ -135,10 +133,11 @@ class TempoPanelTest {
                 .assertContentDescriptionEquals("Tempo of guitar_E2, 100%, change")
             onNodeWithTag("tempo_minus").assertContentDescriptionEquals("Slower")
             onNodeWithTag("tempo_plus").assertContentDescriptionEquals("Faster")
-            onNodeWithTag("tempo_slider").assertContentDescriptionEquals("Tempo of guitar_E2, 100%")
+            onNodeWithTag("tempo_mark").assertTextEquals("Mark a beat")
             onNodeWithTag("tempo_done").assertTextEquals("Done")
-            onNodeWithText("Slower").assertIsDisplayed()
-            onNodeWithText("Faster").assertIsDisplayed()
+            // The slider and its words went with the drag (design 010).
+            gone("tempo_slider")
+            onNodeWithText("Slower").assertDoesNotExist()
             val value = onNodeWithTag("tempo_value").fetchSemanticsNode().config
             assertEquals(LiveRegionMode.Polite, value[SemanticsProperties.LiveRegion])
             val line = onNodeWithTag("tracks_info").fetchSemanticsNode().config
@@ -265,58 +264,22 @@ class TempoPanelTest {
             // It has a shape: only that it did not open keeps the tempo from it.
             shapes = mapOf(1 to FloatArray(0)),
         )
-        var held = false
         val window = TracksApp()
         runDesktopComposeUiTest {
             setContent {
                 MaterialTheme {
                     Column {
-                        TrackWaveform(
-                            state, window.tracks.cursor, {}, {}, {}, {}, Modifier.height(200.dp),
-                            onTempoDrag = { held = held || it != null },
-                        )
                         TempoRows(window.tracks, state, track) {}
                         ToolsButton(window.tracks, state.copy(tool = null), track, 440f)
                     }
                 }
             }
-            onNodeWithTag("waveform").performTouchInput {
-                down(center)
-                moveTo(Offset(width * 0.75f, centerY))
-                up()
-            }
-            waitForIdle()
-            assertTrue("no drag", !held)
-            for (tag in listOf("tempo_minus", "tempo_value", "tempo_plus", "tempo_slider")) {
+            for (tag in listOf("tempo_mark", "tempo_minus", "tempo_value", "tempo_plus")) {
                 onNodeWithTag(tag).assertIsNotEnabled()
             }
             onNodeWithTag("tracks_tools").performClick()
             waitForIdle()
             onNodeWithTag("tools_tempo").assertIsNotEnabled()
-        }
-    }
-
-    @Test
-    fun theSliderGoesByWholePercentAndOneUseIsOneStep() = onTheWindow { ui ->
-        with(ui) {
-            tracks.openTempo()
-            tracks.setTempo(10_420)
-            waitForIdle()
-            onNodeWithTag("tempo_slider").performSemanticsAction(SemanticsActions.SetProgress) { it(93.4f) }
-            waitForIdle()
-            assertEquals(9_300, current.tempo)
-            onNodeWithTag("tempo_slider").performTouchInput {
-                down(center)
-                moveTo(Offset(width * 0.6f, centerY))
-                moveTo(Offset(width * 0.75f, centerY))
-                up()
-            }
-            waitForIdle()
-            assertTrue("${current.tempo}", current.tempo in 11_000..14_000 && current.tempo % 100 == 0)
-            click("tracks_undo")
-            assertEquals("the whole use of the slider is one step", 9_300, current.tempo)
-            click("tracks_undo")
-            assertEquals("and the use before it another", 10_420, current.tempo)
         }
     }
 
@@ -361,7 +324,8 @@ class TempoPanelTest {
         with(ui) {
             tracks.openTempo()
             waitForIdle()
-            text("tracks_info", HINT)
+            // Nothing to say: no Match yet, no mark, at the tempo of the recording. The line keeps its height.
+            text("tracks_info", " ")
             tracks.setTempo(12_500)
             waitForIdle()
             text("tracks_info", "0:08.00 long instead of 0:10.00")
@@ -384,7 +348,7 @@ class TempoPanelTest {
         says(preparing.copy(savedAs = "a"), "Preparing the sound… 40%")
         says(preparing.copy(problem = TracksProblem.CannotPlay), "Cannot be played now.")
         says(preparing.copy(blocked = true), "Stop recording to edit.")
-        says(preparing.copy(preparing = null), HINT)
+        says(preparing.copy(preparing = null), " ")
     }
 
     // The lane
@@ -406,194 +370,37 @@ class TempoPanelTest {
         }
     }
 
-    // The drag (AC29, AC37)
+    // One finger (design 010)
 
     @Test
-    fun whatWasUnderTheFingerIsUnderItAtTheReleaseAndNothingIsSelected() = onTwoTracks { ui ->
+    fun oneFingerScrollsTheTimeAndStretchesNothing() = onTwoTracks(seconds = 8) { ui ->
         with(ui) {
-            var to = 0f
-            var width = 0
-            drag(this, 6, 7, then = {
-                to = positionIn(this, 7)
-                width = this.width
-                up()
-            })
-            // The moment 4 s into the track is now heard 5 s after its start.
-            assertEquals(8_000.0, current.tempo.toDouble(), 30.0)
-            val heard = 2 * SECOND + 4 * SECOND * 10_000 / current.tempo
-            assertEquals(to, across(width, heard, state.view), 1f)
+            val cursor = tracks.cursor.value
+            // 4 s of the view to the left: the time goes on by 4 s.
+            drag(this, 6, 2)
+            // Less the slop, by which the time does not leap.
+            assertEquals(3.6, state.view.first.toDouble() / SECOND, 0.4)
+            assertEquals(8 * SECOND, state.view.end - state.view.first)
+            assertEquals(10_000, current.tempo)
+            assertEquals("a scroll is no tap", cursor, tracks.cursor.value)
             assertNull(state.selection)
-            assertEquals(2 * SECOND, current.start)
-            assertEquals(Tool.Tempo, state.tool)
-            click("tracks_undo")
-            assertEquals("one drag is one step", 10_000, current.tempo)
+            // Back, and not past the start.
+            drag(this, 5, 11)
+            assertEquals(FrameRange(0, 8 * SECOND), state.view)
         }
     }
 
+    // Playing, the view turns its pages; not under a finger that scrolls it.
     @Test
-    fun theWaveformAndTheLaneFollowTheFinger() = onTwoTracks { ui ->
-        with(ui) {
-            val lane = "lane_${current.id}"
-            // At 13.5 s: past the end of the track at 100 %, inside it at 80 %.
-            fun drawn(tag: String) = image(tag).let { picture ->
-                val x = across(picture.width, 27 * SECOND / 2, state.view).toInt()
-                (picture.height / 3 until picture.height).map { picture[x, it] }
-            }
-            val plain = drawn("waveform")
-            val plainLane = drawn(lane)
-            drag(this, 6, 7, then = {})
-            val during = drawn("waveform")
-            val duringLane = drawn(lane)
-            assertNotEquals("the large view", plain, during)
-            assertNotEquals("the lane", plainLane, duringLane)
-            assertEquals("nothing is set yet", 10_000, current.tempo)
-            assertEquals("the view does not move", FrameRange(0, 16 * SECOND), state.view)
-            onNodeWithTag("tempo_value").assertTextEquals("80%")
-            onNodeWithTag("waveform").performTouchInput { up() }
-            waitForIdle()
-            assertEquals("and as shown at the release", during, drawn("waveform"))
-            assertEquals(duringLane, drawn(lane))
-        }
-    }
-
-    /**
-     * The drag from [from] to [to] seconds: the dotted line is at [held] ticks in the large view and across every lane,
-     * and at the release it is all that goes.
-     */
-    private fun lineAt(from: Long, to: Long, held: Long, tempo: Int) = onTwoTracks { ui ->
-        with(ui) {
-            drag(this, from, to, then = {})
-            val during = image("waveform")
-            val duringLanes = image("lanes_line")
-            onNodeWithTag("waveform").performTouchInput { up() }
-            waitForIdle()
-            assertEquals(tempo.toDouble(), current.tempo.toDouble(), 30.0)
-            val after = image("waveform")
-            val x = across(after.width, held, state.view)
-            val columns = during.columnsThatDiffer(after, 0 until after.height)
-            assertTrue("no line in the large view", columns.isNotEmpty())
-            assertTrue("$columns, not at $x", columns.all { abs(it + 0.5f - x) <= 2f })
-            val lanes = image("lanes_line")
-            val top = onNodeWithTag("lanes_line").fetchSemanticsNode().boundsInRoot.top
-            for (track in state.tracks) {
-                val bounds = onNodeWithTag("lane_${track.id}").fetchSemanticsNode().boundsInRoot
-                val rows = (bounds.top - top).toInt() until (bounds.bottom - top).toInt()
-                val inLane = duringLanes.columnsThatDiffer(lanes, rows)
-                val at = across(lanes.width, held, state.view)
-                assertTrue("no line in the lane of ${track.recording.name}", inLane.isNotEmpty())
-                assertTrue("$inLane, not at $at", inLane.all { abs(it + 0.5f - at) <= 2f })
-            }
-        }
-    }
-
-    @Test
-    fun aDottedLineCrossesAllAtTheFinger() = lineAt(6, 7, held = 7 * SECOND, tempo = 8_000)
-
-    /** 150 % is the most: what is held stays at 2 s + 4 s / 1.5, not under the finger at 2.5 s. */
-    @Test
-    fun atALimitTheLineIsAtWhatIsHeld() =
-        lineAt(6, 3, held = 2 * SECOND + 4 * SECOND * 10_000 / 15_000, tempo = 15_000)
-
-    @Test
-    fun aDragThatBeginsBeforeTheTrackHoldsNothing() = onTwoTracks { ui ->
-        with(ui) {
-            val plain = image("waveform")
-            drag(this, 1, 7, then = {})
-            assertEquals("no line", emptyList<Int>(), image("waveform").columnsThatDiffer(plain, 0 until plain.height))
-            onNodeWithTag("waveform").performTouchInput { up() }
-            waitForIdle()
-            assertEquals(10_000, current.tempo)
-            assertEquals(0L, tracks.cursor.value)
-        }
-    }
-
-    /** A zoomed view stays where it is; one that showed the whole time line shows it whole again, as after an edit. */
-    @Test
-    fun atTheReleaseAWholeViewIsWholeAgainAndAZoomedOneStays() = onTwoTracks { ui ->
-        with(ui) {
-            drag(this, 6, 7)
-            assertEquals(FrameRange(0, 16 * SECOND), state.view)
-            // The sax, which ends last.
-            tracks.choose(state.tracks[1].id)
-            val before = state.whole
-            tracks.show(FrameRange(0, before))
-            waitForIdle()
-            drag(this, 14, 16, then = {})
-            assertEquals("not under the finger", FrameRange(0, before), state.view)
-            onNodeWithTag("waveform").performTouchInput { up() }
-            waitForIdle()
-            assertTrue(state.whole > before)
-            assertEquals(FrameRange(0, state.whole), state.view)
-        }
-    }
-
-    // A view never goes past the time line: after the release a zoomed one moves only by the least that keeps it in.
-    @Test
-    fun atTheReleaseAZoomedViewNearTheEndStaysInsideTheTimeLine() = onTheWindow { ui ->
-        with(ui) {
-            tracks.openTempo()
-            tracks.show(FrameRange(5 * SECOND, 10 * SECOND))
-            waitForIdle()
-            drag(this, 8, 7)
-            // 8 s in 7: the track of 10 s now lasts 8.75 s.
-            assertEquals(11_429, current.tempo)
-            assertEquals(8.75, state.whole.toDouble() / SECOND, 0.01)
-            assertEquals(FrameRange(state.whole - 5 * SECOND, state.whole), state.view)
-        }
-    }
-
-    @Test
-    fun atTheReleaseAZoomedViewWithRoomDoesNotMove() = onTheWindow { ui ->
-        with(ui) {
-            tracks.openTempo()
-            tracks.show(FrameRange(SECOND, 5 * SECOND))
-            waitForIdle()
-            drag(this, 4, 2)
-            assertEquals(FASTEST_TEMPO, current.tempo)
-            assertEquals(FrameRange(SECOND, 5 * SECOND), state.view)
-        }
-    }
-
-    @Test
-    fun aDragOutAndBackToItsStartIsNoStepOfUndo() = onTwoTracks { ui ->
-        with(ui) {
-            val sax = state.tracks[1]
-            drag(this, 6, 7, then = {
-                moveTo(Offset(positionIn(this, 6), height / 2f))
-                up()
-            })
-            assertEquals(10_000, current.tempo)
-            // The last step is still the one before the drag: the sax was moved.
-            click("tracks_undo")
-            assertNotEquals(sax.start, state.tracks[1].start)
-        }
-    }
-
-    @Test
-    fun inAZoomedAndScrolledViewWhatWasHeldIsUnderTheFinger() = onTwoTracks { ui ->
-        with(ui) {
-            tracks.show(FrameRange(4 * SECOND, 12 * SECOND))
-            waitForIdle()
-            // 4 s of the track in 5 s.
-            drag(this, 6, 7)
-            assertEquals(8_000, current.tempo)
-            assertEquals(FrameRange(4 * SECOND, 12 * SECOND), state.view)
-        }
-    }
-
-    // Playing, the view turns its pages; not under a finger that drags, or the release would give another tempo.
-    @Test
-    fun theViewTurnsNoPageUnderAFingerThatDragsTheTempo() = onTwoTracks(seconds = 8) { ui ->
+    fun theViewTurnsNoPageUnderAFingerThatScrolls() = onTwoTracks(seconds = 8) { ui ->
         with(ui) {
             playFromThreeSeconds(this)
-            drag(this, 6, 7, then = {})
-            onNodeWithTag("tempo_value").assertTextEquals("80%")
+            drag(this, 6, 5, then = {})
+            val held = state.view
             playOnBySixSeconds(this)
-            assertEquals(FrameRange(0, 8 * SECOND), state.view)
+            assertEquals(held, state.view)
             onNodeWithTag("waveform").performTouchInput { up() }
             waitForIdle()
-            assertEquals("what was previewed", 8_000, current.tempo)
-            assertEquals("it follows again", 8 * SECOND, state.view.first)
         }
     }
 
@@ -636,78 +443,6 @@ class TempoPanelTest {
         waitForIdle()
     }
 
-    @Test
-    fun aDragToTheStartOfTheTrackGivesTheFastest() = onTwoTracks { ui ->
-        with(ui) {
-            drag(this, 6, 1) { up() }
-            assertEquals(15_000, current.tempo)
-        }
-    }
-
-    @Test
-    fun aDragGivenUpChangesNothingAndLeavesNoLine() = onTwoTracks { ui ->
-        with(ui) {
-            val plain = image("waveform")
-            val lanes = image("lanes_line")
-            fun unchanged(how: String) {
-                assertEquals(how, 10_000, current.tempo)
-                onNodeWithTag("tempo_value").assertTextEquals("100%")
-                val all = 0 until plain.height
-                assertEquals(how, emptyList<Int>(), image("waveform").columnsThatDiffer(plain, all))
-                assertEquals(how, emptyList<Int>(), image("lanes_line").columnsThatDiffer(lanes, 0 until lanes.height))
-            }
-            drag(this, 6, 7, then = { down(1, Offset(width * 0.8f, height / 2f)) })
-            // Already, with both fingers still down.
-            onNodeWithTag("tempo_value").assertTextEquals("100%")
-            onNodeWithTag("waveform").performTouchInput {
-                up(1)
-                up(0)
-            }
-            waitForIdle()
-            assertEquals(FrameRange(0, 16 * SECOND), state.view)
-            unchanged("a second finger")
-        }
-    }
-
-    @Test
-    fun aDragDuringWhichSomethingElseHappensChangesNothing() {
-        for ((what, happens) in listOf<Pair<String, TracksApp.(DesktopComposeUiTest) -> Unit>>(
-            "a take" to { ui -> with(ui) { takeStarts() } },
-            "the tool closed" to { _ -> tracks.closeTool() },
-            "a rotation" to { _ -> width = 360 },
-        )) {
-            onTwoTracks { ui ->
-                with(ui) {
-                    drag(this, 6, 7, then = {})
-                    happens(ui)
-                    waitForIdle()
-                    onNodeWithTag("waveform").performTouchInput { up() }
-                    waitForIdle()
-                    assertEquals(what, 10_000, current.tempo)
-                    if (state.tool == Tool.Tempo) {
-                        onNodeWithTag("tempo_value").assertTextEquals("100%")
-                    }
-                }
-            }
-        }
-    }
-
-    @Test
-    fun aTempoSetDuringADragGivesTheDragUp() = onTwoTracks { ui ->
-        with(ui) {
-            drag(this, 6, 7, then = {})
-            tracks.changeTempo(10, goesOn = false)
-            waitForIdle()
-            onNodeWithTag("tempo_value").assertTextEquals("100.1%")
-            onNodeWithTag("waveform").performTouchInput {
-                moveTo(Offset(positionIn(this, 8), height / 2f))
-                up()
-            }
-            waitForIdle()
-            assertEquals(10_010, current.tempo)
-        }
-    }
-
     /** From the review of task 15: a gesture on a sound whose tempo changed is on another time line. */
     @Test
     fun aSelectionBeingDraggedIsGivenUpWhenTheTempoChanges() = onTwoTracks { ui ->
@@ -729,8 +464,6 @@ class TempoPanelTest {
             assertEquals(left, state.selection)
         }
     }
-
-    // What the drag leaves as it is
 
     @Test
     fun aTapMovesTheCursorAndADragUpOrDownDoesNothing() = onTwoTracks { ui ->
@@ -758,7 +491,7 @@ class TempoPanelTest {
     }
 
     @Test
-    fun theWheelZoomsAndTheMouseDrags() = onTwoTracks { ui ->
+    fun theWheelZoomsAndTheMouseScrolls() = onTwoTracks { ui ->
         with(ui) {
             onNodeWithTag("waveform").performMouseInput {
                 moveTo(center)
@@ -766,17 +499,18 @@ class TempoPanelTest {
             }
             waitForIdle()
             assertNotEquals(FrameRange(0, 16 * SECOND), state.view)
-            tracks.show(FrameRange(0, 16 * SECOND))
+            tracks.show(FrameRange(0, 8 * SECOND))
             waitForIdle()
             val node = onNodeWithTag("waveform").fetchSemanticsNode().size
             onNodeWithTag("waveform").performMouseInput {
                 moveTo(Offset(across(node.width, 6 * SECOND, state.view), node.height / 2f))
                 press()
-                moveTo(Offset(across(node.width, 7 * SECOND, state.view), node.height / 2f))
+                moveTo(Offset(across(node.width, 5 * SECOND, state.view), node.height / 2f))
                 release()
             }
             waitForIdle()
-            assertEquals(8_000.0, current.tempo.toDouble(), 30.0)
+            assertEquals(1.0, state.view.first.toDouble() / SECOND, 0.1)
+            assertEquals(10_000, current.tempo)
         }
     }
 
@@ -799,30 +533,6 @@ class TempoPanelTest {
         }
     }
 
-    @Test
-    fun theListDoesNotScrollUnderTheLineDuringADrag() =
-        onTheWindow(360, 640, open = listOf("guitar_E2", "sax solo", "drums", "voice")) { ui ->
-            with(ui) {
-                val (first, last) = state.tracks.first().id to state.tracks.last().id
-                tracks.choose(first)
-                tracks.openTempo()
-                waitForIdle()
-                // The list is at its end: the current track, the first, is out of sight.
-                onNodeWithTag("lane_$last").performScrollTo()
-                waitForIdle()
-                // Among the lanes: the second line may take a line less, which moves them all.
-                fun top() = onNodeWithTag("lane_$first").fetchSemanticsNode().positionInRoot.y -
-                    onNodeWithTag("lanes_line").fetchSemanticsNode().positionInRoot.y
-                val scrolled = top()
-                assertTrue("$scrolled", scrolled < -40f)
-                drag(this, 4, 5, then = {})
-                onNodeWithTag("tempo_value").assertTextEquals("80%")
-                assertEquals(scrolled, top(), 0f)
-                onNodeWithTag("waveform").performTouchInput { up() }
-                waitForIdle()
-            }
-        }
-
     // Every control, in both layouts (AC35)
 
     private fun allReachedAt(width: Int, height: Int, fontScale: Float = 1f) =
@@ -832,10 +542,9 @@ class TempoPanelTest {
                 tracks.openTempo()
                 tracks.setTempo(10_375)
                 waitForIdle()
-                for (tag in listOf("tempo_minus", "tempo_value", "tempo_plus", "tempo_match", "tempo_done", "tempo_slider", "tracks_reference")) {
+                for (tag in listOf("tempo_mark", "tempo_minus", "tempo_value", "tempo_plus", "tempo_match", "tempo_done", "tracks_reference")) {
                     onNodeWithTag(tag).performScrollTo().assertIsDisplayed()
                 }
-                assertTrue(onNodeWithTag("tempo_slider").fetchSemanticsNode().size.width >= 100)
                 // In portrait the panel keeps its height (design 008).
                 if (width < height) {
                     assertEquals(before, onNodeWithTag("tracks_panel").fetchSemanticsNode().size.height)
@@ -860,7 +569,6 @@ class TempoPanelTest {
     private fun PixelMap.columnsThatDiffer(other: PixelMap, rows: IntRange): List<Int> =
         (0 until width).filter { x -> rows.any { this[x, it] != other[x, it] } }
 
-    /** One finger on the large view from [from] to [to] seconds of the view, in two moves, then [then]. */
     /** One finger on the large view from [from] to [to] seconds of the view, in two moves, then [then]. */
     private fun TracksApp.drag(
         ui: DesktopComposeUiTest,

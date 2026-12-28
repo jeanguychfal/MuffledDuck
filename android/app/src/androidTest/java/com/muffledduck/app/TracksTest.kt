@@ -1161,14 +1161,15 @@ class TracksTest {
                 tap("tracks_tools", "the menu of the tools") { exists("tools_tempo") }
                 tap("tools_tempo", "the tool") { exists("tempo_done") }
 
-                // Three tempos in a row. These sounds have no beat: the BPM of the panel is tapped in the test of Match.
+                // Three tempos in a row. The BPM of the panel, which needs a clear beat, is tapped in the test of Match.
                 for (tempo in listOf(10_010, 9_000, 12_500)) {
                     onMain { tracks.setTempo(tempo) }
                     waitUntil("the tempo $tempo") { current().tempo == tempo }
                 }
                 assertNull(state().selection)
 
-                // The open tool survives a rotation.
+                // The open tool survives a rotation. The search for the beats, which goes on by itself, has ended.
+                waitUntil("the beats of both") { state().match?.let { it.finding == null && it.lines.size == 2 } == true }
                 val made = state()
                 rotate(scenario, ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE, "layout_landscape")
                 waitUntil("the tool in landscape") { exists("tempo_done") }

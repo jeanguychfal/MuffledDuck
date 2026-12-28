@@ -477,7 +477,8 @@ private fun AwaitPointerEventScope.tappedAt(state: TracksState, x: Float): Long 
     val geometry = WaveformGeometry(state.view, size.width.toFloat(), TIME_MARGIN.toPx())
     fun near(ticks: List<Long>, reach: Dp): Long? =
         ticks.minByOrNull { abs(geometry.xOf(it) - x) }?.takeIf { abs(geometry.xOf(it) - x) <= reach.toPx() }
-    val marks = state.current?.heardMarks().orEmpty().map { it.ticks }
+    // Only those that are drawn: one just outside the view would take the tap unseen.
+    val marks = state.current?.heardMarks().orEmpty().map { it.ticks }.filter { it in state.view.first..state.view.end }
     val drawn = maxOf(1f, size.width - 2 * TIME_MARGIN.toPx())
     val apart = (LINE_APART.toPx().toDouble() / drawn * (state.view.end - state.view.first)).toLong()
     val lines = beatsOf(state)?.inView(state.view, apart)?.ours?.toList().orEmpty()

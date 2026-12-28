@@ -1,6 +1,9 @@
 package com.muffledduck.app.tracks
 
 import com.muffledduck.app.fakes.FakeBeatEngine
+import com.muffledduck.app.model.Edit
+import com.muffledduck.app.model.EditKind
+import com.muffledduck.app.model.FrameRange
 import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.ExecutorService
@@ -174,6 +177,25 @@ class BeatSearchTest {
         assertEquals(listOf("two", null), said)
         assertEquals(1, lines.size)
         assertTrue(NAME !in lines.single())
+    }
+
+    @Test
+    fun theBeatsOfASoundFollowTheRisesOfItsFileAndItsEditsAndASave() {
+        val edited = first.copy(edits = listOf(Edit(EditKind.Cut, FrameRange(0, 48_000))))
+        search.follow(listOf(first, edited, second))
+        engine.beatsFailing.add(second.file)
+        run()
+        assertNotNull(search.foundOf(first.file, emptyList()))
+        assertNotNull(search.foundOf(first.file, edited.edits))
+        assertEquals("one search for the two sounds of a file", listOf(first.file, second.file), engine.opens)
+        assertEquals("failed: no clear beat, and not asked again", 0, search.foundOf(second.file, emptyList())
+            ?.strongest?.frames?.size)
+        assertEquals(3, engine.beatsCalls.size)
+        val copy = File(first.file.path + " copy")
+        val beats = search.foundOf(first.file, emptyList())
+        search.moved(mapOf(first.file to copy), rewritten = first.file)
+        assertTrue(search.foundOf(copy, emptyList()) === beats)
+        assertNull(search.foundOf(first.file, emptyList()))
     }
 
     private fun thread(): ExecutorService = Executors.newSingleThreadExecutor().also { threads.add(it) }

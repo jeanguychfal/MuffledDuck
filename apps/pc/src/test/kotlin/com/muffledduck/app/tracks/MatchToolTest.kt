@@ -439,8 +439,7 @@ class MatchToolTest private constructor(private val window: TestWindow) : TrackW
         assertEquals(before, state.tracks)
         assertNull(match.percent)
         assertNull(match.said)
-        assertNull(state.shownLines)
-        assertNull(state.beatsPerMinute)
+        assertNull("nothing is said before a match", state.beatsPerMinute)
         assertTrue(beats.matches.isEmpty())
         // Kept while the window is open.
         tracks.closeTool()
@@ -453,13 +452,11 @@ class MatchToolTest private constructor(private val window: TestWindow) : TrackW
     @Test
     fun aSearchIsStoppedByWhatNeedsTheMachineAndGoesOnAfterwards() {
         val stops = listOf<() -> Unit>(
-            { tracks.play() },
             { tracks.setBlocked(true) },
             { tracks.closeTool() },
         )
         open(GUITAR, SAX)
         for ((index, stop) in stops.withIndex()) {
-            tracks.pause()
             tracks.setBlocked(false)
             val taken = beats.stepsTaken
             var stopped = false
@@ -475,7 +472,7 @@ class MatchToolTest private constructor(private val window: TestWindow) : TrackW
         }
         beats.onStep = {}
         openTempo()
-        assertEquals(10, beats.stepsTaken - 3 + 2)
+        assertEquals("then each file to its end", 2 + 2 * beats.steps, beats.stepsTaken)
     }
 
     @Test
@@ -836,8 +833,8 @@ class MatchToolTest private constructor(private val window: TestWindow) : TrackW
                 .takeIf { track == recording(SAX).file }
         }
         openTempo()
-        assertNull(state.shownLines)
         tracks.choose(sax)
+        assertTrue("before a match, those found", state.shownLines?.track === beats.lines[recording(SAX).file])
         tap()
         val shown = checkNotNull(state.shownLines)
         assertEquals(guitar, shown.referenceId)
@@ -883,6 +880,108 @@ class MatchToolTest private constructor(private val window: TestWindow) : TrackW
         assertNull(shown.track)
     }
 
+    // ---- The lines before a match (ADR 0022) ----
+
+    /** Runs what waits for the worker one by one, and [after] each. */
+    private fun work(after: () -> Unit = {}) {
+        while (worker.waiting.isNotEmpty()) {
+            worker.waiting.removeFirst().run()
+            run()
+            after()
+        }
+        worker.held = false
+    }
+
+    @Test
+    fun eachTrackHasItsLinesWhenItsOwnSearchEndsAndNothingWaitsForThem() {
+        val (guitar, sax, drums) = open(GUITAR, SAX, DRUMS)
+        beats.noBeat.add(recording(SAX).file)
+        val before = state.tracks
+        worker.held = true
+        openTempo()
+        assertNull("still searching", state.linesOf(sax))
+        assertEquals(0, state.findingBeats)
+        assertTrue(state.ready)
+        val arrived = mutableListOf<Int>()
+        val percents = mutableListOf<Int>()
+        work {
+            arrived.addAll(listOf(guitar, sax, drums).filter { it !in arrived && state.linesOf(it) != null })
+            state.findingBeats?.let { percents.add(it) }
+        }
+        assertEquals("the current one and the reference first", listOf(drums, guitar, sax), arrived)
+        assertEquals("by the files searched", listOf(33, 33, 66, 66, 99), percents)
+        assertNull(state.findingBeats)
+        assertTrue(state.linesOf(guitar) === beats.lines[recording(GUITAR).file])
+        assertEquals("no clear beat", 0, state.linesOf(sax)?.frames?.size)
+        assertEquals(before, state.tracks)
+        assertNull(match.said)
+        assertEquals("only the step of adding", 1, undoAll())
+        tracks.closeTool()
+        assertNull(state.linesOf(guitar))
+    }
+
+    @Test
+    fun aTrackAloneHasItsLinesAndUndoOfACutSearchesNoFileAgain() {
+        val (sax) = open(SAX)
+        tracks.select(FrameRange(RATE, 3 * RATE))
+        tracks.apply(EditKind.Cut)
+        run()
+        openTempo()
+        assertEquals(sax, state.shownLines?.referenceId)
+        assertNotNull(state.shownLines?.reference)
+        assertNull(state.shownLines?.track)
+        assertEquals(EditedTime.pieces(FRAMES, track(sax).edits), beats.beatsCalls.last().second)
+        tracks.undo()
+        run()
+        assertEquals(listOf(Piece(0, 0, FRAMES)), beats.beatsCalls.last().second)
+        assertNotNull(state.linesOf(sax))
+        assertEquals("the rises are known", 1, beats.opens.size)
+    }
+
+    @Test
+    fun theSearchGoesOnUnderAPlaybackAndATakeStopsIt() {
+        val (guitar, sax) = open(GUITAR, SAX)
+        worker.held = true
+        openTempo()
+        tracks.play()
+        work()
+        assertTrue(state.playing)
+        assertNotNull(state.linesOf(guitar))
+        assertNotNull(state.linesOf(sax))
+
+        // Another window, so that nothing is known.
+        tracks.leave()
+        run()
+        tracks.answer(Answer.Close)
+        run()
+        val (again) = open(GUITAR)
+        worker.held = true
+        openTempo()
+        tracks.setBlocked(true)
+        work()
+        assertNull(state.linesOf(again))
+        tracks.setBlocked(false)
+        run()
+        assertNotNull(state.linesOf(again))
+    }
+
+    @Test
+    fun anEditedTrackLosesTheLinesOfItsMatch() {
+        val (_, sax) = open(GUITAR, SAX)
+        beats.answer = { _, _, found ->
+            BeatMatch(found.tempo, found.startSeconds, 0f, found.reference, beatLines(50f))
+        }
+        openTempo()
+        tap()
+        assertEquals(50f, state.linesOf(sax)?.bpm)
+        tracks.closeTool()
+        tracks.select(FrameRange(0, RATE))
+        tracks.apply(EditKind.FadeIn)
+        run()
+        openTempo()
+        assertTrue(state.linesOf(sax) === beats.lines[recording(SAX).file])
+    }
+
     // ---- Projects (AC46, AC50) ----
 
     private fun save(name: String) {
@@ -921,7 +1020,6 @@ class MatchToolTest private constructor(private val window: TestWindow) : TrackW
         assertEquals(2, state.byHand.size)
         assertNull(state.match)
         openTempo()
-        assertNull(state.shownLines)
         tracks.choose(sax)
         tap()
         assertEquals(1, done().byHand.size)
@@ -995,7 +1093,7 @@ class MatchToolTest private constructor(private val window: TestWindow) : TrackW
         for (id in listOf(sax, drums)) {
             tracks.choose(id)
             assertNull(state.beatsPerMinute?.referenceBpm)
-            assertNull(state.shownLines?.reference)
+            assertTrue("those of the written sound", state.shownLines?.reference !== old)
             assertNotNull("its own stay", state.shownLines?.track)
         }
         assertTrue(match.matched.isEmpty())
@@ -1006,6 +1104,7 @@ class MatchToolTest private constructor(private val window: TestWindow) : TrackW
         val (_, sax) = open(GUITAR, SAX)
         setTempo(sax, 9_000)
         save("Jam")
+        tracks.closeTool()
         saveThisSound()
         val written = beatLines(86f)
         beats.lines[track(sax).recording.file] = written
@@ -1017,18 +1116,16 @@ class MatchToolTest private constructor(private val window: TestWindow) : TrackW
         run()
         assertEquals(9_000, track(sax).tempo)
         assertNull(state.beatsPerMinute)
-        assertNull(state.shownLines?.track)
+        assertTrue("those of the recording, searched again", state.shownLines?.track !== written)
 
         // And by a new save, after it: what is found is of the sound that is there.
         tracks.closeTool()
         saveThisSound()
-        openTempo()
-        assertNull(state.beatsPerMinute)
-        assertNull(state.shownLines?.track)
         val again = beatLines(87f)
         beats.lines[track(sax).recording.file] = again
-        tracks.closeTool()
         openTempo()
+        assertNull(state.beatsPerMinute)
+        assertTrue(state.shownLines?.track === again)
         tap()
         assertTrue(state.shownLines?.track === again)
     }

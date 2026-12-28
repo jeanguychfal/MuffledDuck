@@ -259,11 +259,8 @@ class TracksController(
         ProjectSession(projects, window, engine, history, scope, engineDispatcher, postToMain, log)
 
     init {
-        beats.onSearched = {
-            matchTool.advance()
-            // The splices wait for the search: it may have ended without any change of the window.
-            prepare(_state.value)
-        }
+        // Shown again, so that the splices, which wait for the search, are also asked for at its end.
+        beats.onSearched = { matchTool.searched() }
     }
 
     /**
@@ -1013,15 +1010,15 @@ class TracksController(
     private fun completed(previous: TracksState, next: TracksState): TracksState = matchTool.shown(previous, next)
 
     /**
-     * After each change of [s]: while the window is idle, the beats are searched with the Tempo tool, then the splices
-     * of what is heard at a tempo are planned ahead; anything else gives that up. Before files are replaced or deleted,
-     * audio-control waits for both searches to let go.
+     * After each change of [s]: with the Tempo tool, the beats are searched, also while something plays or is prepared
+     * (ADR 0022). While nothing plays either, the splices of what is heard at a tempo are then planned ahead. Anything
+     * else gives both up. Before files are replaced or deleted, audio-control waits for both searches to let go.
      */
     private fun prepare(s: TracksState) {
-        val idle = !s.blocked && !s.playing && !s.opening && !s.busy && !s.exporting && !s.saving &&
+        val idle = !s.blocked && !s.opening && !s.busy && !s.exporting && !s.saving &&
             s.finding == null && s.volume?.finding != true
         beats.follow(if (idle && s.tool == Tool.Tempo) matchTool.wanted(s) else emptyList())
-        splices.follow(if (idle && !beats.busy && !matching(s)) toPrepare(s) else null)
+        splices.follow(if (idle && !s.playing && !beats.busy && !matching(s)) toPrepare(s) else null)
         // Not for a take, which needs that thread, nor for play and export, which only read.
         if (s.saving || s.tracks.isEmpty()) {
             splices.release()

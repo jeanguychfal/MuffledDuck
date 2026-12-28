@@ -8,11 +8,10 @@ import com.muffledduck.app.fakes.FakeRecordingSharer
 import com.muffledduck.app.fakes.FakeToneEngine
 import com.muffledduck.app.fakes.FakeTunerEngine
 import com.muffledduck.app.pc.PcNative
-import com.muffledduck.app.record.RecordController
 import com.muffledduck.app.tracks.NativeTrackEngine
 import com.muffledduck.app.record.Recording
 import com.muffledduck.app.record.RecordingStore
-import com.muffledduck.app.wiring.createRecordController
+import com.muffledduck.app.wiring.AppControllers
 import java.io.File
 import java.io.InputStream
 import java.nio.ByteBuffer
@@ -87,7 +86,8 @@ class NativeImportTest {
     private val sessions = mutableListOf<ImportSession>()
     private lateinit var folder: File
     private lateinit var copies: File
-    private lateinit var record: RecordController
+    private lateinit var controllers: AppControllers
+    private val record get() = controllers.record
 
     @Before
     fun setUp() {
@@ -95,12 +95,12 @@ class NativeImportTest {
         copies = File(temporary.newFolder("cache"), "import")
         val audio =
             AudioController(FakeTunerEngine(), FakeToneEngine(), scope, autoPoll = false, engineDispatcher = dispatcher)
-        record = createRecordController(
+        controllers = AppControllers(
             audio, tuner, folder, FakeCallMonitor(), FakeFilePlayer(), FakeRecordingSharer(), scope, dispatcher,
             { it() }, log = lines::add, trackEngine = NativeTrackEngine(), importEngine = NativeImportEngine(),
             importCopies = copies, importDispatcher = dispatcher,
         )
-        record.start()
+        controllers.start()
         settle()
         PcNative.drainLog()
     }
@@ -108,7 +108,7 @@ class NativeImportTest {
     /** An open file cannot be deleted on Windows. */
     @After
     fun tearDown() {
-        record.tracks.leave()
+        controllers.tracks.leave()
         settle()
         sessions.forEach { it.close() }
         tuner.close()
@@ -143,7 +143,7 @@ class NativeImportTest {
                 assertEquals(source.name, 0.375, peak, 0.02)
                 val cents = 1200 * log2(frequency(result.samples, result.sampleRate) / 440)
                 assertTrue("${source.name}: $cents cents from 440 Hz", abs(cents) <= 1)
-                val track = record.tracks.state.value.current
+                val track = controllers.tracks.state.value.current
                 assertEquals(copy.file, track?.recording?.file)
                 assertEquals(44_100, track?.sampleRate)
                 assertEquals(result.samples.size.toLong(), track?.numFrames)
@@ -151,7 +151,7 @@ class NativeImportTest {
                 assertTrue(copies.list().orEmpty().isEmpty())
                 val native = nativeLines()
                 assertEquals(listOf("info: import: decoded, 44100 Hz, 2 channel(s)"), native)
-                record.tracks.leave()
+                controllers.tracks.leave()
                 settle()
             }
         }
@@ -196,7 +196,7 @@ class NativeImportTest {
             val copy = added(known)
             assertTrue(copy.name, copy.name.startsWith("93 "))
             assertEquals(partly.framesRead, read(copy.file).samples.size.toLong())
-            assertNull(record.tracks.state.value.current)
+            assertNull(controllers.tracks.state.value.current)
 
             val refused = import(Chosen(less, local = true))
 
@@ -346,9 +346,9 @@ class NativeImportTest {
     }
 
     private fun import(sound: PickedSound): ImportState {
-        record.importer.start(sound)
+        controllers.importer.start(sound)
         settle()
-        return record.importer.state.value
+        return controllers.importer.state.value
     }
 
     private fun files(): Set<File> = record.recordings.value!!.map { it.file }.toSet()
@@ -375,8 +375,8 @@ class NativeImportTest {
     /** The samples of the import of a WAV file with [samples]. */
     private fun imported(name: String, channels: Int, bits: Int, samples: IntArray): IntArray {
         assertEquals(ImportState(), import(Chosen(wav(name, 48_000, channels, bits, samples), local = true)))
-        val result = read(record.tracks.state.value.current!!.recording.file)
-        record.tracks.leave()
+        val result = read(controllers.tracks.state.value.current!!.recording.file)
+        controllers.tracks.leave()
         settle()
         assertEquals(listOf(48_000, 1, 24), listOf(result.sampleRate, result.channels, result.bits))
         return result.samples

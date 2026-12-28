@@ -69,7 +69,7 @@ class RecordingDialogsTest {
 
     private fun showWith(vararg names: String) {
         names.forEachIndexed { index, name -> add(name, age = names.size - index) }
-        app.record.start()
+        app.controllers.start()
         compose.setContent { MuffledDuckApp(app.context, onRequestMicPermission = {}, initialToolId = "record") }
         compose.waitForIdle()
     }
@@ -145,7 +145,7 @@ class RecordingDialogsTest {
     @Test
     fun theRecordingOfATrackIsNeitherRenamedNorDeleted() {
         showWith("old", "other")
-        compose.runOnUiThread { app.record.edit(app.record.recordings.value!!.first { it.name == "old" }) }
+        compose.runOnUiThread { app.controllers.edit(app.record.recordings.value!!.first { it.name == "old" }) }
         click("menu_old")
         compose.onNodeWithText("Open in the Edit tab").assertIsDisplayed()
         compose.onNodeWithTag("menu_edit").assertIsEnabled()
@@ -159,10 +159,10 @@ class RecordingDialogsTest {
     @Test
     fun aRemovedTrackThatUndoCanBringBackKeepsItsFileUntilTheWindowCloses() {
         showWith("old", "other")
-        val tracks = app.record.tracks
+        val tracks = app.controllers.tracks
         compose.runOnUiThread {
             val recordings = app.record.recordings.value!!
-            app.record.edit(recordings.first { it.name == "other" })
+            app.controllers.edit(recordings.first { it.name == "other" })
             tracks.openPicker()
             tracks.toggle(recordings.first { it.name == "old" })
             tracks.addPicked()
@@ -195,11 +195,12 @@ class RecordingDialogsTest {
     fun nothingCanBeManagedWhileATakeStartsRunsOrIsSaved() {
         add("old")
         val engineThread = TestCoroutineScheduler()
-        val record = app.rig.create(engineDispatcher = StandardTestDispatcher(engineThread))
-        record.start()
+        val controllers = app.rig.create(engineDispatcher = StandardTestDispatcher(engineThread))
+        val record = controllers.record
+        controllers.start()
         engineThread.runCurrent()
         compose.setContent {
-            MuffledDuckApp(ToolContext(app.audio, app.store, record), onRequestMicPermission = {}, initialToolId = "record")
+            MuffledDuckApp(ToolContext(app.audio, app.store, controllers), onRequestMicPermission = {}, initialToolId = "record")
         }
         record.record()
         compose.waitForIdle()
@@ -397,7 +398,7 @@ class RecordingDialogsTest {
 
     private fun rotatingKeeps(item: String, open: () -> Unit, check: () -> Unit) {
         add("old")
-        app.record.start()
+        app.controllers.start()
         var landscape = false
         var turn = false
         val restoration = StateRestorationTester(compose)

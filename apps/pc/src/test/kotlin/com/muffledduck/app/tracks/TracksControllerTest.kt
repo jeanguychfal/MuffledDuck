@@ -506,7 +506,7 @@ class TracksControllerTest private constructor(private val window: TestWindow) :
     fun closingThePickerStopsAnImportInProgress() {
         open()
         tracks.openPicker()
-        record.importer.start(FakePickedSound("song.mp3"))
+        controllers.importer.start(FakePickedSound("song.mp3"))
         tracks.closePicker()
         run()
         assertNull(state.picked)
@@ -532,7 +532,7 @@ class TracksControllerTest private constructor(private val window: TestWindow) :
     fun closingTheWindowStopsAnImportInProgress() {
         open()
         tracks.openPicker()
-        record.importer.start(FakePickedSound("song.mp3"))
+        controllers.importer.start(FakePickedSound("song.mp3"))
         tracks.leave()
         run()
         assertEmpty()

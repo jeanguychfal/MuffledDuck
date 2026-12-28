@@ -237,10 +237,10 @@ class SixTabsTest {
     @Test
     fun aSoundThatIsOpenKeepsNoMicrophoneFromTheRecordTab() = runDesktopComposeUiTest(360, 640) {
         FakeRecorderEngine.writeWav(File(app.folder, "guitar_E2.wav"), 3000)
-        app.record.start()
-        app.record.tracks.open(app.record.recordings.value!!.single())
+        app.controllers.start()
+        app.controllers.tracks.open(app.record.recordings.value!!.single())
         show(360, { 640 }, initial = "edit")
-        assertEquals("guitar_E2", app.record.tracks.state.value.current?.recording?.name)
+        assertEquals("guitar_E2", app.controllers.tracks.state.value.current?.recording?.name)
         assertFalse(app.tuner.running)
         onNodeWithTag("go_record").performClick()
         waitForIdle()

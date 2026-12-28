@@ -49,7 +49,6 @@ import com.muffledduck.app.model.FrameRange
 import com.muffledduck.app.model.Instrument
 import com.muffledduck.app.model.MusicalKey
 import com.muffledduck.app.model.TICKS_PER_SECOND
-import com.muffledduck.app.record.RecordController
 import com.muffledduck.app.record.Recording
 import com.muffledduck.app.settings.Settings
 import com.muffledduck.app.settings.ThemeMode
@@ -65,6 +64,7 @@ import com.muffledduck.app.tracks.TrackEngine
 import com.muffledduck.app.tracks.TracksController
 import com.muffledduck.app.tracks.TracksState
 import com.muffledduck.app.ui.tracks.SecondLine
+import com.muffledduck.app.wiring.AppControllers
 import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -246,7 +246,7 @@ class ScreenshotTest {
         val app = TestApp(sax.copy(theme = ThemeMode.Dark))
         // A recovered take keeps its name. A take made now would be named after the time of the run.
         FakeRecorderEngine.writeWav(File(app.folder, "sax solo.wav.part"), 3000)
-        app.record.start()
+        app.controllers.start()
         show(app, "tuner")
         compose.onNodeWithText("Recording stopped early. Saved as sax solo.").assertIsDisplayed()
         captureRoot("notice_stopped_early_portrait")
@@ -303,7 +303,7 @@ class ScreenshotTest {
                 file.setLastModified(1_700_000_000_000 + age * 1000L)
             }
         }
-        app.record.start()
+        app.controllers.start()
         if (state == Record.NoPermission) {
             app.audio.setMicPermission(false)
         }
@@ -388,7 +388,7 @@ class ScreenshotTest {
         for (name in listOf("guitar_E2", "sax solo")) {
             File(app.folder, "$name.wav").writeText("3000")
         }
-        app.record.start()
+        app.controllers.start()
         compose.setContent { MuffledDuckApp(app.context, onRequestMicPermission = {}, initialToolId = "record") }
         compose.onNodeWithTag("menu_guitar_E2").performClick()
         if (item != null) {
@@ -425,7 +425,7 @@ class ScreenshotTest {
     }
 
     /** As [captureRecord]'s takes, with the imports on a thread of their own. */
-    private fun importingApp(empty: Boolean = false): Pair<TestApp, RecordController> {
+    private fun importingApp(empty: Boolean = false): Pair<TestApp, AppControllers> {
         val app = TestApp(Settings(theme = ThemeMode.Dark))
         if (!empty) {
             val takes = listOf("sax solo" to 31_000L, "guitar_E2" to 3000L, "2026-12-22 14.30.05" to 42_000L)
@@ -435,26 +435,26 @@ class ScreenshotTest {
                 file.setLastModified(1_700_000_000_000 + age * 1000L)
             }
         }
-        val record = app.rig.create(importDispatcher = Dispatchers.IO)
-        record.start()
-        return app to record
+        val controllers = app.rig.create(importDispatcher = Dispatchers.IO)
+        controllers.start()
+        return app to controllers
     }
 
     /** At 40 percent, until the test ends. */
-    private fun importToTheMiddle(app: TestApp, record: RecordController) {
+    private fun importToTheMiddle(app: TestApp, controllers: AppControllers) {
         app.importing.steps = 10
         app.importing.onStep = { step ->
             if (step == 5) {
                 letGo.await(30, TimeUnit.SECONDS)
             }
         }
-        record.importer.start(FakePickedSound())
-        compose.waitUntil(5000) { record.importer.state.value.progress == 0.4f }
+        controllers.importer.start(FakePickedSound())
+        compose.waitUntil(5000) { controllers.importer.state.value.progress == 0.4f }
     }
 
-    private fun importToItsEnd(record: RecordController) {
-        record.importer.start(FakePickedSound())
-        compose.waitUntil(5000) { record.importer.state.value.phase == ImportPhase.Idle }
+    private fun importToItsEnd(controllers: AppControllers) {
+        controllers.importer.start(FakePickedSound())
+        compose.waitUntil(5000) { controllers.importer.state.value.phase == ImportPhase.Idle }
     }
 
     private fun assertWhole(tag: String) {
@@ -465,10 +465,10 @@ class ScreenshotTest {
 
     /** Nothing of the screen is cut off, and the list keeps at least its first row. */
     private fun captureHome(state: Home, size: String, largeText: Boolean = false) {
-        val (app, record) = importingApp(empty = state == Home.Empty)
+        val (app, controllers) = importingApp(empty = state == Home.Empty)
         compose.setContent {
             val screen = @Composable {
-                MuffledDuckApp(ToolContext(app.audio, app.store, record), onRequestMicPermission = {}, initialToolId = "edit")
+                MuffledDuckApp(ToolContext(app.audio, app.store, controllers), onRequestMicPermission = {}, initialToolId = "edit")
             }
             if (largeText) {
                 LargeText(screen)
@@ -482,12 +482,12 @@ class ScreenshotTest {
         when (state) {
             Home.Ready, Home.Empty -> shown += listOf("import_button", "import_hint")
             Home.Importing -> {
-                importToTheMiddle(app, record)
+                importToTheMiddle(app, controllers)
                 shown += listOf("import_name", "import_progress", "import_cancel")
             }
             Home.Failed -> {
                 app.importing.isSound = false
-                importToItsEnd(record)
+                importToItsEnd(controllers)
                 shown += listOf("import_button", "import_hint", "import_error")
             }
             Home.PartlyRead -> {
@@ -495,14 +495,14 @@ class ScreenshotTest {
                 app.importing.partlyRead = PartlyRead(1_968_000, 2_040_000, 48_000)
                 // The size of a real file of this length.
                 app.importing.onClose = { app.importing.targets.last().writeText("41000".padStart(41_000 * 144, '0')) }
-                importToItsEnd(record)
+                importToItsEnd(controllers)
                 first = "sax solo (2)"
                 shown += listOf("import_button", "import_hint", "import_error")
             }
             Home.Take -> {
-                record.record()
+                controllers.record.record()
                 app.recorder.hear(42_000)
-                record.pollOnce(0)
+                controllers.record.pollOnce(0)
                 shown += listOf("import_button", "import_hint", "edit_blocked", "record_strip")
             }
         }
@@ -549,13 +549,13 @@ class ScreenshotTest {
 
     /** The menu of a row of the Record tab, after [prepare]: a window of its own. */
     @OptIn(ExperimentalRoborazziApi::class)
-    private fun captureMenu(file: String, prepare: (TestApp, RecordController) -> Unit) {
-        val (app, record) = importingApp()
+    private fun captureMenu(file: String, prepare: (TestApp, AppControllers) -> Unit) {
+        val (app, controllers) = importingApp()
         compose.setContent {
-            MuffledDuckApp(ToolContext(app.audio, app.store, record), onRequestMicPermission = {}, initialToolId = "record")
+            MuffledDuckApp(ToolContext(app.audio, app.store, controllers), onRequestMicPermission = {}, initialToolId = "record")
         }
         compose.waitForIdle()
-        prepare(app, record)
+        prepare(app, controllers)
         compose.waitForIdle()
         compose.onNodeWithTag("menu_guitar_E2").performClick()
         compose.waitForIdle()
@@ -564,13 +564,13 @@ class ScreenshotTest {
     }
 
     @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
-    fun recordMenuOpenInTheEditTabSmallPortrait() = captureMenu("record_menu_open_portrait") { _, record ->
-        record.edit(record.recordings.value!!.first { it.name == "guitar_E2" })
+    fun recordMenuOpenInTheEditTabSmallPortrait() = captureMenu("record_menu_open_portrait") { _, controllers ->
+        controllers.edit(controllers.record.recordings.value!!.first { it.name == "guitar_E2" })
     }
 
     @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
-    fun recordMenuDuringImportSmallPortrait() = captureMenu("record_menu_importing_portrait") { app, record ->
-        importToTheMiddle(app, record)
+    fun recordMenuDuringImportSmallPortrait() = captureMenu("record_menu_importing_portrait") { app, controllers ->
+        importToTheMiddle(app, controllers)
     }
 
     // The names of the tabs: one line each, and not cut.
@@ -664,7 +664,7 @@ class ScreenshotTest {
     private var trackTheme = ThemeMode.Dark
 
     /** Like the fake, but with shapes that look like takes: notes that die away, each sound at its own pace. */
-    private fun tracksApp(names: List<String> = tracksNames): Pair<TestApp, RecordController> {
+    private fun tracksApp(names: List<String> = tracksNames): Pair<TestApp, AppControllers> {
         val app = TestApp(Settings(theme = trackTheme))
         names.forEachIndexed { age, name ->
             val file = File(app.folder, "$name.wav")
@@ -684,15 +684,15 @@ class ScreenshotTest {
                 SoundShape(shape.sampleRate, shape.recordedFrames, shape.numFrames, shape.minFrames, peaks)
             }
         }
-        val record = app.rig.create(importDispatcher = work, trackEngine = engine, beatEngine = beats)
-        record.start()
-        return app to record
+        val controllers = app.rig.create(importDispatcher = work, trackEngine = engine, beatEngine = beats)
+        controllers.start()
+        return app to controllers
     }
 
-    private fun RecordController.named(name: String) = recordings.value!!.single { it.name == name }
+    private fun AppControllers.named(name: String) = record.recordings.value!!.single { it.name == name }
 
     /** The guitar, and then [others], each placed a little later than the one before. */
-    private fun RecordController.openTracks(vararg others: String) {
+    private fun AppControllers.openTracks(vararg others: String) {
         tracks.open(named("guitar_E2"))
         if (others.isEmpty()) {
             return
@@ -722,16 +722,16 @@ class ScreenshotTest {
         whole: List<String> = listOf("tracks_back", "tracks_add", "tracks_export", "tracks_info", "navigator"),
         drawing: String = "waveform",
         tuned: Boolean = false,
-        after: (RecordController) -> Unit = {},
+        after: (AppControllers) -> Unit = {},
         opened: () -> Unit = {},
         names: List<String> = tracksNames,
-        prepare: (TestApp, RecordController) -> Unit,
+        prepare: (TestApp, AppControllers) -> Unit,
     ) {
-        val (app, record) = tracksApp(names)
+        val (app, controllers) = tracksApp(names)
         compose.setContent {
             val screen = @Composable {
                 MuffledDuckApp(
-                    ToolContext(app.audio, app.store, record), onRequestMicPermission = {}, initialToolId = "edit",
+                    ToolContext(app.audio, app.store, controllers), onRequestMicPermission = {}, initialToolId = "edit",
                     tools = TRACKS_TOOLS,
                 )
             }
@@ -742,14 +742,14 @@ class ScreenshotTest {
             }
         }
         compose.waitForIdle()
-        compose.runOnUiThread { prepare(app, record) }
+        compose.runOnUiThread { prepare(app, controllers) }
         // The notes are found on a thread of their own.
         compose.waitUntil(5000) {
-            val state = record.tracks.state.value
+            val state = controllers.tracks.state.value
             // The search is over a moment before the autotune is turned on: what [after] did then would be lost.
             state.finding == null && (!tuned || state.current?.autotune != null)
         }
-        compose.runOnUiThread { after(record) }
+        compose.runOnUiThread { after(controllers) }
         compose.waitForIdle()
         opened()
         for (tag in whole) {
@@ -769,7 +769,7 @@ class ScreenshotTest {
 
     private fun tracksOne(size: String) = captureTracks(
         "tracks_one_$size", waveform = if (size == "small_portrait") 200f else 120f,
-    ) { _, record -> record.openTracks() }
+    ) { _, controllers -> controllers.openTracks() }
 
     private fun tracksSelection(size: String) = captureTracks(
         "tracks_selection_$size",
@@ -777,9 +777,9 @@ class ScreenshotTest {
             "tracks_back", "tracks_add", "tracks_export", "tracks_info", "navigator", "tracks_unselect",
             "tracks_repeat", "tracks_volume",
         ),
-    ) { _, record ->
-        record.openTracks("sax solo")
-        record.tracks.select(FrameRange(4L * 48_000, 9L * 48_000))
+    ) { _, controllers ->
+        controllers.openTracks("sax solo")
+        controllers.tracks.select(FrameRange(4L * 48_000, 9L * 48_000))
     }
 
     // Tools and Repeat (008, AC12).
@@ -800,24 +800,24 @@ class ScreenshotTest {
                 compose.onNodeWithTag(tag).assertIsDisplayed()
             }
         },
-    ) { _, record -> record.openTracks("sax solo") }
+    ) { _, controllers -> controllers.openTracks("sax solo") }
 
     /** Three copies of a part of the second track. */
-    private fun repeat(record: RecordController) {
-        record.openTracks("sax solo")
-        record.tracks.select(FrameRange(4L * 48_000, 9L * 48_000))
-        record.tracks.openRepeat()
-        record.tracks.setCopies(3)
+    private fun repeat(controllers: AppControllers) {
+        controllers.openTracks("sax solo")
+        controllers.tracks.select(FrameRange(4L * 48_000, 9L * 48_000))
+        controllers.tracks.openRepeat()
+        controllers.tracks.setCopies(3)
     }
 
     private fun tracksRepeat(size: String) = captureTracks(
         "tracks_repeat_$size", whole = listOf("tracks_back", "tracks_info", "navigator") + panelOfRepeat,
-    ) { _, record -> repeat(record) }
+    ) { _, controllers -> repeat(controllers) }
 
     private fun tracksRepeatLargeText(size: String) =
         captureTracks("tracks_repeat_large_text_$size", waveform = null, largeText = true, whole = emptyList()) {
-                _, record ->
-            repeat(record)
+                _, controllers ->
+            repeat(controllers)
         }
 
     // Tempo (008, AC35).
@@ -842,15 +842,15 @@ class ScreenshotTest {
         whole = if (largeText) done else listOf("tracks_back", "tracks_info", "navigator") + panelOfTempo,
         tuned = true,
         names = tracksNames.map { if (it == "sax solo") longName else it },
-        after = { record ->
-            record.tracks.closeTool()
-            record.tracks.openTempo()
-            record.tracks.setTempo(10_420)
+        after = { controllers ->
+            controllers.tracks.closeTool()
+            controllers.tracks.openTempo()
+            controllers.tracks.setTempo(10_420)
         },
-    ) { app, record ->
+    ) { app, controllers ->
         sing(app)
-        record.openTracks(longName)
-        record.tracks.openAutotune(440f)
+        controllers.openTracks(longName)
+        controllers.tracks.openAutotune(440f)
     }
 
     @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
@@ -875,22 +875,22 @@ class ScreenshotTest {
         said: (sax: File) -> Unit = {},
         dialog: Boolean = false,
         opened: () -> Unit = {},
-        after: (RecordController) -> Unit = {},
+        after: (AppControllers) -> Unit = {},
     ) = captureTracks(
         file.also { work = Dispatchers.Unconfined },
         whole = listOf("tracks_back", "tracks_info", "navigator") + panelOfTempo,
         dialog = dialog,
         opened = opened,
-    ) { app, record ->
-        record.openTracks("sax solo")
+    ) { app, controllers ->
+        controllers.openTracks("sax solo")
         val recordings = listOf("guitar_E2" to 100.4f, "sax solo" to 96.35f)
         for ((name, bpm) in recordings) {
             val recorded = File(app.folder, "$name.wav")
             beats.lines[recorded] = beatLines(bpm, recordedFrames = app.tracking.formats.getValue(recorded).numFrames)
         }
         said(File(app.folder, "sax solo.wav"))
-        record.tracks.openTempo()
-        after(record)
+        controllers.tracks.openTempo()
+        after(controllers)
     }
 
     private fun tracksMatchBefore(size: String) = captureMatch("tracks_match_before_$size")
@@ -1024,7 +1024,7 @@ class ScreenshotTest {
     )
 
     /** The tool open on the guitar, with its five sounds, or without any with [silent]; then [then]. */
-    private fun volume(app: TestApp, record: RecordController, silent: Boolean, then: (TracksController) -> Unit) {
+    private fun volume(app: TestApp, controllers: AppControllers, silent: Boolean, then: (TracksController) -> Unit) {
         phrases = !silent
         app.tracking.powers = { _, length ->
             FloatArray((length / 480).toInt()) { block ->
@@ -1032,9 +1032,9 @@ class ScreenshotTest {
                 loud * loud
             }
         }
-        record.openTracks()
-        record.tracks.openVolume()
-        then(record.tracks)
+        controllers.openTracks()
+        controllers.tracks.openVolume()
+        then(controllers.tracks)
     }
 
     private fun captureVolume(
@@ -1048,7 +1048,7 @@ class ScreenshotTest {
         waveform = if (largeText) null else 120f,
         largeText = largeText,
         whole = if (largeText) emptyList() else listOf("tracks_back", "tracks_info", "navigator") + panel,
-    ) { app, record -> volume(app, record, silent, then) }
+    ) { app, controllers -> volume(app, controllers, silent, then) }
 
     private fun choose(tracks: TracksController) {
         tracks.select(checkNotNull(tracks.state.value.volume).sounds[2])
@@ -1103,70 +1103,70 @@ class ScreenshotTest {
     fun tracksRepeatLargeTextSmallLandscape() = tracksRepeatLargeText("small_landscape")
 
     private fun tracksEight(size: String) =
-        captureTracks("tracks_eight_$size", waveform = if (size == "small_portrait") 140f else 120f) { _, record ->
-            record.openTracks("sax solo", "drums", "voice")
-            record.tracks.openPicker()
-            tracksNames.forEach { record.tracks.toggle(record.named(it)) }
-            record.tracks.addPicked()
-            assertEquals(8, record.tracks.state.value.tracks.size)
+        captureTracks("tracks_eight_$size", waveform = if (size == "small_portrait") 140f else 120f) { _, controllers ->
+            controllers.openTracks("sax solo", "drums", "voice")
+            controllers.tracks.openPicker()
+            tracksNames.forEach { controllers.tracks.toggle(controllers.named(it)) }
+            controllers.tracks.addPicked()
+            assertEquals(8, controllers.tracks.state.value.tracks.size)
         }
 
-    private fun tracksMuted(size: String) = captureTracks("tracks_muted_$size") { _, record ->
-        record.openTracks("sax solo", "drums")
-        record.tracks.setMuted(record.tracks.state.value.currentId!!, true)
-        record.tracks.setLevel(record.tracks.state.value.currentId!!, -3)
+    private fun tracksMuted(size: String) = captureTracks("tracks_muted_$size") { _, controllers ->
+        controllers.openTracks("sax solo", "drums")
+        controllers.tracks.setMuted(controllers.tracks.state.value.currentId!!, true)
+        controllers.tracks.setLevel(controllers.tracks.state.value.currentId!!, -3)
     }
 
-    private fun tracksOnly(size: String) = captureTracks("tracks_only_$size") { _, record ->
-        record.openTracks("sax solo", "drums")
-        record.tracks.setOnly(true)
+    private fun tracksOnly(size: String) = captureTracks("tracks_only_$size") { _, controllers ->
+        controllers.openTracks("sax solo", "drums")
+        controllers.tracks.setOnly(true)
     }
 
-    private fun tracksTooLoud(size: String) = captureTracks("tracks_tooloud_$size") { app, record ->
-        record.openTracks("sax solo", "drums")
+    private fun tracksTooLoud(size: String) = captureTracks("tracks_tooloud_$size") { app, controllers ->
+        controllers.openTracks("sax solo", "drums")
         app.tracking.turnedDownDb = 4f
         app.player.durationMs = 60_000
-        record.tracks.play()
+        controllers.tracks.play()
     }
 
     private fun tracksTake(size: String) =
         captureTracks("tracks_take_$size", waveform = null, whole = listOf("tracks_back", "tracks_info", "record_strip")) {
-                app, record ->
-            record.openTracks("sax solo", "drums")
-            record.record()
+                app, controllers ->
+            controllers.openTracks("sax solo", "drums")
+            controllers.record.record()
             app.recorder.hear(42_000)
-            record.pollOnce(0)
+            controllers.record.pollOnce(0)
         }
 
     private fun tracksLargeText(size: String) =
-        captureTracks("tracks_large_text_$size", waveform = null, largeText = true) { _, record ->
-            record.openTracks("sax solo", "drums")
+        captureTracks("tracks_large_text_$size", waveform = null, largeText = true) { _, controllers ->
+            controllers.openTracks("sax solo", "drums")
         }
 
     private fun tracksPicker(size: String) = captureTracks(
         "tracks_picker_$size", waveform = null, whole = listOf("picker_browse", "picker_cancel", "picker_add"),
-    ) { _, record ->
-        record.openTracks()
-        record.tracks.openPicker()
-        record.tracks.toggle(record.named("sax solo"))
-        record.tracks.toggle(record.named("drums"))
+    ) { _, controllers ->
+        controllers.openTracks()
+        controllers.tracks.openPicker()
+        controllers.tracks.toggle(controllers.named("sax solo"))
+        controllers.tracks.toggle(controllers.named("drums"))
     }
 
     private fun tracksImporting(size: String) {
-        val (app, record) = tracksApp()
+        val (app, controllers) = tracksApp()
         compose.setContent {
             MuffledDuckApp(
-                ToolContext(app.audio, app.store, record), onRequestMicPermission = {}, initialToolId = "edit",
+                ToolContext(app.audio, app.store, controllers), onRequestMicPermission = {}, initialToolId = "edit",
                 tools = TRACKS_TOOLS,
             )
         }
         compose.waitForIdle()
         compose.runOnUiThread {
-            record.openTracks()
-            record.tracks.openPicker()
-            record.tracks.toggle(record.named("sax solo"))
+            controllers.openTracks()
+            controllers.tracks.openPicker()
+            controllers.tracks.toggle(controllers.named("sax solo"))
         }
-        importToTheMiddle(app, record)
+        importToTheMiddle(app, controllers)
         compose.waitForIdle()
         for (tag in listOf("import_progress", "import_cancel", "picker_cancel", "picker_add")) {
             assertWhole(tag)
@@ -1180,15 +1180,15 @@ class ScreenshotTest {
      */
     @OptIn(ExperimentalRoborazziApi::class)
     private fun captureExport(size: String) {
-        val (app, record) = tracksApp()
+        val (app, controllers) = tracksApp()
         compose.setContent {
             MuffledDuckApp(
-                ToolContext(app.audio, app.store, record), onRequestMicPermission = {}, initialToolId = "edit",
+                ToolContext(app.audio, app.store, controllers), onRequestMicPermission = {}, initialToolId = "edit",
                 tools = TRACKS_TOOLS,
             )
         }
         compose.waitForIdle()
-        compose.runOnUiThread { record.openTracks("sax solo", "drums") }
+        compose.runOnUiThread { controllers.openTracks("sax solo", "drums") }
         compose.waitForIdle()
         compose.onNodeWithTag("tracks_export").performClick()
         compose.waitForIdle()
@@ -1197,15 +1197,15 @@ class ScreenshotTest {
     }
 
     private fun tracksLeave(size: String) =
-        captureTracks("tracks_leave_$size", waveform = null, dialog = true, whole = emptyList()) { _, record ->
-            record.openTracks("sax solo", "drums")
-            record.tracks.leave()
+        captureTracks("tracks_leave_$size", waveform = null, dialog = true, whole = emptyList()) { _, controllers ->
+            controllers.openTracks("sax solo", "drums")
+            controllers.tracks.leave()
         }
 
     private fun tracksOpen(size: String) =
-        captureTracks("tracks_open_$size", waveform = null, dialog = true, whole = emptyList()) { _, record ->
-            record.openTracks("sax solo", "drums")
-            record.tracks.open(record.named("voice"))
+        captureTracks("tracks_open_$size", waveform = null, dialog = true, whole = emptyList()) { _, controllers ->
+            controllers.openTracks("sax solo", "drums")
+            controllers.tracks.open(controllers.named("voice"))
         }
 
     // Autotune (007, AC20).
@@ -1247,28 +1247,28 @@ class ScreenshotTest {
         whole = listOf("tracks_back", "tracks_info", "navigator") + panelOfAutotune,
         drawing = "notes",
         tuned = true,
-    ) { app, record ->
+    ) { app, controllers ->
         sing(app)
-        record.openTracks("sax solo")
-        record.tracks.openAutotune(440f)
+        controllers.openTracks("sax solo")
+        controllers.tracks.openAutotune(440f)
     }
 
     private fun tracksNoNote(size: String) = captureTracks(
         "tracks_no_note_$size", whole = listOf("tracks_back", "tracks_info", "navigator") + panelOfAutotune,
-    ) { app, record ->
+    ) { app, controllers ->
         // 42 s at 48 kHz, as the guitar.
         app.tracking.formats.keys.forEach {
             app.pitch.maps[it] = pitchMap(recordedFrames = app.tracking.formats.getValue(it).numFrames, midis = emptyList())
         }
-        record.openTracks()
-        record.tracks.openAutotune(440f)
+        controllers.openTracks()
+        controllers.tracks.openAutotune(440f)
     }
 
     private fun tracksFinding(size: String) {
-        val (app, record) = tracksApp()
+        val (app, controllers) = tracksApp()
         compose.setContent {
             MuffledDuckApp(
-                ToolContext(app.audio, app.store, record), onRequestMicPermission = {}, initialToolId = "edit",
+                ToolContext(app.audio, app.store, controllers), onRequestMicPermission = {}, initialToolId = "edit",
                 tools = TRACKS_TOOLS,
             )
         }
@@ -1280,10 +1280,10 @@ class ScreenshotTest {
             }
         }
         compose.runOnUiThread {
-            record.openTracks()
-            record.tracks.openAutotune(440f)
+            controllers.openTracks()
+            controllers.tracks.openAutotune(440f)
         }
-        compose.waitUntil(5000) { record.tracks.state.value.finding == 40 }
+        compose.waitUntil(5000) { controllers.tracks.state.value.finding == 40 }
         compose.waitForIdle()
         for (tag in listOf("tracks_info", "autotune_done", "navigator")) {
             assertWhole(tag)
@@ -1293,23 +1293,23 @@ class ScreenshotTest {
 
     @OptIn(ExperimentalRoborazziApi::class)
     private fun tracksKey(size: String) {
-        val (app, record) = tracksApp()
+        val (app, controllers) = tracksApp()
         sing(app)
         app.store.update { it.copy(instrument = Instrument.TenorSax) }
         compose.setContent {
             MuffledDuckApp(
-                ToolContext(app.audio, app.store, record), onRequestMicPermission = {}, initialToolId = "edit",
+                ToolContext(app.audio, app.store, controllers), onRequestMicPermission = {}, initialToolId = "edit",
                 tools = TRACKS_TOOLS,
             )
         }
         compose.waitForIdle()
-        compose.runOnUiThread { record.openTracks() }
-        compose.runOnUiThread { record.tracks.openAutotune(440f) }
+        compose.runOnUiThread { controllers.openTracks() }
+        compose.runOnUiThread { controllers.tracks.openAutotune(440f) }
         compose.waitUntil(5000) {
-            val state = record.tracks.state.value
+            val state = controllers.tracks.state.value
             state.finding == null && state.current?.autotune != null
         }
-        compose.runOnUiThread { record.tracks.setKey(MusicalKey(0, minor = false), 440f) }
+        compose.runOnUiThread { controllers.tracks.setKey(MusicalKey(0, minor = false), 440f) }
         compose.onNodeWithTag("autotune_key").performClick()
         compose.waitForIdle()
         for (tag in listOf("key_ok", "key_cancel")) {
@@ -1319,10 +1319,10 @@ class ScreenshotTest {
     }
 
     private fun tracksAutotuneLargeText(size: String) =
-        captureTracks("tracks_autotune_large_text_$size", waveform = null, largeText = true, tuned = true) { app, record ->
+        captureTracks("tracks_autotune_large_text_$size", waveform = null, largeText = true, tuned = true) { app, controllers ->
             sing(app)
-            record.openTracks("sax solo")
-            record.tracks.openAutotune(440f)
+            controllers.openTracks("sax solo")
+            controllers.tracks.openAutotune(440f)
         }
 
     // The notes (007, part 2, AC32).
@@ -1352,8 +1352,8 @@ class ScreenshotTest {
         whole = if (largeText) emptyList() else listOf("tracks_back", "tracks_info", "navigator") + panel,
         drawing = "notes",
         tuned = true,
-        after = { record ->
-            val tracks = record.tracks
+        after = { controllers ->
+            val tracks = controllers.tracks
             tracks.setKey(MusicalKey(0, minor = false), 440f)
             tracks.select(rangeOf(1))
             tracks.moveNotes(1)
@@ -1363,10 +1363,10 @@ class ScreenshotTest {
             tracks.tap(TICKS_PER_SECOND.toLong())
             then(tracks)
         },
-    ) { app, record ->
+    ) { app, controllers ->
         sing(app)
-        record.tracks.open(record.named("voice"))
-        record.tracks.openAutotune(440f)
+        controllers.tracks.open(controllers.named("voice"))
+        controllers.tracks.openAutotune(440f)
     }
 
     private fun tracksNotes(size: String) = captureNotes("tracks_notes_$size")
@@ -1390,10 +1390,10 @@ class ScreenshotTest {
 
     /** The button of a track whose autotune is on is filled, with the controls closed. */
     private fun tracksAutotuneOn(size: String) =
-        captureTracks("tracks_autotune_on_$size", tuned = true, after = { it.tracks.closeAutotune() }) { app, record ->
+        captureTracks("tracks_autotune_on_$size", tuned = true, after = { it.tracks.closeAutotune() }) { app, controllers ->
             sing(app)
-            record.tracks.open(record.named("voice"))
-            record.tracks.openAutotune(440f)
+            controllers.tracks.open(controllers.named("voice"))
+            controllers.tracks.openAutotune(440f)
         }
 
     @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)

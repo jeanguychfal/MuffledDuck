@@ -5,16 +5,25 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.muffledduck.app.audio.AudioController
 import com.muffledduck.app.audio.AudioNeed
+import com.muffledduck.app.edit.ImportController
+import com.muffledduck.app.projects.ProjectsController
 import com.muffledduck.app.record.RecordController
 import com.muffledduck.app.settings.SettingsStore
+import com.muffledduck.app.tracks.TracksController
+import com.muffledduck.app.wiring.AppControllers
 
 /** What a tool's screen may use: results to read and commands to send. It owns no resources. */
 class ToolContext(
     val audio: AudioController,
     val settings: SettingsStore,
-    val record: RecordController,
+    val controllers: AppControllers,
     val platform: AppPlatform = AppPlatform(),
-)
+) {
+    val record: RecordController get() = controllers.record
+    val tracks: TracksController get() = controllers.tracks
+    val importer: ImportController get() = controllers.importer
+    val projects: ProjectsController get() = controllers.projects
+}
 
 /**
  * One tool of the toolbox: an id, a title, an icon, a portrait and a landscape layout, and the

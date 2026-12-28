@@ -174,12 +174,13 @@ internal class TracksApp(withProjects: Boolean = false) {
     val importThread = Gate()
     val beats = FakeBeatEngine()
 
-    val record = app.rig.create(
+    val controllers = app.rig.create(
         engineDispatcher = engine, importDispatcher = importThread, withProjects = withProjects, disk = disk,
         beatEngine = beats,
     )
-    val tracks = record.tracks
-    private val context = ToolContext(app.audio, app.store, record)
+    val record = controllers.record
+    val tracks = controllers.tracks
+    private val context = ToolContext(app.audio, app.store, controllers)
 
     var width by mutableStateOf(1000)
     var height by mutableStateOf(640)
@@ -210,7 +211,7 @@ internal class TracksApp(withProjects: Boolean = false) {
         width = windowWidth
         height = windowHeight
         names.forEachIndexed { age, name -> write(name, age) }
-        record.start()
+        controllers.start()
         app.player.durationMs = 60_000
         setContent {
             val density = Density(LocalDensity.current.density, fontScale)
@@ -1451,7 +1452,7 @@ class TracksScreenTest {
             assertEquals(8, state.tracks.size)
             disabled("tracks_add")
             write("ninth")
-            record.start()
+            controllers.start()
             waitForIdle()
             tracks.open(recording("ninth"))
             waitForIdle()
@@ -2461,7 +2462,7 @@ class TracksProjectScreenTest {
     fun aLongNameKeepsTheBarAndSaysThatItIsNotSaved() = onTheWindow(360, 640, open = emptyList()) { ui ->
         with(ui) {
             write(long)
-            record.start()
+            controllers.start()
             waitForIdle()
             openAll(listOf(long))
             saved(ui, long)

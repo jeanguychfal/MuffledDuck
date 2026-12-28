@@ -24,11 +24,11 @@ import com.muffledduck.app.projects.ProjectText
 import com.muffledduck.app.projects.SavedTrack
 import com.muffledduck.app.projects.SoundRef
 import com.muffledduck.app.projects.TextKind
-import com.muffledduck.app.record.RecordController
 import com.muffledduck.app.settings.Settings
 import com.muffledduck.app.settings.ThemeMode
 import com.muffledduck.app.tracks.SoundShape
 import com.muffledduck.app.tracks.TrackEngine
+import com.muffledduck.app.wiring.AppControllers
 import java.io.File
 import kotlin.math.abs
 import kotlin.math.exp
@@ -75,9 +75,10 @@ class ProjectScreenshotTest {
         }
     }
 
-    private val record: RecordController by lazy {
+    private val controllers: AppControllers by lazy {
         app.rig.create(trackEngine = engine, withProjects = true)
     }
+    private val record get() = controllers.record
 
     /** A file of the fake recorder, which reads its length, of the size of [seconds] of sound. */
     private fun sound(file: File, seconds: Int) {
@@ -145,10 +146,10 @@ class ProjectScreenshotTest {
     }
 
     private fun show(largeText: Boolean = false) {
-        record.start()
+        controllers.start()
         compose.setContent {
             val screen = @Composable {
-                MuffledDuckApp(ToolContext(app.audio, app.store, record), onRequestMicPermission = {}, initialToolId = "edit")
+                MuffledDuckApp(ToolContext(app.audio, app.store, controllers), onRequestMicPermission = {}, initialToolId = "edit")
             }
             if (largeText) {
                 LargeText(screen)
@@ -237,7 +238,7 @@ class ProjectScreenshotTest {
     private fun workWaits(size: String) {
         unsaved(projects())
         show()
-        ui { record.tracks.openProject("Blues in E") }
+        ui { controllers.tracks.openProject("Blues in E") }
         screen("projects_work_waits_$size")
     }
 
@@ -246,7 +247,7 @@ class ProjectScreenshotTest {
         sound(File(app.projects, "Jam/guitar_E2.wav"), 12)
         File(app.projects, "Jam/project.muffledduck").writeText("damaged")
         show()
-        ui { record.tracks.openProject("Jam") }
+        ui { controllers.tracks.openProject("Jam") }
         screen("projects_damaged_$size")
     }
 
@@ -256,13 +257,13 @@ class ProjectScreenshotTest {
         projects()
         show(largeText)
         ui {
-            record.tracks.openProject("Jam")
-            record.tracks.choose(record.tracks.state.value.tracks[1].id)
-            record.tracks.tap(9L * TICKS_PER_SECOND)
+            controllers.tracks.openProject("Jam")
+            controllers.tracks.choose(controllers.tracks.state.value.tracks[1].id)
+            controllers.tracks.tap(9L * TICKS_PER_SECOND)
         }
     }
 
-    private fun change() = ui { record.tracks.setLevel(record.tracks.state.value.currentId!!, -3) }
+    private fun change() = ui { controllers.tracks.setLevel(controllers.tracks.state.value.currentId!!, -3) }
 
     private fun height(tag: String): Float {
         val node = compose.onNodeWithTag(tag).fetchSemanticsNode()
@@ -295,8 +296,8 @@ class ProjectScreenshotTest {
     private fun windowAutotune(size: String) {
         window()
         ui {
-            record.tracks.openAutotune(440f)
-            record.tracks.closeAutotune()
+            controllers.tracks.openAutotune(440f)
+            controllers.tracks.closeAutotune()
         }
         for (tag in listOf("tracks_save", "tracks_info", "tracks_tools")) {
             assertWhole(tag)
@@ -324,8 +325,8 @@ class ProjectScreenshotTest {
     private fun windowPicker(size: String) {
         window()
         ui {
-            record.tracks.openPicker()
-            record.tracks.toggle(record.recordings.value!!.first())
+            controllers.tracks.openPicker()
+            controllers.tracks.toggle(record.recordings.value!!.first())
         }
         for (tag in listOf("picker_browse", "picker_cancel", "picker_add")) {
             assertWhole(tag)
@@ -336,14 +337,14 @@ class ProjectScreenshotTest {
     private fun leaveProject(size: String) {
         window()
         change()
-        ui { record.tracks.leave() }
+        ui { controllers.tracks.leave() }
         screen("project_leave_$size")
     }
 
     private fun openAnother(size: String) {
         window()
         change()
-        ui { record.tracks.open(record.recordings.value!!.first()) }
+        ui { controllers.tracks.open(record.recordings.value!!.first()) }
         screen("project_open_another_$size")
     }
 
@@ -351,9 +352,9 @@ class ProjectScreenshotTest {
         recordings()
         show()
         ui {
-            record.edit(record.recordings.value!!.first())
-            record.tracks.setLevel(record.tracks.state.value.currentId!!, -3)
-            record.tracks.leave()
+            controllers.edit(record.recordings.value!!.first())
+            controllers.tracks.setLevel(controllers.tracks.state.value.currentId!!, -3)
+            controllers.tracks.leave()
         }
         screen("project_first_leave_$size")
     }
@@ -363,7 +364,7 @@ class ProjectScreenshotTest {
     private fun nameDialog() {
         recordings()
         show()
-        ui { record.edit(record.recordings.value!!.first()) }
+        ui { controllers.edit(record.recordings.value!!.first()) }
         tap("tracks_save")
         compose.onNodeWithTag("save_confirm").assertIsDisplayed()
         screen("project_name_narrow_portrait")
@@ -372,8 +373,8 @@ class ProjectScreenshotTest {
     private fun soundDialog() {
         window()
         ui {
-            record.tracks.select(FrameRange(0, RATE.toLong()))
-            record.tracks.apply(EditKind.FadeIn)
+            controllers.tracks.select(FrameRange(0, RATE.toLong()))
+            controllers.tracks.apply(EditKind.FadeIn)
         }
         tap("tracks_more")
         tap("more_save_sound")

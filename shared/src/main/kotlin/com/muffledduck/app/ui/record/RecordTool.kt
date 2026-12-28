@@ -59,7 +59,7 @@ private fun RecordPortrait(context: ToolContext) {
         TakeControls(context, messageLines = 1, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp))
         HorizontalDivider()
         RecordingList(
-            context.record,
+            context.controllers,
             context.platform.texts,
             oneLine = false,
             onEdit = { edit(context, openTool, it) },
@@ -82,7 +82,7 @@ private fun RecordLandscape(context: ToolContext) {
         }
         VerticalDivider()
         RecordingList(
-            context.record,
+            context.controllers,
             context.platform.texts,
             oneLine = true,
             onEdit = { edit(context, openTool, it) },
@@ -96,9 +96,9 @@ private fun RecordLandscape(context: ToolContext) {
  * sound is loaded, so that the microphone does not run meanwhile. Nothing if the recording cannot be opened now.
  */
 private fun edit(context: ToolContext, openTool: (String) -> Unit, recording: Recording) {
-    if (context.record.canEdit()) {
+    if (context.controllers.canEdit()) {
         openTool(EditTool.id)
-        context.record.edit(recording)
+        context.controllers.edit(recording)
     }
 }
 

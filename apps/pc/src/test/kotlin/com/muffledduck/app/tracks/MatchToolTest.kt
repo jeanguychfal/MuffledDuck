@@ -16,9 +16,8 @@ import com.muffledduck.app.model.EditKind
 import com.muffledduck.app.model.FrameRange
 import com.muffledduck.app.model.TICKS_PER_SECOND
 import com.muffledduck.app.model.TimeLine
-import com.muffledduck.app.record.RecordController
 import com.muffledduck.app.record.Recording
-import com.muffledduck.app.wiring.createRecordController
+import com.muffledduck.app.wiring.AppControllers
 import java.io.File
 import java.lang.reflect.Modifier
 import java.nio.ByteBuffer
@@ -1267,7 +1266,8 @@ class NativeMatchTest {
     private val audio = AudioController(FakeTunerEngine(), FakeToneEngine(), scope, autoPoll = false)
 
     private lateinit var folder: File
-    private lateinit var record: RecordController
+    private lateinit var controllers: AppControllers
+    private val record get() = controllers.record
     private lateinit var tracks: TracksController
 
     private val state: TracksState get() = tracks.state.value
@@ -1295,7 +1295,7 @@ class NativeMatchTest {
     }
 
     private fun start() {
-        record = createRecordController(
+        controllers = AppControllers(
             audio, NativeTunerEngine(), folder, FakeCallMonitor(), FakeFilePlayer(), FakeRecordingSharer(), scope,
             dispatcher,
             postToMain = { it() }, previewFile = File(temporary.newFolder(), "preview.wav"),
@@ -1304,9 +1304,9 @@ class NativeMatchTest {
             projectsFolder = File(folder, "Projects"),
             safetyFile = File(temporary.newFolder(), "unsaved.muffledduck"), safetyThread = DirectExecutor(),
         )
-        tracks = record.tracks
+        tracks = controllers.tracks
         audio.setForeground(true)
-        record.start()
+        controllers.start()
         run()
     }
 

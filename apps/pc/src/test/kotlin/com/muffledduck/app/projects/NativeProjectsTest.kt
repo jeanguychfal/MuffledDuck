@@ -19,7 +19,7 @@ import com.muffledduck.app.tracks.NativeTrackEngine
 import com.muffledduck.app.tracks.Track
 import com.muffledduck.app.tracks.TracksController
 import com.muffledduck.app.tracks.TracksProblem
-import com.muffledduck.app.wiring.createRecordController
+import com.muffledduck.app.wiring.AppControllers
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -60,7 +60,7 @@ class NativeProjectsTest {
 
     /** Once the recordings are there. */
     private fun start() {
-        val record = createRecordController(
+        val controllers = AppControllers(
             AudioController(FakeTunerEngine(), FakeToneEngine(), scope, autoPoll = false),
             NativeTunerEngine(), folder, FakeCallMonitor(), FakeFilePlayer(), FakeRecordingSharer(), scope, dispatcher,
             postToMain = { it() }, previewFile = File(temporary.root, "preview.wav"), importDispatcher = dispatcher,
@@ -68,9 +68,10 @@ class NativeProjectsTest {
             trackEngine = NativeTrackEngine(), projectsFolder = projects,
             safetyFile = File(temporary.root, "unsaved.muffledduck"),
         )
-        record.start()
+        val record = controllers.record
+        controllers.start()
         run()
-        tracks = record.tracks
+        tracks = controllers.tracks
         recordings = { record.recordings.value.orEmpty() }
     }
 

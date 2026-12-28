@@ -15,7 +15,7 @@ import com.muffledduck.app.projects.Disk
 import com.muffledduck.app.projects.SystemDisk
 import com.muffledduck.app.record.RecordingStore
 import com.muffledduck.app.record.TakePhase
-import com.muffledduck.app.wiring.createRecordController
+import com.muffledduck.app.wiring.AppControllers
 import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
@@ -48,12 +48,13 @@ class ClosingTest {
         tuner, FakeToneEngine(), mainScope, autoPoll = false, engineDispatcher = dispatcher,
     )
     private val folder by lazy { File(temporary.root, "recordings") }
-    private val record by lazy {
-        createRecordController(
+    private val controllers by lazy {
+        AppControllers(
             audio, recorder, folder, FakeCallMonitor(), FakeFilePlayer(), FakeRecordingSharer(), mainScope,
             engineDispatcher = dispatcher, postToMain = { it() }, log = ::log, trackEngine = tracking,
         )
     }
+    private val record get() = controllers.record
     private val exits = AtomicInteger()
     private val ended = CountDownLatch(1)
     private var finished = false
@@ -64,7 +65,7 @@ class ClosingTest {
     }
 
     private fun closing(limitMs: Long = 4500, log: (String) -> Unit = ::log) = Closing(
-        audio, record, engineThread,
+        audio, controllers, engineThread,
         finish = { finished = true },
         limitMs = limitMs,
         log = log,
@@ -89,7 +90,7 @@ class ClosingTest {
     private fun start() {
         audio.setForeground(true)
         audio.setMicPermission(true)
-        record.start()
+        controllers.start()
         settle()
     }
 
@@ -186,12 +187,12 @@ class ClosingTest {
         folder.mkdirs()
         FakeRecorderEngine.writeWav(File(folder, "old.wav"), 10_000)
         start()
-        record.tracks.open(record.recordings.value!!.single())
+        controllers.tracks.open(record.recordings.value!!.single())
         settle()
-        record.tracks.select(FrameRange(0, 48_000))
-        record.tracks.apply(EditKind.Cut)
+        controllers.tracks.select(FrameRange(0, 48_000))
+        controllers.tracks.apply(EditKind.Cut)
         settle()
-        assertEquals(1, record.tracks.state.value.current!!.edits.size)
+        assertEquals(1, controllers.tracks.state.value.current!!.edits.size)
     }
 
     @Test
@@ -202,7 +203,7 @@ class ClosingTest {
             writing.countDown()
             Thread.sleep(500)
         }
-        record.tracks.export("old edited", only = false)
+        controllers.tracks.export("old edited", only = false)
         assertTrue(writing.await(5, TimeUnit.SECONDS))
         closeAndWait()
         assertTrue(finished)
@@ -224,7 +225,7 @@ class ClosingTest {
                 release.await(30, TimeUnit.SECONDS)
             }
         }
-        record.tracks.export("old edited", only = false)
+        controllers.tracks.export("old edited", only = false)
         assertTrue(writing.await(5, TimeUnit.SECONDS))
         val ms = closeAndWait()
         assertTrue("$ms ms", ms in 4500..5500)
@@ -237,18 +238,18 @@ class ClosingTest {
     @Test
     fun anExportThatFailsLeavesNothingAndTheNextOneWorks() {
         openAndCut()
-        val before = record.tracks.state.value.tracks
+        val before = controllers.tracks.state.value.tracks
         tracking.writeSucceeds = false
-        record.tracks.export("old edited", only = false)
+        controllers.tracks.export("old edited", only = false)
         settle()
-        assertEquals(TracksProblem.NotSaved, record.tracks.state.value.problem)
-        assertEquals(before, record.tracks.state.value.tracks)
+        assertEquals(TracksProblem.NotSaved, controllers.tracks.state.value.problem)
+        assertEquals(before, controllers.tracks.state.value.tracks)
         assertEquals(listOf("old.wav"), takes())
 
         tracking.writeSucceeds = true
-        record.tracks.export("old edited", only = false)
+        controllers.tracks.export("old edited", only = false)
         settle()
-        assertEquals("old edited", record.tracks.state.value.exportedAs)
+        assertEquals("old edited", controllers.tracks.state.value.exportedAs)
         assertEquals(listOf("old edited.wav", "old.wav"), takes())
         closeAndWait()
     }
@@ -264,24 +265,25 @@ class ClosingTest {
                 real.write(file, bytes)
             }
         }
-        val record = createRecordController(
+        val controllers = AppControllers(
             audio, recorder, folder, FakeCallMonitor(), FakeFilePlayer(), FakeRecordingSharer(), mainScope,
             engineDispatcher = dispatcher, postToMain = { it() }, log = ::log, trackEngine = tracking,
             projectsFolder = File(folder, "Projects"), safetyFile = copy, disk = slow,
         )
+        val record = controllers.record
         folder.mkdirs()
         FakeRecorderEngine.writeWav(File(folder, "old.wav"), 10_000)
         audio.setForeground(true)
-        record.start()
+        controllers.start()
         settle()
-        record.tracks.open(record.recordings.value!!.single())
+        controllers.tracks.open(record.recordings.value!!.single())
         settle()
-        record.tracks.setLevel(record.tracks.state.value.currentId!!, -6)
-        record.tracks.apply { select(FrameRange(0, 48_000)); apply(EditKind.Cut) }
+        controllers.tracks.setLevel(controllers.tracks.state.value.currentId!!, -6)
+        controllers.tracks.apply { select(FrameRange(0, 48_000)); apply(EditKind.Cut) }
         settle()
         var there = false
         val closing = Closing(
-            audio, record, engineThread, finish = { there = copy.isFile }, log = ::log,
+            audio, controllers, engineThread, finish = { there = copy.isFile }, log = ::log,
             exit = { ended.countDown() },
         )
 

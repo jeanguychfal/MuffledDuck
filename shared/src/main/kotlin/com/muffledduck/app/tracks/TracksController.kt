@@ -27,7 +27,7 @@ private const val HIGHEST_DB = 12
 
 /**
  * The window of the tracks: up to [MAX_TRACKS] recordings, their edits, places, levels and autotunes, one Undo,
- * playback and export (ADR 0012 and 0014, "What happens"). Created by RecordController, once for the app. The
+ * playback and export (ADR 0012 and 0014, "What happens"). Created by AppControllers, once for the app. The
  * recordings are never changed, and nothing is written until an export.
  *
  * Called on the main thread. The sounds and the files are handled on [engineDispatcher] (the audio-control thread,
@@ -764,7 +764,7 @@ class TracksController(
         scope.launch(engineDispatcher) { writeRecording(clean, program, tracks) }
     }
 
-    /** The start has found work that waits. Set by RecordController. */
+    /** The start has found work that waits. Set by AppControllers. */
     internal fun waitingFound() {
         updateUsed()
     }
@@ -976,7 +976,7 @@ class TracksController(
         correctByHand(NoteBars::automatic)
     }
 
-    /** While blocked, playback is paused and the question is closed. Set by RecordController. */
+    /** While blocked, playback is paused and the question is closed. Set by AppControllers. */
     internal fun setBlocked(value: Boolean) {
         if (value) {
             pause()

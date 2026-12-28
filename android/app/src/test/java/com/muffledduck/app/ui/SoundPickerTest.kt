@@ -81,7 +81,7 @@ class SoundPickerTest {
 
     @Test
     fun aSecondTapWhileItIsOpenDoesNothingAndClosingItChangesNothing() {
-        app.record.start()
+        app.controllers.start()
         compose.setContent(content())
 
         tapImport()
@@ -92,7 +92,7 @@ class SoundPickerTest {
 
         answer(null)
 
-        assertEquals(ImportState(), app.record.importer.state.value)
+        assertEquals(ImportState(), app.controllers.importer.state.value)
         assertTrue(app.record.recordings.value!!.isEmpty())
         tapImport()
         assertEquals(2, picker.launches.size)
@@ -100,12 +100,12 @@ class SoundPickerTest {
 
     @Test
     fun withoutAnAppToChooseFilesNothingHappensAndTheButtonStillWorks() {
-        app.record.start()
+        app.controllers.start()
         compose.setContent(content())
         picker.missing = true
 
         tapImport()
-        assertEquals(ImportState(), app.record.importer.state.value)
+        assertEquals(ImportState(), app.controllers.importer.state.value)
 
         picker.missing = false
         tapImport()
@@ -114,7 +114,7 @@ class SoundPickerTest {
 
     @Test
     fun theAnswerIsImportedAfterARotationAndAfterTheScreenWasRecreated() {
-        app.record.start()
+        app.controllers.start()
         var landscape = false
         var turn = false
         val screen = content()
@@ -143,7 +143,7 @@ class SoundPickerTest {
         // No file of this app answers: the import ends, with a name nobody gave.
         answer(Uri.parse("content://com.muffledduck.app.none/1"))
 
-        assertTrue(app.record.importer.state.value.problem != null)
+        assertTrue(app.controllers.importer.state.value.problem != null)
         // The screen that was recreated does not think that the picker is still open.
         tapImport()
         assertEquals(2, picker.launches.size)

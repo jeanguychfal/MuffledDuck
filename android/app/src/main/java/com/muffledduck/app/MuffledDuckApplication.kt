@@ -15,14 +15,13 @@ import com.muffledduck.app.edit.NativeImportEngine
 import com.muffledduck.app.record.AndroidCallMonitor
 import com.muffledduck.app.record.AndroidFilePlayer
 import com.muffledduck.app.record.AndroidRecordingSharer
-import com.muffledduck.app.record.RecordController
 import com.muffledduck.app.settings.DataStoreSettingsStore
 import com.muffledduck.app.tracks.NativeBeatEngine
 import com.muffledduck.app.tracks.NativePitchEngine
 import com.muffledduck.app.tracks.NativeTrackEngine
 import com.muffledduck.app.ui.AppPlatform
 import com.muffledduck.app.ui.ToolContext
-import com.muffledduck.app.wiring.createRecordController
+import com.muffledduck.app.wiring.AppControllers
 import java.io.File
 import java.util.concurrent.Executors
 import kotlinx.coroutines.CoroutineDispatcher
@@ -70,7 +69,7 @@ class MuffledDuckApplication : Application() {
             postToMain = postToMain,
             pollClock = frames,
         )
-        val record = createRecordController(
+        val controllers = AppControllers(
             audio,
             engine,
             folder = File(filesDir, "recordings"),
@@ -91,10 +90,10 @@ class MuffledDuckApplication : Application() {
             pitchEngine = NativePitchEngine(),
             beatEngine = NativeBeatEngine(),
         )
-        toolContext = ToolContext(audio, settings, record, AppPlatform(version = BuildConfig.VERSION_NAME))
+        toolContext = ToolContext(audio, settings, controllers, AppPlatform(version = BuildConfig.VERSION_NAME))
 
         scope.launch { settings.settings.collect { audio.applySettings(it) } }
-        val foreground = AppForeground(audio, record, scope, frames, Dispatchers.Default)
+        val foreground = AppForeground(audio, controllers, scope, frames, Dispatchers.Default)
         ProcessLifecycleOwner.get().lifecycle.addObserver(
             LifecycleEventObserver { _, event -> foreground.onEvent(event) },
         )
@@ -107,7 +106,7 @@ class MuffledDuckApplication : Application() {
  */
 internal class AppForeground(
     private val audio: AudioController,
-    private val record: RecordController,
+    private val controllers: AppControllers,
     private val scope: CoroutineScope,
     private val frames: MonotonicFrameClock,
     private val pollDispatcher: CoroutineDispatcher,
@@ -115,7 +114,7 @@ internal class AppForeground(
     private var pollJob: Job? = null
 
     init {
-        record.start()
+        controllers.start()
     }
 
     fun onEvent(event: Lifecycle.Event) {
@@ -124,13 +123,13 @@ internal class AppForeground(
                 audio.setForeground(true)
                 pollJob = scope.launch(pollDispatcher) {
                     while (isActive) {
-                        frames.withFrameNanos { record.pollOnce(it) }
+                        frames.withFrameNanos { controllers.record.pollOnce(it) }
                     }
                 }
             }
             Lifecycle.Event.ON_STOP -> {
                 // The take first: it must be finished before the microphone closes.
-                record.setForeground(false)
+                controllers.setForeground(false)
                 audio.setForeground(false)
                 pollJob?.cancel()
             }

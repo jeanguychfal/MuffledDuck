@@ -17,8 +17,7 @@ class PackagesTest {
         "model" to setOf(),
         "settings" to setOf("model"),
         "audio" to setOf("", "model", "settings"),
-        // Until the next commit of 009-05: RecordController creates and drives the other controllers.
-        "record" to setOf("audio", "edit", "model", "projects", "tracks"),
+        "record" to setOf("audio"),
         "edit" to setOf("", "record"),
         "projects" to setOf("model", "record", "settings"),
         "tracks" to setOf("", "model", "projects", "record"),

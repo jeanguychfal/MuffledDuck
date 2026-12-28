@@ -103,7 +103,7 @@ fun AppShell(
         LaunchedEffect(tool) {
             // The tracks are heard in their own tab only.
             if (tool.id != EditTool.id) {
-                context.record.tracks.pause()
+                context.tracks.pause()
             }
             // In this order, the microphone is not opened only to be changed or closed again at once.
             if (onRecordTab) {
@@ -220,8 +220,8 @@ private fun Modifier.overTheMargins(): Modifier = layout { measurable, constrain
 private fun KeepScreenOn(context: ToolContext, onKeepScreenOn: (Boolean) -> Unit) {
     val record by context.record.state.collectAsState()
     val playback by context.record.playback.state.collectAsState()
-    val importing by context.record.importer.state.collectAsState()
-    val tracks by context.record.tracks.state.collectAsState()
+    val importing by context.importer.state.collectAsState()
+    val tracks by context.tracks.state.collectAsState()
     // A phone that locks itself could stop a long import, slow a long search for notes, or pause the tracks before they
     // are heard: they are "playing" while the preview is written, before the playback is. A long save of a project is
     // waited for too.

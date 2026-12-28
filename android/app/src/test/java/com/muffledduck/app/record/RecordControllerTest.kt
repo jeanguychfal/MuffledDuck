@@ -9,7 +9,6 @@ import com.muffledduck.app.fakes.FakeRecorderEngine
 import com.muffledduck.app.fakes.FakeRecordingSharer
 import com.muffledduck.app.fakes.FakeToneEngine
 import com.muffledduck.app.fakes.FakeTunerEngine
-import com.muffledduck.app.wiring.createRecordController
 import java.io.File
 import java.time.Clock
 import java.time.Instant
@@ -834,21 +833,6 @@ class RecordControllerTest {
         )
     }
 
-    @Test
-    fun theAppGivesTheStoreAndTheTakesTheSameLog() {
-        val both = createRecordController(
-            audio, engine, folder, calls, player, sharer, scope, dispatcher, { it() }, log = lines::add,
-        )
-        file("$startName.wav.part", 2000)
-        both.start()
-        calls.active = true
-        both.record()
-        run()
-        assertEquals("recovery: 1 kept, 0 without sound", lines.first())
-        assertTrue("$lines", lines.last().startsWith("take ended: refused: call, "))
-        assertEquals(2, lines.size)
-    }
-
     // The meter.
 
     private fun peakOf(db: Float): Float = 10f.pow(db / 20)
@@ -1069,38 +1053,5 @@ class RecordControllerTest {
         assertFalse(playback.state.value.playing)
         record.setForeground(true)
         assertFalse(player.playing)
-    }
-
-    @Test
-    fun byDefaultNothingCanBeOpenedInTheWindowAndATakeStartsBesideIt() {
-        file("old.wav", 3000)
-        record.start()
-        run()
-        record.tracks.open(recording("old"))
-        run()
-        assertEquals(listOf("old"), record.tracks.state.value.cannotOpen)
-        assertTrue(record.tracks.state.value.tracks.isEmpty())
-        record.record()
-        assertEquals(TakePhase.Starting, record.state.value.phase)
-        assertTrue(record.tracks.state.value.blocked)
-        advance(500)
-        engine.hear(1000)
-        poll()
-        record.stop()
-        run()
-        assertFalse(record.tracks.state.value.blocked)
-    }
-
-    @Test
-    fun theWindowOpensNothingDuringATake() {
-        file("old.wav", 3000)
-        record.start()
-        run()
-        startRecording()
-        record.tracks.open(recording("old"))
-        run()
-        assertTrue(record.tracks.state.value.tracks.isEmpty())
-        assertFalse(record.tracks.state.value.opening)
-        assertTrue(record.tracks.state.value.cannotOpen.isEmpty())
     }
 }

@@ -12,12 +12,11 @@ import com.muffledduck.app.fakes.FakeTrackEngine
 import com.muffledduck.app.fakes.FakeTunerEngine
 import com.muffledduck.app.projects.Disk
 import com.muffledduck.app.projects.SystemDisk
-import com.muffledduck.app.record.RecordController
 import com.muffledduck.app.tracks.BeatEngine
 import com.muffledduck.app.tracks.NoBeatEngine
 import com.muffledduck.app.tracks.PitchEngine
 import com.muffledduck.app.tracks.TrackEngine
-import com.muffledduck.app.wiring.createRecordController
+import com.muffledduck.app.wiring.AppControllers
 import java.io.File
 import java.nio.file.Files
 import java.util.concurrent.AbstractExecutorService
@@ -83,7 +82,7 @@ class TestRig(
         safetyThread: ExecutorService? = null,
         disk: Disk = SystemDisk(),
         showFolder: ((File) -> Unit)? = null,
-    ): RecordController = createRecordController(
+    ): AppControllers = AppControllers(
         audio, recorder, folder, calls, player, sharer, scope, engineDispatcher, postToMain,
         log = log, previewFile = preview,
         importEngine = importing, importCopies = importCopies, importDispatcher = importDispatcher,

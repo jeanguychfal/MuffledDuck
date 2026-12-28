@@ -48,8 +48,9 @@ class AutotuneTest {
     /** The thread of the search: held until it is run. */
     private val searching = TestCoroutineScheduler()
 
-    private val record = app.rig.create(importDispatcher = StandardTestDispatcher(searching))
-    private val tracks get() = record.tracks
+    private val controllers = app.rig.create(importDispatcher = StandardTestDispatcher(searching))
+    private val record = controllers.record
+    private val tracks get() = controllers.tracks
     private val state get() = tracks.state.value
     private val autotune get() = state.current!!.autotune
 
@@ -59,14 +60,14 @@ class AutotuneTest {
             FakeRecorderEngine.writeWav(file, 10_000)
             file.setLastModified(1_700_000_000_000L - age * 100_000L)
         }
-        record.start()
+        controllers.start()
     }
 
     private fun show() {
         add()
         compose.setContent {
             MuffledDuckApp(
-                ToolContext(app.audio, app.store, record), onRequestMicPermission = {}, initialToolId = "edit",
+                ToolContext(app.audio, app.store, controllers), onRequestMicPermission = {}, initialToolId = "edit",
                 tools = TRACKS_TOOLS,
             )
         }
@@ -192,7 +193,7 @@ class AutotuneTest {
             }
             CompositionLocalProvider(LocalConfiguration provides configuration) {
                 MuffledDuckApp(
-                    ToolContext(app.audio, app.store, record), onRequestMicPermission = {}, initialToolId = "edit",
+                    ToolContext(app.audio, app.store, controllers), onRequestMicPermission = {}, initialToolId = "edit",
                     tools = TRACKS_TOOLS,
                 )
             }

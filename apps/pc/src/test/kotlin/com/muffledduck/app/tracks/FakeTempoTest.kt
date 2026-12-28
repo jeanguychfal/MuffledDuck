@@ -3,7 +3,6 @@ package com.muffledduck.app.tracks
 import com.muffledduck.app.fakes.FakeRecorderEngine
 import com.muffledduck.app.fakes.FakeTrackEngine
 import com.muffledduck.app.model.SAME_TEMPO
-import com.muffledduck.app.tracks.NoTrackEngine
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull

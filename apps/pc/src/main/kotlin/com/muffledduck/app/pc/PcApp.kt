@@ -12,7 +12,7 @@ import com.muffledduck.app.tracks.NativePitchEngine
 import com.muffledduck.app.tracks.NativeTrackEngine
 import com.muffledduck.app.ui.AppPlatform
 import com.muffledduck.app.ui.ToolContext
-import com.muffledduck.app.wiring.createRecordController
+import com.muffledduck.app.wiring.AppControllers
 import java.io.File
 import java.util.concurrent.Executors
 import javax.swing.SwingUtilities
@@ -75,7 +75,7 @@ internal class PcApp(private val options: PcOptions, directories: PcDirectories,
             postToMain = postToMain,
             pollClock = frames,
         )
-        val record = createRecordController(
+        val controllers = AppControllers(
             audio,
             engine,
             folder = directories.recordings,
@@ -102,10 +102,10 @@ internal class PcApp(private val options: PcOptions, directories: PcDirectories,
             pitchEngine = NativePitchEngine(),
             beatEngine = NativeBeatEngine(),
         )
-        loop = PcLoop(audio, record, scope, frames, PcNative::sleptMs, ::drainNativeLog, keepAwake = PcNative::keepAwake)
+        loop = PcLoop(audio, controllers, scope, frames, PcNative::sleptMs, ::drainNativeLog, keepAwake = PcNative::keepAwake)
         closing = Closing(
             audio,
-            record,
+            controllers,
             engineThread,
             finish = {
                 settings.flush()
@@ -116,7 +116,7 @@ internal class PcApp(private val options: PcOptions, directories: PcDirectories,
             // Nothing can block the end: the take and the settings are on the disk by now.
             exit = { Runtime.getRuntime().halt(0) },
         )
-        context = ToolContext(audio, settings, record, AppPlatform(version, pcTexts(directories.recordings)))
+        context = ToolContext(audio, settings, controllers, AppPlatform(version, pcTexts(directories.recordings)))
     }
 
     /** Main thread. */

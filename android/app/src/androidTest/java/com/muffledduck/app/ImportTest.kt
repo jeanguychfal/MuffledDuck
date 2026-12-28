@@ -49,12 +49,13 @@ class ImportTest {
 
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val app: MuffledDuckApplication = ApplicationProvider.getApplicationContext()
+    private val controllers get() = app.toolContext.controllers
     private val record get() = app.toolContext.record
-    private val tracks get() = record.tracks
+    private val tracks get() = controllers.tracks
 
     /** The track of the window; null: no window. */
     private fun track(): Track? = tracks.state.value.current
-    private val importer get() = record.importer
+    private val importer get() = controllers.importer
     private val device: UiDevice = UiDevice.getInstance(instrumentation)
     private val folder = File(app.filesDir, "recordings")
     private val copies = File(app.cacheDir, "import")

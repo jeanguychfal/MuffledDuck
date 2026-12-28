@@ -52,6 +52,7 @@ import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
+import com.muffledduck.app.wiring.AppControllers
 import org.junit.Assert.assertArrayEquals
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -102,12 +103,13 @@ class EditTabTest {
         }
     }
 
-    private val record: RecordController = app.rig.create(
+    private val controllers = app.rig.create(
         engineDispatcher = engineThread, importDispatcher = importDispatcher,
     )
-    private val tracks = record.tracks
+    private val record = controllers.record
+    private val tracks = controllers.tracks
     private val state: TracksState get() = tracks.state.value
-    private val context = ToolContext(app.audio, app.store, record)
+    private val context = ToolContext(app.audio, app.store, controllers)
 
     private var width by mutableStateOf(1000)
     private var height by mutableStateOf(640)
@@ -139,7 +141,7 @@ class EditTabTest {
         width = windowWidth
         height = windowHeight
         takes.forEachIndexed { age, name -> add(name, age) }
-        record.start()
+        controllers.start()
         setContent {
             val density = Density(LocalDensity.current.density, fontScale)
             CompositionLocalProvider(LocalPickSound provides { picks++ }, LocalDensity provides density) {
@@ -218,14 +220,14 @@ class EditTabTest {
             }
         }
         importThread = Dispatchers.IO
-        record.importer.start(FakePickedSound())
-        waitFor("the import is not at 40%") { record.importer.state.value.progress == 0.4f }
+        controllers.importer.start(FakePickedSound())
+        waitFor("the import is not at 40%") { controllers.importer.state.value.progress == 0.4f }
         waitForIdle()
     }
 
     private fun DesktopComposeUiTest.finishTheImport() {
         letGo.countDown()
-        waitFor("the import does not end") { record.importer.state.value.phase == ImportPhase.Idle }
+        waitFor("the import does not end") { controllers.importer.state.value.phase == ImportPhase.Idle }
         waitForIdle()
     }
 
@@ -261,7 +263,7 @@ class EditTabTest {
     @Test
     fun aRowWithoutALengthSaysItsNameOnly() = onTheApp(takes = emptyList()) {
         add("broken", durationMs = null)
-        record.start()
+        controllers.start()
         waitForIdle()
         onNodeWithTag("edit_row_broken").assertContentDescriptionEquals("Edit broken")
     }
@@ -315,7 +317,7 @@ class EditTabTest {
     @Test
     fun beforeTheNameAndTheLengthAreKnownTheBarHasNeither() = onTheApp {
         importThread = HandDispatcher()
-        record.importer.start(FakePickedSound())
+        controllers.importer.start(FakePickedSound())
         waitForIdle()
         text("import_name", "Importing…")
         onNodeWithTag("import_progress").assertContentDescriptionEquals("Importing")
@@ -331,9 +333,9 @@ class EditTabTest {
             }
         }
         importThread = Dispatchers.IO
-        record.importer.start(FakePickedSound())
+        controllers.importer.start(FakePickedSound())
         waitFor("the import does not start") {
-            record.importer.state.value.name != null && app.importing.stepped == 5
+            controllers.importer.state.value.name != null && app.importing.stepped == 5
         }
         waitForIdle()
         text("import_name", "Importing sax solo…")
@@ -343,9 +345,9 @@ class EditTabTest {
     @Test
     fun cancelIsDisabledWhileTheCopyIsAdded() = onTheApp {
         app.importing.onClose = { held = true }
-        record.importer.start(FakePickedSound())
+        controllers.importer.start(FakePickedSound())
         waitForIdle()
-        assertEquals(ImportPhase.Adding, record.importer.state.value.phase)
+        assertEquals(ImportPhase.Adding, controllers.importer.state.value.phase)
         disabled("import_cancel", "edit_row_take")
     }
 
@@ -353,7 +355,7 @@ class EditTabTest {
 
     @Test
     fun aCompleteImportOpensTheWindowAndItsCopyIsFirstInBothLists() = onTheApp {
-        record.importer.start(FakePickedSound())
+        controllers.importer.start(FakePickedSound())
         waitForIdle()
         text("current_name", "sax solo")
         click("tracks_back")
@@ -367,7 +369,7 @@ class EditTabTest {
     fun anImportFromThePickerIsTickedThere() = onTheApp {
         click("edit_row_take")
         click("tracks_add")
-        record.importer.start(FakePickedSound())
+        controllers.importer.start(FakePickedSound())
         waitForIdle()
         onNodeWithTag("pick_sax solo").assertIsOn()
         assertEquals(listOf("take"), openNames())
@@ -379,7 +381,7 @@ class EditTabTest {
     fun anImportThatEndsWithTracksOpenAndNoPickerOnlyAddsToTheRecordings() = onTheApp {
         click("edit_row_take")
         fadeIn()
-        record.importer.start(FakePickedSound())
+        controllers.importer.start(FakePickedSound())
         waitForIdle()
         assertEquals("sax solo", names().first())
         assertEquals(listOf("take"), openNames())
@@ -412,7 +414,7 @@ class EditTabTest {
         )
         for ((end, message) in problems) {
             app.importing.end = end
-            record.importer.start(FakePickedSound())
+            controllers.importer.start(FakePickedSound())
             waitForIdle()
             text("import_error", message)
             enabled("import_button")
@@ -433,7 +435,7 @@ class EditTabTest {
         // The list is at its end: it goes back to the top to show the copy.
         onNodeWithTag("edit_list").performScrollToNode(hasTestTag("edit_row_take 1"))
         app.importing.partlyRead = PartlyRead(11_241_600, 11_520_000, RATE)
-        record.importer.start(FakePickedSound())
+        controllers.importer.start(FakePickedSound())
         waitForIdle()
         text("import_error", "Only a part of this file could be read: 3:54.20 of 4:00.00. It is in your recordings.")
         gone("tracks")
@@ -467,7 +469,7 @@ class EditTabTest {
 
     private fun partlyReadInLargeText(block: DesktopComposeUiTest.() -> Unit) = onTheApp(360, 640, fontScale = 2f) {
         app.importing.partlyRead = PartlyRead(11_241_600, 11_520_000, RATE)
-        record.importer.start(FakePickedSound())
+        controllers.importer.start(FakePickedSound())
         waitForIdle()
         block()
     }
@@ -690,7 +692,7 @@ class EditTabTest {
         click("menu_take")
         val tap = onNodeWithTag("menu_edit").fetchSemanticsNode().config[SemanticsActions.OnClick].action!!
         importThread = HandDispatcher()
-        record.importer.start(FakePickedSound())
+        controllers.importer.start(FakePickedSound())
         runOnIdle { tap() }
         waitForIdle()
         onNodeWithTag("tool_record").assertIsDisplayed()
@@ -751,7 +753,7 @@ class EditTabTest {
         click("edit_row_take")
         print("cannot_open_$size")
         app.importing.partlyRead = PartlyRead(11_241_600, 11_520_000, RATE)
-        record.importer.start(FakePickedSound())
+        controllers.importer.start(FakePickedSound())
         print("partly_read_$size")
         app.importing.partlyRead = null
         importToTheMiddle()
@@ -782,8 +784,9 @@ class EditTabProjectsTest {
     private var width by mutableStateOf(360)
     private var height by mutableStateOf(640)
     private lateinit var app: TestApp
-    private lateinit var record: RecordController
-    private val tracks get() = record.tracks
+    private lateinit var controllers: AppControllers
+    private val record get() = controllers.record
+    private val tracks get() = controllers.tracks
     private val state: TracksState get() = tracks.state.value
 
     private val importThread = HandDispatcher()
@@ -819,7 +822,7 @@ class EditTabProjectsTest {
     /** The same recordings, each of [bytes]. */
     private fun recordingsOf(bytes: Int) {
         listOf("sax solo", "guitar_E2", "drums").forEachIndexed { age, name -> addRecording(name, age, bytes) }
-        app.record.start()
+        app.controllers.start()
     }
 
     private fun recording(of: RecordController, name: String) = of.recordings.value!!.single { it.name == name }
@@ -827,7 +830,7 @@ class EditTabProjectsTest {
     /** Saves the project [name] with the sounds [sounds], as a user would, and closes it. */
     private fun save(name: String, vararg sounds: String) {
         Thread.sleep(3) // the list is in the order of the saves
-        val seeding = app.record.tracks
+        val seeding = app.controllers.tracks
         open(sounds.toList())
         seeding.save()
         seeding.saveNamed(name)
@@ -837,7 +840,7 @@ class EditTabProjectsTest {
     }
 
     private fun open(sounds: List<String>) {
-        val seeding = app.record.tracks
+        val seeding = app.controllers.tracks
         seeding.open(recording(app.record, sounds.first()))
         if (sounds.size > 1) {
             seeding.openPicker()
@@ -848,7 +851,7 @@ class EditTabProjectsTest {
 
     /** A fade that is not saved, written in the safety copy, as when the app is left. The window stays with [app]. */
     private fun leaveUnsaved(project: String? = null, vararg sounds: String) {
-        val seeding = app.record.tracks
+        val seeding = app.controllers.tracks
         if (project != null) {
             seeding.openProject(project)
         } else {
@@ -856,8 +859,8 @@ class EditTabProjectsTest {
         }
         seeding.select(FrameRange(0, 96_000))
         seeding.apply(EditKind.FadeIn)
-        app.record.setForeground(false)
-        assertTrue(app.record.awaitSafetyCopy(5000))
+        app.controllers.setForeground(false)
+        assertTrue(app.controllers.awaitSafetyCopy(5000))
         assertTrue(app.safety.length() > 0)
     }
 
@@ -877,14 +880,14 @@ class EditTabProjectsTest {
         height = windowHeight
         app = Setup(pc, shown).app
         recordings.forEachIndexed { age, name -> addRecording(name, age) }
-        app.record.start()
+        app.controllers.start()
         seed()
-        record = app.rig.create(
+        controllers = app.rig.create(
             engineDispatcher = engineThread, importDispatcher = importThread, withProjects = true,
             showFolder = if (pc) ({ folder: File -> shown.add(folder) }) else null,
         )
-        record.start()
-        show(ToolContext(app.audio, app.store, record), fontScale)
+        controllers.start()
+        show(ToolContext(app.audio, app.store, controllers), fontScale)
         block()
     }
 
@@ -934,7 +937,7 @@ class EditTabProjectsTest {
 
     private fun DesktopComposeUiTest.top(tag: String) = onNodeWithTag(tag).getBoundsInRoot().top
 
-    private fun projectNames() = record.projects.state.value.projects!!.map { it.name }
+    private fun projectNames() = controllers.projects.state.value.projects!!.map { it.name }
 
     private fun DesktopComposeUiTest.menu(project: String) {
         click("project_menu_$project")
@@ -964,8 +967,8 @@ class EditTabProjectsTest {
                 val plain = TestApp(Settings(theme = ThemeMode.Dark))
                 app = plain
                 listOf("sax solo", "guitar_E2", "drums").forEachIndexed { age, name -> addRecording(name, age) }
-                record = plain.record
-                record.start()
+                controllers = plain.controllers
+                controllers.start()
                 show(plain.context, 1f)
                 today = pixels()
             }
@@ -1015,7 +1018,7 @@ class EditTabProjectsTest {
         recordingsOf(12 * MB.toInt())
         save("Jam", "guitar_E2", "sax solo")
     }) {
-        assertEquals("2 tracks · 24.0 MB", projectDetails(record.projects.state.value.projects!!.single()))
+        assertEquals("2 tracks · 24.0 MB", projectDetails(controllers.projects.state.value.projects!!.single()))
     }
 
     @Test
@@ -1031,7 +1034,7 @@ class EditTabProjectsTest {
     fun projectsThatComeWhileTheListIsAtItsTopAreSeen() = onTheFirstScreen {
         gone("projects_title")
         val entry = ProjectEntry("Jam", File(app.projects, "Jam"), MB, 1, 1, listOf("drums"), emptyList(), true)
-        record.projects.changed(listOf(entry))
+        controllers.projects.changed(listOf(entry))
         waitForIdle()
         onNodeWithTag("projects_title").assertIsDisplayed()
         onNodeWithTag("project_Jam").assertIsDisplayed()
@@ -1174,7 +1177,7 @@ class EditTabProjectsTest {
 
     @Test
     fun aDamagedProjectShowsItsSizeOnlyAndOnThePhoneDeletesAll() = onTheFirstScreen(seed = damaged) {
-        assertEquals("0.0 MB", projectDetails(record.projects.state.value.projects!!.single()))
+        assertEquals("0.0 MB", projectDetails(controllers.projects.state.value.projects!!.single()))
         menu("Jam")
         disabled("project_remove_unused")
         enabled("project_rename", "project_delete")
@@ -1197,7 +1200,7 @@ class EditTabProjectsTest {
     @Test
     fun removeUnusedSoundsNamesThemAndRemovesThem() = onTheFirstScreen(seed = {
         save("Jam", "guitar_E2", "sax solo", "drums")
-        val seeding = app.record.tracks
+        val seeding = app.controllers.tracks
         seeding.openProject("Jam")
         seeding.remove(seeding.state.value.tracks[2].id)
         seeding.remove(seeding.state.value.tracks[1].id)
@@ -1211,7 +1214,7 @@ class EditTabProjectsTest {
         )
         click("remove_unused_confirm")
         gone("remove_unused_dialog")
-        assertEquals(listOf("guitar_E2"), record.projects.state.value.projects!!.single().sounds)
+        assertEquals(listOf("guitar_E2"), controllers.projects.state.value.projects!!.single().sounds)
         menu("Jam")
         disabled("project_remove_unused")
     }
@@ -1237,12 +1240,12 @@ class EditTabProjectsTest {
     @Test
     fun continueForgetsWhatTheLastImportSaid() = onTheFirstScreen(seed = unsaved) {
         app.importing.end = ImportStep.NotASound
-        record.importer.start(FakePickedSound())
+        controllers.importer.start(FakePickedSound())
         importThread.runNext()
         waitForIdle()
         onNodeWithTag("import_error").assertExists()
         click("unsaved_continue")
-        assertEquals(null, record.importer.state.value.problem)
+        assertEquals(null, controllers.importer.state.value.problem)
     }
 
     @Test
@@ -1373,7 +1376,7 @@ class EditTabProjectsTest {
         for (remove in listOf(true, false)) {
             onTheFirstScreen(seed = {
                 save("Jam", "guitar_E2", "sax solo", "drums")
-                val seeding = app.record.tracks
+                val seeding = app.controllers.tracks
                 seeding.openProject("Jam")
                 seeding.remove(seeding.state.value.tracks[1].id)
                 seeding.save()
@@ -1395,7 +1398,7 @@ class EditTabProjectsTest {
         save("Jam", "guitar_E2")
     }) {
         held = true
-        record.projects.rename(record.projects.state.value.projects!!.single { it.name == "Blues" }, "Rock")
+        controllers.projects.rename(controllers.projects.state.value.projects!!.single { it.name == "Blues" }, "Rock")
         waitForIdle()
         disabled("project_Jam", "project_menu_Jam", "project_Blues", "project_menu_Blues")
         releaseTheEngine()
@@ -1444,7 +1447,7 @@ class EditTabProjectsTest {
 
     @Test
     fun duringAnImportTheProjectsWait() = onTheFirstScreen(seed = unsaved) {
-        record.importer.start(FakePickedSound())
+        controllers.importer.start(FakePickedSound())
         waitForIdle()
         disabled("project_Blues", "project_menu_Blues", "unsaved_continue", "unsaved_discard")
     }
@@ -1650,7 +1653,7 @@ class EditTabProjectsTest {
         }
         onTheFirstScreen(seed = {
             save("Jam", "guitar_E2", "sax solo", "drums")
-            val seeding = app.record.tracks
+            val seeding = app.controllers.tracks
             seeding.openProject("Jam")
             seeding.remove(seeding.state.value.tracks[2].id)
             seeding.save()

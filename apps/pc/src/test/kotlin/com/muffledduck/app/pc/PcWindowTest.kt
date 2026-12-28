@@ -103,7 +103,7 @@ class PcWindowTest {
     @Test
     fun aDialogAndItsTypedTextStayAcrossAResize() = runDesktopComposeUiTest(1920, 1000) {
         FakeRecorderEngine.writeWav(File(app.folder, "take.wav"), 3000)
-        app.record.start()
+        app.controllers.start()
         show(tool = "record")
         onNodeWithTag("menu_take").performClick()
         onNodeWithTag("menu_rename").performClick()
@@ -128,7 +128,7 @@ class PcWindowTest {
                 PcContent(app.context, "edit", onRetryMicrophone = {}, chooseSound = { asked++; chosen })
             }
         }
-        app.record.start()
+        app.controllers.start()
         waitForIdle()
 
         onNodeWithTag("import_button").performClick()
@@ -141,7 +141,7 @@ class PcWindowTest {
         chosen = file
         resize(360, 480)
         onNodeWithTag("import_button").performClick()
-        waitFor("no track is opened") { app.record.tracks.state.value.tracks.isNotEmpty() }
+        waitFor("no track is opened") { app.controllers.tracks.state.value.tracks.isNotEmpty() }
 
         assertEquals(listOf(file), app.importing.sourceFiles)
         assertEquals(2, asked)
@@ -153,12 +153,12 @@ class PcWindowTest {
     @Test
     fun aResizeKeepsTheTracksTheirPlaybackAndAnOpenQuestion() = runDesktopComposeUiTest(1920, 1000) {
         FakeRecorderEngine.writeWav(File(app.folder, "take.wav"), 3000)
-        app.record.start()
+        app.controllers.start()
         show(tool = "record")
         onNodeWithTag("menu_take").performClick()
         onNodeWithTag("menu_edit").performClick()
         waitForIdle()
-        val tracks = app.record.tracks
+        val tracks = app.controllers.tracks
         // 10 s, cut to 5 s, then zoomed in around a selection.
         tracks.select(FrameRange(0, 240_000))
         waitForIdle()

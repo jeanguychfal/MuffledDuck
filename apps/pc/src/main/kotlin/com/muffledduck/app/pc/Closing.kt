@@ -1,8 +1,8 @@
 package com.muffledduck.app.pc
 
 import com.muffledduck.app.audio.AudioController
-import com.muffledduck.app.record.RecordController
 import com.muffledduck.app.record.TakePhase
+import com.muffledduck.app.wiring.AppControllers
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.TimeUnit
@@ -21,7 +21,7 @@ private const val SAFETY_WAIT_MS = 2000L
  */
 internal class Closing(
     private val audio: AudioController,
-    private val record: RecordController,
+    private val controllers: AppControllers,
     private val engine: ExecutorService,
     private val finish: () -> Unit,
     private val limitMs: Long = 4500,
@@ -40,13 +40,13 @@ internal class Closing(
         val done = CountDownLatch(1)
         // First: whatever hangs after this, the app ends.
         enforceLimit(done)
-        record.setForeground(false)
+        controllers.setForeground(false)
         audio.setForeground(false)
         // Queued after the take's end and the microphone's closing: it runs once they are done.
         engine.execute {
             try {
                 // Asked for by setForeground: the process must not end before it is on the disk.
-                record.awaitSafetyCopy(minOf(SAFETY_WAIT_MS, limitMs))
+                controllers.awaitSafetyCopy(minOf(SAFETY_WAIT_MS, limitMs))
                 finish()
             } finally {
                 done.countDown()
@@ -58,7 +58,7 @@ internal class Closing(
     private fun enforceLimit(done: CountDownLatch) {
         thread(isDaemon = true, name = "closing-limit") {
             if (!done.await(limitMs, TimeUnit.MILLISECONDS)) {
-                val inProgress = record.state.value.phase != TakePhase.Idle
+                val inProgress = controllers.record.state.value.phase != TakePhase.Idle
                 // On a thread of its own: the disk may be what hangs.
                 thread(isDaemon = true, name = "closing-log") {
                     log("closing: gave up after $limitMs ms, take in progress: $inProgress")

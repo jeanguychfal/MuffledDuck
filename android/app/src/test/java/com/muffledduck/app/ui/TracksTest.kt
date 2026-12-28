@@ -32,10 +32,10 @@ import com.muffledduck.app.fakes.FakeRecorderEngine
 import com.muffledduck.app.fakes.beatLines
 import com.muffledduck.app.model.FrameRange
 import com.muffledduck.app.model.TICKS_PER_SECOND
-import com.muffledduck.app.record.RecordController
 import com.muffledduck.app.tracks.TracksState
 import com.muffledduck.app.ui.edit.EditTool
 import com.muffledduck.app.ui.tracks.TracksScreen
+import com.muffledduck.app.wiring.AppControllers
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -82,7 +82,7 @@ class TracksTest {
     private val app = TestApp()
     private val beats = FakeBeatEngine()
 
-    private fun recordOn(engineThread: TestCoroutineScheduler?): RecordController = app.rig.create(
+    private fun controllersOn(engineThread: TestCoroutineScheduler?): AppControllers = app.rig.create(
         engineDispatcher = if (engineThread == null) Dispatchers.Unconfined else StandardTestDispatcher(engineThread),
         beatEngine = beats,
         // Where the beats are searched.
@@ -91,8 +91,9 @@ class TracksTest {
 
     private var held: TestCoroutineScheduler? = null
     private var beatThread: TestCoroutineScheduler? = null
-    private val record by lazy { recordOn(held) }
-    private val tracks get() = record.tracks
+    private val controllers by lazy { controllersOn(held) }
+    private val record get() = controllers.record
+    private val tracks get() = controllers.tracks
     private val state get() = tracks.state.value
 
     private fun recording(name: String) = record.recordings.value!!.single { it.name == name }
@@ -103,14 +104,14 @@ class TracksTest {
             FakeRecorderEngine.writeWav(file, 10_000)
             file.setLastModified(1_700_000_000_000L - age * 100_000L)
         }
-        record.start()
+        controllers.start()
         held?.runCurrent()
     }
 
     private fun content() {
         compose.setContent {
             MuffledDuckApp(
-                ToolContext(app.audio, app.store, record), onRequestMicPermission = {}, initialToolId = "edit",
+                ToolContext(app.audio, app.store, controllers), onRequestMicPermission = {}, initialToolId = "edit",
                 tools = TRACKS_TOOLS,
             )
         }
@@ -285,7 +286,7 @@ class TracksTest {
             }
             CompositionLocalProvider(LocalConfiguration provides configuration) {
                 MuffledDuckApp(
-                    ToolContext(app.audio, app.store, record), onRequestMicPermission = {}, initialToolId = "edit",
+                    ToolContext(app.audio, app.store, controllers), onRequestMicPermission = {}, initialToolId = "edit",
                     tools = TRACKS_TOOLS,
                 )
             }
@@ -367,16 +368,16 @@ class TracksTest {
                     }
                 }
             }
-            MuffledDuckApp(ToolContext(app.audio, app.store, record), onRequestMicPermission = {}, initialToolId = "edit")
+            MuffledDuckApp(ToolContext(app.audio, app.store, controllers), onRequestMicPermission = {}, initialToolId = "edit")
         }
         compose.waitForIdle()
-        ui { record.edit(recording("guitar_E2")) }
+        ui { controllers.edit(recording("guitar_E2")) }
         click(button)
         ends = true
         restoration.emulateSavedInstanceStateRestore()
         compose.waitForIdle()
         compose.onNodeWithTag("edit_list").assertIsDisplayed()
-        ui { record.edit(recording("guitar_E2")) }
+        ui { controllers.edit(recording("guitar_E2")) }
         compose.onNodeWithTag("tracks_export").assertIsDisplayed()
         compose.onNodeWithTag(dialog).assertDoesNotExist()
     }
@@ -395,7 +396,7 @@ class TracksTest {
      */
     private fun typedBeforeTheEnd(button: String, dialog: String, field: String, typed: String) {
         add()
-        var running = record
+        var running = controllers
         var ends = false
         val restoration = StateRestorationTester(compose)
         restoration.setContent {
@@ -404,7 +405,7 @@ class TracksTest {
                     if (ends) {
                         ends = false
                         running.tracks.leave()
-                        running = recordOn(null)
+                        running = controllersOn(null)
                         running.start()
                     }
                 }
@@ -412,14 +413,14 @@ class TracksTest {
             MuffledDuckApp(ToolContext(app.audio, app.store, running), onRequestMicPermission = {}, initialToolId = "edit")
         }
         compose.waitForIdle()
-        ui { running.edit(running.recordings.value!!.single { it.name == "guitar_E2" }) }
+        ui { running.edit(running.record.recordings.value!!.single { it.name == "guitar_E2" }) }
         click(button)
         compose.onNodeWithTag(field).performTextReplacement(typed)
         compose.waitForIdle()
         ends = true
         restoration.emulateSavedInstanceStateRestore()
         compose.waitForIdle()
-        ui { running.edit(running.recordings.value!!.single { it.name == "sax solo" }) }
+        ui { running.edit(running.record.recordings.value!!.single { it.name == "sax solo" }) }
         compose.onNodeWithTag(dialog).assertDoesNotExist()
         click(button)
         compose.onNodeWithTag(dialog).assertExists()

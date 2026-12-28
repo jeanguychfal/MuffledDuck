@@ -27,7 +27,7 @@ val EditTool = Tool(
 
 @Composable
 private fun EditScreen(context: ToolContext, landscape: Boolean) {
-    val window by context.record.tracks.state.collectAsState()
+    val window by context.tracks.state.collectAsState()
     if (window.tracks.isNotEmpty() || window.opening) {
         TracksScreen(context, landscape)
     } else {

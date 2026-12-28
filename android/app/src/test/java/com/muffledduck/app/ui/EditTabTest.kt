@@ -51,7 +51,7 @@ class EditTabTest {
     val compose = createAndroidComposeRule<ComponentActivity>()
 
     private val app = TestApp()
-    private val tracks = app.record.tracks
+    private val tracks = app.controllers.tracks
 
     private val openName: String? get() = tracks.state.value.current?.recording?.name
 
@@ -67,7 +67,7 @@ class EditTabTest {
     private fun show(tool: String, fontScale: Float = 1f) {
         add("take")
         add("sax solo")
-        app.record.start()
+        app.controllers.start()
         compose.setContent {
             CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
                 MuffledDuckApp(app.context, onRequestMicPermission = {}, initialToolId = tool)
@@ -163,13 +163,14 @@ class EditTabTest {
     @Test
     fun editIsDisabledInTheMenuWhileASoundIsImported() {
         // An import that never ends: its thread is not run.
-        val record = app.rig.create(importDispatcher = HandDispatcher())
+        val controllers = app.rig.create(importDispatcher = HandDispatcher())
+        val record = controllers.record
         add("take")
-        record.start()
+        controllers.start()
         compose.setContent {
-            MuffledDuckApp(ToolContext(app.audio, app.store, record), onRequestMicPermission = {}, initialToolId = "record")
+            MuffledDuckApp(ToolContext(app.audio, app.store, controllers), onRequestMicPermission = {}, initialToolId = "record")
         }
-        compose.runOnUiThread { record.importer.start(FakePickedSound()) }
+        compose.runOnUiThread { controllers.importer.start(FakePickedSound()) }
         click("menu_take")
         compose.onNodeWithTag("menu_edit").assertIsNotEnabled()
     }
@@ -207,7 +208,7 @@ class EditTabTest {
     fun theQuestionOfEditAndWhatWasAskedForSurviveARotation() {
         add("take")
         add("sax solo")
-        app.record.start()
+        app.controllers.start()
         var landscape = false
         var turn = false
         val restoration = StateRestorationTester(compose)

@@ -1,6 +1,5 @@
 package com.muffledduck.app
 
-import com.muffledduck.app.record.RecordController
 import com.muffledduck.app.record.TakePhase
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -16,11 +15,12 @@ class SharedLogicTest {
     private val tuner = rig.tuner
     private val recorder = rig.recorder
     private val audio = rig.audio
-    private val record: RecordController = rig.create()
+    private val controllers = rig.create()
+    private val record = controllers.record
 
     @Before
     fun openApp() {
-        record.start()
+        controllers.start()
         audio.setForeground(true)
         audio.setMicPermission(true)
     }
@@ -54,7 +54,7 @@ class SharedLogicTest {
         recorder.hear(1000)
         record.pollOnce(0)
 
-        record.setForeground(false)
+        controllers.setForeground(false)
         audio.setForeground(false)
 
         assertEquals(TakePhase.Idle, record.state.value.phase)

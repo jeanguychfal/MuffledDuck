@@ -140,8 +140,8 @@ internal object ProjectsChild {
             // Save this sound writes a sound of 2 minutes: the window is closed while it does.
             "save, closed" -> SwingUtilities.invokeLater {
                 running.tracks.setLevel(running.tracks.state.value.tracks[0].id, -6)
-                running.tracks.select(com.muffledduck.app.edit.FrameRange(0, SAMPLE_RATE.toLong()))
-                running.tracks.apply(com.muffledduck.app.edit.EditKind.FadeIn)
+                running.tracks.select(com.muffledduck.app.model.FrameRange(0, SAMPLE_RATE.toLong()))
+                running.tracks.apply(com.muffledduck.app.model.EditKind.FadeIn)
                 waitForTheEditThen(running) {
                     running.tracks.saveSound(replace = true, copyName = "")
                     check(running.tracks.state.value.saving)
@@ -151,8 +151,8 @@ internal object ProjectsChild {
             "save, killed" -> {
                 running.setLevel(-6)
                 running.onMain {
-                    running.tracks.select(com.muffledduck.app.edit.FrameRange(0, SAMPLE_RATE.toLong()))
-                    running.tracks.apply(com.muffledduck.app.edit.EditKind.FadeIn)
+                    running.tracks.select(com.muffledduck.app.model.FrameRange(0, SAMPLE_RATE.toLong()))
+                    running.tracks.apply(com.muffledduck.app.model.EditKind.FadeIn)
                 }
                 running.waitFor("the edit") { running.tracks.state.value.current?.edits?.size == 1 }
                 // The work is on the disk before the save begins: what is tested is the end during the save.

@@ -28,10 +28,11 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.runDesktopComposeUiTest
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
-import com.muffledduck.app.edit.FrameRange
 import com.muffledduck.app.edit.ImportPhase
 import com.muffledduck.app.edit.ImportStep
 import com.muffledduck.app.edit.PartlyRead
+import com.muffledduck.app.model.EditKind
+import com.muffledduck.app.model.FrameRange
 import com.muffledduck.app.pc.KeepStateAcrossLayouts
 import com.muffledduck.app.fakes.FakePickedSound
 import com.muffledduck.app.fakes.HandDispatcher
@@ -42,7 +43,6 @@ import com.muffledduck.app.settings.ThemeMode
 import com.muffledduck.app.tracks.TracksState
 import com.muffledduck.app.ui.edit.LocalPickSound
 import com.muffledduck.app.ui.edit.projectDetails
-import com.muffledduck.app.edit.EditKind
 import com.muffledduck.app.projects.ProjectEntry
 import com.muffledduck.app.tracks.Question
 import com.muffledduck.app.tracks.Answer

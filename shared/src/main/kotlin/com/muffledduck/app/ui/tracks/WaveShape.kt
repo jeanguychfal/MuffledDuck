@@ -16,8 +16,8 @@ import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.muffledduck.app.edit.FrameRange
-import com.muffledduck.app.edit.WaveformGeometry
+import com.muffledduck.app.model.FrameRange
+import com.muffledduck.app.tracks.WaveformGeometry
 import kotlin.math.roundToInt
 
 private val COLUMN_WIDTH = 1.dp

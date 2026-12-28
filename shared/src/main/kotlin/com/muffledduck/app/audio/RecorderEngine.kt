@@ -1,4 +1,4 @@
-package com.muffledduck.app.record
+package com.muffledduck.app.audio
 
 import java.io.File
 

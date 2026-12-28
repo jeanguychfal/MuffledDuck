@@ -36,7 +36,6 @@ import com.github.takahirom.roborazzi.captureScreenRoboImage
 import com.muffledduck.app.Note
 import com.muffledduck.app.PianoLayout
 import com.muffledduck.app.audio.InputSource
-import com.muffledduck.app.edit.FrameRange
 import com.muffledduck.app.edit.ImportPhase
 import com.muffledduck.app.edit.PartlyRead
 import com.muffledduck.app.fakes.FakeBeatEngine
@@ -45,7 +44,9 @@ import com.muffledduck.app.fakes.FakeRecorderEngine
 import com.muffledduck.app.fakes.FakeTrackEngine
 import com.muffledduck.app.fakes.beatLines
 import com.muffledduck.app.fakes.pitchMap
+import com.muffledduck.app.model.FrameRange
 import com.muffledduck.app.model.Instrument
+import com.muffledduck.app.model.TICKS_PER_SECOND
 import com.muffledduck.app.record.RecordController
 import com.muffledduck.app.record.Recording
 import com.muffledduck.app.settings.Settings
@@ -58,7 +59,6 @@ import com.muffledduck.app.tracks.MatchState
 import com.muffledduck.app.tracks.MusicalKey
 import com.muffledduck.app.tracks.PitchMap
 import com.muffledduck.app.tracks.SoundShape
-import com.muffledduck.app.tracks.TICKS_PER_SECOND
 import com.muffledduck.app.tracks.Tool
 import com.muffledduck.app.tracks.Track
 import com.muffledduck.app.tracks.TrackEngine

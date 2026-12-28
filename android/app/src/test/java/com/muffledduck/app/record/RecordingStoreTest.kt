@@ -1,5 +1,6 @@
 package com.muffledduck.app.record
 
+import com.muffledduck.app.audio.TakeResult
 import com.muffledduck.app.fakes.FakeRecorderEngine
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

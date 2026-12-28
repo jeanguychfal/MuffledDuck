@@ -2,8 +2,8 @@ package com.muffledduck.app.pc
 
 import com.muffledduck.app.NativeAudioEngine
 import com.muffledduck.app.audio.NativeTunerEngine
+import com.muffledduck.app.audio.TakeResult
 import com.muffledduck.app.record.RecordingStore
-import com.muffledduck.app.record.TakeResult
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder

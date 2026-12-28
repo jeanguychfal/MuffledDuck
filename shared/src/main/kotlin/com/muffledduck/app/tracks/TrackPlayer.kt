@@ -1,5 +1,6 @@
 package com.muffledduck.app.tracks
 
+import com.muffledduck.app.model.TimeLine
 import com.muffledduck.app.record.PlaybackController
 import com.muffledduck.app.record.Recording
 import java.io.File

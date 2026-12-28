@@ -1,7 +1,8 @@
 package com.muffledduck.app.tracks
 
-import com.muffledduck.app.edit.EditKind
-import com.muffledduck.app.edit.FrameRange
+import com.muffledduck.app.model.EditKind
+import com.muffledduck.app.model.FrameRange
+import com.muffledduck.app.model.TimeLine
 
 /**
  * The Repeat tool while it is open. [part] and [every] are frames of the sound as it was when the tool opened; [most]:

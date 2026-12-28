@@ -14,10 +14,10 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.rule.GrantPermissionRule
 import androidx.test.uiautomator.UiDevice
-import com.muffledduck.app.edit.FrameRange
 import com.muffledduck.app.edit.ImportPhase
 import com.muffledduck.app.edit.ImportProblem
 import com.muffledduck.app.edit.ImportState
+import com.muffledduck.app.model.FrameRange
 import com.muffledduck.app.tracks.Answer
 import com.muffledduck.app.tracks.Track
 import java.io.File

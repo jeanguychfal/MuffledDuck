@@ -1,11 +1,15 @@
 package com.muffledduck.app.projects
 
-import com.muffledduck.app.edit.EditKind
-import com.muffledduck.app.edit.FrameRange
 import com.muffledduck.app.fakes.FakeDisk
 import com.muffledduck.app.fakes.Stopped
+import com.muffledduck.app.model.EditKind
+import com.muffledduck.app.model.FrameRange
 import com.muffledduck.app.record.Recording
 import com.muffledduck.app.tracks.Edit
+import java.io.File
+import java.io.IOException
+import java.nio.file.Files
+import java.nio.file.LinkOption
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -17,10 +21,6 @@ import org.junit.Assume.assumeNoException
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
-import java.io.File
-import java.io.IOException
-import java.nio.file.Files
-import java.nio.file.LinkOption
 
 /** The folders of one test: the recordings, and the projects in them, as on the PC. */
 class ProjectWorld(val root: File) {

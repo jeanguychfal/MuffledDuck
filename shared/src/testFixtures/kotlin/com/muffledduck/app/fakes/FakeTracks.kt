@@ -1,6 +1,6 @@
 package com.muffledduck.app.fakes
 
-import com.muffledduck.app.edit.EditKind
+import com.muffledduck.app.model.EditKind
 import com.muffledduck.app.tracks.Edit
 import com.muffledduck.app.tracks.FASTEST_TEMPO
 import com.muffledduck.app.tracks.Loudness

@@ -1,13 +1,14 @@
 package com.muffledduck.app.tracks
 
 import com.muffledduck.app.audio.AudioController
-import com.muffledduck.app.edit.EditKind
-import com.muffledduck.app.edit.FrameRange
 import com.muffledduck.app.fakes.FakeFilePlayer
 import com.muffledduck.app.fakes.FakeRecorderEngine
 import com.muffledduck.app.fakes.FakeToneEngine
 import com.muffledduck.app.fakes.FakeTrackEngine
 import com.muffledduck.app.fakes.FakeTunerEngine
+import com.muffledduck.app.model.EditKind
+import com.muffledduck.app.model.FrameRange
+import com.muffledduck.app.model.TICKS_PER_SECOND
 import com.muffledduck.app.record.PlaybackController
 import com.muffledduck.app.record.Recording
 import java.io.File

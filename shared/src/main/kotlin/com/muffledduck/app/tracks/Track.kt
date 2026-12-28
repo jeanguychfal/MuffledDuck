@@ -1,7 +1,8 @@
 package com.muffledduck.app.tracks
 
-import com.muffledduck.app.edit.EditKind
-import com.muffledduck.app.edit.FrameRange
+import com.muffledduck.app.model.EditKind
+import com.muffledduck.app.model.FrameRange
+import com.muffledduck.app.model.TimeLine
 import com.muffledduck.app.record.Recording
 
 /** The limits of the edits of a track. */

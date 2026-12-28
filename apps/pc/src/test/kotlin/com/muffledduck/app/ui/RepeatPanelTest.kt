@@ -20,13 +20,13 @@ import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
-import com.muffledduck.app.edit.EditKind
-import com.muffledduck.app.edit.FrameRange
 import com.muffledduck.app.fakes.FakeTrackEngine
+import com.muffledduck.app.model.EditKind
+import com.muffledduck.app.model.FrameRange
+import com.muffledduck.app.model.TICKS_PER_SECOND
+import com.muffledduck.app.model.TimeLine
 import com.muffledduck.app.tracks.Autotune
 import com.muffledduck.app.tracks.MAX_EDITS
-import com.muffledduck.app.tracks.TICKS_PER_SECOND
-import com.muffledduck.app.tracks.TimeLine
 import com.muffledduck.app.tracks.Tool
 import com.muffledduck.app.tracks.ticks
 import org.junit.Assert.assertEquals

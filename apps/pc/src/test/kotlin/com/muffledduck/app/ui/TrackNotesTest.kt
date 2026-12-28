@@ -34,8 +34,8 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.runDesktopComposeUiTest
 import androidx.compose.ui.unit.dp
-import com.muffledduck.app.edit.EditKind
-import com.muffledduck.app.edit.FrameRange
+import com.muffledduck.app.model.EditKind
+import com.muffledduck.app.model.FrameRange
 import com.muffledduck.app.settings.ThemeMode
 import com.muffledduck.app.tracks.Autotune
 import com.muffledduck.app.tracks.Edit
@@ -46,10 +46,6 @@ import com.muffledduck.app.tracks.PitchMap
 import com.muffledduck.app.tracks.Tool
 import com.muffledduck.app.ui.tracks.TrackNotes
 import com.muffledduck.app.ui.tracks.noteName
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
-import org.junit.Test
 import java.io.ByteArrayOutputStream
 import java.util.Base64
 import javax.imageio.ImageIO
@@ -58,6 +54,10 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.math.sign
 import kotlin.math.sin
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
 
 private const val HEIGHT = 400
 

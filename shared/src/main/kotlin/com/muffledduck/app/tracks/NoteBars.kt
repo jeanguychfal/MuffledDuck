@@ -1,6 +1,6 @@
 package com.muffledduck.app.tracks
 
-import com.muffledduck.app.edit.FrameRange
+import com.muffledduck.app.model.FrameRange
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.roundToInt

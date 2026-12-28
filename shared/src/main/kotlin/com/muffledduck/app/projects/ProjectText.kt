@@ -1,7 +1,8 @@
 package com.muffledduck.app.projects
 
-import com.muffledduck.app.edit.EditKind
-import com.muffledduck.app.edit.FrameRange
+import com.muffledduck.app.model.EditKind
+import com.muffledduck.app.model.FrameRange
+import com.muffledduck.app.model.TimeLine
 import com.muffledduck.app.settings.Settings
 import com.muffledduck.app.tracks.Autotune
 import com.muffledduck.app.tracks.Edit
@@ -15,7 +16,6 @@ import com.muffledduck.app.tracks.MusicalKey
 import com.muffledduck.app.tracks.NoteFix
 import com.muffledduck.app.tracks.SAME_TEMPO
 import com.muffledduck.app.tracks.SLOWEST_TEMPO
-import com.muffledduck.app.tracks.TimeLine
 import java.nio.ByteBuffer
 import java.nio.charset.CharacterCodingException
 import kotlin.math.roundToLong

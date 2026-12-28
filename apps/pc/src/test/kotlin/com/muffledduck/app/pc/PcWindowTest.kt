@@ -17,8 +17,8 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.runDesktopComposeUiTest
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import com.muffledduck.app.model.FrameRange
 import com.muffledduck.app.ui.waitFor
-import com.muffledduck.app.edit.FrameRange
 import com.muffledduck.app.fakes.FakeRecorderEngine
 import com.muffledduck.app.record.TakePhase
 import com.muffledduck.app.ui.TestApp

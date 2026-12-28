@@ -1,4 +1,4 @@
-package com.muffledduck.app.edit
+package com.muffledduck.app.model
 
 /** Frames of the edited sound, from [first] up to [end], without [end]. */
 data class FrameRange(val first: Long, val end: Long)

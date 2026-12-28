@@ -28,11 +28,11 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import com.muffledduck.app.edit.FrameRange
-import com.muffledduck.app.edit.Viewport
-import com.muffledduck.app.edit.WaveformGeometry
-import com.muffledduck.app.tracks.TimeLine
+import com.muffledduck.app.model.FrameRange
+import com.muffledduck.app.model.TimeLine
 import com.muffledduck.app.tracks.TracksState
+import com.muffledduck.app.tracks.Viewport
+import com.muffledduck.app.tracks.WaveformGeometry
 import com.muffledduck.app.ui.Phrases
 import com.muffledduck.app.ui.phrase
 import kotlin.math.abs

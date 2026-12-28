@@ -1,10 +1,11 @@
 package com.muffledduck.app.tracks
 
-import com.muffledduck.app.edit.EditKind
-import com.muffledduck.app.edit.FrameRange
 import com.muffledduck.app.fakes.FakeDisk
 import com.muffledduck.app.fakes.FakeRecorderEngine
 import com.muffledduck.app.fakes.FakeTrackEngine
+import com.muffledduck.app.model.EditKind
+import com.muffledduck.app.model.FrameRange
+import com.muffledduck.app.model.TICKS_PER_SECOND
 import com.muffledduck.app.projects.Disk
 import com.muffledduck.app.projects.OwnedFile
 import com.muffledduck.app.projects.ProjectDocument

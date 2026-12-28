@@ -34,12 +34,12 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.runDesktopComposeUiTest
 import androidx.compose.ui.unit.dp
-import com.muffledduck.app.edit.FrameRange
+import com.muffledduck.app.model.FrameRange
+import com.muffledduck.app.model.TICKS_PER_SECOND
+import com.muffledduck.app.model.TimeLine
 import com.muffledduck.app.record.Recording
 import com.muffledduck.app.settings.ThemeMode
 import com.muffledduck.app.tracks.Placing
-import com.muffledduck.app.tracks.TICKS_PER_SECOND
-import com.muffledduck.app.tracks.TimeLine
 import com.muffledduck.app.tracks.Track
 import com.muffledduck.app.tracks.TracksState
 import com.muffledduck.app.ui.tracks.Navigator

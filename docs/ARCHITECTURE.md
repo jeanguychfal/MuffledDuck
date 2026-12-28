@@ -195,7 +195,7 @@ tune ([Autotune](#autotune)), heard together and exported as a new recording. Re
 ```
 RecordController
   TracksController      the window, once for the app: tracks, selection, cursor, view, one Undo, export (shared/, .../tracks/)
-    TimeLine · Placing · TrackHistory · Program     pure: ticks, places, the undo steps, what is heard or written
+    TimeLine (model/) · Placing · TrackHistory · Program   pure: ticks, places, the undo steps, what is heard or written
     NoteRules           pure: from the notes found and the settings of a track, how far each note moves
     EditedTime · NoteBars  pure: what the edits left of a recording; the bars of its notes and the corrections by hand
     NoteSearch          finds the notes of a recording, one search at a time

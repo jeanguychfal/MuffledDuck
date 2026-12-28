@@ -38,12 +38,12 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
+import com.muffledduck.app.model.TimeLine
 import com.muffledduck.app.record.NameProblem
 import com.muffledduck.app.record.RecordingNames
 import com.muffledduck.app.tracks.Answer
 import com.muffledduck.app.tracks.Question
 import com.muffledduck.app.tracks.Tempos
-import com.muffledduck.app.tracks.TimeLine
 import com.muffledduck.app.tracks.Tool
 import com.muffledduck.app.tracks.TracksController
 import com.muffledduck.app.tracks.TracksState

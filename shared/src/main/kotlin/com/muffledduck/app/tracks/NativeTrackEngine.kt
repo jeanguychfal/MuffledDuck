@@ -1,7 +1,7 @@
 package com.muffledduck.app.tracks
 
-import com.muffledduck.app.edit.EditKind
 import com.muffledduck.app.loadNativeLibrary
+import com.muffledduck.app.model.EditKind
 import java.io.File
 
 /** The codes of a step, as TrackJni.cpp: from SOUND_GONE on, a sound cannot be read, and the code says which. */

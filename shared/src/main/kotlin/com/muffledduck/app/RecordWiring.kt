@@ -1,6 +1,7 @@
 package com.muffledduck.app
 
 import com.muffledduck.app.audio.AudioController
+import com.muffledduck.app.audio.RecorderEngine
 import com.muffledduck.app.edit.ImportEngine
 import com.muffledduck.app.projects.Disk
 import com.muffledduck.app.projects.ProjectStore
@@ -11,7 +12,6 @@ import com.muffledduck.app.record.FilePlayer
 import com.muffledduck.app.record.NoTrackEngine
 import com.muffledduck.app.record.PlaybackController
 import com.muffledduck.app.record.RecordController
-import com.muffledduck.app.record.RecorderEngine
 import com.muffledduck.app.record.RecordingSharer
 import com.muffledduck.app.record.RecordingStore
 import com.muffledduck.app.tracks.ProjectFiles

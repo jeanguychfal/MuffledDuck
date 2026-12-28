@@ -1029,6 +1029,7 @@ class MatchToolTest private constructor(private val window: TestWindow) : TrackW
         assertEquals(40, searching.findingBeats)
         for (stopped in listOf(
             searching.copy(exporting = true), searching.copy(saving = true), searching.copy(blocked = true),
+            searching.copy(busy = true), searching.copy(opening = true),
         )) {
             assertNull(stopped.findingBeats)
         }
@@ -1314,6 +1315,8 @@ class MatchToolTest private constructor(private val window: TestWindow) : TrackW
             "automaticNotes" to { tracks.automaticNotes() },
             "clearMessage" to { tracks.clearMessage() },
             "setReference" to { tracks.setReference(guitar) },
+            "markBeat" to { tracks.markBeat(0) },
+            "removeMark" to { tracks.removeMark(RATE) },
             "remove" to { tracks.remove(guitar) },
         )
         // What changes a tempo, when tapped: tested above, and by TempoToolTest and ProjectWindowTest.

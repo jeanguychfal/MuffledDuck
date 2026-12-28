@@ -201,8 +201,11 @@ class TracksController(
                 copies.mapValues { it.value.file },
                 rewritten?.let { id -> next.tracks.find { it.id == id }?.recording?.file },
             )
+            // The marks are frames of the sound that was written anew: they are removed until they are saved
+            // (slice 3 of ADR 0022).
+            val tracks = next.tracks.map { if (it.id == rewritten) it.copy(marks = emptyList()) else it }
             // The sounds that are not opened have their copies' files too.
-            state = next.copy(unopened = next.unopened + next.unopened.mapNotNull { copies[it]?.file })
+            state = next.copy(tracks = tracks, unopened = next.unopened + next.unopened.mapNotNull { copies[it]?.file })
             volumeTool.moved(copies)
             if (rewritten != null && state.tool == Tool.Volume) {
                 // The sound has its volumes built in: as an opening.
@@ -252,6 +255,8 @@ class TracksController(
     private val volumeTool = VolumeTool(toolWindow, engine, scope, engineDispatcher, postToMain, log)
 
     private val tempoTool = TempoTool(toolWindow)
+
+    private val markTool = MarkTool(toolWindow)
 
     private val matchTool = MatchTool(toolWindow, beats)
 
@@ -832,6 +837,27 @@ class TracksController(
         val tempo = ready()?.current?.tempo ?: return
         // Bounded before it is added: any number can be asked.
         setTempo(tempo + by.coerceIn(-FASTEST_TEMPO, FASTEST_TEMPO), goesOn)
+    }
+
+    /**
+     * With the Tempo tool: a mark in the current track, on a beat (ADR 0022). At the cursor, or while playing at what
+     * was heard [touchedMsAgo], when the finger went down; nothing while what plays is not heard yet. One step, which
+     * changes no sound. See [MarkTool.add].
+     */
+    fun markBeat(touchedMsAgo: Long) {
+        val s = ready() ?: return
+        val at = if (s.playing) {
+            val heard = player.heardNow() ?: return
+            heard - TimeLine.ofMs(touchedMsAgo.coerceIn(0, TimeLine.ms(TimeLine.LONGEST)))
+        } else {
+            _cursor.value
+        }
+        markTool.add(at)
+    }
+
+    /** With the Tempo tool: the current track loses its mark at [frame] of its recording, as [markAt] gives it. */
+    fun removeMark(frame: Long) {
+        markTool.remove(frame)
     }
 
     /**

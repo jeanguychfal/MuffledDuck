@@ -24,17 +24,13 @@ internal class SpliceSearch(
     private val engineDispatcher: CoroutineDispatcher,
     private val log: (String) -> Unit,
 ) {
-    /** Counts the searches and the give-ups. */
-    @Volatile private var wish = 0
+    /** The searches and the give-ups. */
+    private val wish = Wish()
 
     /** What is being searched, or was; null: given up. Main thread. */
     private var followed: List<MixPart>? = null
 
-    /** A search was started since the last [release]. Main thread. */
-    private var mayHold = false
-
-    /** Held by the worker while it may have a file open. */
-    private val holding = Any()
+    private val held = FileHold(scope, engineDispatcher)
 
     /**
      * [idle] is what the window would plan, the first sound first; null: it is not idle, and the search is given up at
@@ -50,11 +46,11 @@ internal class SpliceSearch(
             return
         }
         followed = wanted
-        val mine = ++wish
+        val mine = wish.renew()
         if (wanted == null) {
             return
         }
-        mayHold = true
+        held.expect()
         scope.launch {
             delay(WAIT_MS)
             scope.launch(workDispatcher) { search(mine, wanted) }
@@ -65,38 +61,30 @@ internal class SpliceSearch(
      * Before files are replaced or deleted, after `follow(null)`: what is asked of [engineDispatcher] from now on comes
      * once no file is held, which on Windows it could not replace or delete. It waits there for one step at most.
      */
-    fun release() {
-        if (!mayHold) {
-            return
-        }
-        mayHold = false
-        scope.launch(engineDispatcher) { synchronized(holding) {} }
-    }
+    fun release() = held.release()
 
     /** Worker thread. */
     private fun search(mine: Int, parts: List<MixPart>) {
         var failure: String? = null
         for (part in parts) {
-            val cause = try {
-                if (plan(mine, part)) null else ""
-            } catch (e: Throwable) {
-                // Play will say what is wrong. Only the class: a message can hold a path.
-                " (${e.javaClass.simpleName})"
+            // Play will say what is wrong.
+            val (planned, cause) = caught { plan(mine, part) }
+            if (planned != true) {
+                failure = failure ?: cause
             }
-            failure = failure ?: cause
         }
         failure?.let { log("tracks: a tempo cannot be prepared$it") }
     }
 
     /** Worker thread. False: [part] cannot be planned. */
-    private fun plan(mine: Int, part: MixPart): Boolean = synchronized(holding) {
-        if (mine != wish) {
-            return true
+    private fun plan(mine: Int, part: MixPart): Boolean = held.hold {
+        if (!wish.stands(mine)) {
+            return@hold true
         }
-        val planning = engine.planning(part) ?: return false
+        val planning = engine.planning(part) ?: return@hold false
         try {
-            while (mine == wish) {
-                val complete = planning.step() ?: return false
+            while (wish.stands(mine)) {
+                val complete = planning.step() ?: return@hold false
                 if (complete) {
                     break
                 }

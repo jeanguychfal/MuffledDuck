@@ -49,17 +49,13 @@ internal class BeatSearch(
     /** How far the search of [searching] is, per mille. Main thread. */
     private var reached = 0
 
-    /** Counts the searches and the give-ups of them. */
-    @Volatile private var wish = 0
+    /** The searches and the give-ups of them. */
+    private val wish = Wish()
 
-    /** Counts the works and their give-ups. */
-    @Volatile private var workWish = 0
+    /** The works and their give-ups. */
+    private val workWish = Wish()
 
-    /** A search was started since the last [release]. Main thread. */
-    private var mayHold = false
-
-    /** Held by the worker while it may have a file open. */
-    private val holding = Any()
+    private val held = FileHold(scope, engineDispatcher)
 
     /** A file is being searched. */
     val busy: Boolean get() = searching != null
@@ -88,7 +84,7 @@ internal class BeatSearch(
         }
         if (now != null) {
             searching = null
-            wish++
+            wish.renew()
         }
         next()
     }
@@ -99,13 +95,7 @@ internal class BeatSearch(
     }
 
     /** As SpliceSearch.release: before files are replaced or deleted, after `follow(emptyList())`. */
-    fun release() {
-        if (!mayHold) {
-            return
-        }
-        mayHold = false
-        scope.launch(engineDispatcher) { synchronized(holding) {} }
-    }
+    fun release() = held.release()
 
     /**
      * After a save: the rises follow the [copies] of the files, and those of the sound that was [rewritten] are no more
@@ -114,7 +104,7 @@ internal class BeatSearch(
     fun moved(copies: Map<File, File>, rewritten: File?) {
         // The file being searched may be the one that changed.
         searching = null
-        wish++
+        wish.renew()
         val followed = copies.mapNotNull { (from, to) -> rises[from]?.let { to to it } }
         rises.putAll(followed)
         rewritten?.let { rises.remove(it) }
@@ -125,32 +115,19 @@ internal class BeatSearch(
      * [giveUpWork], gives up the one before, whose [done] is then not called.
      */
     fun <R : Any> work(block: (BeatEngine) -> R, done: (R?) -> Unit) {
-        val mine = ++workWish
+        val mine = workWish.renew()
         scope.launch(workDispatcher) {
-            if (mine != workWish) {
-                return@launch
-            }
-            var cause = ""
-            val result = try {
-                block(engine)
-            } catch (e: Throwable) {
-                // Only the class: a message can hold a path.
-                cause = " (${e.javaClass.simpleName})"
-                null
-            }
-            postToMain {
-                if (mine == workWish) {
-                    if (result == null) {
-                        log("tracks: the tracks cannot be matched$cause")
-                    }
-                    done(result)
+            workWish.outcome(mine, postToMain, { block(engine) }) { result, cause ->
+                if (result == null) {
+                    log("tracks: the tracks cannot be matched$cause")
                 }
+                done(result)
             }
         }
     }
 
     fun giveUpWork() {
-        workWish++
+        workWish.renew()
     }
 
     /** The window closes: everything is given up and forgotten. */
@@ -165,63 +142,40 @@ internal class BeatSearch(
         val recorded = wanted.firstOrNull { it.file !in rises && it.file !in failed } ?: return
         searching = recorded.file
         reached = 0
-        mayHold = true
-        val mine = ++wish
+        held.expect()
+        val mine = wish.renew()
         scope.launch(workDispatcher) { search(mine, recorded) }
     }
 
     /** Worker thread. */
     private fun search(mine: Int, recorded: Recorded) {
         val startedAtNanos = System.nanoTime()
-        var cause = ""
-        val found = try {
-            find(mine, recorded)
-        } catch (e: Throwable) {
-            cause = " (${e.javaClass.simpleName})"
-            null
-        }
-        postToMain {
-            if (mine == wish) {
-                searching = null
-                if (found != null) {
-                    rises[recorded.file] = found
-                    log("tracks: beats searched in ${(System.nanoTime() - startedAtNanos) / 1_000_000} ms")
-                } else {
-                    failed.add(recorded.file)
-                    log("tracks: the beats cannot be searched$cause")
-                }
-                next()
-                onSearched()
+        val (found, cause) = caught { find(mine, recorded) }
+        wish.post(mine, postToMain) {
+            searching = null
+            if (found != null) {
+                rises[recorded.file] = found
+                log("tracks: beats searched in ${(System.nanoTime() - startedAtNanos) / 1_000_000} ms")
+            } else {
+                failed.add(recorded.file)
+                log("tracks: the beats cannot be searched$cause")
             }
+            next()
+            onSearched()
         }
     }
 
     /** Worker thread. Null: failed, or given up. */
-    private fun find(mine: Int, recorded: Recorded): FloatArray? = synchronized(holding) {
-        if (mine != wish) {
-            return null
+    private fun find(mine: Int, recorded: Recorded): FloatArray? = held.hold {
+        if (!wish.stands(mine)) {
+            return@hold null
         }
-        val search = engine.open(recorded.file, recorded.sampleRate, recorded.recordedFrames) ?: return null
-        try {
-            var percent = 0
-            while (mine == wish) {
-                val perMille = search.step() ?: return null
-                if (perMille >= 1000) {
-                    return search.result()
-                }
-                if (perMille / 10 != percent) {
-                    percent = perMille / 10
-                    postToMain {
-                        if (mine == wish) {
-                            reached = perMille
-                            onSearched()
-                        }
-                    }
-                }
+        val search = engine.open(recorded.file, recorded.sampleRate, recorded.recordedFrames) ?: return@hold null
+        runSteps(search::step, search::result, search::close, { wish.stands(mine) }) { perMille ->
+            wish.post(mine, postToMain) {
+                reached = perMille
+                onSearched()
             }
-            null
-        } finally {
-            search.close()
         }
     }
 }

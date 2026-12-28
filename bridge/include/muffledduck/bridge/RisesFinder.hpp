@@ -1,12 +1,10 @@
 #pragma once
 
 #include "muffledduck/beat/Rises.hpp"
-#include "muffledduck/core/ISampleSource.hpp"
+#include "muffledduck/bridge/FileSteps.hpp"
 
 #include <cstdint>
-#include <exception>
 #include <filesystem>
-#include <memory>
 #include <vector>
 
 namespace muffledduck::bridge {
@@ -30,18 +28,8 @@ public:
     [[nodiscard]] const std::vector<float>& values() const noexcept { return m_values; }
 
 private:
-    void open();
-    void close() noexcept;
-
-    std::filesystem::path m_file;
-    std::uint32_t m_sampleRate = 0;
-    std::uint64_t m_recordedFrames = 0;
-    std::unique_ptr<core::ISampleSource> m_sound;  ///< Null before the first step and once closed.
-    std::unique_ptr<beat::Rises> m_rises;          ///< Reads m_sound: after it, so that it is destroyed first.
+    FileSteps<beat::Rises> m_steps;
     std::vector<float> m_values;
-    int m_permille = 0;
-    bool m_done = false;
-    std::exception_ptr m_failure;
 };
 
 }  // namespace muffledduck::bridge

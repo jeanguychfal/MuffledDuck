@@ -1,13 +1,11 @@
 #pragma once
 
-#include "muffledduck/core/ISampleSource.hpp"
+#include "muffledduck/bridge/FileSteps.hpp"
 #include "muffledduck/tune/PitchAnalysis.hpp"
 #include "muffledduck/tune/PitchMap.hpp"
 
 #include <cstdint>
-#include <exception>
 #include <filesystem>
-#include <memory>
 
 namespace muffledduck::bridge {
 
@@ -29,18 +27,8 @@ public:
     [[nodiscard]] const tune::PitchMap& map() const noexcept { return m_map; }
 
 private:
-    void open();
-    void close() noexcept;
-
-    std::filesystem::path m_file;
-    std::uint32_t m_sampleRate = 0;
-    std::uint64_t m_recordedFrames = 0;
-    std::unique_ptr<core::ISampleSource> m_sound;    ///< Null before the first step and once closed.
-    std::unique_ptr<tune::PitchAnalysis> m_analysis;  ///< Reads m_sound: after it, so that it is destroyed first.
+    FileSteps<tune::PitchAnalysis> m_steps;
     tune::PitchMap m_map;
-    int m_permille = 0;
-    bool m_done = false;
-    std::exception_ptr m_failure;
 };
 
 }  // namespace muffledduck::bridge

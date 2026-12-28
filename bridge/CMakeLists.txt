@@ -2,6 +2,7 @@
 # the phone's JNI library links it, and so will the PC's. jni/ is compiled into each JNI library.
 add_library(md_bridge
   include/muffledduck/bridge/ClipRenderer.hpp
+  include/muffledduck/bridge/FileSteps.hpp
   include/muffledduck/bridge/ILog.hpp
   include/muffledduck/bridge/IToneOutput.hpp
   include/muffledduck/bridge/MixWriter.hpp
@@ -13,6 +14,7 @@ add_library(md_bridge
   include/muffledduck/bridge/TrackSound.hpp
   include/muffledduck/bridge/TunerHost.hpp
   src/ClipRenderer.cpp
+  src/FileSteps.cpp
   src/MixWriter.cpp
   src/PitchFinder.cpp
   src/RisesFinder.cpp

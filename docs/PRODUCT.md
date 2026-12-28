@@ -19,7 +19,7 @@ Unmix has the most unknowns: its design may start earlier, alongside another fea
 | [006-projects](#006-projects) | Merged into `main` on 2026-12-25 | Save the work as a small project file, organize sounds by project, save an edited sound back |
 | [007-autotune](#007-autotune) | Merged into `main` on 2026-12-25 | Pitch detection |
 | [008-sound-tools](#008-sound-tools) | Merged into `main` on 2026-12-27 | Repeat, Volume, Tempo and Match in the tracks window, phone and PC |
-| [009-cleanup](#009-cleanup) | Next, before any new feature | Nothing changes for the user: less repeated code, faster tasks |
+| [009-cleanup](#009-cleanup) | Lines 1 to 3 merged into `main` on 2026-12-27; line 4 not started | Nothing changes for the user: less repeated code, faster tasks |
 | Unmix a file into tracks | Not started | [Brainstorm](brainstorm/plan-v2-separation.md) |
 
 ### 001-record-audio

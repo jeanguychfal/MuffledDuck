@@ -66,9 +66,10 @@ val TracksState.canMatch: Boolean
 
 /**
  * The beats of the track [id] as they are found: from the search, and until it has said, from the last tap. Null: not
- * known.
+ * known. Only the search says that there is no clear beat: what a tap found may be of the sound before an edit.
  */
-private fun MatchState.own(id: Int): BeatLines? = lines[id] ?: found[id]?.strongest
+private fun MatchState.own(id: Int): BeatLines? =
+    lines[id] ?: found[id]?.strongest?.takeIf { it.frames.isNotEmpty() }
 
 /**
  * The lines of the track [id], in frames of its recording (ADR 0022): those that a match used, else those found. Empty:
@@ -81,8 +82,12 @@ internal fun TracksState.linesOf(id: Int): BeatLines? {
     return used ?: match.own(id)
 }
 
-/** How far the search for the beats of all tracks is, in percent; null: no lines are still to come, or no Tempo tool. */
-val TracksState.findingBeats: Int? get() = match?.finding?.takeIf { tool == Tool.Tempo }
+/**
+ * How far the search for the beats of all tracks is, in percent; null: no lines are still to come, no Tempo tool, or a
+ * take, an export or a save has stopped the search.
+ */
+val TracksState.findingBeats: Int?
+    get() = match?.finding?.takeIf { tool == Tool.Tempo && !blocked && !exporting && !saving }
 
 /**
  * The lines of the large view (ADR 0019): [reference], those of the track [referenceId], and [track], those of the

@@ -70,6 +70,7 @@ import com.muffledduck.app.tracks.Tempos
 import com.muffledduck.app.tracks.Track
 import com.muffledduck.app.tracks.TracksState
 import com.muffledduck.app.tracks.frames
+import com.muffledduck.app.tracks.linesOf
 import com.muffledduck.app.ui.Phrases
 import com.muffledduck.app.ui.phrase
 import com.muffledduck.app.ui.tuner.dimColor
@@ -182,6 +183,8 @@ internal fun TrackLanes(
         }
     }
 
+    val lineColors = beatColors()
+
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val density = LocalDensity.current
         // What the view takes. The same for every lane and for the large view.
@@ -221,12 +224,16 @@ internal fun TrackLanes(
                         val finger = remember { Finger() }
                         val latest = rememberUpdatedState(track)
                         DisposableEffect(Unit) { onDispose { end(track.id) } }
+                        val start = drag?.takeIf { it.id == track.id }?.start ?: track.start
                         Lane(
                             track = track,
                             settled = settled.firstOrNull { it.id == track.id } ?: track,
                             peaks = state.shapes[track.id] ?: NO_PEAKS,
                             view = state.view,
-                            start = drag?.takeIf { it.id == track.id }?.start ?: track.start,
+                            start = start,
+                            beats = beatsOfLane(state, track, start),
+                            noBeat = state.linesOf(track.id)?.frames?.isEmpty() == true,
+                            lineColors = lineColors,
                             selected = track.id == state.currentId,
                             enabled = state.ready,
                             finger = finger,
@@ -278,6 +285,9 @@ private fun Lane(
     peaks: FloatArray,
     view: FrameRange,
     start: Long,
+    beats: Beats?,
+    noBeat: Boolean,
+    lineColors: BeatColors,
     selected: Boolean,
     enabled: Boolean,
     finger: Finger,
@@ -298,6 +308,7 @@ private fun Lane(
         spoken,
         if (tuned) phrase(Phrases.autotuneInLane) else null,
         tempo,
+        if (noBeat) phrase(Phrases.beatNoneInLane) else null,
         if (track.muted) phrase(Phrases.mixMuted) else null,
     ).joinToString(", ")
     val latest = Placing.placed(track, TimeLine.LONGEST)
@@ -417,12 +428,18 @@ private fun Lane(
                 if (tempo != null) {
                     Text(phrase(Phrases.mixMutedAfterName, tempo), style = style, color = color)
                 }
+                if (noBeat) {
+                    Text(phrase(Phrases.mixMutedAfterName, phrase(Phrases.beatNoneInLane)), style = style, color = color)
+                }
                 if (track.muted) {
                     Text(phrase(Phrases.mixMutedAfterName, phrase(Phrases.mixMuted)), style = style, color = color)
                 }
             }
-            Box(Modifier.fillMaxWidth().padding(horizontal = TIME_MARGIN).height(SHAPE_HEIGHT).clipToBounds()) {
-                LaneShape(track, peaks, view, start, onColumns)
+            // The lines are not clipped with the shape: one at an end of the view is whole, as in the large view.
+            Box(Modifier.fillMaxWidth().height(SHAPE_HEIGHT).laneBeats(view, beats, lineColors)) {
+                Box(Modifier.fillMaxSize().padding(horizontal = TIME_MARGIN).clipToBounds()) {
+                    LaneShape(track, peaks, view, start, onColumns)
+                }
             }
         }
     }

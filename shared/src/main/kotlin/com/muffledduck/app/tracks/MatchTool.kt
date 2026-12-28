@@ -43,6 +43,10 @@ sealed interface MatchSaid {
  * there is none, with fewer than two tracks. [chosen]: the user chose it. [percent]: how far the search for the beats is
  * that a tap waits for; null: nothing is waited for. [found]: the beats of each track at the last tap. [matched]: the
  * lines that the match of each track used. [unsure]: the tracks that the last match of each could not place.
+ *
+ * With the Tempo tool, and empty or null without it (ADR 0022): [lines], those of each track whose search has ended,
+ * none of them in a track without a clear beat; [finding], how far the search of all tracks is, in percent, while the
+ * lines of one are still to come. Read them with [linesOf] and [findingBeats].
  */
 data class MatchState(
     val reference: Int? = null,
@@ -52,6 +56,8 @@ data class MatchState(
     val matched: Map<Int, BeatMatch> = emptyMap(),
     val said: MatchSaid? = null,
     val unsure: Set<Int> = emptySet(),
+    val lines: Map<Int, BeatLines> = emptyMap(),
+    val finding: Int? = null,
 )
 
 /** **Match** can be tapped. */
@@ -59,23 +65,43 @@ val TracksState.canMatch: Boolean
     get() = tool == Tool.Tempo && ready && tracks.count { it.recording.file !in unopened } >= 2
 
 /**
+ * The beats of the track [id] as they are found: from the search, and until it has said, from the last tap. Null: not
+ * known.
+ */
+private fun MatchState.own(id: Int): BeatLines? = lines[id] ?: found[id]?.strongest
+
+/**
+ * The lines of the track [id], in frames of its recording (ADR 0022): those that a match used, else those found. Empty:
+ * the track was searched and has no clear beat. Null: none are to be drawn, as without the Tempo tool, or while the track
+ * is still being searched ([findingBeats]), or when its file cannot be read.
+ */
+internal fun TracksState.linesOf(id: Int): BeatLines? {
+    val match = match?.takeIf { tool == Tool.Tempo } ?: return null
+    val used = if (id == match.reference) match.matched[currentId]?.reference else match.matched[id]?.track
+    return used ?: match.own(id)
+}
+
+/** How far the search for the beats of all tracks is, in percent; null: no lines are still to come, or no Tempo tool. */
+val TracksState.findingBeats: Int? get() = match?.finding?.takeIf { tool == Tool.Tempo }
+
+/**
  * The lines of the large view (ADR 0019): [reference], those of the track [referenceId], and [track], those of the
- * current track. Null: none. If the current track is the reference, it has [reference] only.
+ * current track. Null: none. If the current track is the reference, or the only one, it has [reference] only.
  */
 class ShownLines(val referenceId: Int, val reference: BeatLines?, val track: BeatLines?)
 
-/** The lines to draw; null: none, as before the first tap on **Match** or without the Tempo tool. */
+/** The lines to draw; null: none, as without the Tempo tool or before any are found. */
 val TracksState.shownLines: ShownLines?
     get() {
-        val match = match?.takeIf { tool == Tool.Tempo && it.found.isNotEmpty() } ?: return null
+        val match = match?.takeIf { tool == Tool.Tempo } ?: return null
         val current = current ?: return null
-        val reference = match.reference ?: return null
+        val reference = match.reference ?: current.id
         val matched = match.matched[current.id]
-        val theirs = (matched?.reference ?: match.found[reference]?.strongest)?.takeIf { it.frames.isNotEmpty() }
+        val theirs = (matched?.reference ?: match.own(reference))?.takeIf { it.frames.isNotEmpty() }
         val ours = if (current.id == reference) {
             null
         } else {
-            (matched?.track ?: match.found[current.id]?.strongest)?.takeIf { it.frames.isNotEmpty() }
+            (matched?.track ?: match.own(current.id))?.takeIf { it.frames.isNotEmpty() }
         }
         return if (theirs == null && ours == null) null else ShownLines(reference, theirs, ours)
     }
@@ -216,17 +242,41 @@ internal class MatchTool(private val window: ToolWindow, private val search: Bea
         if (changed && match.said === before?.said) {
             match = match.copy(said = null)
         }
-        if (previous.tracks != next.tracks && match.unsure.isNotEmpty()) {
+        if (previous.tracks != next.tracks) {
             val edits = previous.tracks.associate { it.id to it.edits }
             val same = next.tracks.filter { edits[it.id] == it.edits }.map { it.id }.toSet()
-            match = match.copy(unsure = match.unsure intersect same)
+            val edited = next.tracks.map { it.id }.filter { it in edits && it !in same }.toSet()
+            // The lines of a match are those of the sounds that it had: after an edit, they are searched again.
+            val matched = if (match.reference in edited) emptyMap() else match.matched - edited
+            match = match.copy(unsure = match.unsure intersect same, matched = matched)
         }
         val reference = referenceOf(next)
         // Gone with the reference of the match: its lines.
         if (before?.reference != null && next.tracks.none { it.id == before.reference }) {
             match = match.copy(matched = emptyMap())
         }
-        return next.copy(match = match.copy(reference = reference, chosen = chosen && reference == kept))
+        return next.copy(match = searched(next, match.copy(reference = reference, chosen = chosen && reference == kept)))
+    }
+
+    /** [match] with the lines that the search has for the tracks of [s] as they are, and how far it is. */
+    private fun searched(s: TracksState, match: MatchState): MatchState {
+        if (s.tool != Tool.Tempo) {
+            return match.copy(lines = emptyMap(), finding = null)
+        }
+        val usable = s.tracks.filter { it.recording.file !in s.unopened }
+        val lines = usable
+            .mapNotNull { t -> search.foundOf(t.recording.file, t.edits)?.let { t.id to it.strongest } }
+            .toMap()
+        val files = usable.map { it.recording.file }.distinct().filterNot(search::failed)
+        val waiting = usable.any { it.id !in lines && !search.failed(it.recording.file) }
+        val percent = if (waiting) minOf(99, files.sumOf(search::reached) / maxOf(1, files.size) / 10) else null
+        return match.copy(lines = lines, finding = percent)
+    }
+
+    /** The search has gone further: the state shows what it has now. */
+    fun searched() {
+        advance()
+        window.show(window.state)
     }
 
     /**
@@ -248,14 +298,14 @@ internal class MatchTool(private val window: ToolWindow, private val search: Bea
         )
     }
 
-    /** The files that a tap, or the open tool, wants searched: the current track and the reference first. */
+    /** The sounds that a tap, or the open tool, wants searched: the current track and the reference first. */
     fun wanted(s: TracksState): List<Recorded> {
         val first = listOfNotNull(s.currentId, s.match?.reference)
         return s.tracks
             .filter { it.recording.file !in s.unopened }
             .sortedBy { track -> first.indexOf(track.id).let { if (it < 0) first.size else it } }
-            .map { Recorded(it.recording.file, it.sampleRate, it.recordedFrames) }
-            .distinctBy { it.file }
+            .map { Recorded(it.recording.file, it.sampleRate, it.recordedFrames, it.edits) }
+            .distinct()
     }
 
     private fun referenceOf(s: TracksState): Int? {
@@ -273,7 +323,7 @@ internal class MatchTool(private val window: ToolWindow, private val search: Bea
         }
         val s = window.state
         val match = s.match ?: return
-        val files = wanted(s)
+        val files = wanted(s).distinctBy { it.file }
         val percent = minOf(99, files.sumOf { search.reached(it.file) } / maxOf(1, files.size) / 10)
         if (percent > (match.percent ?: 0)) {
             window.show(s.copy(match = match.copy(percent = percent)))
@@ -328,7 +378,7 @@ internal class MatchTool(private val window: ToolWindow, private val search: Bea
                 track.sampleRate,
                 EditedTime.pieces(track.recordedFrames, track.edits),
             )
-            track.id to (beats ?: FoundBeats(DoubleArray(0), BeatLines(LongArray(0), 0f)))
+            track.id to (beats ?: NO_BEATS)
         }
         fun clear(id: Int) = found[id]?.strongest?.frames?.isNotEmpty() == true
         // A kept reference that cannot be read is not replaced.

@@ -1,4 +1,4 @@
-package com.muffledduck.app
+package com.muffledduck.app.wiring
 
 import com.muffledduck.app.audio.AudioController
 import com.muffledduck.app.audio.RecorderEngine
@@ -9,11 +9,11 @@ import com.muffledduck.app.projects.SafetyCopy
 import com.muffledduck.app.projects.SystemDisk
 import com.muffledduck.app.record.CallMonitor
 import com.muffledduck.app.record.FilePlayer
-import com.muffledduck.app.record.NoTrackEngine
 import com.muffledduck.app.record.PlaybackController
 import com.muffledduck.app.record.RecordController
 import com.muffledduck.app.record.RecordingSharer
 import com.muffledduck.app.record.RecordingStore
+import com.muffledduck.app.tracks.NoTrackEngine
 import com.muffledduck.app.tracks.ProjectFiles
 import com.muffledduck.app.tracks.BeatEngine
 import com.muffledduck.app.tracks.NoBeatEngine

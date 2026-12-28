@@ -8,17 +8,13 @@ import com.muffledduck.app.audio.TakeResult
 import com.muffledduck.app.edit.ImportController
 import com.muffledduck.app.edit.ImportEngine
 import com.muffledduck.app.edit.ImportPhase
-import com.muffledduck.app.model.Edit
 import com.muffledduck.app.projects.ProjectsController
-import com.muffledduck.app.tracks.Loudness
-import com.muffledduck.app.tracks.MixWriting
 import com.muffledduck.app.tracks.BeatEngine
 import com.muffledduck.app.tracks.NoBeatEngine
 import com.muffledduck.app.tracks.NoPitchEngine
+import com.muffledduck.app.tracks.NoTrackEngine
 import com.muffledduck.app.tracks.PitchEngine
-import com.muffledduck.app.tracks.Program
 import com.muffledduck.app.tracks.ProjectFiles
-import com.muffledduck.app.tracks.SoundShape
 import com.muffledduck.app.tracks.TrackEngine
 import com.muffledduck.app.tracks.TracksController
 import java.io.File
@@ -52,15 +48,6 @@ data class RecordState(
 
 /** Apart from RecordState, so that 60 updates per second only redraw the meter. Null level = microphone off. */
 data class LevelState(val levelDb: Float? = null, val tooLoud: Boolean = false)
-
-/** No sound can be read or written: until the app gives a real engine. */
-internal object NoTrackEngine : TrackEngine {
-    override fun read(file: File, edits: List<Edit>): SoundShape? = null
-
-    override fun loudness(file: File, edits: List<Edit>): Loudness? = null
-
-    override fun write(program: Program, target: File, durable: Boolean): MixWriting? = null
-}
 
 /**
  * The take, the level meter, the list of recordings, the notice, the window of the [tracks] and the [importer].

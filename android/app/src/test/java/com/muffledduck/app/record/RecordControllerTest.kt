@@ -3,13 +3,13 @@ package com.muffledduck.app.record
 import com.muffledduck.app.audio.AudioController
 import com.muffledduck.app.audio.AudioNeed
 import com.muffledduck.app.audio.InputSource
-import com.muffledduck.app.createRecordController
 import com.muffledduck.app.fakes.FakeCallMonitor
 import com.muffledduck.app.fakes.FakeFilePlayer
 import com.muffledduck.app.fakes.FakeRecorderEngine
 import com.muffledduck.app.fakes.FakeRecordingSharer
 import com.muffledduck.app.fakes.FakeToneEngine
 import com.muffledduck.app.fakes.FakeTunerEngine
+import com.muffledduck.app.wiring.createRecordController
 import java.io.File
 import java.time.Clock
 import java.time.Instant

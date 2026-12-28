@@ -21,6 +21,7 @@ import com.muffledduck.app.record.RecordController
 import com.muffledduck.app.tracks.Answer
 import com.muffledduck.app.tracks.NativeTrackEngine
 import com.muffledduck.app.tracks.TracksState
+import com.muffledduck.app.wiring.createRecordController
 import java.io.File
 import java.io.RandomAccessFile
 import java.nio.ByteBuffer

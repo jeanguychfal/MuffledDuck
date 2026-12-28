@@ -17,6 +17,7 @@ import com.muffledduck.app.tracks.BeatEngine
 import com.muffledduck.app.tracks.NoBeatEngine
 import com.muffledduck.app.tracks.PitchEngine
 import com.muffledduck.app.tracks.TrackEngine
+import com.muffledduck.app.wiring.createRecordController
 import java.io.File
 import java.nio.file.Files
 import java.util.concurrent.AbstractExecutorService

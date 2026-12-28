@@ -13,15 +13,16 @@ class PackagesTest {
 
     /** "" is com.muffledduck.app itself: the native library, the sound of the Piano. */
     private val allowed = mapOf(
-        // Until 009-05: RecordWiring.kt is here, and RecordController creates and drives the other controllers.
-        "" to setOf("audio", "edit", "projects", "record", "tracks"),
+        "" to setOf(),
         "model" to setOf(),
         "settings" to setOf("model"),
         "audio" to setOf("", "model", "settings"),
+        // Until the next commit of 009-05: RecordController creates and drives the other controllers.
         "record" to setOf("audio", "edit", "model", "projects", "tracks"),
         "edit" to setOf("", "record"),
         "projects" to setOf("model", "record", "settings"),
         "tracks" to setOf("", "model", "projects", "record"),
+        "wiring" to setOf("audio", "edit", "projects", "record", "tracks"),
     )
 
     @Test

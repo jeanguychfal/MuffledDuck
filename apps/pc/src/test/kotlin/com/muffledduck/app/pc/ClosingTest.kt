@@ -1,7 +1,6 @@
 package com.muffledduck.app.pc
 
 import com.muffledduck.app.audio.AudioController
-import com.muffledduck.app.createRecordController
 import com.muffledduck.app.fakes.FakeCallMonitor
 import com.muffledduck.app.fakes.FakeFilePlayer
 import com.muffledduck.app.fakes.FakeRecorderEngine
@@ -16,6 +15,7 @@ import com.muffledduck.app.projects.Disk
 import com.muffledduck.app.projects.SystemDisk
 import com.muffledduck.app.record.RecordingStore
 import com.muffledduck.app.record.TakePhase
+import com.muffledduck.app.wiring.createRecordController
 import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors

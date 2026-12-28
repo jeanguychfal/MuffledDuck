@@ -5,7 +5,6 @@ import com.muffledduck.app.audio.AudioController
 import com.muffledduck.app.audio.InputSource
 import com.muffledduck.app.audio.IntervalFrameClock
 import com.muffledduck.app.audio.NativeTunerEngine
-import com.muffledduck.app.createRecordController
 import com.muffledduck.app.edit.NativeImportEngine
 import com.muffledduck.app.record.CallMonitor
 import com.muffledduck.app.tracks.NativeBeatEngine
@@ -13,6 +12,7 @@ import com.muffledduck.app.tracks.NativePitchEngine
 import com.muffledduck.app.tracks.NativeTrackEngine
 import com.muffledduck.app.ui.AppPlatform
 import com.muffledduck.app.ui.ToolContext
+import com.muffledduck.app.wiring.createRecordController
 import java.io.File
 import java.util.concurrent.Executors
 import javax.swing.SwingUtilities

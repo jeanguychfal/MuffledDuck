@@ -4,11 +4,11 @@ import com.muffledduck.app.NativeAudioEngine
 import com.muffledduck.app.audio.AudioController
 import com.muffledduck.app.audio.InputSource
 import com.muffledduck.app.audio.NativeTunerEngine
-import com.muffledduck.app.createRecordController
 import com.muffledduck.app.record.CallMonitor
 import com.muffledduck.app.record.RecordController
 import com.muffledduck.app.record.RecordingSharer
 import com.muffledduck.app.record.TakePhase
+import com.muffledduck.app.wiring.createRecordController
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder

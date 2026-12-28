@@ -76,3 +76,12 @@ interface Planning {
 
     fun close()
 }
+
+/** No sound can be read or written: until the app gives a real engine. */
+internal object NoTrackEngine : TrackEngine {
+    override fun read(file: File, edits: List<Edit>): SoundShape? = null
+
+    override fun loudness(file: File, edits: List<Edit>): Loudness? = null
+
+    override fun write(program: Program, target: File, durable: Boolean): MixWriting? = null
+}

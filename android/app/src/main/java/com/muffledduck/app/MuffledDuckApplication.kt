@@ -22,6 +22,7 @@ import com.muffledduck.app.tracks.NativePitchEngine
 import com.muffledduck.app.tracks.NativeTrackEngine
 import com.muffledduck.app.ui.AppPlatform
 import com.muffledduck.app.ui.ToolContext
+import com.muffledduck.app.wiring.createRecordController
 import java.io.File
 import java.util.concurrent.Executors
 import kotlinx.coroutines.CoroutineDispatcher

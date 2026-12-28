@@ -2,13 +2,13 @@ package com.muffledduck.app.pc
 
 import androidx.compose.runtime.MonotonicFrameClock
 import com.muffledduck.app.audio.AudioNeed
-import com.muffledduck.app.createRecordController
 import com.muffledduck.app.fakes.FakeRecordingSharer
 import com.muffledduck.app.fakes.FakePickedSound
 import com.muffledduck.app.fakes.FakeRecorderEngine
 import com.muffledduck.app.record.RecordNotice
 import com.muffledduck.app.record.TakePhase
 import com.muffledduck.app.ui.TestApp
+import com.muffledduck.app.wiring.createRecordController
 import java.io.File
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay

@@ -4,7 +4,6 @@ import com.muffledduck.app.NativeAudioEngine
 import com.muffledduck.app.audio.AudioController
 import com.muffledduck.app.audio.InputSource
 import com.muffledduck.app.audio.NativeTunerEngine
-import com.muffledduck.app.createRecordController
 import com.muffledduck.app.edit.ImportPhase
 import com.muffledduck.app.edit.ImportState
 import com.muffledduck.app.edit.NativeImportEngine
@@ -18,6 +17,7 @@ import com.muffledduck.app.record.TakePhase
 import com.muffledduck.app.tracks.NativeTrackEngine
 import com.muffledduck.app.tracks.Track
 import com.muffledduck.app.tracks.TracksController
+import com.muffledduck.app.wiring.createRecordController
 import java.io.File
 import java.io.RandomAccessFile
 import java.nio.ByteBuffer

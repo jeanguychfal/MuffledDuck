@@ -2,7 +2,6 @@ package com.muffledduck.app.edit
 
 import com.muffledduck.app.audio.AudioController
 import com.muffledduck.app.audio.NativeTunerEngine
-import com.muffledduck.app.createRecordController
 import com.muffledduck.app.fakes.FakeCallMonitor
 import com.muffledduck.app.fakes.FakeFilePlayer
 import com.muffledduck.app.fakes.FakeRecordingSharer
@@ -13,6 +12,7 @@ import com.muffledduck.app.record.RecordController
 import com.muffledduck.app.tracks.NativeTrackEngine
 import com.muffledduck.app.record.Recording
 import com.muffledduck.app.record.RecordingStore
+import com.muffledduck.app.wiring.createRecordController
 import java.io.File
 import java.io.InputStream
 import java.nio.ByteBuffer

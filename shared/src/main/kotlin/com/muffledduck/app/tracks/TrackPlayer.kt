@@ -192,7 +192,8 @@ internal class TrackPlayer(
      * prepared.
      */
     fun heardNow(): Long? {
-        if (program == null || !following || !holds() || restartJob?.isActive == true || !playback.state.value.playing) {
+        val sounding = following && holds() && playback.state.value.playing && !playback.isOpening
+        if (program == null || !sounding || restartJob?.isActive == true) {
             return null
         }
         return heardStart + TimeLine.ofMs(playback.positionNowMs())

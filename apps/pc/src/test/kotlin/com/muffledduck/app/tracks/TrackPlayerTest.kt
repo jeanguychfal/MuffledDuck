@@ -178,6 +178,15 @@ class TrackPlayerTest {
     }
 
     @Test
+    fun nothingIsHeardWhileTheFileIsStillBeingOpened() {
+        // The recording itself: nothing is written, and the player is asked at once to open it.
+        tracks.play(Program(listOf(part(guitar)), RATE, 0, Long.MAX_VALUE), 6 * SECOND)
+        assertNull(tracks.heardNow())
+        run()
+        assertEquals(6 * SECOND, tracks.heardNow())
+    }
+
+    @Test
     fun aTimeOutsideTheRangeStartsAtItsStart() {
         play(program(start = 4), from = SECOND)
         assertEquals(0, player.positionMs)

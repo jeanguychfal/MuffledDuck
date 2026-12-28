@@ -209,8 +209,10 @@ Decided by the PO on 2026-12-28, after a mock-up:
 - No separate tempo between each two marks. A track can be separated in several sections, each with its own tempo.
 - The percentage slider and the drag that stretches go. The percentage stays as information.
 - A mark is added with a button.
+- Once a track has a tempo, it can be slowed down or sped up in beats per minute (BPM), also a track on its own.
+- Once a section has marks, its tempo can be made equal. Read as **Even out**: the playing itself becomes steady. To confirm by the PO.
 
-[Design](design/010-tempo-marks.md), in three parts: lines, marks, sections. Next: the ADR, then the PO's approval of both before any code.
+[Design](design/010-tempo-marks.md), in five parts: lines, BPM, marks, **Even out**, sections. Next: the ADR, then the PO's approval of both before any code.
 
 ## Backlog
 

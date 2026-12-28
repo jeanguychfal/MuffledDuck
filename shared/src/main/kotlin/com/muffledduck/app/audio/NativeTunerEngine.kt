@@ -4,8 +4,6 @@ import com.muffledduck.app.loadNativeLibrary
 import com.muffledduck.app.model.Instrument
 import com.muffledduck.app.model.SpectrumFrame
 import com.muffledduck.app.model.TunerReading
-import com.muffledduck.app.record.RecorderEngine
-import com.muffledduck.app.record.TakeResult
 import java.io.File
 
 /**

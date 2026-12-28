@@ -1,14 +1,14 @@
 package com.muffledduck.app.projects
 
-import com.muffledduck.app.edit.EditKind
-import com.muffledduck.app.edit.FrameRange
-import com.muffledduck.app.tracks.Autotune
-import com.muffledduck.app.tracks.Edit
-import com.muffledduck.app.tracks.Gain
-import com.muffledduck.app.tracks.MAX_FIXES
-import com.muffledduck.app.tracks.MusicalKey
-import com.muffledduck.app.tracks.NoteFix
-import com.muffledduck.app.tracks.TICKS_PER_SECOND
+import com.muffledduck.app.model.Autotune
+import com.muffledduck.app.model.Edit
+import com.muffledduck.app.model.EditKind
+import com.muffledduck.app.model.FrameRange
+import com.muffledduck.app.model.Gain
+import com.muffledduck.app.model.MAX_FIXES
+import com.muffledduck.app.model.MusicalKey
+import com.muffledduck.app.model.NoteFix
+import com.muffledduck.app.model.TICKS_PER_SECOND
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull

@@ -1,5 +1,6 @@
-package com.muffledduck.app.edit
+package com.muffledduck.app.tracks
 
+import com.muffledduck.app.model.FrameRange
 import org.junit.Assert.assertEquals
 import org.junit.Test
 

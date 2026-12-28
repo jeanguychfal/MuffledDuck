@@ -1,4 +1,6 @@
-package com.muffledduck.app.edit
+package com.muffledduck.app.tracks
+
+import com.muffledduck.app.model.FrameRange
 
 /**
  * The rules of a selection: within the recording and at least minFrames long. A recording shorter than that

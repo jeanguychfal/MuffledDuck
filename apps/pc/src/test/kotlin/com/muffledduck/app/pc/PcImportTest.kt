@@ -5,12 +5,12 @@ import com.muffledduck.app.audio.AudioController
 import com.muffledduck.app.audio.InputSource
 import com.muffledduck.app.audio.NativeTunerEngine
 import com.muffledduck.app.createRecordController
-import com.muffledduck.app.edit.EditKind
-import com.muffledduck.app.edit.FrameRange
 import com.muffledduck.app.edit.ImportPhase
 import com.muffledduck.app.edit.ImportState
 import com.muffledduck.app.edit.NativeImportEngine
 import com.muffledduck.app.fakes.FakeFilePlayer
+import com.muffledduck.app.model.EditKind
+import com.muffledduck.app.model.FrameRange
 import com.muffledduck.app.record.CallMonitor
 import com.muffledduck.app.record.RecordController
 import com.muffledduck.app.record.RecordingSharer

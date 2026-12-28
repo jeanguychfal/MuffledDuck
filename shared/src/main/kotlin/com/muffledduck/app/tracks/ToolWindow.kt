@@ -1,6 +1,6 @@
 package com.muffledduck.app.tracks
 
-import com.muffledduck.app.edit.FrameRange
+import com.muffledduck.app.model.FrameRange
 
 /** A track as a tool leaves it, and the [peaks] of its sound; null: the same shape. */
 internal class Changed(val track: Track, val peaks: FloatArray?)

@@ -20,8 +20,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.runDesktopComposeUiTest
 import com.muffledduck.app.model.Instrument
+import com.muffledduck.app.model.MusicalKey
 import com.muffledduck.app.settings.ThemeMode
-import com.muffledduck.app.tracks.MusicalKey
 import com.muffledduck.app.ui.tracks.KeyDialog
 import com.muffledduck.app.ui.tracks.keyName
 import org.junit.Assert.assertEquals

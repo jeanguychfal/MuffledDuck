@@ -1,5 +1,6 @@
-package com.muffledduck.app.edit
+package com.muffledduck.app.tracks
 
+import com.muffledduck.app.model.FrameRange
 import kotlin.math.abs
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals

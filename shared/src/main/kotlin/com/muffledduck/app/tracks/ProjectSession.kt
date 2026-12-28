@@ -1,8 +1,8 @@
 package com.muffledduck.app.tracks
 
-import com.muffledduck.app.edit.FrameRange
-import com.muffledduck.app.edit.Selections
-import com.muffledduck.app.edit.Viewport
+import com.muffledduck.app.model.FrameRange
+import com.muffledduck.app.model.SAME_TEMPO
+import com.muffledduck.app.model.TimeLine
 import com.muffledduck.app.projects.FileNames
 import com.muffledduck.app.projects.Made
 import com.muffledduck.app.projects.Make

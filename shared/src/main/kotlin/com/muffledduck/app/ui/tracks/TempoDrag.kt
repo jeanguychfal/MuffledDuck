@@ -5,8 +5,8 @@ import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.muffledduck.app.model.TimeLine
 import com.muffledduck.app.tracks.Tempos
-import com.muffledduck.app.tracks.TimeLine
 import com.muffledduck.app.tracks.Tool
 import com.muffledduck.app.tracks.Track
 import com.muffledduck.app.tracks.TracksState

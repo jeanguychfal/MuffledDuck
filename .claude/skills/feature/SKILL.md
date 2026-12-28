@@ -49,7 +49,7 @@ container restart; `/feature resume` does the same thing by hand.
 
 1. **Understand.** Restate the request in two or three sentences. Ask the PO only what changes the result.
    If it is a small change (`docs/team/README.md`, "Small changes"), skip steps 2 to 4: launch one `developer` on a branch
-   from `main` with the request (it has its work reviewed), then go to step 7. Otherwise give the feature an id, `<NNN>-<slug>`,
+   from `main` with the request and have it reviewed (step 6), then go to step 7. Otherwise give the feature an id, `<NNN>-<slug>`,
    create the branch of its first part, `feature/<id>-<part>`, from an up-to-date `main`, and add the feature to
    `docs/PRODUCT.md`.
 2. **Design.** Launch `main-designer` for a first design doc, then `technical-architect` for the ADR. Pass
@@ -64,8 +64,10 @@ container restart; `/feature resume` does the same thing by hand.
    parallel. Two tasks that run together never list the same file. Update the board and commit, because
    developers start from the committed branch of the part.
 5. **Develop.** Check usage, then launch one `developer` per ready task, with its task file path and branch names.
-6. **Integrate.** When a developer reports, check it: the branch exists, the dev log holds an `APPROVED`
-   verdict, and CI on the branch passed if you can see it. Then merge the task branch into the branch of the
+6. **Review and integrate.** When a developer reports, check it: the branch exists, and CI on the branch passed if you can see
+   it. Check usage, then launch a `reviewer` with the task file path (or the request), the absolute path of the worktree and
+   both branch names. Do not tell it what to conclude. Send what it blocks on to the same developer, then ask the same
+   reviewer again; after two rounds still refused, stop and tell the PO. Copy the whole verdict into the pull request. Then merge the task branch into the branch of the
    part **through a pull request on GitHub**, never with a local `git merge`: GitHub deletes only the branches merged
    that way, and a cloud session cannot delete one. Open it if the developer did not, both with `gh api`:
    `gh api repos/{owner}/{repo}/pulls -f head=<task branch> -f base=<branch of the part> -f title=<title>`, then

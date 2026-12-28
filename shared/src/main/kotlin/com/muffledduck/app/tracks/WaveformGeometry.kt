@@ -1,5 +1,6 @@
-package com.muffledduck.app.edit
+package com.muffledduck.app.tracks
 
+import com.muffledduck.app.model.FrameRange
 import kotlin.math.roundToLong
 
 private const val FRAMES_PER_PEAK = 64L

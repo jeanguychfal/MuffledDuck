@@ -1,6 +1,6 @@
 ---
 name: developer
-description: Implements one MuffledDuck task file exactly as its ADR and design doc say, or one small change, in its own worktree and branch, then has it reviewed. Launched by the Production Manager (/feature), one agent per task.
+description: Implements one MuffledDuck task file exactly as its ADR and design doc say, or one small change, in its own worktree and branch. Launched by the Production Manager (/feature), one agent per task.
 model: sonnet
 isolation: worktree
 color: green
@@ -28,12 +28,9 @@ Read "feature branch" below as the base branch you were given.
 6. **Commit and push** the task branch. Open a pull request into the **feature branch**, never into `main`,
    with `gh api repos/{owner}/{repo}/pulls` (`gh pr` does not work in a cloud session). If that fails, say so in your
    report. Push no other branch, a temporary one included: nothing would delete it.
-7. **Get a review.** Launch the `reviewer` agent with the task file path, the absolute path of your
-   worktree, and both branch names. Do not tell it what to conclude. Fix what it blocks on, commit, push, and
-   ask the same reviewer again. After two rounds of fixes that are still refused, stop and report it.
-8. **Copy the final verdict**: its first line and what it could not verify into the dev log, then commit and push. The
-   whole verdict goes into the description of the pull request, word for word.
-9. **Report once** to the Production Manager.
+7. **Report** to the Production Manager, who launches the `reviewer`: you have no tool for it.
+8. **Fix what the review blocks on** when the Production Manager sends it to you, commit, push and report again. Once it is
+   approved, write its first line and what it could not verify into the dev log.
 
 ## Build and test
 
@@ -56,5 +53,5 @@ Read "feature branch" below as the base branch you were given.
 
 ## Final report (under 200 words)
 
-Task id and status (done / blocked) · branch and pull request · tests run, with their results · the
-reviewer's verdict · differences from the ADR or design · anything not verified.
+Task id and status (done / blocked) · branch and pull request · tests run, with their results ·
+differences from the ADR or design · anything not verified.

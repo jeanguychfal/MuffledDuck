@@ -25,9 +25,9 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.muffledduck.app.model.TICKS_PER_SECOND
+import com.muffledduck.app.model.TimeLine
 import com.muffledduck.app.tracks.RepeatState
-import com.muffledduck.app.tracks.TICKS_PER_SECOND
-import com.muffledduck.app.tracks.TimeLine
 import com.muffledduck.app.tracks.Track
 import com.muffledduck.app.tracks.TracksController
 import com.muffledduck.app.tracks.TracksState

@@ -24,10 +24,10 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
-import com.muffledduck.app.edit.FrameRange
 import com.muffledduck.app.fakes.FakePickedSound
 import com.muffledduck.app.fakes.FakeRecorderEngine
 import com.muffledduck.app.fakes.HandDispatcher
+import com.muffledduck.app.model.FrameRange
 import com.muffledduck.app.record.TakePhase
 import java.io.File
 import org.junit.Assert.assertEquals

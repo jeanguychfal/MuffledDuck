@@ -1,6 +1,9 @@
 package com.muffledduck.app.tracks
 
-import com.muffledduck.app.edit.FrameRange
+import com.muffledduck.app.model.FASTEST_TEMPO
+import com.muffledduck.app.model.FrameRange
+import com.muffledduck.app.model.SLOWEST_TEMPO
+import com.muffledduck.app.model.TimeLine
 import kotlin.math.roundToInt
 
 /** What the step of one use of the slider, or of one held button, is known by. */

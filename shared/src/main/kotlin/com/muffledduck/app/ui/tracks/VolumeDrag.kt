@@ -4,9 +4,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.unit.dp
-import com.muffledduck.app.edit.WaveformGeometry
 import com.muffledduck.app.tracks.TracksState
 import com.muffledduck.app.tracks.VolumePreview
+import com.muffledduck.app.tracks.WaveformGeometry
 import com.muffledduck.app.tracks.ticksAt
 import kotlin.math.abs
 import kotlin.math.roundToInt

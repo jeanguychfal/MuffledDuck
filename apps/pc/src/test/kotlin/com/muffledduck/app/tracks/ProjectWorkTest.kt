@@ -1,7 +1,9 @@
 package com.muffledduck.app.tracks
 
-import com.muffledduck.app.edit.EditKind
-import com.muffledduck.app.edit.FrameRange
+import com.muffledduck.app.model.Edit
+import com.muffledduck.app.model.EditKind
+import com.muffledduck.app.model.FrameRange
+import com.muffledduck.app.model.SAME_TEMPO
 import com.muffledduck.app.projects.Made
 import com.muffledduck.app.projects.Make
 import com.muffledduck.app.projects.OpenedProject

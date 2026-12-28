@@ -1,6 +1,8 @@
 package com.muffledduck.app.tracks
 
-import com.muffledduck.app.edit.FrameRange
+import com.muffledduck.app.model.Autotune
+import com.muffledduck.app.model.FrameRange
+import com.muffledduck.app.model.NoteFix
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.roundToInt

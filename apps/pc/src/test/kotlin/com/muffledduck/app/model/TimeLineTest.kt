@@ -1,4 +1,4 @@
-package com.muffledduck.app.tracks
+package com.muffledduck.app.model
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull

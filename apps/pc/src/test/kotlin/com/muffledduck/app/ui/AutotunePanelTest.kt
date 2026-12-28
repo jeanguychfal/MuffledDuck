@@ -19,11 +19,11 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
-import com.muffledduck.app.edit.FrameRange
 import com.muffledduck.app.fakes.pitchMap
-import com.muffledduck.app.tracks.Autotune
-import com.muffledduck.app.tracks.MusicalKey
-import com.muffledduck.app.tracks.NoteFix
+import com.muffledduck.app.model.Autotune
+import com.muffledduck.app.model.FrameRange
+import com.muffledduck.app.model.MusicalKey
+import com.muffledduck.app.model.NoteFix
 import com.muffledduck.app.ui.tracks.strengthWord
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull

@@ -1,8 +1,13 @@
 package com.muffledduck.app.tracks
 
-import com.muffledduck.app.edit.EditKind
-import com.muffledduck.app.edit.FrameRange
 import com.muffledduck.app.fakes.FakeTrackEngine
+import com.muffledduck.app.model.Edit
+import com.muffledduck.app.model.EditKind
+import com.muffledduck.app.model.FrameRange
+import com.muffledduck.app.model.Gain
+import com.muffledduck.app.model.MAX_EDITS
+import com.muffledduck.app.model.MAX_GAINS
+import com.muffledduck.app.model.TICKS_PER_SECOND
 import com.muffledduck.app.record.Recording
 import kotlin.math.pow
 import kotlinx.coroutines.ExperimentalCoroutinesApi

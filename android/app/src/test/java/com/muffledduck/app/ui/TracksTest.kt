@@ -27,12 +27,12 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
-import com.muffledduck.app.edit.FrameRange
 import com.muffledduck.app.fakes.FakeBeatEngine
 import com.muffledduck.app.fakes.FakeRecorderEngine
 import com.muffledduck.app.fakes.beatLines
+import com.muffledduck.app.model.FrameRange
+import com.muffledduck.app.model.TICKS_PER_SECOND
 import com.muffledduck.app.record.RecordController
-import com.muffledduck.app.tracks.TICKS_PER_SECOND
 import com.muffledduck.app.tracks.TracksState
 import com.muffledduck.app.ui.edit.EditTool
 import com.muffledduck.app.ui.tracks.TracksScreen

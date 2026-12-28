@@ -1,11 +1,11 @@
 package com.muffledduck.app.fakes
 
+import com.muffledduck.app.audio.RecorderEngine
+import com.muffledduck.app.audio.TakeResult
 import com.muffledduck.app.record.CallMonitor
 import com.muffledduck.app.record.FilePlayer
-import com.muffledduck.app.record.RecorderEngine
 import com.muffledduck.app.record.Recording
 import com.muffledduck.app.record.RecordingSharer
-import com.muffledduck.app.record.TakeResult
 import java.io.File
 
 /**

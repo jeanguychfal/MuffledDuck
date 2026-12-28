@@ -1,6 +1,7 @@
 package com.muffledduck.app.tracks
 
-import com.muffledduck.app.edit.FrameRange
+import com.muffledduck.app.model.FrameRange
+import com.muffledduck.app.model.TimeLine
 import java.io.File
 
 /**

@@ -1,5 +1,7 @@
 package com.muffledduck.app.tracks
 
+import com.muffledduck.app.model.Edit
+import com.muffledduck.app.model.Gain
 import kotlin.math.pow
 
 /** A peak of a shape is that of this many frames, but for the last one, of what is left. */

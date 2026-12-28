@@ -143,7 +143,7 @@ Reasons: [ADR 0004](adr/0004-take-recorder.md) (the file) and [ADR 0005](adr/000
 MuffledDuckApplication creates once
   AudioController       opens and closes the microphone; a take keeps it open, playback keeps it closed
   RecordController      the take, the level meter, the list, the notice
-    RecorderEngine      NativeTunerEngine: JNI, on the same native object and stream as the tuner
+    RecorderEngine (audio/) NativeTunerEngine: JNI, on the same native object and stream as the tuner
     CallMonitor         AndroidCallMonitor: the audio mode
     RecordingStore      the folder: names, recovery of interrupted takes, rename, delete
     PlaybackController  one recording at a time, through FilePlayer (AndroidFilePlayer: MediaPlayer)
@@ -195,7 +195,7 @@ tune ([Autotune](#autotune)), heard together and exported as a new recording. Re
 ```
 RecordController
   TracksController      the window, once for the app: tracks, selection, cursor, view, one Undo, export (shared/, .../tracks/)
-    TimeLine · Placing · TrackHistory · Program     pure: ticks, places, the undo steps, what is heard or written
+    TimeLine (model/) · Placing · TrackHistory · Program   pure: ticks, places, the undo steps, what is heard or written
     NoteRules           pure: from the notes found and the settings of a track, how far each note moves
     EditedTime · NoteBars  pure: what the edits left of a recording; the bars of its notes and the corrections by hand
     NoteSearch          finds the notes of a recording, one search at a time

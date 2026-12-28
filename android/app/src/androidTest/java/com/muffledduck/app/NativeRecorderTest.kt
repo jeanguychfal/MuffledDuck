@@ -4,8 +4,8 @@ import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.muffledduck.app.audio.NativeTunerEngine
+import com.muffledduck.app.audio.TakeResult
 import com.muffledduck.app.record.RecordingStore
-import com.muffledduck.app.record.TakeResult
 import java.io.File
 import java.time.LocalDateTime
 import org.junit.After

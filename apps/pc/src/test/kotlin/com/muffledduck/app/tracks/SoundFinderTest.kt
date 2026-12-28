@@ -1,8 +1,10 @@
 package com.muffledduck.app.tracks
 
-import com.muffledduck.app.edit.EditKind
-import com.muffledduck.app.edit.FrameRange
 import com.muffledduck.app.fakes.FakeTrackEngine
+import com.muffledduck.app.model.Edit
+import com.muffledduck.app.model.EditKind
+import com.muffledduck.app.model.FrameRange
+import com.muffledduck.app.model.Gain
 import java.io.File
 import kotlin.math.abs
 import kotlin.math.log10

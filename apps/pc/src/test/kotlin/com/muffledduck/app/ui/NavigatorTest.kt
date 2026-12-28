@@ -18,7 +18,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.runDesktopComposeUiTest
-import com.muffledduck.app.edit.FrameRange
+import com.muffledduck.app.model.FrameRange
 import com.muffledduck.app.settings.ThemeMode
 import com.muffledduck.app.ui.tracks.Navigator
 import org.junit.Assert.assertEquals

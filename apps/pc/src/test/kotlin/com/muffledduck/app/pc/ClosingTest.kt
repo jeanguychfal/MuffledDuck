@@ -2,14 +2,14 @@ package com.muffledduck.app.pc
 
 import com.muffledduck.app.audio.AudioController
 import com.muffledduck.app.createRecordController
-import com.muffledduck.app.edit.EditKind
-import com.muffledduck.app.edit.FrameRange
 import com.muffledduck.app.fakes.FakeCallMonitor
 import com.muffledduck.app.fakes.FakeFilePlayer
 import com.muffledduck.app.fakes.FakeRecorderEngine
 import com.muffledduck.app.fakes.FakeRecordingSharer
 import com.muffledduck.app.fakes.FakeToneEngine
 import com.muffledduck.app.fakes.FakeTrackEngine
+import com.muffledduck.app.model.EditKind
+import com.muffledduck.app.model.FrameRange
 import com.muffledduck.app.tracks.TracksProblem
 import com.muffledduck.app.fakes.FakeTunerEngine
 import com.muffledduck.app.projects.Disk

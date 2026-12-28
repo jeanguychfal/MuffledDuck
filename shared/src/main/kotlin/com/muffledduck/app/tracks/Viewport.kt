@@ -1,5 +1,6 @@
-package com.muffledduck.app.edit
+package com.muffledduck.app.tracks
 
+import com.muffledduck.app.model.FrameRange
 import kotlin.math.roundToLong
 
 /** The visible part of the waveform, never shorter than 1 s nor longer than the recording. Pure functions, in frames. */

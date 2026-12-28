@@ -1,4 +1,4 @@
-package com.muffledduck.app.tracks
+package com.muffledduck.app.model
 
 import java.math.BigDecimal
 import java.math.RoundingMode

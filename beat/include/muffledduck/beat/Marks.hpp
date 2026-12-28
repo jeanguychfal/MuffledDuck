@@ -12,23 +12,25 @@ namespace muffledduck::beat {
 
 /// The beats that marks made by hand give.
 struct MarkedBeats {
-    /// Steady; beats: the marks and their counts, from 0. period 0: a single mark, no beat found. A single mark on a
-    /// found beat: the found grid, moved, so that `match` can take it.
+    /// The marks and their counts, from 0, on an even line, steady. period 0: a single mark, no beat found. A single
+    /// mark on a found beat: the found grid, its beats all moved so that one is on the mark, steady as it was.
     Grid grid;
-    std::optional<double> unsure;     ///< The middle of the first gap, as counted, whose count is not sure.
-    std::optional<double> next;       ///< Where a mark helps most. Empty: nowhere, the marks reach the ends.
+    std::optional<double> unsure;  ///< The middle of the earliest gap whose count is not sure.
+    /// Where a mark helps most. Empty: a single mark, or nowhere since the marks reach the ends.
+    std::optional<double> next;
     double apart = 0;                 ///< The largest distance of a mark from its line.
     double slowest = 0, fastest = 0;  ///< Beats a minute between two marks next to each other, as linesPerMinute.
 };
 
-/// `marks` increase and are not empty. `found`: null without a clear beat. `likely`: the period that two marks alone
+/// `marks` increase and are not empty; one that comes less than 0.15 s after the last one kept, as a cut can leave
+/// them, is left out of everything. `found`: null without a clear beat. `likely`: the period that two marks alone
 /// should come near to: that of the reference at the tempo of the track, or 0.6.
 /// Throws std::invalid_argument: no mark, marks out of order, likely <= 0.
 [[nodiscard]] MarkedBeats beatsOfMarks(std::span<const double> marks, const Grid* found, double likely,
                                        double soundSeconds);
 
-/// The lines of a steady grid from the start of the sound to its end, with a line halfway as linesOf has them. None
-/// for a period of 0.
+/// The lines from the start of the sound to its end, with a line halfway as linesOf has them: even for a steady grid,
+/// otherwise those of linesOf, even before the first and after the last. None for a period of 0.
 [[nodiscard]] std::vector<double> linesAcross(const Grid& grid, double soundSeconds);
 
 }  // namespace muffledduck::beat

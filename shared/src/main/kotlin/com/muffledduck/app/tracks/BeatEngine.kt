@@ -11,8 +11,7 @@ interface BeatEngine {
 
     /**
      * The beats of a track: the [rises] of its recording, moved through the [pieces] that its edits leave of it.
-     * Without
-     * a clear beat, it has no line. Null: failed, and the reason is logged.
+     * Without a clear beat, it has no line. Null: failed, and the reason is logged.
      */
     fun beats(rises: FloatArray, sampleRate: Int, pieces: List<Piece>): FoundBeats?
 
@@ -62,11 +61,10 @@ class FoundBeats(val grids: DoubleArray, val strongest: BeatLines)
 class PlacedBeats(val beats: FoundBeats, val tempo: Int, val startSeconds: Double)
 
 /**
- * The beats of marked beats. [beats] has one grid, what [BeatEngine.match] takes, and its lines; a single mark
- * without a clear beat has no line, and a BPM of 0. [unsure] is the middle of a gap whose count is not sure, and [next]
- * the place where a mark helps most: seconds of the edited sound, null: none. [apart] is the largest distance in
- * seconds
- * of a mark from its line; [slowest] and [fastest] are the beats a minute between marks next to each other.
+ * The beats of marked beats. [beats] has one grid, what [BeatEngine.match] takes, and its lines; a single mark without
+ * a clear beat has no line, and a BPM of 0. [unsure] is the middle of a gap whose count is not sure, and [next] the
+ * place where a mark helps most: seconds of the edited sound, null: none. [apart] is the largest distance in seconds of
+ * a mark from its line; [slowest] and [fastest] are the beats a minute between marks next to each other.
  */
 class MarkedLines(
     val beats: FoundBeats,
@@ -115,11 +113,9 @@ internal object BeatTime {
     }
 
     /**
-     * The frames of the recording that are heard at [lines], seconds of the edited sound, in order. A line where
-     * there is no sound
-     * of the recording is left out, and so is one in a part that an earlier [pieces] has already: a copy shows
-     * the lines
-     * of what it repeats.
+     * The frames of the recording that are heard at [lines], seconds of the edited sound, in order. A line where there
+     * is no sound of the recording is left out, and so is one in a part that an earlier [pieces] has already: a copy
+     * shows the lines of what it repeats.
      */
     fun recordingFrames(lines: DoubleArray, sampleRate: Int, pieces: List<Piece>): LongArray {
         val frames = LongArray(lines.size)

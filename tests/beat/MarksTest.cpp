@@ -28,6 +28,24 @@ namespace {
     return grid;
 }
 
+/// The beats of a player who speeds up all along, from 0.6 s apart to 0.48.
+[[nodiscard]] Grid driftingGrid() {
+    Grid grid;
+    double time = 0.0;
+    for (int i = 0; i < 60; ++i) {
+        grid.beats.push_back({time, static_cast<double>(i)});
+        time += 0.6 - 0.002 * i;
+    }
+    grid.first = 0.02;
+    grid.period = 0.54;
+    grid.strength = 1.0f;
+    return grid;
+}
+
+[[nodiscard]] bool hasLineAt(const std::vector<double>& lines, double time) {
+    return std::any_of(lines.begin(), lines.end(), [time](double line) { return std::fabs(line - time) < 1e-9; });
+}
+
 [[nodiscard]] std::vector<double> marksAt(double first, double period, const std::vector<int>& beats) {
     std::vector<double> marks;
     for (const int beat : beats) {
@@ -91,18 +109,34 @@ TEST(MarksTest, MarksEightBeatsApartSpaceAFoundBeatAndNearerOnesOnlyMoveIt) {
 }
 
 TEST(MarksTest, TheCountsFollowTheBeatsOfAPlayerWhoSpeedsUp) {
-    Grid found;
-    double time = 0.0;
-    for (int i = 0; i < 60; ++i) {
-        found.beats.push_back({time, static_cast<double>(i)});
-        time += 0.6 - 0.002 * i;
-    }
-    found.period = 0.54;
+    const Grid found = driftingGrid();
     const std::vector<double> marks{found.beats[1].time, found.beats[50].time};
 
     const MarkedBeats marked = beatsOfMarks(marks, &found, 0.6, 60.0);
 
     EXPECT_EQ(countsOf(marked.grid), (std::vector<double>{0, 49}));
+}
+
+TEST(MarksTest, ASingleMarkMovesTheBeatsOfAPlayerWhoDriftsOntoItself) {
+    const Grid found = driftingGrid();
+    for (const std::size_t beat : {20u, 30u}) {
+        for (const double off : {0.0, 0.05}) {
+            const std::vector<double> marks{found.beats[beat].time + off};
+
+            const MarkedBeats marked = beatsOfMarks(marks, &found, 0.6, 40.0);
+            const std::vector<double> lines = linesAcross(marked.grid, 40.0);
+
+            EXPECT_FALSE(marked.grid.steady);
+            EXPECT_TRUE(hasLineAt(lines, marks[0])) << beat << " " << off;
+            for (const Beat& each : found.beats) {
+                EXPECT_TRUE(hasLineAt(lines, each.time + off)) << beat << " " << off << " " << each.count;
+            }
+            // And evenly on to both ends.
+            EXPECT_LT(lines.front(), found.period);
+            EXPECT_GT(lines.back(), 40.0 - found.period);
+            EXPECT_NEAR(lines.back() - lines[lines.size() - 2], found.period, 1e-9);
+        }
+    }
 }
 
 TEST(MarksTest, ExactMarksGiveLinesWithinAMillisecondAndTheirBpm) {
@@ -175,6 +209,37 @@ TEST(MarksTest, AGapThatCannotBeCountedIsNamed) {
     ASSERT_TRUE(marked.unsure.has_value());
     EXPECT_NEAR(*marked.unsure, 0.5 * (marks[3] + marks[4]), 1e-9);
     EXPECT_EQ(marked.grid.beats.back().count, 73.0);
+}
+
+TEST(MarksTest, OfSeveralDoubtfulGapsTheEarliestIsNamed) {
+    // Counted first is the shorter one, after the marks that are close together.
+    const std::vector<double> marks = marksAt(1.0, 0.5, {0, 73, 74, 75, 76, 136});
+
+    const MarkedBeats marked = beatsOfMarks(marks, nullptr, 0.6, 80.0);
+
+    EXPECT_NEAR(*marked.unsure, 0.5 * (marks[0] + marks[1]), 1e-9);
+}
+
+TEST(MarksTest, AMarkThatComesAlmostWithTheOneBeforeIsLeftOut) {
+    const std::vector<double> marks{1.0, 1.5, 1.99999, 2.0, 2.14, 2.5};
+
+    const MarkedBeats marked = beatsOfMarks(marks, nullptr, 0.6, 120.0);
+
+    EXPECT_EQ(countsOf(marked.grid), (std::vector<double>{0, 1, 2, 3}));
+    EXPECT_NEAR(marked.grid.period, 0.5, 1e-4);
+    const std::vector<double> cut{1.99999, 2.0};
+    EXPECT_EQ(beatsOfMarks(cut, nullptr, 0.6, 120.0).grid.period, 0.0);
+}
+
+TEST(MarksTest, TwoMarksOnOneFoundBeatStillHaveANextPlace) {
+    const Grid found = foundGrid(0.0, 0.5, 100);
+    const std::vector<double> marks{2.0, 2.2};
+
+    const MarkedBeats marked = beatsOfMarks(marks, &found, 0.6, 30.0);
+
+    EXPECT_EQ(countsOf(marked.grid), (std::vector<double>{0, 0}));
+    ASSERT_TRUE(marked.next.has_value());
+    EXPECT_NEAR(*marked.next, 3.2, 1e-9);
 }
 
 TEST(MarksTest, BadMarksAndALikelyPeriodOfNothingAreRefused) {

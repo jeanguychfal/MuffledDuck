@@ -20,6 +20,8 @@ constexpr double kLocalSpan = 8.0;  ///< Beats.
 
 constexpr double kSpacingSpan = 8.0;  ///< Beats: from here on the marks space a found beat themselves.
 constexpr double kMostAhead = 16.0;   ///< Beats from the marks to the next one.
+constexpr double kLeastAhead = 1.0;   ///< Beats counted, for marks that are on one beat.
+constexpr double kTooClose = 0.15;    ///< Seconds: two marks nearer than this are one.
 
 /// The count at `time` along the found beat: on its line if steady, else between its beats.
 [[nodiscard]] double countAt(const Grid& found, double time) {
@@ -128,9 +130,10 @@ struct Counts {
         const double beats = std::max(1.0, std::round(x));
         const double tapping = 2.0 * kTapError * beats / (spacing.period * std::sqrt(spacing.squares));
         const bool sure = std::fabs(x - beats) + std::hypot(tapping, kWaver * beats) < kHalfBeat;
-        if (!sure && !result.unsure.has_value()) {
+        if (!sure) {
             const std::size_t start = backwards ? low - 1 : high;
-            result.unsure = 0.5 * (marks[start] + marks[start + 1]);
+            const double middle = 0.5 * (marks[start] + marks[start + 1]);
+            result.unsure = std::min(middle, result.unsure.value_or(middle));
         }
         if (backwards) {
             result.counts[low - 1] = result.counts[low] - beats;
@@ -163,8 +166,8 @@ struct Counts {
 [[nodiscard]] MarkedBeats oneMark(double mark, const Grid* found) {
     MarkedBeats result;
     Grid& grid = result.grid;
-    grid.steady = true;
     if (found == nullptr) {
+        grid.steady = true;
         grid.first = mark;
         grid.strength = 1.0f;
         grid.beats.push_back({mark, 0.0});
@@ -172,7 +175,6 @@ struct Counts {
     }
     const double moved = mark - nearestBeat(*found, mark);
     grid = *found;
-    grid.steady = true;
     grid.first += moved;
     const double base = grid.beats.empty() ? 0.0 : grid.beats.front().count;
     grid.first += base * grid.period;
@@ -200,6 +202,13 @@ MarkedBeats beatsOfMarks(std::span<const double> marks, const Grid* found, doubl
     if (found != nullptr && !(found->period > 0.0)) {
         found = nullptr;
     }
+    std::vector<double> kept{marks.front()};
+    for (const double mark : marks) {
+        if (mark - kept.back() >= kTooClose) {
+            kept.push_back(mark);
+        }
+    }
+    marks = kept;
     if (marks.size() == 1) {
         return oneMark(marks.front(), found);
     }
@@ -250,7 +259,7 @@ MarkedBeats beatsOfMarks(std::span<const double> marks, const Grid* found, doubl
             result.fastest = std::max(result.fastest, bpm);
         }
     }
-    result.next = nextPlace(marks, counts.back(), grid.period, soundSeconds);
+    result.next = nextPlace(marks, std::max(kLeastAhead, counts.back()), grid.period, soundSeconds);
     return result;
 }
 
@@ -261,6 +270,19 @@ std::vector<double> linesAcross(const Grid& grid, double soundSeconds) {
     }
     // linesPerMinute counts the lines halfway of a slow beat.
     const double step = 60.0 / linesPerMinute(grid);
+    if (!grid.steady && !grid.beats.empty()) {
+        const std::vector<double> between = linesOf(grid);
+        for (double line = between.front() - step; line >= 0.0; line -= step) {
+            lines.push_back(line);
+        }
+        std::reverse(lines.begin(), lines.end());
+        lines.insert(lines.end(), between.begin(), between.end());
+        for (double line = between.back() + step; line <= soundSeconds; line += step) {
+            lines.push_back(line);
+        }
+        std::erase_if(lines, [soundSeconds](double line) { return line < 0.0 || line > soundSeconds; });
+        return lines;
+    }
     const long long last = static_cast<long long>(std::floor((soundSeconds - grid.first) / step));
     for (long long count = static_cast<long long>(std::ceil(-grid.first / step)); count <= last; ++count) {
         lines.push_back(grid.first + step * static_cast<double>(count));

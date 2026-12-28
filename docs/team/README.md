@@ -7,7 +7,7 @@
 | **Technical Architect** | [Agent](../../.claude/agents/technical-architect.md), Opus | APIs, libraries, techniques | `docs/adr/` |
 | **Main Designer** | [Agent](../../.claude/agents/main-designer.md), same model as your session | Behavior and UX | `docs/design/` |
 | **Developer** | [Agent](../../.claude/agents/developer.md), Sonnet, one per task, own worktree | Nothing beyond the ADR and design | Code, tests, its dev log |
-| **Reviewer** | [Agent](../../.claude/agents/reviewer.md), Sonnet, read-only, launched by the developer | Approved or changes required | Nothing (the verdict goes in the dev log) |
+| **Reviewer** | [Agent](../../.claude/agents/reviewer.md), Sonnet, read-only, launched by the PM | Approved or changes required | Nothing (the verdict goes in the dev log) |
 
 ## From request to release
 
@@ -20,7 +20,7 @@ PM ───┤ design doc ◄──► ADR        designer and architect, 3 rou
       │
       │  for each part, one after the other:
 PM ───┤ small tasks, in parallel when they share no file
-      │     developer → tests → reviewer → dev log → PM merges into feature/<id>-<part>
+      │     developer → tests → dev log → reviewer → PM merges into feature/<id>-<part>
       │
    ★ PO tries the part on the phone, accepts it and merges its pull request into main → release
 ```

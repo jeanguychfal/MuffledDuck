@@ -1,6 +1,6 @@
 ---
 name: reviewer
-description: Read-only review of one finished MuffledDuck task. Compares the code with the ADR and the result with the design doc. Launched by the developer agent when its task is ready.
+description: Read-only review of one finished MuffledDuck task. Compares the code with the ADR and the result with the design doc. Launched by the Production Manager (/feature) when a developer reports.
 model: sonnet
 tools: Read, Glob, Grep, Bash
 color: orange

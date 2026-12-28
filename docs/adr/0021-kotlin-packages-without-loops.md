@@ -1,6 +1,6 @@
 # 0021: The Kotlin packages of `shared/` depend on each other in one direction
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-28
 - **Feature:** [009-cleanup](../PRODUCT.md#009-cleanup), line 4
 - **Design doc:** none, the user sees no change

@@ -9,9 +9,13 @@ import com.muffledduck.app.fakes.FakePitchEngine
 import com.muffledduck.app.fakes.FakeRecorderEngine
 import com.muffledduck.app.fakes.FakeTrackEngine
 import com.muffledduck.app.projects.Disk
+import com.muffledduck.app.projects.ProjectStore
+import com.muffledduck.app.projects.SafetyCopy
 import com.muffledduck.app.projects.SystemDisk
+import com.muffledduck.app.record.PlaybackController
 import com.muffledduck.app.record.RecordController
 import com.muffledduck.app.record.Recording
+import com.muffledduck.app.record.RecordingStore
 import com.muffledduck.app.wiring.AppControllers
 import java.io.File
 import kotlin.coroutines.ContinuationInterceptor
@@ -19,6 +23,7 @@ import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -55,9 +60,10 @@ interface TrackWindow {
     val projects: File
     val safety: File
 
-    /** The controllers of the last [startApp]. */
-    val controllers: AppControllers
-    val record: RecordController get() = controllers.record
+    /** The files of the list of recordings, as last read. */
+    val recordings: List<Recording>
+
+    /** The window of the last [startApp]. */
     val tracks: TracksController
     val state: TracksState get() = tracks.state.value
     val cursor: Long get() = tracks.cursor.value
@@ -94,7 +100,7 @@ interface TrackWindow {
         run()
     }
 
-    fun recording(name: String): Recording = record.recordings.value!!.single { it.name == name }
+    fun recording(name: String): Recording = recordings.single { it.name == name }
 
     /** Opens [recording] as the only track, and gives its id. */
     fun openSound(recording: Recording): Int {
@@ -125,11 +131,18 @@ interface TrackWindow {
     }
 }
 
+/** What a test of the window among the other controllers has too. */
+interface AppWindow : TrackWindow {
+    val controllers: AppControllers
+    val record: RecordController get() = controllers.record
+}
+
 /**
- * The real controller with fake engines, and test dispatchers for its threads. [ownAudioThread]: the audio-control
- * thread is a dispatcher of its own, on the clock of [scope]. [audioControllerOnIt]: the [AudioController] uses it too.
+ * The window alone, without a take, an import or the list of projects: the real controller with fake engines, and test
+ * dispatchers for its threads. [ownAudioThread]: the audio-control thread is a dispatcher of its own, on the clock of
+ * [scope]. [audioControllerOnIt]: the [AudioController] uses it too.
  */
-class TestWindow(
+open class TestWindow(
     ownAudioThread: Boolean = false,
     audioControllerOnIt: Boolean = false,
 ) : TrackWindow {
@@ -140,7 +153,7 @@ class TestWindow(
     } else {
         scope.coroutineContext[ContinuationInterceptor] as CoroutineDispatcher
     }
-    private val rig = TestRig(
+    protected val rig = TestRig(
         scope,
         if (audioControllerOnIt) dispatcher else Dispatchers.Unconfined,
     ) { name -> temporary.newFolder(name) }
@@ -160,9 +173,11 @@ class TestWindow(
     override val posted = mutableListOf<() -> Unit>()
     override var holdPosts = false
 
-    override lateinit var controllers: AppControllers
-        private set
-    override val tracks get() = controllers.tracks
+    /** The list at the start, and after each save. */
+    private var listed = emptyList<Recording>()
+    override val recordings: List<Recording> get() = listed
+    override lateinit var tracks: TracksController
+        protected set
 
     override fun writeRecordings(vararg names: String) {
         names.forEachIndexed { age, name ->
@@ -181,17 +196,69 @@ class TestWindow(
         disk: Disk,
         afterPost: () -> Unit,
     ) {
+        val log: (String) -> Unit = { lines.add(it) }
+        val store = RecordingStore(folder, recorder::wavDurationMs, log)
+        val post = posting(afterPost)
+        val files = if (withProjects) {
+            ProjectFiles(
+                projects,
+                ProjectStore(projects, folder, true, recorder::wavDurationMs, disk, System::currentTimeMillis, log),
+                SafetyCopy(safety, disk, scope, DirectExecutor(), log),
+                log,
+            )
+        } else {
+            null
+        }
+        tracks = TracksController(
+            engine, store, preview, PlaybackController(player, audio, scope, engineDispatcher, post), scope,
+            engineDispatcher, post, pitchEngine, importDispatcher, log,
+            names = { listed.map { it.name } }, cancelImport = {}, onSaved = { listed = it },
+            projects = files, beatEngine = beatEngine ?: NoBeatEngine,
+        )
+        player.durationMs = 60_000
+        audio.setForeground(true)
+        scope.launch(engineDispatcher) {
+            val start = files?.readAtStart()
+            val list = store.list()
+            post {
+                listed = list
+                start?.let { files.started(it) }
+            }
+        }
+    }
+
+    protected fun posting(afterPost: () -> Unit): (() -> Unit) -> Unit = { work ->
+        if (holdPosts) {
+            posted.add(work)
+        } else {
+            work()
+            afterPost()
+        }
+    }
+}
+
+/** The whole app around the window: all its controllers, wired as the apps have them. */
+class TestAppWindow(
+    ownAudioThread: Boolean = false,
+    audioControllerOnIt: Boolean = false,
+) : TestWindow(ownAudioThread, audioControllerOnIt), AppWindow {
+    override lateinit var controllers: AppControllers
+        private set
+    override val recordings get() = record.recordings.value.orEmpty()
+
+    override fun startApp(
+        engineDispatcher: CoroutineDispatcher,
+        importDispatcher: CoroutineDispatcher,
+        withProjects: Boolean,
+        pitchEngine: PitchEngine,
+        beatEngine: BeatEngine?,
+        disk: Disk,
+        afterPost: () -> Unit,
+    ) {
         controllers = rig.create(
             engineDispatcher = engineDispatcher,
             importDispatcher = importDispatcher,
-            postToMain = { work ->
-                if (holdPosts) {
-                    posted.add(work)
-                } else {
-                    work()
-                    afterPost()
-                }
-            },
+            postToMain = posting(afterPost),
             log = { lines.add(it) },
             withProjects = withProjects,
             pitchEngine = pitchEngine,
@@ -199,6 +266,7 @@ class TestWindow(
             safetyThread = DirectExecutor(),
             disk = disk,
         )
+        tracks = controllers.tracks
         player.durationMs = 60_000
         audio.setForeground(true)
         controllers.start()

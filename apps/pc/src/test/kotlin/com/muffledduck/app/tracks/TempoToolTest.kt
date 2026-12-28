@@ -22,18 +22,17 @@ private const val SAX = "sax solo"
 private const val RATE = 48_000L
 private const val SECOND = TICKS_PER_SECOND.toLong()
 
-/** The Tempo tool in the window, with fakes (ADR 0018 and 0016, "Tools in the app"). Every recording is 10 s. */
+/** What the tests of this file start from, with the window alone or among the other controllers. */
 @OptIn(ExperimentalCoroutinesApi::class)
-class TempoToolTest private constructor(private val window: TestWindow) : TrackWindow by window {
-    constructor() : this(TestWindow())
+abstract class TempoToolScene(window: TestWindow) : TrackWindow by window {
 
     @get:Rule
     override val temporary = window.temporary
 
-    private val gate = Gate(dispatcher)
+    protected val gate = Gate(dispatcher)
 
-    private lateinit var guitar: Recording
-    private lateinit var sax: Recording
+    protected lateinit var guitar: Recording
+    protected lateinit var sax: Recording
 
     @Before
     fun setUp() {
@@ -44,49 +43,44 @@ class TempoToolTest private constructor(private val window: TestWindow) : TrackW
         sax = recording(SAX)
     }
 
-    private fun open(recording: Recording = guitar): Int = openSound(recording)
+    protected fun open(recording: Recording = guitar): Int = openSound(recording)
 
-    private fun add(recording: Recording): Int = addTracks(recording).single()
+    protected fun add(recording: Recording): Int = addTracks(recording).single()
 
-    private fun openTempo() {
+    protected fun openTempo() {
         tracks.openTempo()
         run()
     }
 
-    private fun openTool(): Int {
+    protected fun openTool(): Int {
         val id = open()
         openTempo()
         return id
     }
 
-    private fun tempo(value: Int, goesOn: Boolean = false) {
+    protected fun tempo(value: Int, goesOn: Boolean = false) {
         tracks.setTempo(value, goesOn)
         run()
     }
 
-    private fun by(value: Int, goesOn: Boolean = false) {
+    protected fun by(value: Int, goesOn: Boolean = false) {
         tracks.changeTempo(value, goesOn)
         run()
     }
 
-    private fun take() {
-        record.record()
-        pass(500)
-        recorder.hear(1000)
-        record.pollOnce(0)
-        run()
-        assertTrue(state.blocked)
-    }
-
     /** The length of 10 s at [tempo], in ticks. */
-    private fun length(tempo: Int): Long = TimeLine.heard(10 * SECOND, tempo)
+    protected fun length(tempo: Int): Long = TimeLine.heard(10 * SECOND, tempo)
 
-    private fun assertInside() {
+    protected fun assertInside() {
         assertTrue("view ${state.view}", state.view.first >= 0 && state.view.end <= state.whole)
         assertTrue("view ${state.view}", state.view.end > state.view.first)
         assertTrue("cursor $cursor", cursor in 0..state.whole)
     }
+}
 
+/** The Tempo tool in the window, with fakes (ADR 0018 and 0016, "Tools in the app"). Every recording is 10 s. */
+@OptIn(ExperimentalCoroutinesApi::class)
+class TempoToolTest : TempoToolScene(TestWindow()) {
     // Opening and closing
 
     @Test
@@ -110,18 +104,6 @@ class TempoToolTest private constructor(private val window: TestWindow) : TrackW
         tracks.closeTool()
         assertNull(state.tool)
         assertTrue(state.canTempo)
-    }
-
-    @Test
-    fun withNoTrackOrDuringATakeItDoesNotOpen() {
-        assertFalse(state.canTempo)
-        openTempo()
-        assertNull(state.tool)
-        open()
-        take()
-        assertFalse(state.canTempo)
-        openTempo()
-        assertNull(state.tool)
     }
 
     @Test
@@ -571,20 +553,6 @@ class TempoToolTest private constructor(private val window: TestWindow) : TrackW
         assertEquals(Tool.Tempo, state.tool)
     }
 
-    @Test
-    fun aTakeKeepsItAndRefusesEveryChange() {
-        openTool()
-        tempo(9_000)
-        take()
-        assertEquals(Tool.Tempo, state.tool)
-        tracks.setTempo(8_000)
-        tracks.changeTempo(10, goesOn = false)
-        tracks.undo()
-        assertEquals(9_000, current.tempo)
-        tracks.closeTool()
-        assertNull("Done works during a take", state.tool)
-    }
-
     // While playing
 
     @Test
@@ -752,5 +720,48 @@ class TempoToolTest private constructor(private val window: TestWindow) : TrackW
         pass(2_000)
         assertTrue(state.tracks.isEmpty())
         assertNull(state.preparing)
+    }
+}
+
+/** What a take, an import or the list do to it: with all the controllers. */
+@OptIn(ExperimentalCoroutinesApi::class)
+class TempoToolAndTakesTest private constructor(private val app: TestAppWindow) : TempoToolScene(app) {
+    constructor() : this(TestAppWindow())
+
+    private val record get() = app.record
+
+    private fun take() {
+        record.record()
+        pass(500)
+        recorder.hear(1000)
+        record.pollOnce(0)
+        run()
+        assertTrue(state.blocked)
+    }
+
+    @Test
+    fun withNoTrackOrDuringATakeItDoesNotOpen() {
+        assertFalse(state.canTempo)
+        openTempo()
+        assertNull(state.tool)
+        open()
+        take()
+        assertFalse(state.canTempo)
+        openTempo()
+        assertNull(state.tool)
+    }
+
+    @Test
+    fun aTakeKeepsItAndRefusesEveryChange() {
+        openTool()
+        tempo(9_000)
+        take()
+        assertEquals(Tool.Tempo, state.tool)
+        tracks.setTempo(8_000)
+        tracks.changeTempo(10, goesOn = false)
+        tracks.undo()
+        assertEquals(9_000, current.tempo)
+        tracks.closeTool()
+        assertNull("Done works during a take", state.tool)
     }
 }

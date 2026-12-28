@@ -49,8 +49,8 @@ private const val FRAMES_OF_2_S = 2 * RATE
  * fake engines. The audio-control thread is a test dispatcher; the safety copy's thread runs at once.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
-class ProjectWindowTest private constructor(private val window: TestWindow) : TrackWindow by window {
-    constructor() : this(TestWindow())
+class ProjectWindowTest private constructor(private val window: TestAppWindow) : AppWindow by window {
+    constructor() : this(TestAppWindow())
 
     @get:Rule
     override val temporary = window.temporary

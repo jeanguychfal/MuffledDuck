@@ -33,33 +33,29 @@ private const val BLOCK = 480L
 private val THREE = listOf(Sound(100, 200, -10.0), Sound(300, 400, -16.0), Sound(500, 600, -22.0))
 
 /** A sound of the blocks from [first] up to [end], at [db]. */
-private data class Sound(val first: Int, val end: Int, val db: Double)
+data class Sound(val first: Int, val end: Int, val db: Double)
 
-/**
- * The Volume tool in the window, with fakes (ADR 0017, "The tool", and 0016, "Tools in the app"). Every recording is
- * 10 s at 48 kHz unless a test says otherwise, with the sounds of [sounds].
- */
+/** What the tests of this file start from, with the window alone or among the other controllers. */
 @OptIn(ExperimentalCoroutinesApi::class)
-class VolumeToolTest private constructor(private val window: TestWindow) : TrackWindow by window {
-    constructor() : this(TestWindow())
+abstract class VolumeToolScene(window: TestWindow) : TrackWindow by window {
 
     @get:Rule
     override val temporary = window.temporary
 
-    private val logged get() = lines
+    protected val logged get() = lines
 
     /** What the fake energies of every file are made of. */
-    private var sounds = THREE
+    protected var sounds = THREE
 
-    private lateinit var guitar: Recording
-    private lateinit var sax: Recording
+    protected lateinit var guitar: Recording
+    protected lateinit var sax: Recording
 
-    private val volume: VolumeState get() = checkNotNull(state.volume) { "the tool is not open" }
+    protected val volume: VolumeState get() = checkNotNull(state.volume) { "the tool is not open" }
 
-    private fun power(db: Double) = 10.0.pow((db + 0.691) / 10).toFloat()
+    protected fun power(db: Double) = 10.0.pow((db + 0.691) / 10).toFloat()
 
     /** The energies of the sound with its edits: those of [sounds], and the volumes of the edits on them. */
-    private fun energies(read: FakeTrackEngine.Read, length: Long): FloatArray {
+    protected fun energies(read: FakeTrackEngine.Read, length: Long): FloatArray {
         val powers = FloatArray(((length + BLOCK - 1) / BLOCK).toInt())
         for (sound in sounds) {
             for (block in sound.first until minOf(sound.end, powers.size)) {
@@ -79,59 +75,56 @@ class VolumeToolTest private constructor(private val window: TestWindow) : Track
         sax = recording(SAX)
     }
 
-    private fun launch() {
+    protected fun launch() {
         startApp(withProjects = true)
         run()
     }
 
-    private fun open(recording: Recording = guitar): Int = openSound(recording)
+    protected fun open(recording: Recording = guitar): Int = openSound(recording)
 
-    private fun add(recording: Recording): Int = addTracks(recording).single()
+    protected fun add(recording: Recording): Int = addTracks(recording).single()
 
-    private fun openVolume() {
+    protected fun openVolume() {
         tracks.openVolume()
         run()
     }
 
     /** The tool open on the guitar, with its sounds found. */
-    private fun openTool(): Int {
+    protected fun openTool(): Int {
         val id = open()
         openVolume()
         return id
     }
 
-    private fun blocks(first: Int, end: Int) = FrameRange(first * BLOCK, end * BLOCK)
+    protected fun blocks(first: Int, end: Int) = FrameRange(first * BLOCK, end * BLOCK)
 
     /** Where the sound of [sound] is found: 3 blocks more at each end. */
-    private fun found(sound: Sound) = blocks(sound.first - 3, sound.end + 3)
+    protected fun found(sound: Sound) = blocks(sound.first - 3, sound.end + 3)
 
-    private fun select(range: FrameRange) = tracks.select(range)
+    protected fun select(range: FrameRange) = tracks.select(range)
 
-    private fun save(name: String) {
+    protected fun save(name: String) {
         tracks.save()
         run()
         tracks.saveNamed(name)
         run()
     }
 
-    private fun gain(range: FrameRange, centibels: Int) =
+    protected fun gain(range: FrameRange, centibels: Int) =
         Edit(EditKind.Volume, range, gains = listOf(Gain(range, centibels)))
 
-    private fun assertClosed() {
+    protected fun assertClosed() {
         assertNull(state.tool)
         assertNull(state.volume)
     }
+}
 
-    private fun take() {
-        record.record()
-        scope.advanceTimeBy(500)
-        run()
-        recorder.hear(1000)
-        record.pollOnce(0)
-        run()
-        assertTrue(state.blocked)
-    }
-
+/**
+ * The Volume tool in the window, with fakes (ADR 0017, "The tool", and 0016, "Tools in the app"). Every recording is
+ * 10 s at 48 kHz unless a test says otherwise, with the sounds of [sounds].
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+class VolumeToolTest : VolumeToolScene(TestWindow()) {
     // Opening
 
     @Test
@@ -918,22 +911,6 @@ class VolumeToolTest private constructor(private val window: TestWindow) : Track
         assertNull(state.repeat)
     }
 
-    @Test
-    fun itOffersOnlyWhatCanBeDone() {
-        openTool()
-        assertFalse(state.canVolume)
-        assertFalse(state.canChangeVolume)
-        assertFalse(state.canEvenOut)
-        assertTrue(state.canEvenOutAll)
-        select(blocks(10, 60))
-        assertTrue(state.canChangeVolume)
-        assertTrue(state.canEvenOut)
-        take()
-        assertFalse(state.canChangeVolume)
-        assertFalse(state.canEvenOut)
-        assertFalse(state.canEvenOutAll)
-    }
-
     // Another track
 
     @Test
@@ -1266,7 +1243,97 @@ class VolumeToolTest private constructor(private val window: TestWindow) : Track
         assertEquals(TracksState(hasProjects = true), state)
     }
 
-    // A take
+    // The safety copy
+
+    @Test
+    fun theSafetyCopyHasTheVolumesAndGivesThemBack() {
+        openTool()
+        select(volume.sounds[0])
+        tracks.changeVolume(2)
+        val edits = current.edits
+        scope.advanceTimeBy(5_000)
+        run()
+        assertTrue(safety.readText().contains("edit=volume "))
+        launch()
+        tracks.continueWork()
+        run()
+        assertEquals(edits, current.edits)
+    }
+
+    // With projects
+
+    @Test
+    fun aSaveLeavesItOpenAndUndoStillReadsNoFile() {
+        openTool()
+        val shared = volume.shared!!
+        select(volume.sounds[0])
+        tracks.changeVolume(2)
+        save("Jam")
+        assertEquals("Jam", state.project)
+        assertEquals(Tool.Volume, state.tool)
+        tracks.changeVolume(1)
+        undo()
+        undo()
+        assertTrue(current.edits.isEmpty())
+        assertEquals(shared, volume.shared!!, 0f)
+        assertEquals(1, engine.loudnessReads.size)
+    }
+
+    @Test
+    fun saveThisSoundIsAsAnOpening() {
+        open()
+        save("Jam")
+        openVolume()
+        select(volume.sounds[0])
+        tracks.changeVolume(-6)
+        tracks.saveSound(replace = true, copyName = "")
+        assertEquals("open until it is done", Tool.Volume, state.tool)
+        run()
+        assertEquals(Tool.Volume, state.tool)
+        assertEquals("Jam", state.savedAs)
+        assertTrue(current.edits.isEmpty())
+        assertEquals(2, engine.loudnessReads.size)
+        assertEquals(current.recording.file, engine.loudnessReads.last().file)
+        assertEquals(0, volume.changedBy)
+        assertFalse(volume.finding)
+        undo()
+        assertEquals(1, current.edits.size)
+        assertEquals("the sound of before is read again", 3, engine.loudnessReads.size)
+    }
+}
+
+/** What a take, an import or the list do to it: with all the controllers. */
+@OptIn(ExperimentalCoroutinesApi::class)
+class VolumeToolAndTakesTest private constructor(private val app: TestAppWindow) : VolumeToolScene(app) {
+    constructor() : this(TestAppWindow())
+
+    private val record get() = app.record
+
+    private fun take() {
+        record.record()
+        scope.advanceTimeBy(500)
+        run()
+        recorder.hear(1000)
+        record.pollOnce(0)
+        run()
+        assertTrue(state.blocked)
+    }
+
+    @Test
+    fun itOffersOnlyWhatCanBeDone() {
+        openTool()
+        assertFalse(state.canVolume)
+        assertFalse(state.canChangeVolume)
+        assertFalse(state.canEvenOut)
+        assertTrue(state.canEvenOutAll)
+        select(blocks(10, 60))
+        assertTrue(state.canChangeVolume)
+        assertTrue(state.canEvenOut)
+        take()
+        assertFalse(state.canChangeVolume)
+        assertFalse(state.canEvenOut)
+        assertFalse(state.canEvenOutAll)
+    }
 
     @Test
     fun aTakeKeepsItDisabled() {
@@ -1346,63 +1413,5 @@ class VolumeToolTest private constructor(private val window: TestWindow) : Track
         tracks.openVolume()
         take()
         assertEquals(VolumeState(false, emptyList(), emptyList(), null, 0, 0, givenUp = true), volume)
-    }
-
-    // The safety copy
-
-    @Test
-    fun theSafetyCopyHasTheVolumesAndGivesThemBack() {
-        openTool()
-        select(volume.sounds[0])
-        tracks.changeVolume(2)
-        val edits = current.edits
-        scope.advanceTimeBy(5_000)
-        run()
-        assertTrue(safety.readText().contains("edit=volume "))
-        launch()
-        tracks.continueWork()
-        run()
-        assertEquals(edits, current.edits)
-    }
-
-    // With projects
-
-    @Test
-    fun aSaveLeavesItOpenAndUndoStillReadsNoFile() {
-        openTool()
-        val shared = volume.shared!!
-        select(volume.sounds[0])
-        tracks.changeVolume(2)
-        save("Jam")
-        assertEquals("Jam", state.project)
-        assertEquals(Tool.Volume, state.tool)
-        tracks.changeVolume(1)
-        undo()
-        undo()
-        assertTrue(current.edits.isEmpty())
-        assertEquals(shared, volume.shared!!, 0f)
-        assertEquals(1, engine.loudnessReads.size)
-    }
-
-    @Test
-    fun saveThisSoundIsAsAnOpening() {
-        open()
-        save("Jam")
-        openVolume()
-        select(volume.sounds[0])
-        tracks.changeVolume(-6)
-        tracks.saveSound(replace = true, copyName = "")
-        assertEquals("open until it is done", Tool.Volume, state.tool)
-        run()
-        assertEquals(Tool.Volume, state.tool)
-        assertEquals("Jam", state.savedAs)
-        assertTrue(current.edits.isEmpty())
-        assertEquals(2, engine.loudnessReads.size)
-        assertEquals(current.recording.file, engine.loudnessReads.last().file)
-        assertEquals(0, volume.changedBy)
-        assertFalse(volume.finding)
-        undo()
-        assertEquals(1, current.edits.size)
-        assertEquals("the sound of before is read again", 3, engine.loudnessReads.size)
     }
 }

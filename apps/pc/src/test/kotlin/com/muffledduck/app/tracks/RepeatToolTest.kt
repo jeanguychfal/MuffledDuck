@@ -26,22 +26,18 @@ private const val DRUMS = "drums"
 private const val RATE = 48_000L
 private const val SECOND = TICKS_PER_SECOND.toLong()
 
-/**
- * The Repeat tool in the window, with fakes (ADR 0016, "Tools in the app"). Every recording is 10 s at 48 kHz unless a
- * test says otherwise.
- */
+/** What the tests of this file start from, with the window alone or among the other controllers. */
 @OptIn(ExperimentalCoroutinesApi::class)
-class RepeatToolTest private constructor(private val window: TestWindow) : TrackWindow by window {
-    constructor() : this(TestWindow())
+abstract class RepeatToolScene(window: TestWindow) : TrackWindow by window {
 
     @get:Rule
     override val temporary = window.temporary
 
-    private lateinit var guitar: Recording
-    private lateinit var sax: Recording
-    private lateinit var drums: Recording
+    protected lateinit var guitar: Recording
+    protected lateinit var sax: Recording
+    protected lateinit var drums: Recording
 
-    private val repeat: RepeatState get() = checkNotNull(state.repeat) { "the tool is not open" }
+    protected val repeat: RepeatState get() = checkNotNull(state.repeat) { "the tool is not open" }
 
     @Before
     fun setUp() {
@@ -52,55 +48,62 @@ class RepeatToolTest private constructor(private val window: TestWindow) : Track
         drums = recording(DRUMS)
     }
 
-    private fun launch() {
+    protected fun launch() {
         startApp(withProjects = true)
         run()
     }
 
-    private fun open(recording: Recording = guitar): Int = openSound(recording)
+    protected fun open(recording: Recording = guitar): Int = openSound(recording)
 
-    private fun add(recording: Recording): Int = addTracks(recording).single()
+    protected fun add(recording: Recording): Int = addTracks(recording).single()
 
-    private fun seconds(from: Long, to: Long) = FrameRange(from * RATE, to * RATE)
+    protected fun seconds(from: Long, to: Long) = FrameRange(from * RATE, to * RATE)
 
-    private fun view(from: Long, to: Long) = FrameRange(from * SECOND, to * SECOND)
+    protected fun view(from: Long, to: Long) = FrameRange(from * SECOND, to * SECOND)
 
-    private fun select(from: Long, to: Long) = tracks.select(seconds(from, to))
+    protected fun select(from: Long, to: Long) = tracks.select(seconds(from, to))
 
-    private fun apply(kind: EditKind, from: Long, to: Long) {
+    protected fun apply(kind: EditKind, from: Long, to: Long) {
         select(from, to)
         tracks.apply(kind)
         run()
     }
 
-    private fun openRepeat() {
+    protected fun openRepeat() {
         tracks.openRepeat()
         run()
     }
 
     /** The tool open on the second from 1 to 2 of a 10 s track. */
-    private fun openOnASecond(): Int {
+    protected fun openOnASecond(): Int {
         val id = open()
         select(1, 2)
         openRepeat()
         return id
     }
 
-    private fun save(name: String) {
+    protected fun save(name: String) {
         tracks.save()
         run()
         tracks.saveNamed(name)
         run()
     }
 
-    private fun repeatEdit(from: Long, to: Long, copies: Int, every: Long = (to - from) * RATE) =
+    protected fun repeatEdit(from: Long, to: Long, copies: Int, every: Long = (to - from) * RATE) =
         Edit(EditKind.Repeat, seconds(from, to), copies, every)
 
-    private fun assertClosed() {
+    protected fun assertClosed() {
         assertNull(state.tool)
         assertNull(state.repeat)
     }
+}
 
+/**
+ * The Repeat tool in the window, with fakes (ADR 0016, "Tools in the app"). Every recording is 10 s at 48 kHz unless a
+ * test says otherwise.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+class RepeatToolTest : RepeatToolScene(TestWindow()) {
     // Opening, copies and the time between them
 
     @Test
@@ -666,27 +669,6 @@ class RepeatToolTest private constructor(private val window: TestWindow) : Track
     }
 
     @Test
-    fun aTakeKeepsItDisabled() {
-        openOnASecond()
-        record.record()
-        scope.advanceTimeBy(500)
-        run()
-        recorder.hear(1000)
-        record.pollOnce(0)
-        run()
-        assertTrue(state.blocked)
-        tracks.setCopies(5)
-        tracks.setEvery(3 * SECOND)
-        assertEquals(1, repeat.copies)
-        assertEquals(RATE, repeat.every)
-        record.stop()
-        run()
-        assertFalse(state.blocked)
-        tracks.setCopies(5)
-        assertEquals(5, repeat.copies)
-    }
-
-    @Test
     fun aSaveLeavesItOpenAndItGoesOnWithTheCopiesOfTheSounds() {
         openOnASecond()
         save("Jam")
@@ -712,22 +694,6 @@ class RepeatToolTest private constructor(private val window: TestWindow) : Track
         assertEquals(copy, current.recording.file)
         assertFalse(state.undoable)
         assertTrue(state.unsaved)
-    }
-
-    @Test
-    fun closeToolClosesItDuringATake() {
-        openOnASecond()
-        record.record()
-        scope.advanceTimeBy(500)
-        run()
-        recorder.hear(1000)
-        record.pollOnce(0)
-        run()
-        assertTrue(state.blocked)
-        tracks.closeTool()
-        assertClosed()
-        assertNull(state.selection)
-        assertEquals(1, current.edits.size)
     }
 
     @Test
@@ -780,5 +746,50 @@ class RepeatToolTest private constructor(private val window: TestWindow) : Track
         openRepeat()
         assertClosed()
         assertEquals(emptyList<Edit>(), current.edits)
+    }
+}
+
+/** What a take, an import or the list do to it: with all the controllers. */
+@OptIn(ExperimentalCoroutinesApi::class)
+class RepeatToolAndTakesTest private constructor(private val app: TestAppWindow) : RepeatToolScene(app) {
+    constructor() : this(TestAppWindow())
+
+    private val record get() = app.record
+
+    @Test
+    fun aTakeKeepsItDisabled() {
+        openOnASecond()
+        record.record()
+        scope.advanceTimeBy(500)
+        run()
+        recorder.hear(1000)
+        record.pollOnce(0)
+        run()
+        assertTrue(state.blocked)
+        tracks.setCopies(5)
+        tracks.setEvery(3 * SECOND)
+        assertEquals(1, repeat.copies)
+        assertEquals(RATE, repeat.every)
+        record.stop()
+        run()
+        assertFalse(state.blocked)
+        tracks.setCopies(5)
+        assertEquals(5, repeat.copies)
+    }
+
+    @Test
+    fun closeToolClosesItDuringATake() {
+        openOnASecond()
+        record.record()
+        scope.advanceTimeBy(500)
+        run()
+        recorder.hear(1000)
+        record.pollOnce(0)
+        run()
+        assertTrue(state.blocked)
+        tracks.closeTool()
+        assertClosed()
+        assertNull(state.selection)
+        assertEquals(1, current.edits.size)
     }
 }

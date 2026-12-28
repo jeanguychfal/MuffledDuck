@@ -22,8 +22,8 @@ private const val SECOND = TICKS_PER_SECOND.toLong()
 
 /** The window beside the takes and the list, with fakes. */
 @OptIn(ExperimentalCoroutinesApi::class)
-class TracksAndTakesTest private constructor(private val window: TestWindow) : TrackWindow by window {
-    constructor() : this(TestWindow(ownAudioThread = true, audioControllerOnIt = true))
+class TracksAndTakesTest private constructor(private val window: TestAppWindow) : AppWindow by window {
+    constructor() : this(TestAppWindow(ownAudioThread = true, audioControllerOnIt = true))
 
     @get:Rule
     override val temporary = window.temporary

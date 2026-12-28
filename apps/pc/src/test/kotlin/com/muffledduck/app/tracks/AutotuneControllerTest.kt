@@ -28,23 +28,19 @@ private const val SAX = "sax solo"
 private const val RATE = 48_000L
 private const val SECOND = TICKS_PER_SECOND.toLong()
 
-/**
- * The autotune in the window, with fakes (ADR 0014, "What happens"). The audio-control thread and that of the search
- * are test dispatchers: what is asked of them happens at [run].
- */
+/** What the tests of this file start from, with the window alone or among the other controllers. */
 @OptIn(ExperimentalCoroutinesApi::class)
-class AutotuneControllerTest private constructor(private val window: TestWindow) : TrackWindow by window {
-    constructor() : this(TestWindow(ownAudioThread = true))
+abstract class AutotuneControllerScene(window: TestWindow) : TrackWindow by window {
 
     @get:Rule
     override val temporary = window.temporary
 
-    private val work = StandardTestDispatcher(scope.testScheduler)
+    protected val work = StandardTestDispatcher(scope.testScheduler)
 
-    private lateinit var guitar: Recording
-    private lateinit var sax: Recording
+    protected lateinit var guitar: Recording
+    protected lateinit var sax: Recording
 
-    private val autotune: Autotune? get() = current.autotune
+    protected val autotune: Autotune? get() = current.autotune
 
     @Before
     fun setUp() {
@@ -56,31 +52,31 @@ class AutotuneControllerTest private constructor(private val window: TestWindow)
         lines.clear()
     }
 
-    private fun open(recording: Recording = guitar): Int = openSound(recording)
+    protected fun open(recording: Recording = guitar): Int = openSound(recording)
 
-    private fun add(recording: Recording): Int = addTracks(recording).single()
+    protected fun add(recording: Recording): Int = addTracks(recording).single()
 
-    private fun openAutotune(a4Hz: Float = 440f) {
+    protected fun openAutotune(a4Hz: Float = 440f) {
         tracks.openAutotune(a4Hz)
         run()
     }
 
-    private fun open() {
+    protected fun open() {
         open(guitar)
         openAutotune()
     }
 
-    private fun export() {
+    protected fun export() {
         tracks.export(tracks.proposedName(false), false)
         run()
     }
 
-    private fun noClearNote(recording: Recording = guitar) {
+    protected fun noClearNote(recording: Recording = guitar) {
         pitch.maps[recording.file] = pitchMap(midis = emptyList())
     }
 
     /** The number of steps of Undo, all taken back. */
-    private fun steps(): Int {
+    protected fun steps(): Int {
         var count = 0
         while (state.canUndo) {
             undo()
@@ -88,7 +84,14 @@ class AutotuneControllerTest private constructor(private val window: TestWindow)
         }
         return count
     }
+}
 
+/**
+ * The autotune in the window, with fakes (ADR 0014, "What happens"). The audio-control thread and that of the search
+ * are test dispatchers: what is asked of them happens at [run].
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+class AutotuneControllerTest : AutotuneControllerScene(TestWindow(ownAudioThread = true)) {
     // Turning on for the first time
 
     @Test
@@ -291,32 +294,6 @@ class AutotuneControllerTest private constructor(private val window: TestWindow)
     // During a search
 
     @Test
-    fun duringASearchNothingElseWorks() {
-        open(guitar)
-        add(sax)
-        tracks.openAutotune(440f)
-        val before = state
-        tracks.openAutotune(440f)
-        tracks.setAutotune(true, 440f)
-        tracks.setKey(MusicalKey(2, minor = true), 440f)
-        tracks.setStrength(100)
-        tracks.choose(state.tracks.first().id)
-        tracks.remove(state.currentId!!)
-        tracks.open(recording(GUITAR))
-        tracks.openPicker()
-        tracks.undo()
-        tracks.play()
-        tracks.export("Mix", false)
-        tracks.leave()
-        assertEquals(before, state)
-        assertFalse(controllers.canEdit())
-        run()
-        assertTrue(controllers.canEdit())
-        assertEquals(1, pitch.opens.size)
-        assertNotNull(autotune)
-    }
-
-    @Test
     fun aLoneTrackCannotBeLeftDuringASearch() {
         open(guitar)
         tracks.openAutotune(440f)
@@ -389,33 +366,6 @@ class AutotuneControllerTest private constructor(private val window: TestWindow)
         assertNull(autotune)
         assertTrue(state.pitchMaps.isEmpty())
         assertEquals(0, state.finding)
-    }
-
-    @Test
-    fun aTakeGivesTheSearchUpAndKeepsThePanel() {
-        open(guitar)
-        val before = current
-        tracks.openAutotune(440f)
-        record.record()
-        assertNull(state.finding)
-        assertEquals(Tool.Autotune, state.tool)
-        run()
-        assertEquals(before, current)
-        assertFalse(state.undoable)
-        assertEquals(0, pitch.stepsTaken)
-        assertTrue(lines.contains("tracks: the search for notes is given up"))
-    }
-
-    @Test
-    fun anotherTabAndLeavingTheAppLeaveTheSearchGoing() {
-        open(guitar)
-        record.setTabVisible(true)
-        tracks.openAutotune(440f)
-        record.setTabVisible(false)
-        controllers.setForeground(false)
-        assertEquals(0, state.finding)
-        run()
-        assertNotNull(autotune)
     }
 
     // The switch, the key, the strength
@@ -920,5 +870,68 @@ class AutotuneControllerTest private constructor(private val window: TestWindow)
         assertSame(map, state.pitchMaps[sax.file])
         play()
         assertNotNull(engine.writes.last().program.parts.last().tuning)
+    }
+}
+
+/** What a take, an import or the list do to it: with all the controllers. */
+@OptIn(ExperimentalCoroutinesApi::class)
+class AutotuneControllerAndTakesTest private constructor(private val app: TestAppWindow) :
+    AutotuneControllerScene(app) {
+    constructor() : this(TestAppWindow(ownAudioThread = true))
+
+    private val record get() = app.record
+    private val controllers get() = app.controllers
+
+    @Test
+    fun duringASearchNothingElseWorks() {
+        open(guitar)
+        add(sax)
+        tracks.openAutotune(440f)
+        val before = state
+        tracks.openAutotune(440f)
+        tracks.setAutotune(true, 440f)
+        tracks.setKey(MusicalKey(2, minor = true), 440f)
+        tracks.setStrength(100)
+        tracks.choose(state.tracks.first().id)
+        tracks.remove(state.currentId!!)
+        tracks.open(recording(GUITAR))
+        tracks.openPicker()
+        tracks.undo()
+        tracks.play()
+        tracks.export("Mix", false)
+        tracks.leave()
+        assertEquals(before, state)
+        assertFalse(controllers.canEdit())
+        run()
+        assertTrue(controllers.canEdit())
+        assertEquals(1, pitch.opens.size)
+        assertNotNull(autotune)
+    }
+
+    @Test
+    fun aTakeGivesTheSearchUpAndKeepsThePanel() {
+        open(guitar)
+        val before = current
+        tracks.openAutotune(440f)
+        record.record()
+        assertNull(state.finding)
+        assertEquals(Tool.Autotune, state.tool)
+        run()
+        assertEquals(before, current)
+        assertFalse(state.undoable)
+        assertEquals(0, pitch.stepsTaken)
+        assertTrue(lines.contains("tracks: the search for notes is given up"))
+    }
+
+    @Test
+    fun anotherTabAndLeavingTheAppLeaveTheSearchGoing() {
+        open(guitar)
+        record.setTabVisible(true)
+        tracks.openAutotune(440f)
+        record.setTabVisible(false)
+        controllers.setForeground(false)
+        assertEquals(0, state.finding)
+        run()
+        assertNotNull(autotune)
     }
 }

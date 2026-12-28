@@ -13,6 +13,15 @@ internal object NoBeatEngine : BeatEngine {
     override fun beats(rises: FloatArray, sampleRate: Int, pieces: List<Piece>): FoundBeats? = null
 
     override fun match(reference: PlacedBeats, track: PlacedBeats): BeatMatch? = null
+
+    override fun marked(
+        marks: DoubleArray,
+        found: FoundBeats?,
+        likely: Double,
+        soundSeconds: Double,
+        sampleRate: Int,
+        pieces: List<Piece>,
+    ): MarkedLines? = null
 }
 
 /** A sound whose beats are wanted: a recording with its [edits]. */
@@ -79,6 +88,16 @@ internal class BeatSearch(
 
     /** The beats of the sound of [file] with [edits]; null: not known yet. */
     fun foundOf(file: File, edits: List<Edit>): FoundBeats? = found[file to edits]
+
+    /** [BeatEngine.marked]: pure, and so at once, on the thread that asks. */
+    fun marked(
+        marks: DoubleArray,
+        found: FoundBeats?,
+        likely: Double,
+        soundSeconds: Double,
+        sampleRate: Int,
+        pieces: List<Piece>,
+    ): MarkedLines? = engine.marked(marks, found, likely, soundSeconds, sampleRate, pieces)
 
     /** How far the search of [file] is, per mille: 1000 once it has its rises. */
     fun reached(file: File): Int =

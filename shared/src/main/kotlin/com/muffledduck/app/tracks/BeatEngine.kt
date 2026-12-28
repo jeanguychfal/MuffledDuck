@@ -23,7 +23,7 @@ interface BeatEngine {
      * [soundSeconds] are seconds of the edited sound, as are [MarkedLines.unsure] and [MarkedLines.next]; the lines
      * are frames of the recording, through [pieces], as those of [beats]. [found] are the beats of the track, null if
      * not known. [likely] is the period that two marks alone should come near to. Pure: any thread, the main one too.
-     * Null: failed, and the reason is logged. An engine without an implementation gives null.
+     * Null: failed, and the reason is logged.
      */
     fun marked(
         marks: DoubleArray,
@@ -32,7 +32,7 @@ interface BeatEngine {
         soundSeconds: Double,
         sampleRate: Int,
         pieces: List<Piece>,
-    ): MarkedLines? = null
+    ): MarkedLines?
 }
 
 /** The rises of a recording being made. Worker thread. */

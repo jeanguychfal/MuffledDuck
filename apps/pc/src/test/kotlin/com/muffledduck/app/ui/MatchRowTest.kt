@@ -22,7 +22,6 @@ import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
@@ -55,7 +54,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 private const val SECOND = TICKS_PER_SECOND.toLong()
-private const val HINT = "Drag a beat under the same beat of another track."
+/** Before a tap on Match and without a mark, the line has nothing to say. */
+private const val NOTHING = " "
 private const val GUITAR = "guitar_E2"
 private const val SAX = "sax solo"
 
@@ -119,7 +119,7 @@ class MatchRowTest {
     fun oneTapOnMatchMatchesWithoutAnyOtherStep() = onTracks { ui ->
         with(ui) {
             assertEquals("nothing before the tap", 10_000, sax.tempo)
-            says(HINT)
+            says(NOTHING)
             enabled("tempo_match", "tracks_reference")
             tap("tempo_match")
             assertEquals(10_420, sax.tempo)
@@ -212,7 +212,7 @@ class MatchRowTest {
         with(ui) {
             beats.noBeat.add(recording(SAX).file)
             tap("tempo_match")
-            says("No clear beat in $SAX. Set the tempo by hand.")
+            says("No clear beat in $SAX. Mark two beats.")
             tap("tempo_plus")
             says("0:09.99 long instead of 0:10.00")
         }
@@ -392,7 +392,7 @@ class MatchRowTest {
         val shown = (1000 downTo 120 step 2).map {
             width = it
             waitForIdle()
-            assertEquals("No clear beat in ${names.first().shownWhole()}. Set the tempo by hand.", readAloud())
+            assertEquals("No clear beat in ${names.first().shownWhole()}. Mark two beats.", readAloud())
             written()
         }.toSet()
         println("FORMS $shown")
@@ -405,9 +405,9 @@ class MatchRowTest {
 
     private fun String.shownWhole() = if (length <= 20) this else take(19).trimEnd() + "…"
 
-    private fun noBeatIn(name: String) = "No clear beat in $name. Set the tempo by hand."
+    private fun noBeatIn(name: String) = "No clear beat in $name. Mark two beats."
 
-    private val counted = "No clear beat in 1 track. Set the tempo by hand."
+    private val counted = "No clear beat in 1 track. Mark two beats."
 
     @Test
     fun aLongNameIsShortenedMoreBeforeTheCount() = runDesktopComposeUiTest(1000, 640) {
@@ -446,11 +446,11 @@ class MatchRowTest {
                 tracks.openTempo()
                 waitForIdle()
                 if (width < height) {
-                    val value = onNodeWithTag("tempo_value").getBoundsInRoot()
+                    val mark = onNodeWithTag("tempo_mark").getBoundsInRoot()
                     val done = onNodeWithTag("tempo_done").getBoundsInRoot()
-                    assertTrue("$value $done", done.top < value.bottom && done.bottom > value.top)
+                    assertTrue("$mark $done", done.top < mark.bottom && done.bottom > mark.top)
                 }
-                for (tag in listOf("tempo_match", "tempo_done", "tracks_reference")) {
+                for (tag in listOf("tempo_mark", "tempo_match", "tempo_done", "tracks_reference")) {
                     onNodeWithTag(tag).performScrollTo().assertIsDisplayed()
                 }
                 tap("tracks_reference")
@@ -480,7 +480,7 @@ class MatchRowTest {
         waitForIdle()
         tap("tempo_match")
         says("Finding the beats… 0%")
-        disabled("tempo_match", "tracks_reference", "tempo_value", "tempo_plus", "tempo_slider", "tracks_add")
+        disabled("tempo_match", "tracks_reference", "tempo_value", "tempo_plus", "tempo_mark", "tracks_add")
         enabled("tempo_done")
     }
 
@@ -540,39 +540,11 @@ class MatchRowTest {
             assertEquals(10_410, sax.tempo)
             back()
             matched()
-            val range = onNodeWithTag("tempo_slider").fetchSemanticsNode()
-                .config[SemanticsProperties.ProgressBarRangeInfo]
-            // The matched value, on the whole percent that the slider goes by.
-            assertEquals(104f, range.current, 0.25f)
-            onNodeWithTag("tempo_slider").performSemanticsAction(SemanticsActions.SetProgress) { it(108f) }
-            waitForIdle()
-            assertEquals(10_800, sax.tempo)
-            back()
-            matched()
             tap("tempo_value")
             onNodeWithTag("tempo_field").assertTextEquals("104.2")
             onNodeWithTag("tempo_field").performTextReplacement("103")
             click("tempo_ok")
             assertEquals(10_300, sax.tempo)
-            back()
-            matched()
-            // A drag that holds the sax and takes it to the right: slower, from the matched tempo.
-            val width = onNodeWithTag("waveform").fetchSemanticsNode().size.width.toFloat()
-            val view = state.view
-            val start = sax.start
-            // How far after the start of the sax a place across the view is, which has margins of 24 px.
-            fun into(x: Float): Float = view.first + (x - 24) / (width - 48) * (view.end - view.first) - start
-            val from = width * 0.5f
-            val to = width * 0.6f
-            onNodeWithTag("waveform").performTouchInput {
-                down(Offset(from, centerY))
-                moveTo(Offset(width * 0.55f, centerY))
-                moveTo(Offset(to, centerY))
-                up()
-            }
-            waitForIdle()
-            val expected = 10_420 * into(from) / into(to)
-            assertEquals("width $width, view $view, start $start", expected, sax.tempo.toFloat(), 30f)
         }
     }
 
@@ -603,26 +575,6 @@ class MatchRowTest {
             says("120.1 BPM, $GUITAR 120.0")
         }
     }
-
-    // While a beat is dragged, what the last tap said of the tracks is no more true of what is shown.
-    @Test
-    fun aDragShowsTheBeatsOfWhatIsShownAndNotWhatMatchSaid() = onTracks(listOf(GUITAR, SAX, "drums")) { ui ->
-        with(ui) {
-            tap("tempo_match")
-            says("$SAX, drums matched.")
-            onNodeWithTag("waveform").performTouchInput {
-                down(Offset(width * 0.5f, centerY))
-                moveTo(Offset(width * 0.7f, centerY))
-            }
-            waitForIdle()
-            assertTrue(spoken(), spoken().endsWith("$GUITAR 100.0"))
-            onNodeWithTag("waveform").performTouchInput { up() }
-            waitForIdle()
-        }
-    }
-
-    private fun DesktopComposeUiTest.spoken(): String = onNodeWithTag("tracks_info").fetchSemanticsNode()
-        .config[SemanticsProperties.Text].joinToString()
 
     // Every text of the second line (AC42, AC48)
 
@@ -665,8 +617,8 @@ class MatchRowTest {
         line("96.0 BPM, guitar 100.0", with { copy(found = mapOf(1 to found(100f), 2 to found(48f))) })
         line("96.0 BPM", with { copy(found = mapOf(1 to noLines, 2 to found(96f))) })
         line("100.0 BPM", base.copy(currentId = 1))
-        line("No clear beat in sax. Set the tempo by hand.", with { copy(found = mapOf(1 to found(100f), 2 to noLines)) })
-        line("No clear beat in sax. Set the tempo by hand.", with { copy(unsure = setOf(2)) })
+        line("No clear beat in sax. Mark two beats.", with { copy(found = mapOf(1 to found(100f), 2 to noLines)) })
+        line("No clear beat in sax. Mark two beats.", with { copy(unsure = setOf(2)) })
         // Once its tempo is set by hand, the line of any track: its beats if some were found, else its length.
         val unplaced = with { copy(unsure = setOf(2)) }
         line("96.0 BPM, guitar 100.0", unplaced.copy(byHand = setOf(2)))
@@ -684,10 +636,10 @@ class MatchRowTest {
         // Right after a tap that could not place it, it is said, without the advice that was followed.
         line("No clear beat in sax.", said(done(noBeat = listOf(2))).copy(byHand = setOf(2)))
         // Before a tap, or for a track that was not searched: as in part 3.
-        line(HINT, with { copy(found = emptyMap()) })
-        line(HINT, base.copy(currentId = 3))
+        line(NOTHING, with { copy(found = emptyMap()) })
+        line(NOTHING, base.copy(currentId = 3))
         // After Save this sound, or its Undo, nothing is known of that track; without that of the reference, one figure.
-        line(HINT, with { copy(found = mapOf(1 to found(100f))) })
+        line(NOTHING, with { copy(found = mapOf(1 to found(100f))) })
         line("96.0 BPM", with { copy(found = mapOf(2 to found(96f))) })
         line(
             "100.0 BPM, as guitar",
@@ -701,7 +653,8 @@ class MatchRowTest {
         line("Cannot be played now.", finding.copy(problem = TracksProblem.CannotPlay))
 
         line("No clear beat in guitar. Match to another track.", said(MatchSaid.NoBeatInReference(1)))
-        line("No clear beat found. Set the tempo by hand.", said(MatchSaid.NoBeat))
+        // No beat anywhere: the current track is told what to mark.
+        line("No clear beat in sax. Mark two beats.", with { copy(found = mapOf(2 to noLines), said = MatchSaid.NoBeat) })
         // The current track alone, matched: its beats say it.
         line("96.0 BPM, guitar 100.0", said(done(matched = listOf(2))))
         line("drums matched.", said(done(matched = listOf(3))))
@@ -712,7 +665,7 @@ class MatchRowTest {
             "sax, drums matched. Matched on average: beats up to 0.30 s apart.",
             said(done(matched = listOf(2, 3), apart = 0.3f)),
         )
-        line("No clear beat in sax. Set the tempo by hand.", said(done(noBeat = listOf(2))))
+        line("No clear beat in sax. Mark two beats.", said(done(noBeat = listOf(2))))
         line(
             "drums matched. No clear beat in voice. keys was set by hand.",
             said(done(matched = listOf(3), noBeat = listOf(4), byHand = listOf(6))),
@@ -727,7 +680,7 @@ class MatchRowTest {
         // Of the tracks left as they were, two are named at most.
         line("drums, voice and 2 more were set by hand.", said(done(byHand = listOf(3, 4, 5, 6))))
         line("drums, voice and 1 more were set by hand.", said(done(byHand = listOf(3, 4, 6))))
-        line("No clear beat in drums, voice and 1 more. Set the tempo by hand.", said(done(noBeat = listOf(3, 4, 6))))
+        line("No clear beat in drums, voice and 1 more. Mark two beats.", said(done(noBeat = listOf(3, 4, 6))))
         line("a very long name of… matched.", said(done(matched = listOf(5))))
         // Nothing to say, as with a reference that cannot be read once its error is gone.
         line("96.0 BPM, guitar 100.0", said(done()))
@@ -744,7 +697,7 @@ class MatchRowTest {
                 tracks.choose(state.tracks[1].id)
                 tracks.openTempo()
                 waitForIdle()
-                for (tag in listOf("tempo_match", "tracks_reference", "tempo_done")) {
+                for (tag in listOf("tempo_mark", "tempo_match", "tracks_reference", "tempo_done")) {
                     onNodeWithTag(tag).performScrollTo().assertIsDisplayed()
                     val bounds = onNodeWithTag(tag).getBoundsInRoot()
                     assertTrue("$tag is cut: $bounds", bounds.left >= 0.dp && bounds.right <= width.dp)
@@ -753,17 +706,16 @@ class MatchRowTest {
                 val choice = onNodeWithTag("tracks_reference").getBoundsInRoot()
                 val done = onNodeWithTag("tempo_done").getBoundsInRoot()
                 if (width < height) {
-                    // Match beside Done, the choice on the line of the slider, which has no words here.
-                    assertTrue("$match $done", match.top < done.bottom && match.bottom > done.top)
-                    val slider = onNodeWithTag("tempo_slider").getBoundsInRoot()
-                    assertTrue("$slider is too short", slider.right - slider.left >= 100.dp)
-                    assertTrue("$slider $choice", choice.top < slider.bottom && choice.bottom > slider.top)
-                    onNodeWithText("Slower").assertDoesNotExist()
-                    onNodeWithText("Faster").assertDoesNotExist()
+                    // Two rows: Mark, Match and Done, then the tempo and the choice of the reference.
+                    val mark = onNodeWithTag("tempo_mark").getBoundsInRoot()
+                    val value = onNodeWithTag("tempo_value").getBoundsInRoot()
+                    assertTrue("$mark $match $done", match.top < done.bottom && match.bottom > done.top)
+                    assertTrue("$mark $match", mark.top < match.bottom && mark.right <= match.left)
+                    assertTrue("$value $choice", choice.top < value.bottom && choice.bottom > value.top)
+                    assertTrue("$value $mark", value.top >= mark.bottom)
                 } else {
                     // Above Done in the column.
                     assertTrue("$match $choice $done", match.bottom <= done.top && choice.bottom <= done.top)
-                    onNodeWithText("Slower").assertExists()
                 }
                 picture("match_${width}x$height")
             }

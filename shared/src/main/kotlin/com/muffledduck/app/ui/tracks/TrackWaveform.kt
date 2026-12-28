@@ -45,6 +45,7 @@ import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.muffledduck.app.model.FrameRange
 import com.muffledduck.app.model.TICKS_PER_SECOND
@@ -58,6 +59,7 @@ import com.muffledduck.app.tracks.Viewport
 import com.muffledduck.app.tracks.WaveformGeometry
 import com.muffledduck.app.tracks.frameAt
 import com.muffledduck.app.tracks.frames
+import com.muffledduck.app.tracks.heardMarks
 import com.muffledduck.app.tracks.ticksAt
 import com.muffledduck.app.ui.Phrase
 import com.muffledduck.app.ui.Phrases
@@ -77,6 +79,10 @@ internal val CURSOR_WIDTH = 2.dp
 private val GRIP_RADIUS = 16.dp
 private val GRIP_REACH = 24.dp
 private val SNAP = 8.dp
+
+/** How near a tap must be to a mark, or to a line, to go to it. */
+private val MARK_REACH = 16.dp
+private val LINE_REACH = 8.dp
 private val BORDER = 2.dp
 private const val NOTCH_ZOOM = 1.25
 private val DOT = 4.dp
@@ -101,8 +107,8 @@ private val TracksState.touchable: Boolean get() = ready && current != null
  * The current track at its place in time, under the times of the two ends of the view, with the selection, its grips and
  * the cursor. The view and [onTap] are in ticks, the selection and [onSelect] in frames of the track. [onColumns] is
  * called each time the columns of the shape are computed. [state] is what is drawn, the preview of a drag included;
- * gestures go by [real], which is the window as it is. While the end of the track is dragged, [held] is the time of
- * what is held.
+ * gestures go by [real], which is the window as it is. With the Tempo tool one finger scrolls the time, and a tap near
+ * a mark or a line goes to it.
  */
 @Composable
 internal fun TrackWaveform(
@@ -117,14 +123,9 @@ internal fun TrackWaveform(
     onVolumeDrag: (Int?) -> Unit = {},
     onVolumeChange: (Int) -> Unit = {},
     real: TracksState = state,
-    held: Long? = null,
-    onTempoDrag: (TempoHold?) -> Unit = {},
-    onTempoChange: (Int) -> Unit = {},
     onHoldView: (Boolean) -> Unit = {},
 ) {
     val current = rememberUpdatedState(real)
-    val previewTempo = rememberUpdatedState(onTempoDrag)
-    val changeTempo = rememberUpdatedState(onTempoChange)
     val holdView = rememberUpdatedState(onHoldView)
     val previewVolume = rememberUpdatedState(onVolumeDrag)
     val changeVolume = rememberUpdatedState(onVolumeChange)
@@ -155,15 +156,7 @@ internal fun TrackWaveform(
                 .gestures(current, cursor, actions) { down, start, track, at ->
                     val hold: (Boolean) -> Unit = { holdView.value(it) }
                     if (start.tool == Tool.Tempo) {
-                        val beats = beatsOf(start)
-                        val drawn = beats?.inView(start.view, ticksOf(start, LINE_APART))
-                        val apart = ticksOf(start, HOLD_APART)
-                        val tempo = TempoDrag(
-                            start, track, down, { previewTempo.value(it) }, { changeTempo.value(it) },
-                            holds = drawn?.ours?.takeIf { (beats.ours?.spacing ?: 0) >= apart } ?: LongArray(0),
-                            sticks = drawn?.theirs ?: LongArray(0),
-                        )
-                        return@gestures HoldingView(tempo, hold)
+                        return@gestures HoldingView(ScrollDrag(start, down), hold)
                     }
                     val grip = gripAt(start, down.position)
                     val drag = Drag(start, track, at, down, grip)
@@ -203,13 +196,15 @@ internal fun TrackWaveform(
                         },
                     )
                 }
+                val marks = remember(state.tracks, state.currentId, state.tool, state.match) { marksOf(state) }
+                val next = remember(state.tracks, state.currentId, state.tool, state.match) { nextPlace(state) }
                 Spacer(
                     Modifier.fillMaxSize().drawBehind {
+                        // Over the lines, under the cursor.
+                        next?.let { drawNextPlace(state.view, it, beatColors) }
+                        drawMarks(state.view, marks, beatColors)
                         drawVolumes(state, track, scale, cursorColor)
                         drawJoints(state, track, cursorColor)
-                        if (held != null) {
-                            drawHeld(state.view, held, cursorColor)
-                        }
                         drawCursor(state.view, at.value, cursorColor)
                         drawGrips(state, track, primary)
                     },
@@ -368,16 +363,6 @@ private fun DrawScope.drawJoints(state: TracksState, track: Track, color: Color)
     }
 }
 
-/** The dotted line at the time of what a drag holds: across the large view, and across the lanes. */
-internal fun DrawScope.drawHeld(view: FrameRange, ticks: Long, color: Color) {
-    if (ticks !in view.first..view.end) {
-        return
-    }
-    val x = geometry(view).xOf(ticks)
-    val dots = PathEffect.dashPathEffect(floatArrayOf(DOT.toPx(), DOT.toPx()))
-    drawLine(color, Offset(x, 0f), Offset(x, size.height), BORDER.toPx(), pathEffect = dots)
-}
-
 /** The selection that the grips change: none while the Repeat tool is open, where it is the part and its copies. */
 private val TracksState.gripped: FrameRange? get() = selection.takeIf { repeat == null }
 
@@ -445,6 +430,59 @@ internal interface FingerDrag {
 
     /** The gesture is over, however it ended. */
     fun end()
+}
+
+/**
+ * One finger, or the mouse, with the Tempo tool (design 010): sideways it scrolls the time, and without moving it is a
+ * tap, which goes to a mark or a line that is near. [start] is the window when it went [down].
+ */
+private class ScrollDrag(private val start: TracksState, private val down: PointerInputChange) : FingerDrag {
+    private var moved = false
+
+    /** Where the drag was recognized: the time does not leap by the slop. Null: not sideways yet. */
+    private var from: Float? = null
+
+    override fun move(scope: AwaitPointerEventScope, position: Offset, state: TracksState, actions: Actions) {
+        val slop = scope.slop(down.type)
+        if ((position - down.position).getDistance() > slop) {
+            moved = true
+        }
+        val gone = position.x - down.position.x
+        if (from == null && abs(gone) > slop) {
+            from = down.position.x + if (gone > 0) slop else -slop
+        }
+        val held = from ?: return
+        val drawn = maxOf(1f, scope.size.width - 2 * with(scope) { TIME_MARGIN.toPx() })
+        val by = ((position.x - held).toDouble() / drawn * (start.view.end - start.view.first)).roundToLong()
+        actions.show(Viewport.moveTo(start.view, start.view.first - by, state.whole))
+    }
+
+    override fun release(scope: AwaitPointerEventScope, position: Offset, state: TracksState, actions: Actions) {
+        if (!moved) {
+            actions.tap(scope.tappedAt(state, down.position.x))
+        }
+    }
+
+    /** A second finger: the two go on from where the time is. */
+    override fun putBack(state: TracksState, actions: Actions) = Unit
+
+    override fun end() = Unit
+}
+
+/**
+ * The time that a tap at [x] means with the Tempo tool: that of a mark of the current track within 16 dp, or of one of
+ * its drawn lines within 8 dp, or else where the finger is.
+ */
+private fun AwaitPointerEventScope.tappedAt(state: TracksState, x: Float): Long {
+    val geometry = WaveformGeometry(state.view, size.width.toFloat(), TIME_MARGIN.toPx())
+    fun near(ticks: List<Long>, reach: Dp): Long? =
+        ticks.minByOrNull { abs(geometry.xOf(it) - x) }?.takeIf { abs(geometry.xOf(it) - x) <= reach.toPx() }
+    // Only those that are drawn: one just outside the view would take the tap unseen.
+    val marks = state.current?.heardMarks().orEmpty().map { it.ticks }.filter { it in state.view.first..state.view.end }
+    val drawn = maxOf(1f, size.width - 2 * TIME_MARGIN.toPx())
+    val apart = (LINE_APART.toPx().toDouble() / drawn * (state.view.end - state.view.first)).toLong()
+    val lines = beatsOf(state)?.inView(state.view, apart)?.ours?.toList().orEmpty()
+    return near(marks, MARK_REACH) ?: near(lines, LINE_REACH) ?: geometry.frameAt(x)
 }
 
 /**

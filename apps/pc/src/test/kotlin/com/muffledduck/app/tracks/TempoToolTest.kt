@@ -7,7 +7,6 @@ import com.muffledduck.app.model.SLOWEST_TEMPO
 import com.muffledduck.app.model.TICKS_PER_SECOND
 import com.muffledduck.app.model.TimeLine
 import com.muffledduck.app.record.Recording
-import kotlin.math.abs
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -21,6 +20,13 @@ private const val GUITAR = "guitar_E2"
 private const val SAX = "sax solo"
 private const val RATE = 48_000L
 private const val SECOND = TICKS_PER_SECOND.toLong()
+
+/** [by] hundredths of a percent more than the current track has, as a test asks for a small change. */
+internal fun TracksController.changeTempo(by: Int, goesOn: Boolean) {
+    val tempo = state.value.current?.tempo ?: return
+    // Bounded before it is added: any number can be asked.
+    setTempo(tempo + by.coerceIn(-FASTEST_TEMPO, FASTEST_TEMPO), goesOn)
+}
 
 /** What the tests of this file start from, with the window alone or among the other controllers. */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -322,87 +328,22 @@ class TempoToolTest : TempoToolScene(TestWindow()) {
         assertInside()
     }
 
-    // The drag (AC29)
-
-    @Test
-    fun aDraggedMomentIsUnderTheFinger() {
-        val start = 3 * SECOND
-        for (tempo0 in listOf(10_000, 7_000, 9_300, 15_000)) {
-            val track = Track(1, guitar, RATE.toInt(), 10 * RATE, 1, 1f, tempo = tempo0, start = start)
-            for (from in listOf(start + 2 * SECOND, start + 5 * SECOND, track.end)) {
-                for (percent in listOf(80, 93, 100, 107, 125)) {
-                    val to = start + (from - start) * percent / 100
-                    val tempo = Tempos.dragged(track, from, to)
-                    if (tempo == SLOWEST_TEMPO || tempo == FASTEST_TEMPO) {
-                        continue
-                    }
-                    // The moment held, in time of the recording, and where it is heard now.
-                    val held = TimeLine.recorded(from - start, tempo0)
-                    val now = start + TimeLine.heard(held, tempo)
-                    // Half of 0.01% of the longest way to the finger.
-                    val rounding = (to - start) / 2 / SLOWEST_TEMPO + 2
-                    assertTrue("$tempo0 $from $to gives $tempo", abs(now - to) <= rounding)
-                }
-            }
-        }
-    }
-
-    @Test
-    fun aDragToOrPastTheStartGivesTheFastestAndTheLimitsHold() {
-        val track = Track(1, guitar, RATE.toInt(), 10 * RATE, 1, 1f, tempo = 9_000, start = 3 * SECOND)
-        val from = 8 * SECOND
-        for (to in listOf(3 * SECOND, 2 * SECOND, 0L, -SECOND, Long.MIN_VALUE, 3 * SECOND + 1)) {
-            assertEquals("to $to", FASTEST_TEMPO, Tempos.dragged(track, from, to))
-        }
-        for (to in listOf(100 * SECOND, TimeLine.LONGEST, Long.MAX_VALUE)) {
-            assertEquals("to $to", SLOWEST_TEMPO, Tempos.dragged(track, from, to))
-        }
-        // Nothing of the track is held before its start.
-        for (held in listOf(3 * SECOND, SECOND, 0L, Long.MIN_VALUE)) {
-            assertEquals("from $held", 9_000, Tempos.dragged(track, held, 5 * SECOND))
-        }
-        assertEquals(9_000, Tempos.dragged(track, from, from))
-        assertTrue(Tempos.dragged(track, Long.MAX_VALUE, from) == FASTEST_TEMPO)
-    }
-
-    @Test
-    fun aDragStopsWhereTheTrackWouldEndTooLate() {
-        val track = Track(1, guitar, RATE.toInt(), 10 * RATE, 1, 1f, start = TimeLine.LONGEST - 11 * SECOND)
-        val tempo = Tempos.dragged(track, track.start + SECOND, track.start + 3 * SECOND)
-        assertEquals(Placing.tempo(track, SLOWEST_TEMPO), tempo)
-    }
-
-    @Test
-    fun whatADragShowsIsWhatItsReleaseSets() {
-        val id = open()
-        add(sax)
-        tracks.choose(id)
-        tracks.moveTo(id, SECOND)
-        openTempo()
-        val preview = Tempos.dragged(current, 9 * SECOND, 8 * SECOND)
-        tempo(preview)
-        assertEquals(preview, current.tempo)
-        assertEquals("8 s of 7 of them", 11_429, current.tempo)
-    }
-
     // Typed
 
     @Test
     fun theTypedFormsAreUnderstood() {
         assertEquals(10_400, Tempos.parsed("104"))
+        assertEquals(10_350, Tempos.parsed("103,5"))
         assertEquals(10_375, Tempos.parsed("103.75"))
-        assertEquals(10_375, Tempos.parsed("103,75"))
         assertEquals(10_420, Tempos.parsed(" 104.2 "))
-        assertEquals(7_000, Tempos.parsed("70"))
-        assertEquals(15_000, Tempos.parsed("150.00"))
+        assertEquals("the limits are those of the track", 1_000, Tempos.parsed("10"))
     }
 
     @Test
     fun whatCannotBeReadGivesNothing() {
         val unreadable = listOf(
-            "", " ", "69.99", "150.01", "69", "151", "0", "-104", "+104", "104%", "104.", ".5", "104.123", "1e2",
-            "104 5", "104,5,0", "NaN", "Infinity", "0x70", "１０４", "1000", "99999999999999999999",
-            "1".repeat(10_000), "100." + "0".repeat(10_000),
+            "", " ", "-104", "+104", "104%", "104.", ".5", "104.123", "1e2", "104 5", "104,5,0", "NaN", "Infinity",
+            "0x70", "１０４", "1000", "99999999999999999999", "1".repeat(10_000), "100." + "0".repeat(10_000),
         )
         for (typed in unreadable) {
             assertNull(typed.take(30), Tempos.parsed(typed))
@@ -410,11 +351,13 @@ class TempoToolTest : TempoToolScene(TestWindow()) {
     }
 
     @Test
-    fun theTextOfATempoIsShownToAHundredthAndReadBack() {
+    fun theTextOfANumberIsShownToAHundredthAndReadBack() {
         assertEquals("104.2", Tempos.text(10_420))
         assertEquals("96", Tempos.text(9_600))
         assertEquals("103.75", Tempos.text(10_375))
         assertEquals("100.05", Tempos.text(10_005))
+        assertEquals("a BPM is shown to a tenth", "96.8", Tempos.shown(96.77f))
+        assertEquals("104", Tempos.shown(103.998f))
         for (tempo in SLOWEST_TEMPO..FASTEST_TEMPO) {
             assertEquals(tempo, Tempos.parsed(Tempos.text(tempo)))
         }

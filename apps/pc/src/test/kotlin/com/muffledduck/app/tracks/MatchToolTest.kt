@@ -439,7 +439,7 @@ class MatchToolTest private constructor(private val window: TestWindow) : TrackW
         assertEquals(before, state.tracks)
         assertNull(match.percent)
         assertNull(match.said)
-        assertNull("nothing is said before a match", state.beatsPerMinute)
+        assertEquals("that of the lines heard", 120f, state.beatsPerMinute!!.bpm, 0.01f)
         assertTrue(beats.matches.isEmpty())
         // Kept while the window is open.
         tracks.closeTool()
@@ -776,7 +776,7 @@ class MatchToolTest private constructor(private val window: TestWindow) : TrackW
     fun theBeatsPerMinuteFollowEachCorrectionAndAgreeWithinATenth() {
         val (guitar, _) = open(GUITAR, SAX)
         openTempo()
-        assertNull("not before a match", state.beatsPerMinute)
+        assertEquals("before a match, that of the lines heard", 96f, state.beatsPerMinute!!.bpm, 0.01f)
         tap()
         val matched = checkNotNull(state.beatsPerMinute)
         assertEquals(100f, matched.bpm, 0.01f)
@@ -1145,7 +1145,7 @@ class MatchToolTest private constructor(private val window: TestWindow) : TrackW
         openTempo()
         for (id in listOf(sax, drums)) {
             tracks.choose(id)
-            assertNull(state.beatsPerMinute?.referenceBpm)
+            assertEquals("that of the written sound", 120f, state.beatsPerMinute?.referenceBpm)
             // The fake finds 120 BPM in a file that it was not told of.
             assertEquals("those of the written sound", 120f, state.shownLines?.reference?.bpm)
             assertNotNull("its own stay", state.shownLines?.track)
@@ -1169,7 +1169,7 @@ class MatchToolTest private constructor(private val window: TestWindow) : TrackW
         tracks.undo()
         run()
         assertEquals(9_000, track(sax).tempo)
-        assertNull(state.beatsPerMinute)
+        assertEquals("that of the recording, at 90%", 86.4f, state.beatsPerMinute!!.bpm, 0.01f)
         val recorded = beats.lines[recording(SAX).file]
         assertTrue("those of the recording", state.shownLines?.track === recorded)
 
@@ -1179,7 +1179,7 @@ class MatchToolTest private constructor(private val window: TestWindow) : TrackW
         val again = beatLines(87f)
         beats.lines[track(sax).recording.file] = again
         openTempo()
-        assertNull(state.beatsPerMinute)
+        assertEquals(87f, state.beatsPerMinute!!.bpm, 0.01f)
         assertTrue(state.shownLines?.track === again)
         tap()
         assertTrue(state.shownLines?.track === again)
@@ -1320,7 +1320,7 @@ class MatchToolTest private constructor(private val window: TestWindow) : TrackW
             "remove" to { tracks.remove(guitar) },
         )
         // What changes a tempo, when tapped: tested above, and by TempoToolTest and ProjectWindowTest.
-        val changing = setOf("match", "setTempo", "changeTempo", "undo", "saveSound")
+        val changing = setOf("match", "setTempo", "stepTempo", "undo", "saveSound")
         val getters = setOf("getState", "getCursor", "getUsed")
         val public = TracksController::class.java.declaredMethods
             .filter { Modifier.isPublic(it.modifiers) && !it.isSynthetic && '$' !in it.name }

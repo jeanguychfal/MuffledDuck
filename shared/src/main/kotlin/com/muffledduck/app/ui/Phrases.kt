@@ -378,7 +378,7 @@ object Phrases {
     val volumeNextSound = Phrase("Choose the next sound")
     val volumeSoundBefore = Phrase("Choose the sound before")
 
-    // The Tempo tool (008). The percentages are those of Tempos.text.
+    // The Tempo tool (008, 010). The numbers are those of Tempos.text.
     val toolsTempo = Phrase("Tempo")
     val toolsTempoAt = Phrase("Tempo \u00b7 %1\$s%%")
     val tempoInLane = Phrase("tempo %1\$s%%")
@@ -386,11 +386,14 @@ object Phrases {
     val tempoSlower = Phrase("Slower")
     val tempoFaster = Phrase("Faster")
     val tempoLong = Phrase("%1\$s long instead of %2\$s")
-    val tempoType = Phrase("Type a percentage from 70 to 150.")
+    val tempoType = Phrase("Type a tempo from %1\$d to %2\$d BPM.")
+    val bpmValue = Phrase("%1\$s BPM")
+    val bpmUnknown = Phrase("\u2013 BPM")
+    val originalTempo = Phrase("Original tempo")
     val tempoPreparing = Phrase("Preparing the sound\u2026 %1\$d%%")
 
     // Spoken only.
-    val tempoChange = Phrase("Tempo of %1\$s, %2\$s%%, change")
+    val tempoChange = Phrase("Tempo of %1\$s, %2\$s BPM, %3\$s%%, change")
 
     // Automatic tempo (008, part 4). "No room: …" is repeatNoRoom.
     val match = Phrase("Match")

@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -40,23 +41,21 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import com.muffledduck.app.tracks.Placing
 import com.muffledduck.app.tracks.Tempos
 import com.muffledduck.app.tracks.Track
 import com.muffledduck.app.tracks.TracksController
 import com.muffledduck.app.tracks.TracksState
 import com.muffledduck.app.tracks.markAt
+import com.muffledduck.app.tracks.steppedTempo
+import com.muffledduck.app.tracks.tempoBpm
 import com.muffledduck.app.ui.Phrases
 import com.muffledduck.app.ui.TempoPhrases
 import com.muffledduck.app.ui.phrase
 
 private val ROW = 48.dp
 
-/** As wide as "103.75%", so that the two buttons beside the number stay where they are. */
-private val VALUE_WIDTH = 76.dp
-
-/** 0.1 %, the step of minus and plus. */
-private const val STEP = 10
+/** As wide as "103.5 BPM", so that the two buttons beside the number stay where they are. */
+private val VALUE_WIDTH = 84.dp
 
 /**
  * Whether the tempo of [track] can be set: not without its sound, as Repeat and Volume (design 008: a sound of the
@@ -65,9 +64,9 @@ private const val STEP = 10
 internal fun TracksState.stretches(track: Track): Boolean = track.id in shapes && track.recording.file !in unopened
 
 /**
- * The controls of the Tempo tool in portrait (design 010): **Mark a beat**, Match and Done, then the number between minus
- * and plus and the choice of the reference. With large text, Match goes under, and the choice has a line of its own.
- * [onType] asks for the tempo.
+ * The controls of the Tempo tool in portrait (design 010): **Mark a beat**, Match, ⋮ and Done, then the BPM between
+ * minus and plus and the choice of the reference. With large text, Match and ⋮ go under, and the choice has a line of
+ * its own. [onType] asks for the BPM.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -83,6 +82,7 @@ internal fun TempoRows(tracks: TracksController, state: TracksState, track: Trac
                 Box(middle) { MarkButton(tracks, state, track) }
                 Box(middle) { TempoDone(tracks) }
                 Box(middle) { MatchButton(tracks, state) }
+                Box(middle) { TempoMenu(tracks, state, track) }
             }
             Value(tracks, state, track, onType)
             ReferenceChoice(tracks, state, Modifier.align(Alignment.End).padding(end = 8.dp))
@@ -94,6 +94,7 @@ internal fun TempoRows(tracks: TracksController, state: TracksState, track: Trac
             ) {
                 MarkButton(tracks, state, track)
                 MatchButton(tracks, state)
+                TempoMenu(tracks, state, track)
                 Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) { TempoDone(tracks) }
             }
             Row(Modifier.fillMaxWidth().heightIn(min = ROW), verticalAlignment = Alignment.CenterVertically) {
@@ -110,7 +111,10 @@ internal fun TempoRows(tracks: TracksController, state: TracksState, track: Trac
 @Composable
 internal fun TempoColumn(tracks: TracksController, state: TracksState, track: Track, onType: () -> Unit) {
     Column(Modifier.fillMaxWidth()) {
-        MarkButton(tracks, state, track)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f, fill = false)) { MarkButton(tracks, state, track) }
+            TempoMenu(tracks, state, track)
+        }
         Value(tracks, state, track, onType)
         if (LocalDensity.current.fontScale > LARGE_TEXT) {
             MatchButton(tracks, state)
@@ -184,16 +188,18 @@ private fun MarkButton(tracks: TracksController, state: TracksState, track: Trac
     }
 }
 
-/** − the tempo +. A tap on the number types it. */
+/** − the BPM +, and under the BPM the percentage, to read only. A tap on the number types it. */
 @Composable
 private fun Value(tracks: TracksController, state: TracksState, track: Track, onType: () -> Unit) {
-    val value = Tempos.text(track.tempo)
-    val label = phrase(Phrases.tempoChange, track.recording.name, value)
-    val usable = state.ready && state.stretches(track)
+    val bpm = state.tempoBpm
+    val number = bpm?.let(Tempos::shown)
+    val percent = Tempos.text(track.tempo)
+    val label = phrase(Phrases.tempoChange, track.recording.name, number ?: "\u2013", percent)
+    val usable = state.ready && state.stretches(track) && bpm != null
     Row(verticalAlignment = Alignment.CenterVertically) {
         // Not at 70 %, nor where the track would end after 31 minutes.
-        val slower = usable && Placing.tempo(track, track.tempo - STEP) != track.tempo
-        StepButton(Phrases.tempoSlower, "tempo_minus", plus = false, slower) { tracks.changeTempo(-STEP, it) }
+        val slower = usable && state.steppedTempo(false) != track.tempo
+        StepButton(Phrases.tempoSlower, "tempo_minus", plus = false, slower) { tracks.stepTempo(false, it) }
         TextButton(
             onClick = onType,
             enabled = usable,
@@ -203,10 +209,13 @@ private fun Value(tracks: TracksController, state: TracksState, track: Track, on
                 liveRegion = LiveRegionMode.Polite
             },
         ) {
-            Text(phrase(Phrases.tempoValue, value))
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(if (number == null) phrase(Phrases.bpmUnknown) else phrase(Phrases.bpmValue, number))
+                Text(phrase(Phrases.tempoValue, percent), style = MaterialTheme.typography.labelSmall)
+            }
         }
-        val faster = usable && Placing.tempo(track, track.tempo + STEP) != track.tempo
-        StepButton(Phrases.tempoFaster, "tempo_plus", plus = true, faster) { tracks.changeTempo(STEP, it) }
+        val faster = usable && state.steppedTempo(true) != track.tempo
+        StepButton(Phrases.tempoFaster, "tempo_plus", plus = true, faster) { tracks.stepTempo(true, it) }
     }
 }
 

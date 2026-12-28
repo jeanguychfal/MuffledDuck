@@ -52,7 +52,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 private const val SECOND = TICKS_PER_SECOND.toLong()
-private const val UNREADABLE = "Type a percentage from 70 to 150."
+/** The guitar has 120 BPM. */
+private const val UNREADABLE = "Type a tempo from 84 to 180 BPM."
 
 /** The window with the panel of the Tempo tool, and the drag of a track's end (design 008, part 3). */
 @OptIn(ExperimentalTestApi::class)
@@ -129,8 +130,10 @@ class TempoPanelTest {
         with(ui) {
             tracks.openTempo()
             waitForIdle()
-            onNodeWithTag("tempo_value").assertTextEquals("100%")
-                .assertContentDescriptionEquals("Tempo of guitar_E2, 100%, change")
+            onNodeWithTag("tempo_value").assertTextEquals("120 BPM", "100%")
+                .assertContentDescriptionEquals("Tempo of guitar_E2, 120 BPM, 100%, change")
+            onNodeWithTag("tempo_more").assertIsDisplayed()
+            text("tracks_info", "120.0 BPM")
             onNodeWithTag("tempo_minus").assertContentDescriptionEquals("Slower")
             onNodeWithTag("tempo_plus").assertContentDescriptionEquals("Faster")
             onNodeWithTag("tempo_mark").assertTextEquals("Mark a beat")
@@ -149,16 +152,16 @@ class TempoPanelTest {
     }
 
     @Test
-    fun minusAndPlusStepByATenthAndAHeldButtonIsOneStepOfUndo() = onTheWindow { ui ->
+    fun minusAndPlusGoToTheNextWholeBpmAndAHeldButtonIsOneStepOfUndo() = onTheWindow { ui ->
         with(ui) {
             tracks.openTempo()
             waitForIdle()
             tapOn(this, "tempo_plus")
-            assertEquals(10_010, current.tempo)
-            onNodeWithTag("tempo_value").assertTextEquals("100.1%")
+            assertEquals(10_083, current.tempo)
+            onNodeWithTag("tempo_value").assertTextEquals("121 BPM", "100.83%")
             tapOn(this, "tempo_minus")
             tapOn(this, "tempo_minus")
-            assertEquals(9_990, current.tempo)
+            assertEquals(9_917, current.tempo)
             mainClock.autoAdvance = false
             onNodeWithTag("tempo_plus").performMouseInput {
                 moveTo(center)
@@ -188,7 +191,7 @@ class TempoPanelTest {
             click("tracks_undo")
             assertEquals("one press is one step", first, current.tempo)
             click("tracks_undo")
-            assertEquals(9_990, current.tempo)
+            assertEquals(9_917, current.tempo)
         }
     }
 
@@ -274,7 +277,7 @@ class TempoPanelTest {
                     }
                 }
             }
-            for (tag in listOf("tempo_mark", "tempo_minus", "tempo_value", "tempo_plus")) {
+            for (tag in listOf("tempo_mark", "tempo_minus", "tempo_value", "tempo_plus", "tempo_more")) {
                 onNodeWithTag(tag).assertIsNotEnabled()
             }
             onNodeWithTag("tracks_tools").performClick()
@@ -293,23 +296,23 @@ class TempoPanelTest {
                 onNodeWithTag("tempo_field").performTextReplacement(text)
                 click("tempo_ok")
             }
-            type("103,75")
-            assertEquals(10_375, current.tempo)
+            type("103,5")
+            assertEquals(8_625, current.tempo)
             gone("tempo_dialog")
-            onNodeWithTag("tempo_value").assertTextEquals("103.75%")
+            onNodeWithTag("tempo_value").assertTextEquals("103.5 BPM", "86.25%")
             type("200")
             text("tempo_problem", UNREADABLE)
-            assertEquals(10_375, current.tempo)
+            assertEquals(8_625, current.tempo)
             onNodeWithTag("tempo_field").performTextReplacement("104")
             gone("tempo_problem")
             click("tempo_ok")
-            assertEquals(10_400, current.tempo)
+            assertEquals(8_667, current.tempo)
             // Confirmed as shown, it only closes.
             tapOn(this, "tempo_value")
             click("tempo_ok")
             gone("tempo_dialog")
             click("tracks_undo")
-            assertEquals(10_375, current.tempo)
+            assertEquals(8_625, current.tempo)
             tapOn(this, "tempo_value")
             tracks.closeTool()
             waitForIdle()
@@ -317,15 +320,55 @@ class TempoPanelTest {
         }
     }
 
-    // The second line
+    // The BPM (design 010, slice 4)
 
     @Test
-    fun theSecondLineSaysHowLongTheTrackHasBecome() = onTheWindow { ui ->
+    fun withoutATempoTheBpmReadsADashAndIsDisabled() = onTheWindow { ui ->
+        with(ui) {
+            beats.noBeat.add(recording("guitar_E2").file)
+            tracks.openTempo()
+            tracks.setTempo(10_400)
+            waitForIdle()
+            onNodeWithTag("tempo_value").assertTextEquals("\u2013 BPM", "104%")
+                .assertContentDescriptionEquals("Tempo of guitar_E2, \u2013 BPM, 104%, change")
+            disabled("tempo_value", "tempo_minus", "tempo_plus")
+            // A track stretched before, as of an older project, can still go back.
+            tapOn(this, "tempo_more")
+            click("tempo_original")
+            assertEquals(10_000, current.tempo)
+        }
+    }
+
+    @Test
+    fun originalTempoIsInTheMenuAndIsATempoSetByHand() = onTheWindow { ui ->
         with(ui) {
             tracks.openTempo()
             waitForIdle()
-            // Nothing to say: no Match yet, no mark, at the tempo of the recording. The line keeps its height.
-            text("tracks_info", " ")
+            tapOn(this, "tempo_more")
+            onNodeWithTag("tempo_original").assertTextEquals("Original tempo").assertIsNotEnabled()
+            tracks.closeTool()
+            tracks.openTempo()
+            tracks.setTempo(9_000)
+            waitForIdle()
+            tapOn(this, "tempo_more")
+            click("tempo_original")
+            gone("tempo_original")
+            assertEquals(10_000, current.tempo)
+            assertEquals(setOf(current.id), state.byHand)
+            click("tracks_undo")
+            assertEquals(9_000, current.tempo)
+        }
+    }
+
+    // The second line
+
+    @Test
+    fun theSecondLineSaysHowLongATrackWithoutABeatHasBecome() = onTheWindow { ui ->
+        with(ui) {
+            beats.noBeat.add(recording("guitar_E2").file)
+            tracks.openTempo()
+            waitForIdle()
+            text("tracks_info", "No clear beat in guitar_E2. Mark two beats.")
             tracks.setTempo(12_500)
             waitForIdle()
             text("tracks_info", "0:08.00 long instead of 0:10.00")

@@ -823,7 +823,7 @@ class ScreenshotTest {
     // Tempo (008, AC35).
 
     private val panelOfTempo = listOf(
-        "tempo_minus", "tempo_value", "tempo_plus", "tempo_match", "tempo_slider", "tracks_reference", "tempo_done",
+        "tempo_mark", "tempo_minus", "tempo_value", "tempo_plus", "tempo_match", "tracks_reference", "tempo_done",
     )
 
     /** A name that a lane cannot hold with what follows it. */
@@ -885,10 +885,16 @@ class ScreenshotTest {
         said: (sax: File) -> Unit = {},
         dialog: Boolean = false,
         opened: () -> Unit = {},
+        largeText: Boolean = false,
         after: (AppControllers) -> Unit = {},
     ) = captureTracks(
         file.also { work = Dispatchers.Unconfined },
-        whole = listOf("tracks_back", "tracks_info", "navigator") + panelOfTempo,
+        waveform = if (largeText) null else 120f,
+        largeText = largeText,
+        // With large text the panel scrolls: the button that marks and Done are whole before it does.
+        whole = if (largeText) listOf("tempo_mark", "tempo_done") else {
+            listOf("tracks_back", "tracks_info", "navigator") + panelOfTempo
+        },
         dialog = dialog,
         opened = opened,
     ) { app, controllers ->
@@ -902,6 +908,31 @@ class ScreenshotTest {
         controllers.tracks.openTempo()
         after(controllers)
     }
+
+    /** The sax, without a clear beat, marked on three beats: the next place is named, and the cursor is on a mark. */
+    private fun tracksMarks(size: String, largeText: Boolean = false) = captureMatch(
+        "tracks_marks_$size", said = { beats.noBeat.add(it) }, largeText = largeText,
+    ) { controllers ->
+        val marks = listOf(6.0, 7.2, 8.4).map { (it * TICKS_PER_SECOND).toLong() }
+        for (at in marks) {
+            controllers.tracks.tap(at)
+            controllers.tracks.markBeat(0)
+        }
+        controllers.tracks.tap(marks.last())
+        controllers.tracks.show(FrameRange(4L * TICKS_PER_SECOND, 16L * TICKS_PER_SECOND))
+    }
+
+    @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
+    fun tracksMarksSmallPortrait() = tracksMarks("small_portrait")
+    @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
+    fun tracksMarksLightSmallPortrait() {
+        trackTheme = ThemeMode.Light
+        tracksMarks("light_small_portrait")
+    }
+    @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
+    fun tracksMarksLargeTextSmallPortrait() = tracksMarks("large_text_small_portrait", largeText = true)
+    @Test @Config(qualifiers = RecordToolTest.SMALL_LANDSCAPE)
+    fun tracksMarksSmallLandscape() = tracksMarks("small_landscape")
 
     private fun tracksMatchBefore(size: String) = captureMatch("tracks_match_before_$size")
 

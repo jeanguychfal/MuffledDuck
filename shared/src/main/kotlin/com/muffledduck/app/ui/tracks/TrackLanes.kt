@@ -147,8 +147,7 @@ private class Touches {
  * scrolls up and down, and to the current lane when another track is current or the current one is changed, as by Undo,
  * once no finger is on the lanes. A drag sideways moves a track: its start is held here until the release, when [onMove] gets it. [onDragged] gets what to show meanwhile, and null when the drag ends. A
  * screen reader moves a track by 1 s with [onNudge]. Times are ticks. [onColumns] is called each time the columns of a
- * shape are computed. While the end of a track is dragged in the large view, [held] is the time of what is held, where
- * a dotted line crosses the lanes, and [settled] are the tracks as they are, not as previewed.
+ * shape are computed. [settled] are the tracks as they are, not as previewed.
  */
 @Composable
 internal fun TrackLanes(
@@ -160,7 +159,6 @@ internal fun TrackLanes(
     onDragged: (Long?) -> Unit,
     modifier: Modifier = Modifier,
     onColumns: () -> Unit = {},
-    held: Long? = null,
     settled: List<Track> = state.tracks,
 ) {
     var drag by remember { mutableStateOf<LaneDrag?>(null) }
@@ -233,6 +231,8 @@ internal fun TrackLanes(
                             view = state.view,
                             start = start,
                             beats = beatsOfLane(state, track, start),
+                            marks = marksOfLane(state, track, start),
+                            next = if (track.id == state.currentId) nextPlace(state, start - track.start) else null,
                             noBeat = state.linesOf(track.id)?.frames?.isEmpty() == true,
                             lineColors = lineColors,
                             selected = track.id == state.currentId,
@@ -269,10 +269,6 @@ internal fun TrackLanes(
                 }
             }
             CursorLine(cursor, state.view, Modifier.matchParentSize())
-            if (held != null) {
-                val color = MaterialTheme.colorScheme.onSurface
-                Spacer(Modifier.matchParentSize().drawBehind { drawHeld(state.view, held, color) })
-            }
         }
     }
 }
@@ -287,6 +283,8 @@ private fun Lane(
     view: FrameRange,
     start: Long,
     beats: Beats?,
+    marks: LongArray,
+    next: FrameRange?,
     noBeat: Boolean,
     lineColors: BeatColors,
     selected: Boolean,
@@ -319,7 +317,7 @@ private fun Lane(
         Modifier
     }
     val requester = remember { BringIntoViewRequester() }
-    // Not for a preview: the list would scroll away from the track that a beat is being put under.
+    // Not for a preview: the list must not scroll under a finger that changes what it shows.
     LaunchedEffect(selected, settled) {
         if (selected) {
             snapshotFlow { touches.count }.first { it == 0 }
@@ -412,10 +410,14 @@ private fun Lane(
         // The label says it all.
         val inside = Modifier.fillMaxWidth().padding(top = TOP_PADDING, bottom = BOTTOM_PADDING)
         Column(inside.clearAndSetSemantics {}) {
+            val none = if (noBeat) phrase(Phrases.beatNoneInLane) else null
+            // With large text the end is cut off: that there is no beat comes first, as the panel has the tempo.
+            val large = LocalDensity.current.fontScale > LARGE_TEXT
             val extras = listOfNotNull(
+                none.takeIf { large },
                 if (tuned) phrase(Phrases.autotuneInLane) else null,
                 tempo,
-                if (noBeat) phrase(Phrases.beatNoneInLane) else null,
+                none.takeUnless { large },
                 if (track.muted) phrase(Phrases.mixMuted) else null,
             ).map { phrase(Phrases.mixMutedAfterName, it) }.joinToString("")
             LaneTitle(
@@ -425,7 +427,7 @@ private fun Lane(
                 Modifier.padding(horizontal = NAME_INSET),
             )
             // The lines are not clipped with the shape: one at an end of the view is whole, as in the large view.
-            Box(Modifier.fillMaxWidth().height(SHAPE_HEIGHT).laneBeats(view, beats, lineColors)) {
+            Box(Modifier.fillMaxWidth().height(SHAPE_HEIGHT).laneBeats(view, beats, marks, next, lineColors)) {
                 Box(Modifier.fillMaxSize().padding(horizontal = TIME_MARGIN).clipToBounds()) {
                     LaneShape(track, peaks, view, start, onColumns)
                 }

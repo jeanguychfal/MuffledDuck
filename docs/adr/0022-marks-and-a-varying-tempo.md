@@ -160,8 +160,9 @@ std::vector<tempo::Node> nodes{};                                               
 // Track (slice 2). In order, at most MAX_MARKS = 1000. Slice 7: evening. Slice 9: sections
 val marks: List<Long> = emptyList()                              // frames of the recording
 val evening: List<EvenPoint> = emptyList()                       // data class EvenPoint(val frame: Long, val evened: Long): both of the recording, at 100%
-// BeatEngine (slice 2). Pure: any thread, the main one too. Null: failed, logged. beats: one grid, what `match` takes
-fun marked(marks: DoubleArray, found: FoundBeats?, likely: Double, soundSeconds: Double): MarkedLines?
+// BeatEngine (slice 2). Pure: any thread, the main one too. Null: failed, logged. beats: one grid, what `match` takes.
+// Seconds of the edited sound; the lines are frames of the recording, through `pieces`, as in `beats`
+fun marked(marks: DoubleArray, found: FoundBeats?, likely: Double, soundSeconds: Double, sampleRate: Int, pieces: List<Piece>): MarkedLines?
 class MarkedLines(val beats: FoundBeats, val unsure: Double?, val next: Double?, val apart: Double, val slowest: Double, val fastest: Double)
 // BeatSearch (slice 1). Main thread. The beats of a sound with its edits; null: not known yet
 fun foundOf(file: File, edits: List<Edit>): FoundBeats?

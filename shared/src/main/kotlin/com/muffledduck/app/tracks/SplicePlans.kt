@@ -12,7 +12,7 @@ private const val KEPT = 16
  * Only for speed: nothing is saved. Any thread.
  */
 internal class SplicePlans {
-    /** What a plan depends on: the sound and the tempo. [modified]: a name can be given to another file. */
+    /** What a plan depends on: the sound, the tempo and the nodes. [modified]: a name can be given to another file. */
     data class Key(
         val file: File,
         val modified: Long,
@@ -21,6 +21,7 @@ internal class SplicePlans {
         val edits: List<Edit>,
         val tuning: Tuning?,
         val tempo: Int,
+        val nodes: List<Long> = emptyList(),
     )
 
     /** The one used longest ago is the first. */
@@ -52,5 +53,6 @@ internal class SplicePlans {
 
     fun keyOf(part: MixPart) = Key(
         part.file, part.file.lastModified(), part.sampleRate, part.recordedFrames, part.edits, part.tuning, part.tempo,
+        part.nodes,
     )
 }

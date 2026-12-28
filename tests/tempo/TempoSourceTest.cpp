@@ -12,6 +12,7 @@
 #include <limits>
 #include <memory>
 #include <numbers>
+#include <random>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -461,6 +462,245 @@ TEST(TempoSource, SaysWhyItRefusesAPlan) {
     EXPECT_EQ(reason({{}, 48001}), "the plan goes beyond the result");
     EXPECT_EQ(reason({{{100, 673, 1.0f}}, 200}), "the plan leads too far from the ideal place");
     EXPECT_EQ(reason({{{100, 0, 2.0f}}, 200}), "the match of a splice is not 0 to 1");
+}
+
+// ---- A tempo that varies (ADR 0022) ----
+
+/// Nodes every 0.3 to 0.8 s of the result, at speeds up to `off` from 100%, within the limits.
+[[nodiscard]] std::vector<Node> wavering(std::uint64_t frames, std::uint32_t rate, double off, std::uint32_t seed) {
+    std::mt19937 random(seed);
+    std::vector<Node> nodes{{0, 0}};
+    while (nodes.back().sound < frames) {
+        const double seconds = 0.3 + 0.5 * static_cast<double>(random() % 1001) / 1000.0;
+        const double speed = std::clamp(1.0 + off * (static_cast<double>(random() % 2001) / 1000.0 - 1.0), 0.7, 1.5);
+        std::uint64_t heard = static_cast<std::uint64_t>(seconds * rate);
+        std::uint64_t sound = static_cast<std::uint64_t>(std::llround(static_cast<double>(heard) * speed));
+        if (nodes.back().sound + sound > frames) {
+            sound = frames - nodes.back().sound;
+            heard = static_cast<std::uint64_t>(std::llround(static_cast<double>(sound) / speed));
+        }
+        nodes.push_back({nodes.back().sound + sound, nodes.back().heard + std::max<std::uint64_t>(1, heard)});
+    }
+    return nodes;
+}
+
+[[nodiscard]] TempoSource makeVarying(const std::vector<float>& samples, std::uint32_t rate,
+                                      const std::vector<Node>& nodes, SplicePlan known = {}) {
+    return TempoSource(std::make_unique<MemorySound>(samples), rate, nodes, std::move(known));
+}
+
+/// The frame of the result where the frame `sound` of the sound should be heard.
+[[nodiscard]] double heardAt(const std::vector<Node>& nodes, double sound) {
+    std::size_t i = 1;
+    while (i + 1 < nodes.size() && static_cast<double>(nodes[i].sound) < sound) {
+        ++i;
+    }
+    const Node& from = nodes[i - 1];
+    return static_cast<double>(from.heard) + (sound - static_cast<double>(from.sound)) *
+                                                 static_cast<double>(nodes[i].heard - from.heard) /
+                                                 static_cast<double>(nodes[i].sound - from.sound);
+}
+
+/// The largest distance, in frames of the sound, from the ideal place: at both sides of every splice, at every node
+/// and at the end. Between those it changes evenly.
+[[nodiscard]] double worstError(const SplicePlan& plan, const std::vector<Node>& nodes) {
+    double worst = 0.0;
+    std::size_t node = 1;
+    std::int64_t shift = 0;
+    const auto at = [&](std::uint64_t frame) {
+        std::size_t i = 1;
+        while (i + 1 < nodes.size() && nodes[i].heard < frame) {
+            ++i;
+        }
+        const Node& from = nodes[i - 1];
+        const double ideal = static_cast<double>(from.sound) + static_cast<double>(frame - from.heard) *
+                                                                   static_cast<double>(nodes[i].sound - from.sound) /
+                                                                   static_cast<double>(nodes[i].heard - from.heard);
+        worst = std::max(worst, std::fabs(static_cast<double>(frame) + static_cast<double>(shift) - ideal));
+    };
+    for (const Splice& splice : plan.splices) {
+        for (; node < nodes.size() && nodes[node].heard <= splice.at; ++node) {
+            at(nodes[node].heard);
+        }
+        at(splice.at);
+        shift = splice.shift;
+        at(splice.at);
+    }
+    for (; node < nodes.size(); ++node) {
+        at(nodes[node].heard);
+    }
+    return worst;
+}
+
+[[nodiscard]] SplicePlan wholePlan(TempoSource& source) {
+    while (!source.plan(source.numFrames())) {
+    }
+    return source.splices();
+}
+
+TEST(TempoSourceVarying, NoSpliceOrNodeIsFarFromItsIdealPlace) {
+    constexpr std::uint32_t kRate = 16000;
+    constexpr double kSeconds = 20.0;
+    const std::vector<std::vector<float>> sounds{
+        noise(kRate, kSeconds), threeSines(kRate, kSeconds), clicks(kRate, kSeconds, 0.13),
+        test::synthSax(scale(kSeconds), kRate, kSeconds), test::synthGuitar(scale(kSeconds), kRate, kSeconds)};
+    for (std::uint32_t seed = 0; seed < sounds.size(); ++seed) {
+        for (const double off : {0.03, 0.10, 0.40}) {
+            const std::vector<Node> nodes = wavering(sounds[seed].size(), kRate, off, seed);
+            TempoSource source = makeVarying(sounds[seed], kRate, nodes);
+            EXPECT_EQ(source.numFrames(), nodes.back().heard);
+            const SplicePlan plan = wholePlan(source);
+            EXPECT_LE(worstError(plan, nodes) / kRate, 0.013) << seed << " " << off;
+            // What it plans is what it takes back.
+            EXPECT_NO_THROW((void)makeVarying(sounds[seed], kRate, nodes, plan)) << seed << " " << off;
+        }
+    }
+}
+
+TEST(TempoSourceVarying, TwoNodesGiveTheSamplesOfOneTempo) {
+    constexpr std::uint32_t kRate = 16000;
+    const std::vector<float> sound = test::synthSax(scale(3.0), kRate, 3.0);
+    for (const std::uint32_t tempo : {7000u, 9700u, 9999u, 10000u, 10001u, 10300u, 15000u}) {
+        TempoSource one = makeSource(sound, kRate, tempo);
+        TempoSource two = makeVarying(sound, kRate, {{0, 0}, {sound.size(), one.numFrames()}});
+        EXPECT_EQ(readAll(two), readAll(one)) << tempo;
+        expectSamePlan(two.splices(), one.splices());
+    }
+}
+
+TEST(TempoSourceVarying, ALengthOneFrameOffThatOfATempoKeepsTheErrorBound) {
+    constexpr std::uint32_t kRate = 16000;
+    const std::vector<float> sound = noise(kRate, 5.0);
+    // Not the limits themselves: a frame further than them is refused.
+    for (const std::uint32_t tempo : {7001u, 9700u, 10000u, 14999u}) {
+        const std::uint64_t length = makeSource(sound, kRate, tempo).numFrames();
+        for (const std::uint64_t other : {length - 1, length + 1}) {
+            const std::vector<Node> nodes{{0, 0}, {sound.size(), other}};
+            TempoSource source = makeVarying(sound, kRate, nodes);
+            EXPECT_EQ(source.numFrames(), other);
+            EXPECT_LE(worstError(wholePlan(source), nodes) / kRate, 0.013) << tempo << " " << other;
+        }
+    }
+}
+
+TEST(TempoSourceVarying, AnyOrderOfReadingAndACutPlanGiveTheSameSamples) {
+    constexpr std::uint32_t kRate = 16000;
+    const std::vector<float> sound = test::synthGuitar(scale(8.0), kRate, 8.0);
+    const std::vector<Node> nodes = wavering(sound.size(), kRate, 0.2, 11);
+    TempoSource whole = makeVarying(sound, kRate, nodes);
+    const std::vector<float> expected = readAll(whole);
+
+    TempoSource backwards = makeVarying(sound, kRate, nodes);
+    std::vector<float> out(expected.size());
+    for (std::size_t end = out.size(); end > 0;) {
+        const std::size_t first = end > 777 ? end - 777 : 0;
+        backwards.read(first, std::span<float>(out).subspan(first, end - first));
+        end = first;
+    }
+    EXPECT_EQ(out, expected);
+    expectSamePlan(backwards.splices(), whole.splices());
+
+    TempoSource first = makeVarying(sound, kRate, nodes);
+    ASSERT_FALSE(first.plan(first.numFrames()));
+    TempoSource resumed = makeVarying(sound, kRate, nodes, first.splices());
+    EXPECT_EQ(readAll(resumed), expected);
+    expectSamePlan(resumed.splices(), whole.splices());
+}
+
+TEST(TempoSourceVarying, ClicksAtTheNodesStayInTheirPlaceAndNoneIsLostOrDoubled) {
+    constexpr std::uint32_t kRate = 8000;
+    const std::vector<float> sound = clicks(kRate, 30.5, 0.5);
+    const std::vector<std::size_t> original = clickStarts(sound, kRate);
+    for (const double off : {0.1, 0.4}) {
+        // A node on every click, where the speed changes.
+        std::mt19937 random(5);
+        std::vector<Node> nodes{{0, 0}};
+        for (const std::size_t click : original) {
+            const double speed =
+                std::clamp(1.0 + off * (static_cast<double>(random() % 2001) / 1000.0 - 1.0), 0.7, 1.5);
+            const double length = static_cast<double>(click - nodes.back().sound) / speed;
+            nodes.push_back({click, nodes.back().heard + static_cast<std::uint64_t>(std::llround(length))});
+        }
+        nodes.push_back({sound.size(), nodes.back().heard + sound.size() - nodes.back().sound});
+        TempoSource source = makeVarying(sound, kRate, nodes);
+        const std::vector<std::size_t> found = clickStarts(readAll(source), kRate);
+        ASSERT_EQ(found.size(), original.size()) << off;
+        for (std::size_t i = 0; i < found.size(); ++i) {
+            // 13 ms of the recording: longer as heard where it is slower.
+            const double allowed = 0.013 / std::max(0.7, 1.0 - off) * kRate;
+            EXPECT_NEAR(static_cast<double>(found[i]), heardAt(nodes, static_cast<double>(original[i])), allowed)
+                << off << " " << i;
+        }
+    }
+}
+
+TEST(TempoSourceVarying, ASteadyNoteKeepsItsPitch) {
+    constexpr std::uint32_t kRate = 48000;
+    constexpr double kSeconds = 4.0;
+    const std::vector<MelodyNote> notes{{.start = 0.0, .end = kSeconds, .midi = 57.0}};
+    const std::vector<float> sound = test::synthSax(notes, kRate, kSeconds);
+    TempoSource source = makeVarying(sound, kRate, wavering(sound.size(), kRate, 0.13, 3));
+    const std::vector<float> out = readAll(source);
+    const double seconds = static_cast<double>(out.size()) / kRate;
+    EXPECT_NEAR(test::meanCentsOff(out, kRate, 57.0, 0.3, seconds - 0.3), 0.0, 3.0);
+    EXPECT_LE(largestStep(out), 1.3f * largestStep(sound));
+}
+
+TEST(TempoSourceVarying, NodesAlongTheDiagonalGiveTheSoundItself) {
+    const std::vector<float> sound = noise(8000, 1.0);
+    TempoSource source = makeVarying(sound, 8000, {{0, 0}, {3000, 3000}, {8000, 8000}});
+    EXPECT_EQ(readAll(source), sound);
+    EXPECT_TRUE(source.splices().splices.empty());
+}
+
+TEST(TempoSourceVarying, RefusesNodesThatDoNotFitTheSound) {
+    const std::vector<float> sound(48000, 0.0f);
+    const auto refused = [&sound](const std::vector<Node>& nodes) {
+        EXPECT_THROW((void)makeVarying(sound, 48000, nodes), std::invalid_argument) << nodes.size();
+    };
+    refused({});
+    refused({{0, 0}});
+    refused({{1, 0}, {48000, 48000}});
+    refused({{0, 1}, {48000, 48000}});
+    refused({{0, 0}, {47999, 48000}});
+    refused({{0, 0}, {48001, 48000}});
+    refused({{0, 0}, {24000, 24000}, {24000, 24001}, {48000, 48000}});  // not increasing
+    refused({{0, 0}, {24000, 24000}, {24001, 24000}, {48000, 48000}});
+    refused({{0, 0}, {50000, 50000}, {48000, 48000}});
+    refused({{0, 0}, {48000, std::numeric_limits<std::uint64_t>::max()}});
+    EXPECT_THROW(TempoSource(nullptr, 48000, std::vector<Node>{{0, 0}, {1, 1}}), std::invalid_argument);
+    EXPECT_THROW((void)makeVarying(sound, 7999, {{0, 0}, {48000, 48000}}), std::invalid_argument);
+}
+
+TEST(TempoSourceVarying, ASpeedIsAllowedOneFrameOfRoundingPastTheLimits) {
+    const std::vector<float> sound(48000, 0.0f);
+    // The first pair lasts `heard` frames for 21000 of the sound: 30000 at 70%, 14000 at 150%.
+    const auto make = [&sound](std::uint64_t heard) {
+        (void)makeVarying(sound, 48000, {{0, 0}, {21000, heard}, {48000, heard + 27000}});
+    };
+    for (const std::uint64_t heard : {30000u, 30001u, 29999u, 14000u, 13999u, 14001u}) {
+        EXPECT_NO_THROW(make(heard)) << heard;
+    }
+    EXPECT_THROW(make(30435), std::invalid_argument);  // 69%
+    EXPECT_THROW(make(30002), std::invalid_argument);
+    EXPECT_THROW(make(13907), std::invalid_argument);  // 151%
+    EXPECT_THROW(make(13998), std::invalid_argument);
+    // A pair whose length at 70% or 150% is no whole number: rounded either way.
+    const auto odd = [&sound](std::uint64_t heard) {
+        (void)makeVarying(sound, 48000, {{0, 0}, {10000, heard}, {48000, heard + 38000}});
+    };
+    for (const std::uint64_t heard : {14285u, 14286u, 6666u, 6667u}) {
+        EXPECT_NO_THROW(odd(heard)) << heard;
+    }
+}
+
+TEST(TempoSourceVarying, RefusesAPlanThatIsFarFromItsNodes) {
+    const std::vector<float> sound(48000, 0.0f);
+    // Half as fast again, then slower: with no splice, only the node in the middle is far from the diagonal.
+    const std::vector<Node> nodes{{0, 0}, {24000, 20000}, {48000, 48000}};
+    EXPECT_THROW((void)makeVarying(sound, 48000, nodes, {{}, 48000}), std::invalid_argument);
+    EXPECT_THROW((void)makeVarying(sound, 48000, nodes, {{{30000, 0, 1.0f}}, 30100}), std::invalid_argument);
+    EXPECT_NO_THROW((void)makeVarying(sound, 48000, nodes, {{}, 3000}));
 }
 
 }  // namespace

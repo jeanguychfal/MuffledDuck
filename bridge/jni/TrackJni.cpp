@@ -53,6 +53,8 @@ constexpr jint kPlanFailed = -1;
 
 /// More than a sound of 31 minutes can have: splices are 4 ms apart or more.
 constexpr jsize kMostSplices = 1'000'000;
+/// A node for each mark of a track, of which there are at most 1000, and its two ends; with room to spare.
+constexpr jsize kMostNodes = 100'000;
 /// Every whole number up to here is a double of its own.
 constexpr double kLargestFrame = 9007199254740992.0;
 
@@ -235,6 +237,27 @@ jdoubleArray planArrayOf(JNIEnv* env, const tempo::SplicePlan& plan) {
     return array;
 }
 
+/// `sound` and `heard` of each node. Nothing: the size is wrong or a number is negative. Whether the nodes are those of
+/// a sound, the library checks.
+std::optional<std::vector<tempo::Node>> nodesFrom(JNIEnv* env, jlongArray numbers) {
+    const jsize size = env->GetArrayLength(numbers);
+    if (size % 2 != 0 || size / 2 > kMostNodes) {
+        return std::nullopt;
+    }
+    std::vector<tempo::Node> nodes(static_cast<std::size_t>(size / 2));
+    jsize at = 0;
+    for (tempo::Node& node : nodes) {
+        jlong values[2] = {};
+        env->GetLongArrayRegion(numbers, at, 2, values);
+        at += 2;
+        if (values[0] < 0 || values[1] < 0) {
+            return std::nullopt;
+        }
+        node = {static_cast<std::uint64_t>(values[0]), static_cast<std::uint64_t>(values[1])};
+    }
+    return nodes;
+}
+
 /// What Kotlin says of one sound, but its start and level.
 struct SoundArrays {
     jbyteArray path;
@@ -247,9 +270,10 @@ struct SoundArrays {
     jfloatArray moves;
     jint tempo;
     jdoubleArray plan;
+    jlongArray nodes;
 };
 
-/// Nothing: a number is negative, or the edits, the tuning or the plan of the sound are refused.
+/// Nothing: a number is negative, or the edits, the tuning, the plan or the nodes of the sound are refused.
 std::optional<MixWriter::Sound> soundFrom(JNIEnv* env, const SoundArrays& arrays) {
     std::optional<std::vector<edit::Edit>> edits = editsFrom(env, arrays.edits);
     if (arrays.sampleRate < 0 || arrays.frames < 0 || arrays.tempo < 0 || !edits) {
@@ -258,7 +282,8 @@ std::optional<MixWriter::Sound> soundFrom(JNIEnv* env, const SoundArrays& arrays
     std::optional<Tuning> tuning = tuningFrom(env, arrays.marks, arrays.pitches, arrays.notes, arrays.moves,
                                               arrays.sampleRate, arrays.frames);
     std::optional<tempo::SplicePlan> plan = planFrom(env, arrays.plan);
-    if (!tuning || !plan) {
+    std::optional<std::vector<tempo::Node>> nodes = nodesFrom(env, arrays.nodes);
+    if (!tuning || !plan || !nodes) {
         return std::nullopt;
     }
     return MixWriter::Sound{pathFromUtf8(env, arrays.path),
@@ -270,7 +295,8 @@ std::optional<MixWriter::Sound> soundFrom(JNIEnv* env, const SoundArrays& arrays
                             std::move(tuning->pitch),
                             std::move(tuning->moves),
                             static_cast<std::uint32_t>(arrays.tempo),
-                            std::move(*plan)};
+                            std::move(*plan),
+                            std::move(*nodes)};
 }
 
 /// The element `index` of an array of arrays. The caller deletes the local reference.
@@ -279,20 +305,20 @@ Array elementOf(JNIEnv* env, jobjectArray arrays, jsize index) {
     return static_cast<Array>(env->GetObjectArrayElement(arrays, index));
 }
 
-/// Empty: the arrays do not say the same number of sounds, a number is negative or the edits, the tuning or the plan of
-/// a sound are refused.
+/// Empty: the arrays do not say the same number of sounds, a number is negative or the edits, the tuning, the plan or
+/// the nodes of a sound are refused.
 std::vector<MixWriter::Sound> soundsFrom(JNIEnv* env, jobjectArray paths, jintArray sampleRates,
                                          jlongArray recordedFrames, jobjectArray edits, jobjectArray marks,
                                          jobjectArray pitches, jobjectArray notes, jobjectArray moves,
                                          jlongArray starts, jfloatArray levelsDb, jintArray tempos,
-                                         jobjectArray plans) {
+                                         jobjectArray plans, jobjectArray nodes) {
     const jsize count = env->GetArrayLength(paths);
     if (env->GetArrayLength(sampleRates) != count || env->GetArrayLength(recordedFrames) != count ||
         env->GetArrayLength(edits) != count || env->GetArrayLength(marks) != count ||
         env->GetArrayLength(pitches) != count || env->GetArrayLength(notes) != count ||
         env->GetArrayLength(moves) != count || env->GetArrayLength(starts) != count ||
         env->GetArrayLength(levelsDb) != count || env->GetArrayLength(tempos) != count ||
-        env->GetArrayLength(plans) != count) {
+        env->GetArrayLength(plans) != count || env->GetArrayLength(nodes) != count) {
         return {};
     }
     std::vector<MixWriter::Sound> sounds;
@@ -301,7 +327,7 @@ std::vector<MixWriter::Sound> soundsFrom(JNIEnv* env, jobjectArray paths, jintAr
         SoundArrays arrays{elementOf<jbyteArray>(env, paths, i), 0, 0, elementOf<jlongArray>(env, edits, i),
                            elementOf<jdoubleArray>(env, marks, i), elementOf<jfloatArray>(env, pitches, i),
                            elementOf<jdoubleArray>(env, notes, i), elementOf<jfloatArray>(env, moves, i), 0,
-                           elementOf<jdoubleArray>(env, plans, i)};
+                           elementOf<jdoubleArray>(env, plans, i), elementOf<jlongArray>(env, nodes, i)};
         jlong start = 0;
         jfloat levelDb = 0.0f;
         env->GetIntArrayRegion(sampleRates, i, 1, &arrays.sampleRate);
@@ -313,7 +339,7 @@ std::vector<MixWriter::Sound> soundsFrom(JNIEnv* env, jobjectArray paths, jintAr
         for (jobject local : {static_cast<jobject>(arrays.path), static_cast<jobject>(arrays.edits),
                               static_cast<jobject>(arrays.marks), static_cast<jobject>(arrays.pitches),
                               static_cast<jobject>(arrays.notes), static_cast<jobject>(arrays.moves),
-                              static_cast<jobject>(arrays.plan)}) {
+                              static_cast<jobject>(arrays.plan), static_cast<jobject>(arrays.nodes)}) {
             env->DeleteLocalRef(local);
         }
         if (start < 0 || !sound) {
@@ -405,14 +431,14 @@ JNIEXPORT jlong JNICALL Java_com_muffledduck_app_tracks_NativeTrackEngine_native
     JNIEnv* env, jclass, jobjectArray paths, jintArray sampleRates, jlongArray recordedFrames, jobjectArray edits,
     jobjectArray marks, jobjectArray pitches, jobjectArray notes, jobjectArray moves, jlongArray starts,
     jfloatArray levelsDb, jint sampleRate, jlong first, jlong end, jbyteArray target, jboolean durable,
-    jintArray tempos, jobjectArray plans) {
+    jintArray tempos, jobjectArray plans, jobjectArray nodes) {
     try {
         if (sampleRate < 0 || first < 0 || end < 0) {
             throw std::invalid_argument("a negative number");
         }
         std::unique_ptr<MixWriter> writer = std::make_unique<MixWriter>(
             soundsFrom(env, paths, sampleRates, recordedFrames, edits, marks, pitches, notes, moves, starts, levelsDb,
-                       tempos, plans),
+                       tempos, plans, nodes),
             static_cast<std::uint32_t>(sampleRate), pathFromUtf8(env, target), durable == JNI_TRUE,
             MixWriter::Range{static_cast<std::uint64_t>(first), static_cast<std::uint64_t>(end)});
         return reinterpret_cast<jlong>(writer.release());
@@ -470,10 +496,11 @@ JNIEXPORT jdoubleArray JNICALL Java_com_muffledduck_app_tracks_NativeTrackEngine
 
 JNIEXPORT jlong JNICALL Java_com_muffledduck_app_tracks_NativeTrackEngine_nativePlanOpen(
     JNIEnv* env, jclass, jbyteArray path, jint sampleRate, jlong recordedFrames, jlongArray edits, jdoubleArray marks,
-    jfloatArray pitches, jdoubleArray notes, jfloatArray moves, jint tempoOfSound, jdoubleArray plan) {
+    jfloatArray pitches, jdoubleArray notes, jfloatArray moves, jint tempoOfSound, jdoubleArray plan,
+    jlongArray nodes) {
     try {
         std::optional<MixWriter::Sound> sound = soundFrom(
-            env, {path, sampleRate, recordedFrames, edits, marks, pitches, notes, moves, tempoOfSound, plan});
+            env, {path, sampleRate, recordedFrames, edits, marks, pitches, notes, moves, tempoOfSound, plan, nodes});
         if (!sound) {
             throw std::invalid_argument("a sound is refused");
         }

@@ -21,12 +21,19 @@ struct Splice {
     float match = 1.0f;
 };
 
+/// A frame of the sound and the frame of the result where it is heard. From one node to the next, evenly.
+struct Node {
+    std::uint64_t sound = 0;
+    std::uint64_t heard = 0;
+};
+
 struct SplicePlan {
     std::vector<Splice> splices;
     std::uint64_t until = 0;  ///< Complete for the frames of the result before `until`.
 };
 
 class SpliceFinder;
+class Warp;
 
 /// A sound slower or faster, at the same pitch. Any order of reading gives the same samples. One thread at a time.
 /// Not real-time: it allocates and reads the sound.
@@ -37,9 +44,18 @@ public:
     /// of the recording from the ideal place or beyond the result, or with a match that is not 0 to 1.
     TempoSource(std::unique_ptr<core::ISampleSource> sound, std::uint32_t sampleRate, std::uint32_t tempo,
                 SplicePlan known = {});
+    /// A tempo that varies (ADR 0022). `nodes`: from {0, 0} to {frames of the sound, frames of the result}, both
+    /// increasing. `known`: a plan of the same sound and nodes, or part of one. Two nodes whose length is that of a
+    /// tempo in hundredths of a percent are read as that tempo, and give its samples; where a sound is so short that
+    /// several tempos have that length (under 15000 frames), as the nearest one. A node is a whole frame: each pair may
+    /// be one frame of the result beyond 70 or 150%, either way. Throws std::invalid_argument also: nodes that do not
+    /// fit the sound, a speed between two of them further outside.
+    TempoSource(std::unique_ptr<core::ISampleSource> sound, std::uint32_t sampleRate, std::vector<Node> nodes,
+                SplicePlan known = {});
     ~TempoSource() override;
 
-    [[nodiscard]] std::uint64_t numFrames() const noexcept override;  ///< round(frames * 10000 / tempo)
+    /// round(frames * 10000 / tempo), or where the last node is heard.
+    [[nodiscard]] std::uint64_t numFrames() const noexcept override;
 
     /// Plans up to 5 s more. True: everything before `end` is planned. Throws what the sound throws.
     [[nodiscard]] bool plan(std::uint64_t end);
@@ -50,11 +66,13 @@ public:
     [[nodiscard]] const SplicePlan& splices() const noexcept { return m_plan; }
 
 private:
+    /// The end of both constructors: `numFrames` is set, and `warp` leads to it.
+    void start(Warp warp);
     void planNextSplice();
 
     std::unique_ptr<core::ISampleSource> m_sound;
     std::uint32_t m_sampleRate = 0;
-    std::uint32_t m_tempo = kSameTempo;
+    std::uint64_t m_pieceFrames = 0;  ///< Of the result, that one call of plan() adds at most.
     std::uint64_t m_numFrames = 0;
     std::unique_ptr<SpliceFinder> m_finder;
     SplicePlan m_plan;

@@ -8,7 +8,9 @@ add_library(md_tempo
   src/ReducedSound.hpp
   src/SpliceFinder.cpp
   src/SpliceFinder.hpp
-  src/TempoSource.cpp)
+  src/TempoSource.cpp
+  src/Warp.cpp
+  src/Warp.hpp)
 add_library(muffledduck::tempo ALIAS md_tempo)
 target_include_directories(md_tempo PUBLIC include)
 target_link_libraries(md_tempo PUBLIC muffledduck::core)

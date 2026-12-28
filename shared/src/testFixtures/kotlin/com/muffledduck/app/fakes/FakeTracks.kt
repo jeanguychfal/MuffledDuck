@@ -26,10 +26,10 @@ private val tempos = SLOWEST_TEMPO..FASTEST_TEMPO
 /**
  * A TrackEngine without native code: no sound is read, only the lengths of the edits are worked out. As the real one,
  * it holds nothing for a file between two calls, cannot read a file that is gone, and refuses the edits that
- * edit::EditSession refuses, and a tempo outside 70 to 150%. A writing reports a sound that is gone, has changed or
- * has a refused edit. It takes [steps] steps, the last one Done; the file is a fake WAV of [FakeRecorderEngine], which
- * holds its length in milliseconds, at the tempos of its sounds, and holds "partial" until then. A planning takes
- * [planSteps] steps.
+ * edit::EditSession refuses, a tempo outside 70 to 150% and nodes that tempo::TempoSource refuses. A writing reports
+ * a sound that is gone, has changed or has a refused edit. It takes [steps] steps, the last one Done; the file is a
+ * fake WAV of [FakeRecorderEngine], which holds its length in milliseconds, at the tempos or nodes of its sounds, and
+ * holds "partial" until then. A planning takes [planSteps] steps.
  */
 class FakeTrackEngine(
     var sampleRate: Int = 48_000,
@@ -118,7 +118,7 @@ class FakeTrackEngine(
     }
 
     override fun planning(part: MixPart): Planning? {
-        if (part.tempo == SAME_TEMPO || part.tempo !in tempos) {
+        if ((part.tempo == SAME_TEMPO && part.nodes.isEmpty()) || part.tempo !in tempos) {
             return null
         }
         plannings.add(part)
@@ -138,6 +138,23 @@ class FakeTrackEngine(
                 planCloses++
             }
         }
+    }
+
+    /** As tempo::TempoSource: from 0, 0 to the end of the edited sound, increasing, each pair 70 to 150%. */
+    private fun nodesFit(part: MixPart): Boolean {
+        if (part.nodes.isEmpty()) {
+            return true
+        }
+        val pairs = part.nodes.chunked(2)
+        val length = lengthAfter(formatOf(part.file), part.edits)
+        return part.nodes.size % 2 == 0 && pairs.size >= 2 && pairs.first() == listOf(0L, 0L) &&
+            pairs.last()[0] == length &&
+            pairs.zipWithNext().all { (from, to) ->
+                val sound = to[0] - from[0]
+                val heard = to[1] - from[1]
+                sound > 0 && heard > 0 && (heard - 1) * SLOWEST_TEMPO <= sound * SAME_TEMPO &&
+                    (heard + 1) * FASTEST_TEMPO >= sound * SAME_TEMPO
+            }
     }
 
     private fun formatOf(file: File): Format = formats[file] ?: Format(sampleRate, numFrames)
@@ -216,13 +233,18 @@ class FakeTrackEngine(
                 val length = if (asExpected) lengthAfter(format, part.edits) else null
                 // Both rounded to the nearest: the tempo as tempo::TempoSource, then the rate as mix::ResampledSource.
                 length
-                    ?.let { (it * SAME_TEMPO + part.tempo / 2) / part.tempo }
+                    ?.let {
+                        if (part.nodes.isNotEmpty()) part.nodes.last() else (it * SAME_TEMPO + part.tempo / 2) / part.tempo
+                    }
                     ?.let { (it * program.sampleRate + part.sampleRate / 2) / part.sampleRate }
             }
             val gone = lengths.indexOf(null)
             if (gone >= 0) {
                 goneIndex = gone
                 return MixStep.SoundGone
+            }
+            if (!program.parts.all { nodesFit(it) }) {
+                return MixStep.NotWritten
             }
             val lastEnd = program.parts.zip(lengths.filterNotNull()).maxOf { (part, length) -> part.startFrame + length }
             val frames = minOf(program.end, lastEnd) - program.first

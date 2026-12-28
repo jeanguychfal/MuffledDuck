@@ -148,7 +148,8 @@ struct MarkedBeats {
 // tempo/TempoSource.hpp (slice 7)
 struct Node { std::uint64_t sound = 0; std::uint64_t heard = 0; };                        ///< Frames. Evenly between two.
 /// nodes: from {0, 0} to {frames of the sound, frames of the result}, both increasing. Throws std::invalid_argument also: nodes that do
-/// not fit the sound, a speed between two outside 70 to 150%. Two nodes give the samples of the constructor with one tempo.
+/// not fit the sound, a speed between two outside 70 to 150% by more than one frame of the result (a node is a whole
+/// frame). Two nodes whose length is that of a tempo in hundredths of a percent are read as it: that tempo's samples.
 TempoSource(std::unique_ptr<core::ISampleSource> sound, std::uint32_t sampleRate, std::vector<Node> nodes, SplicePlan known = {});
 // bridge/MixWriter.hpp, last in Sound (slice 7)
 std::vector<tempo::Node> nodes{};                                                         ///< Empty: `tempo` alone.
@@ -193,7 +194,7 @@ internal class SpeedMap(track: Track) { fun heard(frame: Long): Long; fun frame(
 - A track with marks gives `match` the one grid of `beatsOfMarks`, also as the reference. One mark on a found beat: the found grid, moved. The tempo is always from 70.7 to 141.4%, as half and double go together.
 - One mark and no found beat (slice 5): only the start moves, so that the mark is on the nearest drawn line, with `TrackBeats.nearest`. Before that slice, nothing is changed: "Mark one more beat."
 
-**The splices** (slice 7). `ideal(n)` is the broken line. The *deadline* is the first frame where the error leaves ±12.5 ms, and the sign of the jump is that of the piece there. Places are tried only since the speed last crossed 100%. If the speed changes before the next splice is possible, the jump is bounded by the largest and the smallest error up to there: without this rule the error reached 21 ms. The fade is that of the steepest piece. Errors are worked out in whole numbers, piece by piece, so that one piece gives today's samples.
+**The splices** (slice 7). `ideal(n)` is the broken line. The *deadline* is the first frame where the error leaves ±12.5 ms, and the sign of the jump is that of the piece there. Places are tried only since the speed last crossed 100%. If the speed changes before the next splice is possible, the jump is bounded by the largest and the smallest error up to there: without this rule the error reached 21 ms. The fade is that of the steepest piece. Errors are worked out in whole numbers, piece by piece, so that one piece gives today's samples: two nodes are one piece at exactly the tempo that has their length (the nearest, under 15,000 frames, where several do).
 
 **Even out** (slice 7). With `m` the marks in time at 100% and their line `a + p c`: from one mark to the next the sound gets the length `p (c[i+1] - c[i])` instead of `m[i+1] - m[i]`, and keeps its own outside the marks. That ratio is kept for the stretch of the *recording* between the two (`evening`), so later cuts and copies change no speed. **Limit:** in a track with a repeated part, the time over a joint is not evened; *Save this sound* first, then **Even out**, does it. The start moves by `a + p c[0] - m[0]`, divided by the tempo, so that the first line stays. The tempo comes after, so AC22 needs no code. **As played** empties `evening`. *Save this sound* writes it into the sound, and moves the marks to where they are heard.
 

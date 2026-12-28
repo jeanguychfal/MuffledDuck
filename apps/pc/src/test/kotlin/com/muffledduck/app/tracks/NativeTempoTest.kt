@@ -71,6 +71,55 @@ class NativeTempoTest {
         assertEquals(emptyList<String>(), log())
     }
 
+    // ---- Nodes ----
+
+    /** The nodes reach the library, in a writing and in a planning, and a plan is kept for them alone. */
+    @Test
+    fun theNodesOfASoundSayWhereItIsHeardAndItsPlanIsKeptByThem() {
+        val sound = recording(ODD_NAME, RATE, music(12 * RATE))
+        val part = part(sound, RATE, 12 * RATE, SAME_TEMPO)
+            .copy(nodes = listOf(0L, 0L, 6L * RATE, 7L * RATE, 12L * RATE, 13L * RATE))
+        val planning = checkNotNull(engine.planning(part))
+        while (planning.step() == false) {
+            // Each step plans a piece.
+        }
+        planning.close()
+        assertEquals(13.0 * RATE, checkNotNull(plans.of(part))[0], 0.0)
+        assertNull(plans.of(part.copy(nodes = emptyList())))
+
+        val out = File(folder, "out")
+        write(programOf(part), out)
+
+        assertEquals(13L * RATE, (out.length() - 44) / 3)
+        assertEquals(emptyList<String>(), log())
+    }
+
+    @Test
+    fun wrongNodesAreRefusedAndLoggedWithoutAName() {
+        val sound = recording(ODD_NAME, RATE, music(RATE))
+        val part = part(sound, RATE, RATE, SAME_TEMPO)
+        val end = RATE.toLong()
+        for (nodes in listOf(
+            listOf(0L, 0L, end), listOf(0L, 0L, end, -1L), listOf(0L, 0L, end - 1, end),
+            List(200_002) { 0L },
+        )) {
+            val target = File(folder, "out")
+            val writing = engine.write(programOf(part.copy(nodes = nodes)), target, false)
+            writing?.let {
+                assertEquals(MixStep.NotWritten, it.step())
+                it.close()
+            }
+            val planning = engine.planning(part.copy(nodes = nodes))
+            planning?.let {
+                assertNull(it.step())
+                it.close()
+            }
+
+            assertEquals("${nodes.size}", 2, log().size)
+            assertFalse(target.exists())
+        }
+    }
+
     // ---- What is written ----
 
     @Test
@@ -411,7 +460,7 @@ class NativeTempoTest {
 
             val planning = native("nativePlanOpen").invoke(
                 null, sound.file.absolutePath.toByteArray(), RATE, 3L * RATE, LongArray(0),
-                null, null, null, null, part.tempo, plan,
+                null, null, null, null, part.tempo, plan, LongArray(0),
             ) as Long
             if (planning != 0L) {
                 assertEquals("case $i", -1, native("nativePlanStep").invoke(null, planning))
@@ -466,7 +515,7 @@ class NativeTempoTest {
         val others = listOf(
             part.copy(tempo = 9_001), part.copy(edits = listOf(Edit(EditKind.FadeIn, FrameRange(0, 10)))),
             part.copy(recordedFrames = 99), part.copy(sampleRate = 8_001),
-            part.copy(file = File(folder, "other.wav")),
+            part.copy(file = File(folder, "other.wav")), part.copy(nodes = listOf(0L, 0L, 100L, 111L)),
             part.copy(tuning = Tuning(PitchMap(RATE, 100, DoubleArray(0), FloatArray(0), emptyList(), 0.0, 0.0), emptyList())),
         )
         others.forEach { assertNull("$it", kept.of(it)) }
@@ -503,7 +552,7 @@ class NativeTempoTest {
         arrayOf(LongArray(0)), arrayOfNulls<DoubleArray>(1), arrayOfNulls<FloatArray>(1),
         arrayOfNulls<DoubleArray>(1), arrayOfNulls<FloatArray>(1), longArrayOf(0), floatArrayOf(0f),
         part.sampleRate, 0L, Long.MAX_VALUE, target.absolutePath.toByteArray(), false, intArrayOf(part.tempo),
-        arrayOf<DoubleArray?>(plan),
+        arrayOf<DoubleArray?>(plan), arrayOf(LongArray(0)),
     )
 
     private fun native(name: String) =

@@ -19,7 +19,7 @@ class MatchHelpScreenTest {
         val window = TracksApp()
         window.run(open = listOf("guitar_E2", "sax solo", "drums")) {
             with(window) {
-                beats.lines[recording("guitar_E2").file] = beatLines(100f)
+                listOf("guitar_E2", "drums").forEach { beats.lines[recording(it).file] = beatLines(100f) }
                 before()
                 state.tracks.forEach { tracks.moveTo(it.id, 0) }
                 tracks.choose(state.tracks[1].id)
@@ -37,7 +37,6 @@ class MatchHelpScreenTest {
     }
 
     private fun DesktopComposeUiTest.says(text: String) {
-        println("SAYS " + onNodeWithTag("tracks_info").fetchSemanticsNode().config + " WANT " + text)
         onNodeWithTag("tracks_info").assertTextEquals(text)
     }
 

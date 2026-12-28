@@ -1,6 +1,7 @@
 package com.muffledduck.app.tracks
 
 import com.muffledduck.app.fakes.pitchMap
+import com.muffledduck.app.model.Autotune
 import com.muffledduck.app.model.FrameRange
 import com.muffledduck.app.model.TICKS_PER_SECOND
 import com.muffledduck.app.record.Recording

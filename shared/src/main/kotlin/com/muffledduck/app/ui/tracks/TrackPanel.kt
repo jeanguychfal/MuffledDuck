@@ -50,9 +50,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.muffledduck.app.model.EditKind
 import com.muffledduck.app.model.FrameRange
+import com.muffledduck.app.model.MAX_COPIES
 import com.muffledduck.app.model.TICKS_PER_SECOND
 import com.muffledduck.app.model.TimeLine
-import com.muffledduck.app.tracks.MAX_COPIES
 import com.muffledduck.app.tracks.RepeatState
 import com.muffledduck.app.tracks.Tool
 import com.muffledduck.app.tracks.Track

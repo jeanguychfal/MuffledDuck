@@ -1,6 +1,7 @@
 package com.muffledduck.app.tracks
 
 import com.muffledduck.app.fakes.FakeTrackEngine
+import com.muffledduck.app.model.Edit
 import com.muffledduck.app.model.EditKind
 import com.muffledduck.app.model.FrameRange
 import java.io.File

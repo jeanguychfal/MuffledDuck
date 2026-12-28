@@ -1,8 +1,8 @@
 package com.muffledduck.app.projects
 
-import com.muffledduck.app.tracks.Autotune
-import com.muffledduck.app.tracks.Edit
-import com.muffledduck.app.tracks.SAME_TEMPO
+import com.muffledduck.app.model.Autotune
+import com.muffledduck.app.model.Edit
+import com.muffledduck.app.model.SAME_TEMPO
 
 // What a project file and the safety copy hold (ADR 0015). Plain data.
 

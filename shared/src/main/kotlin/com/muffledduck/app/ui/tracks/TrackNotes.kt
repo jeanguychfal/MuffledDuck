@@ -50,9 +50,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.muffledduck.app.Note
 import com.muffledduck.app.model.FrameRange
+import com.muffledduck.app.model.MusicalKey
 import com.muffledduck.app.tracks.BarKind
 import com.muffledduck.app.tracks.EditedTime
-import com.muffledduck.app.tracks.MusicalKey
 import com.muffledduck.app.tracks.NoteBar
 import com.muffledduck.app.tracks.NoteBars
 import com.muffledduck.app.tracks.NoteRules
@@ -68,11 +68,11 @@ import com.muffledduck.app.tracks.ticksAt
 import com.muffledduck.app.ui.Phrases
 import com.muffledduck.app.ui.phrase
 import com.muffledduck.app.ui.tuner.dimColor
+import kotlinx.coroutines.flow.StateFlow
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
-import kotlinx.coroutines.flow.StateFlow
 
 /** A bar is this much of its row, and never lower than this, so that the three kinds stay apart. */
 private const val BAR_OF_ROW = 0.7f

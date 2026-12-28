@@ -7,8 +7,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.unit.dp
 import com.muffledduck.app.model.FrameRange
+import com.muffledduck.app.model.SAME_TEMPO
 import com.muffledduck.app.tracks.EditedTime
-import com.muffledduck.app.tracks.SAME_TEMPO
 import com.muffledduck.app.tracks.Track
 import com.muffledduck.app.tracks.TracksState
 import com.muffledduck.app.tracks.WaveformGeometry

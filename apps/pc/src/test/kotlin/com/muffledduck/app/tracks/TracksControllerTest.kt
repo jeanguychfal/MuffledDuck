@@ -2,6 +2,7 @@ package com.muffledduck.app.tracks
 
 import com.muffledduck.app.fakes.FakeBeatEngine
 import com.muffledduck.app.fakes.FakePickedSound
+import com.muffledduck.app.model.Edit
 import com.muffledduck.app.model.EditKind
 import com.muffledduck.app.model.FrameRange
 import com.muffledduck.app.model.TICKS_PER_SECOND

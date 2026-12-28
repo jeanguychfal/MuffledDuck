@@ -21,6 +21,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.runDesktopComposeUiTest
 import androidx.compose.ui.unit.dp
 import com.muffledduck.app.fakes.beatLines
+import com.muffledduck.app.model.Edit
 import com.muffledduck.app.model.EditKind
 import com.muffledduck.app.model.FrameRange
 import com.muffledduck.app.model.TICKS_PER_SECOND
@@ -28,7 +29,6 @@ import com.muffledduck.app.record.Recording
 import com.muffledduck.app.settings.ThemeMode
 import com.muffledduck.app.tracks.BeatLines
 import com.muffledduck.app.tracks.BeatMatch
-import com.muffledduck.app.tracks.Edit
 import com.muffledduck.app.tracks.Track
 import com.muffledduck.app.tracks.lengthAfter
 import com.muffledduck.app.ui.tracks.Beats

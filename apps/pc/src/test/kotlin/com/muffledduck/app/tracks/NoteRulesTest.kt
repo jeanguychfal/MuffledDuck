@@ -1,5 +1,8 @@
 package com.muffledduck.app.tracks
 
+import com.muffledduck.app.model.Autotune
+import com.muffledduck.app.model.MusicalKey
+import com.muffledduck.app.model.NoteFix
 import java.io.File
 import kotlin.math.abs
 import kotlin.math.log2

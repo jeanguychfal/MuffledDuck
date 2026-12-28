@@ -25,7 +25,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.muffledduck.app.Note
 import com.muffledduck.app.model.Instrument
-import com.muffledduck.app.tracks.MusicalKey
+import com.muffledduck.app.model.MusicalKey
 import com.muffledduck.app.ui.Phrases
 import com.muffledduck.app.ui.phrase
 

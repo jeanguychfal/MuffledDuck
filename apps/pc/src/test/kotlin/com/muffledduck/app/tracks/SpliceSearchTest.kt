@@ -2,8 +2,10 @@ package com.muffledduck.app.tracks
 
 import com.muffledduck.app.fakes.FakeTrackEngine
 import com.muffledduck.app.fakes.pitchMap
+import com.muffledduck.app.model.Edit
 import com.muffledduck.app.model.EditKind
 import com.muffledduck.app.model.FrameRange
+import com.muffledduck.app.model.SAME_TEMPO
 import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.ExecutorService

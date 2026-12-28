@@ -3,8 +3,11 @@ package com.muffledduck.app.tracks
 import com.muffledduck.app.fakes.FakeDisk
 import com.muffledduck.app.fakes.FakeRecorderEngine
 import com.muffledduck.app.fakes.FakeTrackEngine
+import com.muffledduck.app.model.Autotune
 import com.muffledduck.app.model.EditKind
 import com.muffledduck.app.model.FrameRange
+import com.muffledduck.app.model.MusicalKey
+import com.muffledduck.app.model.SAME_TEMPO
 import com.muffledduck.app.model.TICKS_PER_SECOND
 import com.muffledduck.app.projects.Disk
 import com.muffledduck.app.projects.OwnedFile

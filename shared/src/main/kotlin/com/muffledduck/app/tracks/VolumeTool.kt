@@ -1,7 +1,11 @@
 package com.muffledduck.app.tracks
 
+import com.muffledduck.app.model.Edit
 import com.muffledduck.app.model.EditKind
 import com.muffledduck.app.model.FrameRange
+import com.muffledduck.app.model.Gain
+import com.muffledduck.app.model.MAX_EDITS
+import com.muffledduck.app.model.MAX_GAINS
 import com.muffledduck.app.record.Recording
 import java.io.File
 import kotlin.math.abs

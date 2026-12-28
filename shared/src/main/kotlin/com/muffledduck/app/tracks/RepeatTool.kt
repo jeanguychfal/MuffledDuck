@@ -1,7 +1,9 @@
 package com.muffledduck.app.tracks
 
+import com.muffledduck.app.model.Edit
 import com.muffledduck.app.model.EditKind
 import com.muffledduck.app.model.FrameRange
+import com.muffledduck.app.model.MAX_COPIES
 import com.muffledduck.app.model.TimeLine
 
 /**

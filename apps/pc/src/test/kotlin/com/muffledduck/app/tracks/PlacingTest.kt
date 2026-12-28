@@ -1,15 +1,16 @@
 package com.muffledduck.app.tracks
 
+import com.muffledduck.app.model.Edit
 import com.muffledduck.app.model.EditKind
 import com.muffledduck.app.model.FrameRange
 import com.muffledduck.app.model.TICKS_PER_SECOND
 import com.muffledduck.app.model.TimeLine
 import com.muffledduck.app.record.Recording
 import java.io.File
-import kotlin.math.abs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.math.abs
 
 private const val RATE = 48_000
 private const val SECOND = TICKS_PER_SECOND.toLong()

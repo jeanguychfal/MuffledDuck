@@ -19,7 +19,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import com.muffledduck.app.fakes.FakeRecorderEngine
-import com.muffledduck.app.tracks.MusicalKey
+import com.muffledduck.app.model.MusicalKey
 import com.muffledduck.app.tracks.TracksState
 import java.io.File
 import kotlinx.coroutines.ExperimentalCoroutinesApi

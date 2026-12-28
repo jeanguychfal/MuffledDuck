@@ -13,6 +13,7 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import com.muffledduck.app.fakes.FakeRecorderEngine
 import com.muffledduck.app.fakes.FakeTrackEngine
+import com.muffledduck.app.model.Edit
 import com.muffledduck.app.model.EditKind
 import com.muffledduck.app.model.FrameRange
 import com.muffledduck.app.model.TICKS_PER_SECOND
@@ -26,7 +27,6 @@ import com.muffledduck.app.projects.TextKind
 import com.muffledduck.app.record.RecordController
 import com.muffledduck.app.settings.Settings
 import com.muffledduck.app.settings.ThemeMode
-import com.muffledduck.app.tracks.Edit
 import com.muffledduck.app.tracks.SoundShape
 import com.muffledduck.app.tracks.TrackEngine
 import java.io.File

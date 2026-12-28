@@ -1,18 +1,18 @@
 package com.muffledduck.app.fakes
 
+import com.muffledduck.app.model.Edit
 import com.muffledduck.app.model.EditKind
-import com.muffledduck.app.tracks.Edit
-import com.muffledduck.app.tracks.FASTEST_TEMPO
+import com.muffledduck.app.model.FASTEST_TEMPO
+import com.muffledduck.app.model.MAX_COPIES
+import com.muffledduck.app.model.MAX_GAINS
+import com.muffledduck.app.model.SAME_TEMPO
+import com.muffledduck.app.model.SLOWEST_TEMPO
 import com.muffledduck.app.tracks.Loudness
-import com.muffledduck.app.tracks.MAX_COPIES
-import com.muffledduck.app.tracks.MAX_GAINS
 import com.muffledduck.app.tracks.MixPart
 import com.muffledduck.app.tracks.MixStep
 import com.muffledduck.app.tracks.MixWriting
 import com.muffledduck.app.tracks.Planning
 import com.muffledduck.app.tracks.Program
-import com.muffledduck.app.tracks.SAME_TEMPO
-import com.muffledduck.app.tracks.SLOWEST_TEMPO
 import com.muffledduck.app.tracks.SoundShape
 import com.muffledduck.app.tracks.TrackEngine
 import java.io.File

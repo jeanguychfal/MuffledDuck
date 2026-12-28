@@ -1,5 +1,6 @@
 package com.muffledduck.app.tracks
 
+import com.muffledduck.app.model.Edit
 import com.muffledduck.app.model.EditKind
 
 /** A part of the recording that is left: [length] frames from [recorded] on, at [first] in the edited sound. */

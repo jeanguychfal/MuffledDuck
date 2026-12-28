@@ -61,10 +61,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import com.muffledduck.app.model.FrameRange
+import com.muffledduck.app.model.SAME_TEMPO
 import com.muffledduck.app.model.TICKS_PER_SECOND
 import com.muffledduck.app.model.TimeLine
 import com.muffledduck.app.tracks.Placing
-import com.muffledduck.app.tracks.SAME_TEMPO
 import com.muffledduck.app.tracks.Shapes
 import com.muffledduck.app.tracks.Tempos
 import com.muffledduck.app.tracks.Track

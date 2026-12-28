@@ -1,5 +1,7 @@
 package com.muffledduck.app.tracks
 
+import com.muffledduck.app.model.Edit
+import com.muffledduck.app.model.SAME_TEMPO
 import java.io.File
 
 /** A sound with its edits. [peaks] is the loudest sample of every 64 of the edited sound. */

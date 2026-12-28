@@ -1,6 +1,5 @@
 package com.muffledduck.app.model
 
-import com.muffledduck.app.tracks.SAME_TEMPO
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.util.Locale

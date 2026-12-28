@@ -1,5 +1,6 @@
 package com.muffledduck.app.tracks
 
+import com.muffledduck.app.model.Autotune
 import com.muffledduck.app.model.FrameRange
 import com.muffledduck.app.record.Recording
 import java.io.File

@@ -29,9 +29,9 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import com.muffledduck.app.tracks.FASTEST_TEMPO
+import com.muffledduck.app.model.FASTEST_TEMPO
+import com.muffledduck.app.model.SLOWEST_TEMPO
 import com.muffledduck.app.tracks.Placing
-import com.muffledduck.app.tracks.SLOWEST_TEMPO
 import com.muffledduck.app.tracks.Tempos
 import com.muffledduck.app.tracks.Track
 import com.muffledduck.app.tracks.TracksController

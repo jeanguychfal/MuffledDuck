@@ -26,12 +26,15 @@ fun beatLines(bpm: Float = 120f, sampleRate: Int = 48_000, recordedFrames: Long 
 }
 
 /**
- * A BeatEngine without native code. A search for rises takes [steps] steps, the last one done. It refuses a file that is
- * gone, and fails when the file goes during the search, or is in [failing]; its beats fail if it is in [beatsFailing]. A recording has the lines that [lines] has
+ * A BeatEngine without native code. A search for rises takes [steps] steps, the last one done. It refuses a file
+ * that is
+ * gone, and fails when the file goes during the search, or is in [failing]; its beats fail if it is in
+ * [beatsFailing]. A recording has the lines that [lines] has
  * for it, or those of 120 BPM; one in [noBeat] has no clear beat. A match brings the track to the BPM of the reference,
  * halved or doubled to be near 100%, and leaves its start; [answer] can change that, or give null: not sure.
  *
- * Marks count from the first: each gap is the whole number of beats (at least 1) of the found BPM, or else of the likely
+ * Marks count from the first: each gap is the whole number of beats (at least 1) of the found BPM, or else of the
+ * likely
  * period, nearest to it. The lines are even, from the first mark to both ends. A single mark has the found BPM, or no
  * line and 0. Never unsure; the next place is as the real one. [markedAnswer] can change that, or give null: failed.
  */

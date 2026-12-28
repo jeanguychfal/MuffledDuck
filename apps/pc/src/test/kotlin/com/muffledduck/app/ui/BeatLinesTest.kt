@@ -30,7 +30,9 @@ import com.muffledduck.app.settings.ThemeMode
 import com.muffledduck.app.tracks.BeatLines
 import com.muffledduck.app.tracks.BeatMatch
 import com.muffledduck.app.tracks.Track
+import com.muffledduck.app.tracks.findingBeats
 import com.muffledduck.app.tracks.lengthAfter
+import com.muffledduck.app.tracks.shownLines
 import com.muffledduck.app.ui.tracks.Beats
 import com.muffledduck.app.ui.tracks.DrawnBeats
 import com.muffledduck.app.ui.tracks.TrackBeats
@@ -378,14 +380,22 @@ class BeatLinesTest {
     private val PixelMap.upper: IntRange get() = 2 until height / 2 - 2
     private val PixelMap.lower: IntRange get() = height / 2 + 2 until height - 2
 
+    /** The picture without the tool, which has no line; then opens Tempo and waits for the lines. */
+    private fun TracksApp.plainThenTempo(ui: DesktopComposeUiTest): PixelMap = with(ui) {
+        tracks.closeTool()
+        waitForIdle()
+        val plain = image()
+        tracks.openTempo()
+        waitFor("lines") { state.shownLines != null && state.findingBeats == null }
+        waitForIdle()
+        plain
+    }
+
     @Test
-    fun theReferenceIsInTheUpperHalfAndTheCurrentTrackInTheLowerFromTheFirstMatchOnAndOnlyWithTempoOpen() =
+    fun theReferenceIsInTheUpperHalfAndTheCurrentTrackInTheLowerAsSoonAsTempoOpensAndOnlyWithIt() =
         onTracks(match = false) { ui ->
             with(ui) {
-                val plain = image()
-                tracks.match()
-                waitFor("matched") { state.match?.said != null }
-                waitForIdle()
+                val plain = plainThenTempo(this)
                 val lines = image()
                 val theirs = lines.columnsThatDiffer(plain, plain.upper)
                 val ours = lines.columnsThatDiffer(plain, plain.lower)
@@ -393,7 +403,6 @@ class BeatLinesTest {
                 assertLines("sax", ours, plain.width, state.view, from(2.5, 11.5))
                 tracks.closeTool()
                 waitForIdle()
-                // Before Match and without the tool: no line.
                 assertEquals(emptyList<Int>(), image().columnsThatDiffer(plain, plain.upper))
             }
         }
@@ -402,11 +411,7 @@ class BeatLinesTest {
     fun theLinesOfTheReferenceHaveTheFullHeightWhenItIsTheCurrentTrack() = onTracks(match = false) { ui ->
         with(ui) {
             tracks.setReference(current.id)
-            waitForIdle()
-            val plain = image()
-            tracks.match()
-            waitFor("matched") { state.match?.said != null }
-            waitForIdle()
+            val plain = plainThenTempo(this)
             val lines = image()
             assertLines("above", lines.columnsThatDiffer(plain, plain.upper), plain.width, state.view, from(2.5, 11.5))
             assertLines("below", lines.columnsThatDiffer(plain, plain.lower), plain.width, state.view, from(2.5, 11.5))

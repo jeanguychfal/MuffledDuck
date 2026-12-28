@@ -36,6 +36,15 @@ internal fun Track.markSeconds(): DoubleArray {
 }
 
 /**
+ * How many of the marks at [seconds], in order, `beat::beatsOfMarks` keeps: one less than 0.15 s after the last one
+ * kept is left out, as a cut can leave them.
+ */
+internal fun keptMarks(seconds: DoubleArray): Int {
+    var last = Double.NEGATIVE_INFINITY
+    return seconds.count { second -> (second - last >= TOO_NEAR / 100.0).also { if (it) last = second } }
+}
+
+/**
  * The mark of the current track that [cursor] is on, as [Track.marks] has it; null: none, or something plays, as
  * the button then always adds.
  */
@@ -63,9 +72,12 @@ internal class MarkTool(private val window: ToolWindow) {
         val piece = pieces.firstOrNull { frame >= it.first && frame < it.first + it.length } ?: return
         val mark = piece.recorded + frame - piece.first
         fun near(distance: Long) = abs(distance) * 100 < TOO_NEAR * track.sampleRate
-        // Near in the recording, or in the sound: a cut can bring two together, a copy has them again.
+        fun heard(recorded: Long) = pieces.filter { recorded in it }.map { it.first + recorded - it.recorded }
+        val places = heard(mark)
+        // Near in the recording, or in the sound, where a cut can bring two together: every copy of one against every
+        // copy of the other.
         val kept = track.marks.filterNot { other ->
-            near(other - mark) || pieces.any { other in it && near(it.first + other - it.recorded - frame) }
+            near(other - mark) || heard(other).any { theirs -> places.any { near(it - theirs) } }
         }
         if (kept.size < MAX_MARKS) {
             set(track, (kept + mark).sorted())

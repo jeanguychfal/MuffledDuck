@@ -122,6 +122,16 @@ class PlaybackControllerTest {
     }
 
     @Test
+    fun itIsOpeningUntilTheFileIsOpen() {
+        val queued = queued()
+        queued.play(first)
+        assertTrue(queued.isOpening)
+        scope.runCurrent()
+        runMain()
+        assertFalse(queued.isOpening)
+    }
+
+    @Test
     fun pauseReopensTheMicAndPlayGoesOnFromThere() {
         playback.play(first)
         fake.positionMs = 1200

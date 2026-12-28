@@ -100,7 +100,7 @@ class MarkToolTest private constructor(private val window: TestWindow) : TrackWi
     }
 
     @Test
-    fun aMarkLessThanAFifteenthOfASecondAwayIsReplaced() {
+    fun aMarkLessThan150MillisecondsAwayIsReplaced() {
         openSax()
         mark(1.0, 1.149)
         assertEquals(frames(1.149), current.marks)
@@ -176,6 +176,47 @@ class MarkToolTest private constructor(private val window: TestWindow) : TrackWi
         assertEquals("once, where it is heard first", listOf(1.0), current.markSeconds().toList())
         mark(1.05)
         assertEquals("near in the copy is near", frames(1.05), track(id).marks)
+    }
+
+    @Test
+    fun everyPlaceWhereANewMarkIsHeardIsKeptApartFromEveryPlaceOfTheOthers() {
+        openSound(recording(SAX))
+        tracks.select(FrameRange(0, 2 * RATE))
+        tracks.openRepeat()
+        run()
+        tracks.closeTool()
+        openTempo()
+        // Heard at 1.95 and 3.95, then tapped at 0.02: its copy at 2.02 is 0.07 s after the first.
+        mark(1.95, 0.02)
+        assertEquals(frames(0.02), current.marks)
+    }
+
+    @Test
+    fun marksThatACutBringsNearInTheSoundAreNearThoughFarInTheRecording() {
+        openSax()
+        mark(1.95)
+        tracks.closeTool()
+        tracks.select(FrameRange(2 * RATE, 3 * RATE))
+        tracks.apply(EditKind.Cut)
+        run()
+        openTempo()
+        mark(2.05)
+        assertEquals("3.05 s of the recording", frames(3.05), current.marks)
+    }
+
+    @Test
+    fun marksThatTheLibraryLeavesOutDoNotMakeThreeForAnUnevenPlaying() {
+        openSax()
+        beats.markedAnswer = { MarkedLines(it.beats, null, it.next, 0.05, 110.0, 130.0) }
+        mark(1.0, 1.9, 3.0)
+        assertNotNull(state.beatsPerMinute!!.slowest)
+        tracks.closeTool()
+        tracks.select(FrameRange(2 * RATE, RATE * 296 / 100))
+        tracks.apply(EditKind.Cut)
+        run()
+        openTempo()
+        // The last two are now 0.14 s apart.
+        assertNull(state.beatsPerMinute!!.slowest)
     }
 
     @Test
@@ -267,6 +308,17 @@ class MarkToolTest private constructor(private val window: TestWindow) : TrackWi
         mark(2.5)
         assertNull("near enough to its lines", state.beatsPerMinute!!.slowest)
         assertNull(state.marking!!.unsure)
+    }
+
+    @Test
+    fun aMatchThatChangesNothingLeavesThePlaceForTheNextMark() {
+        val (_, sax) = openBoth()
+        mark(1.0, 1.5)
+        beats.answer = { _, _, _ -> null }
+        tracks.match()
+        run()
+        assertEquals(listOf(sax), (match.said as MatchSaid.Done).noBeat)
+        assertNotNull(state.marking!!.next)
     }
 
     @Test

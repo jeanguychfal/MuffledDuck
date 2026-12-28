@@ -83,6 +83,9 @@ class PlaybackController(
         releaseMic()
     }
 
+    /** The file asked for is not open yet: nothing is heard, though [PlaybackState.playing] is set. */
+    val isOpening: Boolean get() = opening
+
     /** Where the sound is at this instant: asks the player, not the last update. */
     fun positionNowMs(): Long {
         val current = _state.value

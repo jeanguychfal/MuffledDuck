@@ -5,6 +5,8 @@ import com.muffledduck.app.model.SAME_TEMPO
 import com.muffledduck.app.model.TICKS_PER_SECOND
 import com.muffledduck.app.model.TimeLine
 import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.floor
 import kotlin.math.roundToLong
 
 /** A largest distance above this is said: the match is one "on average" (ADR 0019). In seconds. */
@@ -460,21 +462,36 @@ internal class MatchTool(private val window: ToolWindow, private val search: Bea
     }
 
     /**
-     * The start that puts the one mark of [track] on the line of [reference] that is nearest to it; on the next one,
-     * where the track would begin before 0:00. [lines] are those of the reference, and there is one at least.
+     * The start that puts the one mark of [track] on the line of [reference] that is nearest to it, of those that do not
+     * make the track begin before 0:00. The [lines] of the reference, one at least, go on at their spacing past both of
+     * their ends, as they do for `match`.
      */
     private fun onLine(track: Track, reference: Track, lines: BeatLines): Long {
         val into = track.ticks((track.markSeconds().first() * track.sampleRate).roundToLong())
         val mark = track.start + into
-        // Where the lines are heard, as they are drawn: in each copy of the part that one is in.
+        // Where the lines are heard: in each copy of the part that one is in.
         val heard = EditedTime.pieces(reference.recordedFrames, reference.edits).flatMap { piece ->
             lines.frames
                 .filter { it >= piece.recorded && it < piece.recorded + piece.length }
                 .map { reference.ticksAt(piece.first + it - piece.recorded) }
         }
-        // No line after the mark's own time: the track begins at 0:00.
-        val line = heard.filter { it >= into }.minByOrNull { abs(it - mark) }
-        return line?.let { it - into } ?: 0
+        val spacing = 60.0 * TICKS_PER_SECOND / lines.bpm * SAME_TEMPO / reference.tempo
+        val first = heard.first()
+        val last = heard.last()
+        var line = when {
+            mark < first -> first - (((first - mark) / spacing).roundToLong() * spacing).roundToLong()
+            mark > last -> last + (((mark - last) / spacing).roundToLong() * spacing).roundToLong()
+            else -> heard.minBy { abs(it - mark) }
+        }
+        // That would begin before 0:00: the first line that does not.
+        if (line < into) {
+            line = when {
+                into <= first -> first - (floor((first - into) / spacing) * spacing).roundToLong()
+                into > last -> last + (ceil((into - last) / spacing) * spacing).roundToLong()
+                else -> heard.first { it >= into }
+            }
+        }
+        return (line - into).coerceAtLeast(0)
     }
 
     private fun placed(track: Track, beats: FoundBeats) =

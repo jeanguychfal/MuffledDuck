@@ -658,6 +658,16 @@ class MatchRowTest {
         // The current track alone, matched: its beats say it.
         line("96.0 BPM, guitar 100.0", said(done(matched = listOf(2))))
         line("drums matched.", said(done(matched = listOf(3))))
+        // Another track that was only moved.
+        line("drums matched.", said(MatchSaid.Done(emptyList(), null, emptyList(), emptyList(), emptyList(), listOf(3))))
+        line("No clear beat in guitar. Mark two beats in it.", said(done(noBeat = listOf(1))))
+        // A large change is rounded away from 100%, so that the number is one that is told.
+        fun at(id: Int, tempo: Int) = said(done(matched = listOf(id)))
+            .copy(tracks = lineTracks.map { if (it.id == id) it.copy(tempo = tempo) else it })
+        line("Large change: 89.9%. Check the marks, or Undo.", at(2, 8_999))
+        line("Large change: 110.1%. Check the marks, or Undo.", at(2, 11_001))
+        line("Large change: drums 89%. Check it, or Undo.", at(3, 8_999))
+        line("Large change: drums 111%. Check it, or Undo.", at(3, 11_040))
         line("sax, drums, voice matched.", said(done(matched = listOf(2, 3, 4))))
         line("4 tracks matched.", said(done(matched = listOf(2, 3, 4, 6))))
         line("Matched on average: beats up to 0.12 s apart.", said(done(matched = listOf(2), apart = 0.12f)))

@@ -107,6 +107,46 @@ class MatchHelpTest private constructor(private val window: TestWindow) : TrackW
         assertEquals(4.0 * TENTH, track(sax).start.toDouble(), ONE_FRAME)
     }
 
+    /** A line every 0.6 s in the first 2 s of the guitar only: at 0.0, 0.6 and 1.2 s. */
+    private fun shortReference() {
+        beats.lines[recording(GUITAR).file] = beatLines(100f, recordedFrames = 96_000)
+    }
+
+    @Test
+    fun theLinesOfTheReferenceGoOnPastItsEnd() {
+        noBeat(SAX)
+        shortReference()
+        val (_, sax) = open(GUITAR, SAX)
+        // The line at 4.8 s is nearest, and would start the sax before 0:00: that at 5.4 s is taken.
+        mark(50 * TENTH)
+        val done = tap()
+        assertEquals(4.0 * TENTH, track(sax).start.toDouble(), ONE_FRAME)
+        assertEquals(listOf(sax), done.onBeat)
+    }
+
+    @Test
+    fun aMarkFarAfterTheEndOfTheReferenceMovesByHalfABeatAtMost() {
+        noBeat(SAX)
+        shortReference()
+        val (_, sax) = open(GUITAR, SAX)
+        tracks.moveTo(sax, 600 * TENTH)
+        mark(650 * TENTH)
+        tap()
+        // Onto the line at 64.8 s.
+        assertEquals(598.0 * TENTH, track(sax).start.toDouble(), ONE_FRAME)
+    }
+
+    @Test
+    fun theLinesOfTheReferenceGoOnBeforeItsStart() {
+        noBeat(SAX)
+        val (guitar, sax) = open(GUITAR, SAX)
+        tracks.moveTo(guitar, 100 * TENTH)
+        mark(21 * TENTH)
+        tap()
+        // Its first line is at 10.0 s, so there is one at 2.2 s.
+        assertEquals(1.0 * TENTH, track(sax).start.toDouble(), ONE_FRAME)
+    }
+
     @Test
     fun anotherTrackWithOneMarkIsMovedToo() {
         noBeat(SAX)

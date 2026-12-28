@@ -31,6 +31,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
+import com.muffledduck.app.model.SAME_TEMPO
 import com.muffledduck.app.model.TICKS_PER_SECOND
 import com.muffledduck.app.tracks.BeatsPerMinute
 import com.muffledduck.app.tracks.MatchSaid
@@ -220,10 +221,13 @@ internal fun matchForms(state: TracksState, track: Track): List<String> {
 /** The warning of a tempo far from that of the recording; empty: there is none to give. */
 private fun largeChangeForms(state: TracksState, current: Track, done: MatchSaid.Done): List<String> {
     val large = state.largeChange(done) ?: return emptyList()
-    val percent = large.tempo / 100.0
+    // Rounded away from 100%, so that the number shown is one that is told: 89.99% is not "90.0%".
+    fun shown(steps: Int): Int =
+        if (large.tempo < SAME_TEMPO) large.tempo / steps else (large.tempo + steps - 1) / steps
     if (large.id == current.id) {
-        return listOf(phrase(TempoPhrases.largeChange, percent))
+        return listOf(phrase(TempoPhrases.largeChange, shown(10) / 10.0))
     }
+    val percent = shown(100).toDouble()
     return NAME_LENGTHS.mapNotNull { most ->
         state.shorter(large.id, most)?.let { phrase(TempoPhrases.largeChangeIn, it, percent) }
     }

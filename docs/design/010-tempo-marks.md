@@ -1,6 +1,6 @@
 # 010-tempo-marks: See the beats, mark them by hand, set the BPM, let Match do the rest
 
-- **Status:** Direction [decided by the PO](#decided-by-the-po) on 2026-12-28, after a mock-up. [One reading to confirm](#open-question-for-the-po). Waiting for the ADR
+- **Status:** [Approved by the PO](#decided-by-the-po) on 2026-12-28, after a mock-up. Waiting for the ADR
 - **ADRs:** none yet. Builds on [0018](../adr/0018-tempo-by-splices.md) (sound) and [0019](../adr/0019-automatic-tempo.md) (beats)
 - **Changes:** Tempo and Automatic tempo of [008](008-sound-tools.md). What is not said here stays as in 008
 
@@ -264,11 +264,7 @@ Bars and first beats · a metronome or a fixed grid · evening from found beats,
 - **The slider and the drag go? Yes.** Percentage is "still an intersting stat": shown, never edited.
 - **A button to add a mark? Yes**, "clearly simple like this (and more accurate)".
 - **A track alone can no longer be slowed down? No:** "Once I have a tempo, I should be able to adjust the tempo". Tempo is beats per minute. Checked: this is its usual definition in music, and the number depends on which note is counted as the beat, hence **Count double** and **Count half**.
-- **Even out:** "Once mark of a section are added, I should be able to egalized the tempo of a section."
-
-## Open question for the PO
-
-1. **Even out makes the playing itself steady: is this what you meant?** *Recommended: yes.* The other reading, moving only the marks to equal distances, would change nothing that is heard and take them off the beats; the thin lines already show the even spacing.
+- **Even out:** "Once mark of a section are added, I should be able to egalized the tempo of a section." Confirmed: the playing itself becomes steady, not only the marks.
 
 ## For the Technical Architect
 

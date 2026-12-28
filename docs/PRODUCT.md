@@ -20,7 +20,7 @@ Unmix has the most unknowns: its design may start earlier, alongside another fea
 | [007-autotune](#007-autotune) | Merged into `main` on 2026-12-25 | Pitch detection |
 | [008-sound-tools](#008-sound-tools) | Merged into `main` on 2026-12-27 | Repeat, Volume, Tempo and Match in the tracks window, phone and PC |
 | [009-cleanup](#009-cleanup) | Lines 1 to 3 merged into `main` on 2026-12-27; line 4 done, in three pull requests | Nothing changes for the user: less repeated code, faster tasks |
-| [010-tempo-marks](#010-tempo-marks) | Direction decided by the PO on 2026-12-28; ADR to write | Nothing yet |
+| [010-tempo-marks](#010-tempo-marks) | Design approved by the PO on 2026-12-28; ADR in progress | Nothing yet |
 | Unmix a file into tracks | Not started | [Brainstorm](brainstorm/plan-v2-separation.md) |
 
 ### 001-record-audio
@@ -210,9 +210,10 @@ Decided by the PO on 2026-12-28, after a mock-up:
 - The percentage slider and the drag that stretches go. The percentage stays as information.
 - A mark is added with a button.
 - Once a track has a tempo, it can be slowed down or sped up in beats per minute (BPM), also a track on its own.
-- Once a section has marks, its tempo can be made equal. Read as **Even out**: the playing itself becomes steady. To confirm by the PO.
+- Once a section has marks, its tempo can be made equal. This is **Even out**: the playing itself becomes steady, not only the marks.
+- The design is right. Small pull requests, each with its own value, instead of the whole feature.
 
-[Design](design/010-tempo-marks.md), in five parts: lines, BPM, marks, **Even out**, sections. Next: the ADR, then the PO's approval of both before any code.
+[Design](design/010-tempo-marks.md), in five parts: lines, BPM, marks, **Even out**, sections. Next: the ADR and the order of the tasks, then the PO's approval before any code.
 
 ## Backlog
 

@@ -20,7 +20,7 @@ Unmix has the most unknowns: its design may start earlier, alongside another fea
 | [007-autotune](#007-autotune) | Merged into `main` on 2026-12-25 | Pitch detection |
 | [008-sound-tools](#008-sound-tools) | Merged into `main` on 2026-12-27 | Repeat, Volume, Tempo and Match in the tracks window, phone and PC |
 | [009-cleanup](#009-cleanup) | Lines 1 to 3 merged into `main` on 2026-12-27; line 4 done, in three pull requests | Nothing changes for the user: less repeated code, faster tasks |
-| [010-tempo-marks](#010-tempo-marks) | Design drafted on 2026-12-28, waiting for the PO | Nothing yet |
+| [010-tempo-marks](#010-tempo-marks) | Direction decided by the PO on 2026-12-28; ADR to write | Nothing yet |
 | Unmix a file into tracks | Not started | [Brainstorm](brainstorm/plan-v2-separation.md) |
 
 ### 001-record-audio
@@ -204,7 +204,13 @@ From the PO's review of Tempo and Match (2026-12-28):
 - Automatic matching works fine and stays.
 - Matching by hand with a percentage does not work. The user marks the beats they know, and **Match** does the rest.
 
-[Design](design/010-tempo-marks.md), a draft with three questions for the PO. No ADR and no code before the PO agrees on the direction.
+Decided by the PO on 2026-12-28, after a mock-up:
+
+- No separate tempo between each two marks. A track can be separated in several sections, each with its own tempo.
+- The percentage slider and the drag that stretches go. The percentage stays as information.
+- A mark is added with a button.
+
+[Design](design/010-tempo-marks.md), in three parts: lines, marks, sections. Next: the ADR, then the PO's approval of both before any code.
 
 ## Backlog
 

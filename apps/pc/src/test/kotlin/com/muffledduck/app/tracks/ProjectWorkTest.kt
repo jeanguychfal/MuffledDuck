@@ -163,6 +163,7 @@ class ProjectWorkTest {
             { alter(1) { it.copy(levelDb = -3) } },
             { alter(1) { it.copy(muted = true) } },
             { alter(1) { it.copy(tempo = 9_700) } },
+            { alter(1) { it.copy(marks = listOf(5)) } },
             { change(tracks.reversed()) },
         )
         for (change in changes) {
@@ -360,6 +361,54 @@ class ProjectWorkTest {
         again.opened("Jam", opened.sounds, opened.document)
         assertFalse(again.isUnsaved(window.tracks))
         assertTrue(again.isUnsaved(window.tracks.map { it.copy(tempo = SAME_TEMPO) }))
+    }
+
+    @Test
+    fun theSafetyCopyHasTheMarks() {
+        val window = Window()
+        window.add(recording("guitar"))
+        window.alter(0) { it.copy(marks = listOf(5, 9)) }
+        assertEquals(listOf(5L, 9L), window.work.unsavedDocument(window.tracks).tracks.single().marks)
+    }
+
+    @Test
+    fun aSoundWrittenHasTheMarksWhereTheyAreHeard() {
+        val window = Window()
+        window.add(recording("guitar"))
+        window.save("Jam")
+        // 1000 is cut away, then the first 9600 frames are heard twice, and all at 80%.
+        val edits = listOf(
+            Edit(EditKind.Cut, FrameRange(0, 4_800)),
+            Edit(EditKind.Repeat, FrameRange(0, 9_600), copies = 1, every = 9_600),
+        )
+        window.alter(0) {
+            it.copy(edits = edits, numFrames = 52_800, tempo = 8_000, marks = listOf(1_000, 10_000, 20_000, 45_000))
+        }
+        window.saveSound(0, replace = true)
+        assertEquals(listOf(6_500L, 18_500L, 31_000L, 62_250L), window.tracks.single().marks)
+        val opened = window.store.open("Jam") as OpenedProject.Read
+        assertEquals(window.tracks.single().marks, opened.document.tracks.single().marks)
+    }
+
+    @Test
+    fun theMarksOfASoundWrittenStayInItAndWithinTheLimit() {
+        val window = Window()
+        window.add(recording("guitar"))
+        window.save("Jam")
+        // At 150%, the last frame of 47999 rounds to the length.
+        window.alter(0) {
+            val edit = Edit(EditKind.Trim, FrameRange(0, 47_999))
+            it.copy(edits = listOf(edit), numFrames = 47_999, tempo = 15_000, marks = listOf(47_998))
+        }
+        window.saveSound(0, replace = true)
+        assertEquals(listOf(31_998L), window.tracks.single().marks)
+        // Each mark twice: no more than a file takes.
+        window.alter(0) {
+            val edit = Edit(EditKind.Repeat, FrameRange(0, 2_400), copies = 1, every = 2_400)
+            it.copy(edits = listOf(edit), numFrames = it.numFrames + 2_400, marks = List(MAX_MARKS) { n -> n.toLong() })
+        }
+        window.saveSound(0, replace = true)
+        assertEquals(List(MAX_MARKS) { it.toLong() }, window.tracks.single().marks)
     }
 
     @Test

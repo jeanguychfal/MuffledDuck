@@ -364,19 +364,42 @@ class MarkToolTest private constructor(private val window: TestWindow) : TrackWi
     }
 
     @Test
-    fun saveThisSoundRemovesTheMarksOfItsTrackAndUndoBringsThemBack() {
+    fun marksAreSavedWithTheProjectAndAChangedOneMakesItUnsaved() {
         openSax()
-        mark(1.0)
+        mark(1.0, 1.5)
+        tracks.save()
+        run()
+        tracks.saveNamed("Jam")
+        run()
+        assertTrue(!state.unsaved)
+        mark(2.0)
+        assertTrue(state.unsaved)
+        tracks.save()
+        run()
+        tracks.leave()
+        run()
+        tracks.openProject("Jam")
+        run()
+        openTempo()
+        assertEquals(frames(1.0, 1.5, 2.0), current.marks)
+        assertEquals(BeatsPerMinute(120f), state.beatsPerMinute)
+        assertTrue(!state.unsaved)
+    }
+
+    @Test
+    fun saveThisSoundKeepsTheMarksWhereTheyAreHeardAndUndoBringsThemBack() {
+        openSax()
+        mark(1.8)
         tracks.setTempo(9_000)
         tracks.save()
         run()
         tracks.saveNamed("Jam")
         run()
-        assertEquals("a save keeps them", frames(1.0), current.marks)
         tracks.saveSound(replace = true, copyName = "")
         run()
-        assertTrue(current.marks.isEmpty())
+        assertEquals("2 s of the sound that was written", frames(2.0), current.marks)
+        assertEquals(listOf(2 * SECOND), current.heardMarks().map { it.ticks })
         undo()
-        assertEquals(frames(1.0), current.marks)
+        assertEquals(frames(1.8), current.marks)
     }
 }

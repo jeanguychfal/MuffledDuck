@@ -38,6 +38,7 @@ internal class ProjectWork(private val projects: File?) {
         val muted: Boolean,
         val autotune: Autotune?,
         val tempo: Int,
+        val marks: List<Long>,
     )
 
     /** What the last [request] was made of, until [afterSave]. */
@@ -198,7 +199,10 @@ internal class ProjectWork(private val projects: File?) {
                 val frames = requireNotNull(lengthAfter(track.recordedFrames, track.edits)) { "an edit is out" }
                 // The written sound has the tempo too. What of its autotune is not in it: see NoteRules.kept.
                 saved(track.copy(autotune = kept, tempo = SAME_TEMPO), entries.indexOf(written))
-                    .copy(recordedFrames = TimeLine.heard(frames, track.tempo), edits = emptyList())
+                    .copy(
+                        recordedFrames = TimeLine.heard(frames, track.tempo), edits = emptyList(),
+                        marks = writtenMarks(track, TimeLine.heard(frames, track.tempo)),
+                    )
             } else {
                 saved(track, indexes.getValue(track.recording.file))
             }
@@ -257,7 +261,7 @@ internal class ProjectWork(private val projects: File?) {
                 track.copy(
                     recording = new, recordedFrames = saved.recordedFrames, edits = emptyList(),
                     numFrames = saved.recordedFrames, autotune = saved.autotune, tempo = saved.tempo,
-                    levelDb = saved.levelDb,
+                    levelDb = saved.levelDb, marks = saved.marks,
                 )
             } else {
                 files[track.recording.file]?.let { track.copy(recording = it) } ?: track
@@ -270,7 +274,7 @@ internal class ProjectWork(private val projects: File?) {
     private fun written(file: File, track: SavedTrack): Written =
         Written(
             file.path.lowercase(Locale.ROOT), track.edits, track.start, track.levelDb, track.muted, track.autotune,
-            track.tempo,
+            track.tempo, track.marks,
         )
 
     private fun saved(track: Track, sound: Int): SavedTrack =
@@ -278,8 +282,18 @@ internal class ProjectWork(private val projects: File?) {
             sound, track.sampleRate, track.recordedFrames,
             (track.scale * 1000).roundToInt().coerceIn(1, LARGEST_SCALE),
             track.edits, track.start, track.levelDb, track.muted, track.autotune?.let(ProjectText::held),
-            track.tempo,
+            track.tempo, track.marks,
         )
+
+    /**
+     * The marks of the sound of [length] frames that *Save this sound* writes of [track]: where each is heard, so once
+     * in each copy of a repeated part and none where the sound is cut away. At most [MAX_MARKS], the earliest.
+     */
+    private fun writtenMarks(track: Track, length: Long): List<Long> =
+        track.heardMarks()
+            .map { TimeLine.frames(it.ticks - track.start, track.sampleRate).coerceAtMost(length - 1) }
+            .distinct()
+            .take(MAX_MARKS)
 
     /** The name of the project whose folder has [file]; null: it is in none. */
     private fun projectOf(file: File): String? =

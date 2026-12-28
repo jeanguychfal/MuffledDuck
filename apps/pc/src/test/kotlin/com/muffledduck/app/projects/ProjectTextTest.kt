@@ -810,8 +810,8 @@ class ProjectTextTest {
         val autotune = Autotune(key = MusicalKey(0, false), fixes = List(MAX_FIXES) { NoteFix(it.toLong(), 60) })
         val full = fullest.copy(tracks = fullest.tracks.map { it.copy(autotune = autotune, tempo = 7_000) })
         val text = written(full)
-        // Every line that a track can have: autotune, key, strength, a4, the fixes and the tempo.
-        assertEquals(17_070 + 8 * (4 + MAX_FIXES + 1), text.count { it == '\n' })
+        // Every line that a track can have: the marks, autotune, key, strength, a4, the fixes and the tempo.
+        assertEquals(17_078 + 8 * (4 + MAX_FIXES + 1), text.count { it == '\n' })
         assertEquals(full, document(text))
         assertDamaged(with("revision=41", "revision=41\nk=v", text))
     }
@@ -992,17 +992,20 @@ class ProjectTextTest {
         )
     }
 
-    /** As much as the limits allow: 17 070 lines in 2 009 sections, with the first and the last. */
+    /** As much as the limits allow: 17 078 lines in 2 009 sections, with the first and the last. */
     private val fullest = document.copy(
         sounds = List(1000) { SoundRef("s$it", "s$it.wav", made = OwnedFile("s$it.wav", 1, 2)) },
-        tracks = List(8) { document.tracks[0].copy(edits = List(1000) { Edit(EditKind.FadeIn, FrameRange(0, 5)) }) },
+        tracks = List(8) {
+            val edits = List(1000) { Edit(EditKind.FadeIn, FrameRange(0, 5)) }
+            document.tracks[0].copy(edits = edits, marks = listOf(0))
+        },
         leftovers = List(1000) { OwnedFile("l$it.wav", 1, 2) },
     )
 
     @Test
     fun theFullestDocumentIsRead() {
         val text = written(fullest)
-        assertEquals(17_070, text.count { it == '\n' })
+        assertEquals(17_078, text.count { it == '\n' })
         assertEquals(fullest, document(text))
     }
 
@@ -1086,5 +1089,37 @@ class ProjectTextTest {
         assertNull(ProjectText.readJournal(ProjectText.writeJournal(listOf(files[0], files[0]))))
         assertNull(ProjectText.readJournal(example.encodeToByteArray()))
         assertArrayEquals(bytes, ProjectText.writeJournal(files))
+    }
+
+    // Marks (ADR 0022): a key of the versions of today.
+
+    private val marked = document.copy(
+        tracks = listOf(document.tracks[0].copy(marks = listOf(0, 24_000, 2_015_999)), document.tracks[1]),
+    )
+
+    @Test
+    fun marksAreWrittenAndReadInAFileOfTheSameVersion() {
+        val text = written(marked)
+        assertEquals(example.replace("muted=no\n", "muted=no\nmarks=0 24000 2015999\n"), text)
+        assertEquals(marked, document(text))
+        assertEquals(0, (read(text) as ReadText.Read).ignored)
+        val safety = ProjectText.write(unsaved.copy(tracks = marked.tracks), TextKind.Unsaved).decodeToString()
+        assertTrue(safety.startsWith("MuffledDuck unsaved work\nversion=1\n"))
+        assertEquals(marked.tracks, document(safety, TextKind.Unsaved).tracks)
+        // To the rules of version 5, without marks, it is a key that is not known: the same tracks.
+        val before = read(text.replace("marks=", "unknown=")) as ReadText.Read
+        assertEquals(document.tracks, before.document.tracks)
+        assertEquals(1, before.ignored)
+    }
+
+    @Test
+    fun marksAreInOrderInsideTheRecordingAndAtMost1000() {
+        val text = written(marked)
+        fun marks(value: String) = with("marks=0 24000 2015999", "marks=$value", text)
+        for (value in listOf("", "-1", "x", "1,2", "1  2", "2016000", "5 5", "6 5", "1\nmarks=2")) {
+            assertDamaged(marks(value))
+        }
+        assertEquals(1000, document(marks((1..1000).joinToString(" "))).tracks[0].marks.size)
+        assertDamaged(marks((1..1001).joinToString(" ")))
     }
 }

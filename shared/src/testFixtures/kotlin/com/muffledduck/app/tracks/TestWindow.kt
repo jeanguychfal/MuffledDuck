@@ -140,7 +140,8 @@ interface AppWindow : TrackWindow {
 /**
  * The window alone, without a take, an import or the list of projects: the real controller with fake engines, and test
  * dispatchers for its threads. [ownAudioThread]: the audio-control thread is a dispatcher of its own, on the clock of
- * [scope]. [audioControllerOnIt]: the [AudioController] uses it too.
+ * [scope]. [audioControllerOnIt]: the [AudioController] uses it too. Its start leaves out, of that of AppControllers,
+ * the recovery of takes, the deletion of the preview and of the imports' copies, waitingFound, and onList and onAnswered.
  */
 open class TestWindow(
     ownAudioThread: Boolean = false,

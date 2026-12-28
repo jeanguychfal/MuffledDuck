@@ -10,7 +10,6 @@ import com.muffledduck.app.edit.PickedSound
 import com.muffledduck.app.fakes.FakePickedSound
 import com.muffledduck.app.record.Recording
 import com.muffledduck.app.record.TakePhase
-import com.muffledduck.app.wiring.AppControllers
 import java.io.File
 import java.io.FilterInputStream
 import java.io.IOException

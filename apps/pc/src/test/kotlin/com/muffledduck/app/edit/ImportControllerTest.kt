@@ -262,8 +262,6 @@ class ImportControllerTest : ImportScene() {
         assertEquals(listOf(content), engine.sources)
     }
 
-    // A part is missing
-
     // Cancel
 
     @Test
@@ -491,8 +489,4 @@ class ImportControllerTest : ImportScene() {
             folder.setWritable(true)
         }
     }
-
-    // A take during an import
-
-    // The rest of the app
 }

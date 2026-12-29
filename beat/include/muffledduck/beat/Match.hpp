@@ -28,6 +28,11 @@ struct Matched {
 
 /// The tempo and start that put the beats of `track` on those of `reference` (ADR 0019, Match).
 /// Empty: not sure, or outside 70 to 150%.
-[[nodiscard]] std::optional<Matched> match(const Placed& reference, const Placed& track);
+///
+/// `trackFromMarks`: the beats of `track` are those that marks made by hand give it (ADR 0022). The place then moves by
+/// whole beats of the reference only, so that the first beat of the grid, the first mark, goes onto a line, the one
+/// nearest to where it is heard now. Otherwise the step can be a half or a quarter of a beat, as the beats found in a
+/// sound can be between those that are felt. Where the beats of the reference come from does not matter.
+[[nodiscard]] std::optional<Matched> match(const Placed& reference, const Placed& track, bool trackFromMarks = false);
 
 }  // namespace muffledduck::beat

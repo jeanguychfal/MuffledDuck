@@ -274,7 +274,7 @@ void keepStep(const Fitter& fitter, const Placed& track, double unit, double& sh
 
 }  // namespace
 
-std::optional<Matched> match(const Placed& reference, const Placed& track) {
+std::optional<Matched> match(const Placed& reference, const Placed& track, bool trackFromMarks) {
     const std::optional<Candidate> chosen = choose(reference, track);
     if (!chosen.has_value()) {
         return std::nullopt;
@@ -283,12 +283,15 @@ std::optional<Matched> match(const Placed& reference, const Placed& track) {
     const Grid& referenceGrid = reference.beats.grids[chosen->referenceGrid];
     const ReferenceBeats theirs(referenceGrid, reference);
     const double tempo = chosen->tempo;
-    const double step = stepOf(referenceGrid, grid, theirs.period(), grid.period / tempo);
+    // A track from marks moves by whole beats: the user placed them, so there is no doubt of which are the beats.
+    const double step =
+        trackFromMarks ? theirs.period() : stepOf(referenceGrid, grid, theirs.period(), grid.period / tempo);
 
     // Step 2: what the user placed is kept. The anchor stays where it is heard now.
     const double oldSpeed = track.tempo / kAsRecorded;
     std::size_t anchor = 0;
-    for (std::size_t i = 0; i < grid.beats.size(); ++i) {
+    // Of marks, the anchor is the first one.
+    for (std::size_t i = 0; !trackFromMarks && i < grid.beats.size(); ++i) {
         const double at = track.start + grid.beats[i].time / oldSpeed;
         if (at >= theirs.first() - step && at <= theirs.last() + step) {
             anchor = i;
@@ -304,7 +307,8 @@ std::optional<Matched> match(const Placed& reference, const Placed& track) {
         offsets.push_back(theirs.countAt(start + beat.time / tempo) - beat.count * chosen->count);
     }
     const double unit = step / theirs.period();
-    double shift = nearestStep(offsets, anchor, unit);
+    // The first mark onto the line nearest to it; found beats, the mean of the first ones onto the nearest step.
+    double shift = trackFromMarks ? std::round(offsets[anchor]) : nearestStep(offsets, anchor, unit);
 
     const Fitter fitter(theirs, grid, chosen->count, tempo, start);
     std::optional<Fit> fit = fitter.at(shift);

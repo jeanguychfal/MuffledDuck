@@ -1553,6 +1553,54 @@ class PcTracksTest {
     // Match
 
     @Test
+    fun anEvenedTrackIsHeardSoAfterItsProjectIsOpenedAgain() {
+        val folder = folder()
+        val data = temporary.newFolder("data")
+        hits(File(folder, "one.wav"), BEAT, FIRST_BEAT, 9)
+        // A held note: no beat.
+        tone(File(folder, "two.wav"), RATE, 9 * RATE, 523.0)
+        lateinit var exported: ByteArray
+        lateinit var saved: List<Track>
+        Run(folder, data).use { app ->
+            app.start()
+            app.open("one")
+            app.add("two")
+            app.onMain {
+                val (one, two) = app.tracks.state.value.tracks
+                app.tracks.moveTo(one.id, ms(REFERENCE_AT_MS))
+                app.tracks.moveTo(two.id, ms(1_000L))
+                app.tracks.choose(two.id)
+                app.tracks.openTempo()
+            }
+            app.waitFor("the beats", 60_000) { app.tracks.state.value.match?.finding == null }
+            // Two beats apart each, played unevenly.
+            for (at in listOf(3_150L, 4_400L, 5_550L)) {
+                app.onMain {
+                    app.tracks.tap(ms(at))
+                    app.tracks.markBeat(0)
+                }
+            }
+            app.match()
+            app.waitFor("the marks read") { app.tracks.state.value.canEvenBeats }
+            app.onMain { app.tracks.evenBeats() }
+            assertTrue(app.state().evened)
+            saved = app.state().tracks
+            exported = app.recording(app.export()).file.readBytes()
+            app.saveAsProject("Jam")
+        }
+        Run(folder, data).use { app ->
+            app.start()
+            app.onMain { app.tracks.openProject("Jam") }
+            app.waitFor("the project") { app.tracks.state.value.project == "Jam" && app.tracks.state.value.canExport }
+            assertEquals(
+                saved.map { listOf(it.evening, it.start, it.tempo) },
+                app.state().tracks.map { listOf(it.evening, it.start, it.tempo) },
+            )
+            assertArrayEquals(exported, app.recording(app.export()).file.readBytes())
+        }
+    }
+
+    @Test
     fun matchInOneTapPutsTheBeatsOnTheReferenceAndCanBeUndoneCorrectedAndSaved() {
         val folder = folder()
         val data = temporary.newFolder("data")

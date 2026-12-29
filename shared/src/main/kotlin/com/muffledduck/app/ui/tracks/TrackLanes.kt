@@ -70,9 +70,9 @@ import com.muffledduck.app.tracks.Shapes
 import com.muffledduck.app.tracks.Tempos
 import com.muffledduck.app.tracks.Track
 import com.muffledduck.app.tracks.TracksState
-import com.muffledduck.app.tracks.frames
 import com.muffledduck.app.tracks.linesOf
 import com.muffledduck.app.ui.Phrases
+import com.muffledduck.app.ui.TempoPhrases
 import com.muffledduck.app.ui.phrase
 import com.muffledduck.app.ui.tuner.dimColor
 import kotlin.math.abs
@@ -303,10 +303,12 @@ private fun Lane(
     )
     val tuned = track.autotune?.on == true
     val tempo = if (track.tempo != SAME_TEMPO) phrase(Phrases.tempoInLane, Tempos.text(track.tempo)) else null
+    val evened = if (track.evening.isNotEmpty()) phrase(TempoPhrases.evenInLane) else null
     val label = listOfNotNull(
         spoken,
         if (tuned) phrase(Phrases.autotuneInLane) else null,
         tempo,
+        evened,
         if (noBeat) phrase(Phrases.beatNoneInLane) else null,
         if (track.muted) phrase(Phrases.mixMuted) else null,
     ).joinToString(", ")
@@ -417,6 +419,7 @@ private fun Lane(
                 none.takeIf { large },
                 if (tuned) phrase(Phrases.autotuneInLane) else null,
                 tempo,
+                evened,
                 none.takeUnless { large },
                 if (track.muted) phrase(Phrases.mixMuted) else null,
             ).map { phrase(Phrases.mixMutedAfterName, it) }.joinToString("")
@@ -474,9 +477,11 @@ private fun LaneShape(track: Track, peaks: FloatArray, view: FrameRange, start: 
     val span = maxOf(1, view.end - view.first)
     // Where the shape is computed: the track's start, moved by the whole views that the drag has passed.
     val anchor = track.start + (start - track.start) / (span + 1) * span
-    val first = track.frames(view.first - anchor)
-    val length = track.frames(view.end - anchor) - first
-    val around = FrameRange(first - length, first + 2 * length)
+    // One view on each side of the view, in frames; for an evened track in ticks, as it is shown in them.
+    val shown = shownSound(track, view.first - anchor, view.end - anchor)
+    val length = shown.view.end - shown.view.first
+    val wide = FrameRange(shown.view.first - length, shown.view.first + 2 * length)
+    val around = ShownSound(wide, shown.length, shown.speed)
     Box(
         Modifier.fillMaxSize()
             .layout { measurable, constraints ->
@@ -490,7 +495,7 @@ private fun LaneShape(track: Track, peaks: FloatArray, view: FrameRange, start: 
         val scale = remember(track.scale, peaks) { Shapes.scale(track, peaks) }
         WaveShape(
             peaks, track.numFrames, around, scale, 0.dp, onColumns,
-            Modifier.onlySound(around, track.numFrames, 0.dp, SHORTEST_SOUND),
+            Modifier.onlySound(around.view, around.length, 0.dp, SHORTEST_SOUND),
         )
     }
 }

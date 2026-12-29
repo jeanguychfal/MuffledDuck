@@ -789,11 +789,11 @@ class TracksController(
         }
     }
 
-    /** From the start of one copy to that of the next, in ticks: the length of the part or more. */
+    /** From the start of one copy to that of the next, in ticks as heard: the length of the part or more. */
     fun setEvery(ticks: Long) {
         val s = ready()?.takeIf { it.tool == Tool.Repeat } ?: return
         // Bounded first: a huge value, as can be typed, would overflow on its way to frames.
-        repeatTool.setEvery(checkNotNull(s.current).frames(ticks.coerceIn(0, TimeLine.LONGEST)))
+        repeatTool.setHeardEvery(ticks.coerceIn(0, TimeLine.LONGEST))
     }
 
     /** Opens the Volume tool on the current track: its sounds are found. See [TracksState.canVolume]. */

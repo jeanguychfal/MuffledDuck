@@ -19,9 +19,13 @@ import com.muffledduck.app.tracks.Track
 import com.muffledduck.app.tracks.TracksController
 import com.muffledduck.app.tracks.TracksState
 import com.muffledduck.app.ui.Phrases
+import com.muffledduck.app.ui.TempoPhrases
 import com.muffledduck.app.ui.phrase
 
-/** ⋮ of the Tempo tool (design 010), for what is used once: **Original tempo**, back to 100%, as a tempo set by hand. */
+/**
+ * ⋮ of the Tempo tool (design 010), for what is used once: **Even out**, or **As played** once evened, both once marks
+ * changed since; and **Original tempo**, back to 100%, as a tempo set by hand.
+ */
 @Composable
 internal fun TempoMenu(tracks: TracksController, state: TracksState, track: Track) {
     var open by remember { mutableStateOf(false) }
@@ -37,6 +41,29 @@ internal fun TempoMenu(tracks: TracksController, state: TracksState, track: Trac
             }
         }
         DropdownMenu(expanded = open && usable, onDismissRequest = { open = false }) {
+            if (!state.evened || state.marksChanged) {
+                val can = state.canEvenBeats
+                DropdownMenuItem(
+                    text = { Text(phrase(if (can) TempoPhrases.evenOut else TempoPhrases.evenNeedsMarks)) },
+                    onClick = {
+                        open = false
+                        tracks.evenBeats()
+                    },
+                    enabled = can,
+                    modifier = Modifier.testTag("tempo_even"),
+                )
+            }
+            if (state.evened) {
+                DropdownMenuItem(
+                    text = { Text(phrase(TempoPhrases.asPlayed)) },
+                    onClick = {
+                        open = false
+                        tracks.playAsPlayed()
+                    },
+                    enabled = state.canPlayAsPlayed,
+                    modifier = Modifier.testTag("tempo_as_played"),
+                )
+            }
             DropdownMenuItem(
                 text = { Text(phrase(Phrases.originalTempo)) },
                 onClick = {

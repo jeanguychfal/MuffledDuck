@@ -22,15 +22,19 @@ internal class WaveformGeometry(val view: FrameRange, val width: Float, val marg
      * The view cut into [count] columns, each with the largest of the [peaks] it covers. Every peak of the view is in a
      * column, so a single click shows at every zoom. [peaks] holds one value for 64 of the [numFrames] frames.
      * The view may start before the sound or end after it: a column there is 0.
+     *
+     * [frameOf] gives the frame at a place of the view, where the view is not one of frames: it is asked for both ends of
+     * each column, and must not go back. So an evened track, whose view is of the time that it is heard, has each column
+     * from its own frames (ADR 0022).
      */
-    fun columns(peaks: FloatArray, numFrames: Long, count: Int): FloatArray {
+    fun columns(peaks: FloatArray, numFrames: Long, count: Int, frameOf: (Long) -> Long = { it }): FloatArray {
         val columns = FloatArray(maxOf(0, count))
         for (column in columns.indices) {
-            val from = view.first + length * column / columns.size
+            val from = frameOf(view.first + length * column / columns.size)
             if (from >= numFrames) {
                 break
             }
-            val end = minOf(numFrames, maxOf(from + 1, view.first + length * (column + 1) / columns.size))
+            val end = minOf(numFrames, maxOf(from + 1, frameOf(view.first + length * (column + 1) / columns.size)))
             if (end <= 0) {
                 continue
             }

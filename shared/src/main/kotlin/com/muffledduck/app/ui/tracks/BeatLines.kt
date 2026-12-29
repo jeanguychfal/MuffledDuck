@@ -77,8 +77,20 @@ internal class TrackBeats(private val track: Track, private val frames: LongArra
     /** How far apart two lines are at this tempo, in ticks; the most there is with a single one. */
     val spacing: Long = if (frames.size < 2) {
         Long.MAX_VALUE
-    } else {
+    } else if (track.speedMap.nodes.isEmpty()) {
         track.ticks((frames.last() - frames.first()) / (frames.size - 1))
+    } else {
+        usualGap()
+    }
+
+    /**
+     * Of the lines as heard, the middle one of their distances: the speed of an evened track varies, so no one stretch
+     * of its recording says it. A cut or a copy changes a few of the distances only.
+     */
+    private fun usualGap(): Long {
+        val gaps = LongArray(maxOf(0, size - 1)) { at(it + 1) - at(it) }
+        gaps.sort()
+        return if (gaps.isEmpty()) Long.MAX_VALUE else gaps[gaps.size / 2]
     }
 
     fun at(index: Int): Long {

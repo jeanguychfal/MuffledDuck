@@ -966,6 +966,53 @@ class ScreenshotTest {
         assertEquals(before, marks())
     }
 
+    // Even out (design 010, slice 7). The sax, without a clear beat, marked unevenly, and matched to the guitar.
+
+    private fun unevenlyMarked(controllers: AppControllers, seconds: List<Double>) {
+        for (at in seconds) {
+            controllers.tracks.tap((at * TICKS_PER_SECOND).toLong())
+            controllers.tracks.markBeat(0)
+        }
+        controllers.tracks.show(FrameRange(4L * TICKS_PER_SECOND, 16L * TICKS_PER_SECOND))
+        controllers.tracks.match()
+    }
+
+    private fun captureEven(
+        file: String,
+        seconds: List<Double> = listOf(6.0, 7.2, 8.5, 9.6),
+        largeText: Boolean = false,
+        dialog: Boolean = false,
+        opened: () -> Unit = {},
+        after: (AppControllers) -> Unit = {},
+    ) = captureMatch(
+        "tracks_even_$file", said = { beats.noBeat.add(it) }, largeText = largeText, dialog = dialog, opened = opened,
+    ) {
+        unevenlyMarked(it, seconds)
+        after(it)
+    }
+
+    @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
+    fun tracksEvenBeforeSmallPortrait() = captureEven("before_small_portrait")
+    @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
+    fun tracksEvenDoneSmallPortrait() = captureEven("done_small_portrait") { it.tracks.evenBeats() }
+    @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
+    fun tracksEvenLargeChangeLargeTextSmallPortrait() = captureEven(
+        "large_change_large_text_small_portrait", listOf(6.0, 7.2, 8.65, 9.6), largeText = true,
+    ) { it.tracks.evenBeats() }
+    /** ⋮ once a mark was added to the evened sax: both ways are offered. */
+    @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
+    fun tracksEvenMenuSmallPortrait() = captureEven(
+        "menu_small_portrait", dialog = true,
+        opened = {
+            compose.onNodeWithTag("tempo_more").performClick()
+            compose.waitForIdle()
+        },
+    ) { controllers ->
+        controllers.tracks.evenBeats()
+        controllers.tracks.tap(12L * TICKS_PER_SECOND)
+        controllers.tracks.markBeat(0)
+    }
+
     private fun tracksMatchBefore(size: String) = captureMatch("tracks_match_before_$size")
 
     private fun tracksMatchMenu(size: String) = captureMatch(

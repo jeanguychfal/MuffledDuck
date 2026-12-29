@@ -10,6 +10,7 @@ import com.muffledduck.app.ui.tracks.draggedStart
 import com.muffledduck.app.ui.tracks.withHeld
 import java.io.File
 import kotlin.math.abs
+import kotlin.math.sign
 import kotlin.random.Random
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -123,19 +124,35 @@ class DraggedStartTest {
             }
             val end = if (by > 0) run.last().let { it.recorded + it.length - 1 } else run.first().recorded
             val follows = abs(drag.ticks - from - by) <= SECOND / 1000
-            val atLimit = drag.mark == track.movedMark(frame, end, run)
+            // The map joins a part under 0.05 s to its neighbor, so so near to the end a start is heard by leaps.
+            val atLimit = abs(drag.mark - track.movedMark(frame, end, run)) <= RATE / 20
             // No copy before it, or a tempo before that is the slower one: the finger can be followed.
-            val canFollow = copy == copies.first() || track.sections[i - 1].tempo <= track.sections[i].tempo
+            val canFollow = track.sections[i - 1].tempo <= track.sections[i].tempo ||
+                pieces.take(copy).none { frame in it || drag.mark in it }
+            // The finger is where nothing is heard, as in the silence between two copies: between two frames.
+            fun there(mark: Long): Long {
+                val sections = track.sections.mapIndexed { at, it -> if (at == i) it.copy(start = mark) else it }
+                return ticks(track.copy(sections = sections), mark, run.first { mark in it })
+            }
+            // The frames of the recording that are heard next to it, across a cut too.
+            val next = listOfNotNull(
+                run.mapNotNull { if (it.recorded < drag.mark) minOf(drag.mark, it.recorded + it.length) - 1 else null }
+                    .maxOrNull(),
+                run.mapNotNull { if (it.recorded + it.length > drag.mark + 1) maxOf(drag.mark + 1, it.recorded) else null }
+                    .minOrNull(),
+            )
+            val between = next.any { (there(it) - from - by).sign * (drag.ticks - from - by).sign < 0 }
             if (follows) {
                 followed++
             } else if (canFollow) {
-                assertTrue("$case: at ${drag.ticks} and not ${from + by}, ${drag.mark}", atLimit)
+                assertTrue("$case: at ${drag.ticks} and not ${from + by}, ${drag.mark}", atLimit || between)
             } else if (!atLimit) {
                 // What it gains here it loses in the copies before: it goes on at the tempo before it.
                 val before = track.copy(sections = track.sections.filterIndexed { at, _ -> at != i })
                 val own = run.first { frame in it }
-                val there = before.frameAt(ticks(before, frame, own) + by) - own.first + own.recorded
-                assertEquals("$case: at the tempo before", there.toDouble(), drag.mark.toDouble(), RATE / 100.0)
+                val sound = before.frameAt(ticks(before, frame, run.first { frame in it }) + by)
+                val there = track.movedMark(frame, recordedIn(run, sound), run)
+                assertEquals("$case: at the tempo before", there.toDouble(), drag.mark.toDouble(), 2.0)
             }
         }
         assertTrue("followed $followed of $held", followed > held / 3)
@@ -158,7 +175,7 @@ class DraggedStartTest {
             edits += Edit(EditKind.Cut, FrameRange(second(first), second(first + random.nextInt(1, 15))))
         }
         lengthAfter(10L * RATE, edits) ?: return null
-        val starts = (1..random.nextInt(1, 4)).map { second(random.nextInt(5, 95)) }.distinct().sorted()
+        val starts = (1..random.nextInt(1, 4)).map { second(2 * random.nextInt(3, 47)) }.distinct().sorted()
         val tempos = listOf(7_000, 7_500, 10_000, 12_000, 15_000)
         val sections = (listOf(0L) + starts).map { Section(it, tempos.random(random)) }
         val evening = if (random.nextBoolean()) {

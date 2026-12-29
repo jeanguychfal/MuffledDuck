@@ -41,6 +41,7 @@ internal class ProjectWork(private val projects: File?) {
         val tempo: Int,
         val marks: List<Long>,
         val evening: List<SavedPoint>,
+        val count: Int?,
     )
 
     /** What the last [request] was made of, until [afterSave]. */
@@ -262,7 +263,7 @@ internal class ProjectWork(private val projects: File?) {
                 track.copy(
                     recording = new, recordedFrames = saved.recordedFrames, edits = emptyList(),
                     numFrames = saved.recordedFrames, autotune = saved.autotune, tempo = saved.tempo,
-                    levelDb = saved.levelDb, marks = saved.marks,
+                    levelDb = saved.levelDb, marks = saved.marks, count = saved.count,
                     evening = saved.evening.map { EvenPoint(it.frame, it.evened) },
                 )
             } else {
@@ -276,7 +277,7 @@ internal class ProjectWork(private val projects: File?) {
     private fun written(file: File, track: SavedTrack): Written =
         Written(
             file.path.lowercase(Locale.ROOT), track.edits, track.start, track.levelDb, track.muted, track.autotune,
-            track.tempo, track.marks, track.evening,
+            track.tempo, track.marks, track.evening, track.count,
         )
 
     private fun saved(track: Track, sound: Int): SavedTrack =
@@ -284,7 +285,7 @@ internal class ProjectWork(private val projects: File?) {
             sound, track.sampleRate, track.recordedFrames,
             (track.scale * 1000).roundToInt().coerceIn(1, LARGEST_SCALE),
             track.edits, track.start, track.levelDb, track.muted, track.autotune?.let(ProjectText::held),
-            track.tempo, track.marks, track.evening.map { SavedPoint(it.frame, it.evened) },
+            track.tempo, track.marks, track.evening.map { SavedPoint(it.frame, it.evened) }, track.count,
         )
 
     /**

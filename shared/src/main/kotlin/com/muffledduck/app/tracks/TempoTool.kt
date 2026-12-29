@@ -43,6 +43,20 @@ internal class TempoTool(private val window: ToolWindow) {
         window.change(listOf(Changed(next, null)), null, view, use)
     }
 
+    /**
+     * **Count double** ([by] 1) or **Count half** (-1) for the current track: one step, which changes no sound. Nothing
+     * where [countAfter] gives none.
+     */
+    fun count(by: Int) {
+        val s = window.state
+        if (s.tool != Tool.Tempo || !s.ready) {
+            return
+        }
+        val track = s.current ?: return
+        val count = s.countAfter(by) ?: return
+        window.change(listOf(Changed(track.copy(count = count), null)), null, s.view, null)
+    }
+
     /** Closes the tool; the tempo stays. */
     fun close() {
         val s = window.state

@@ -334,6 +334,7 @@ class TempoPanelTest {
             disabled("tempo_value", "tempo_minus", "tempo_plus")
             // A track stretched before, as of an older project, can still go back.
             tapOn(this, "tempo_more")
+            onNodeWithTag("tempo_double").assertTextEquals("Count double").assertIsNotEnabled()
             click("tempo_original")
             assertEquals(10_000, current.tempo)
         }
@@ -360,6 +361,23 @@ class TempoPanelTest {
             assertEquals(setOf(current.id), state.byHand)
             click("tracks_undo")
             assertEquals(9_000, current.tempo)
+        }
+    }
+
+    @Test
+    fun countDoubleAndCountHalfSayTheBpmThatTheyGive() = onTheWindow { ui ->
+        with(ui) {
+            tracks.openTempo()
+            waitForIdle()
+            tapOn(this, "tempo_more")
+            onNodeWithTag("tempo_half").assertTextEquals("Count half \u00B7 60 BPM")
+            onNodeWithTag("tempo_double").assertTextEquals("Count double \u00B7 240 BPM")
+            click("tempo_double")
+            gone("tempo_double")
+            onNodeWithTag("tempo_value").assertTextEquals("240 BPM", "100%")
+            tapOn(this, "tempo_more")
+            click("tempo_half")
+            onNodeWithTag("tempo_value").assertTextEquals("120 BPM", "100%")
         }
     }
 

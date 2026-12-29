@@ -1335,6 +1335,7 @@ class MatchToolTest private constructor(private val window: TestWindow) : TrackW
             "clearMessage" to { tracks.clearMessage() },
             "setReference" to { tracks.setReference(guitar) },
             "markBeat" to { tracks.markBeat(0) },
+            "countBeats" to { tracks.countBeats(true) },
             "removeMark" to { tracks.removeMark(RATE) },
             "moveMark" to { tracks.moveMark(RATE, 2 * RATE) },
             "remove" to { tracks.remove(guitar) },

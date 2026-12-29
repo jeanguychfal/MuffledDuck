@@ -374,6 +374,21 @@ class ProjectWorkTest {
     }
 
     @Test
+    fun theCountIsSavedAndASoundWrittenKeepsIt() {
+        val window = Window()
+        window.add(recording("guitar"))
+        window.save("Jam")
+        window.alter(0) { it.copy(count = -1) }
+        assertTrue(window.work.isUnsaved(window.tracks))
+        assertEquals(-1, window.work.unsavedDocument(window.tracks).tracks.single().count)
+        window.trim(0)
+        window.saveSound(0, replace = true)
+        assertEquals(-1, window.tracks.single().count)
+        val opened = window.store.open("Jam") as OpenedProject.Read
+        assertEquals(-1, opened.document.tracks.single().count)
+    }
+
+    @Test
     fun aSoundWrittenHasTheEveningBuiltIn() {
         val window = Window()
         window.add(recording("guitar"))

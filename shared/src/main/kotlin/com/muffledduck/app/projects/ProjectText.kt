@@ -76,7 +76,7 @@ object ProjectText {
     /** The lines before the first section, and each sound, track and leftover. */
     private const val MAX_SECTIONS = 1 + MAX_SOUNDS + MAX_TRACKS + MAX_LEFTOVERS
 
-    private const val TRACK_LINES = 9 + MAX_EDITS
+    private const val TRACK_LINES = 10 + MAX_EDITS
     /** autotune, strength, a4, key and the fixes, of a track of a file of version [TUNED]. */
     private const val AUTOTUNE_LINES = 4 + MAX_FIXES
 
@@ -98,6 +98,7 @@ object ProjectText {
     private const val LONGEST_SECONDS = 31 * 60L
     private val rates = 8_000L..192_000L
     private val levels = -30L..12L
+    private val counts = -3L..3L
     private val tempos = SLOWEST_TEMPO.toLong()..FASTEST_TEMPO.toLong()
     private val gainLimits = -3000L..1800L
 
@@ -154,6 +155,7 @@ object ProjectText {
             if (track.marks.isNotEmpty()) {
                 text.value("marks", track.marks.joinToString(" "))
             }
+            track.count?.let { text.value("count", it) }
             if (track.tempo != SAME_TEMPO) {
                 text.value("tempo", track.tempo)
             }
@@ -423,7 +425,7 @@ object ProjectText {
         val known = mapOf(
             null to if (unsaved) top + "project" else top,
             SOUND to if (unsaved) sound + "in" else sound + made,
-            TRACK to setOf("sound", "rate", "frames", "scale", "start", "level", "muted", "edit", "marks") +
+            TRACK to setOf("sound", "rate", "frames", "scale", "start", "level", "muted", "edit", "marks", "count") +
                 (if (version >= TUNED) setOf("autotune", "key", "strength", "a4", "fix") else emptySet()) +
                 (if (version >= STRETCHED) setOf("tempo") else emptySet()) +
                 if (version >= EVENED) setOf("even") else emptySet(),
@@ -495,6 +497,7 @@ object ProjectText {
             tempo = tempo,
             marks = marks(section, frames),
             evening = evening,
+            count = section.optional("count")?.let { number("count", it, counts).toInt() },
         )
     }
 

@@ -837,8 +837,8 @@ class TracksController(
     /**
      * The tempo of the section of the current track at the cursor, with the Tempo tool, in hundredths of a percent: a
      * typed BPM, − and +, or **Original tempo**. [goesOn]: a button is still held, and this joins the step of its first
-     * value, on the section of that one. While nothing plays, the cursor stays at its place of the sound. See
-     * [TempoTool.set].
+     * value, on the section of that one. With sections, while nothing plays, the cursor stays at its place of the
+     * sound. See [TempoTool.set].
      */
     fun setTempo(tempo: Int, goesOn: Boolean = false) {
         setTempo(tempoState(goesOn) ?: return, tempo, goesOn)
@@ -870,7 +870,7 @@ class TracksController(
         val cursor = _cursor.value
         tempoTool.set(tempo, use, s.section)
         val next = _state.value.current ?: return
-        if (!s.playing && next != former) {
+        if (!s.playing && former.sections.isNotEmpty() && next != former) {
             _cursor.value = cursorAfter(former, next, cursor) ?: _cursor.value
         }
     }

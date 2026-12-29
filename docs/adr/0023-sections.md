@@ -216,4 +216,5 @@ Under 1 s more for `beat/`, by estimate. **8 new screen tests at most for 9a, 4 
 - `MatchState` is keyed by section: the widest change in Kotlin, in 9a.4.
 - **To check first in 9a.1:** that `SpeedMap`, as task 010-11 writes it, can put a node only where the speed changes. The rule is needed in an evened track, too.
 - **Accepted limit** (review of 010-18): with two sections about 20% apart and the nearest two marks 2 to 5 beats apart, the count can be one beat off and still be called sure. Both marks are on lines; only the BPM of the section shows it. Marking two beats that follow each other always counts right. At 6% it is right up to 4 beats, and unsure above.
+- **Neighbor** (review of 010-20): from the first section that is asked, the period is carried apart to each side, so that a section is always counted by the one beside it.
 - **Unknown:** real takes, the ear on a sudden change of tempo at a split, all times on a phone.

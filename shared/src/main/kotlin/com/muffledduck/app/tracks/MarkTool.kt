@@ -71,24 +71,28 @@ internal class MarkTool(private val window: ToolWindow) {
         val frame = track.frameAt(ticks)
         val pieces = EditedTime.pieces(track.recordedFrames, track.edits)
         val piece = pieces.firstOrNull { frame >= it.first && frame < it.first + it.length } ?: return
-        val mark = piece.recorded + frame - piece.first
-        fun near(distance: Long) = abs(distance) * 100 < TOO_NEAR * track.sampleRate
-        fun heard(recorded: Long) = pieces.filter { recorded in it }.map { it.first + recorded - it.recorded }
-        val places = heard(mark)
-        // Near in the recording, or in the sound, where a cut can bring two together: every copy of one against every
-        // copy of the other.
-        val kept = track.marks.filterNot { other ->
-            near(other - mark) || heard(other).any { theirs -> places.any { near(it - theirs) } }
-        }
-        if (kept.size < MAX_MARKS) {
-            set(track, (kept + mark).sorted())
-        }
+        set(track, track.withMark(piece.recorded + frame - piece.first))
     }
 
-    /** Takes the mark at [frame] of the recording away, if there is one. */
+    /**
+     * Takes the mark at [frame] of the recording away, if there is one. That of the start of a section also joins it
+     * with the one before (ADR 0023); where the track would then end after 31 minutes, the mark stays, and that is said.
+     */
     fun remove(frame: Long) {
-        val track = usable() ?: return
-        set(track, track.marks - frame)
+        val track = usable()?.takeIf { frame in it.marks } ?: return
+        val i = track.sections.indexOfFirst { it.start == frame }
+        if (i < 0) {
+            set(track, track.copy(marks = track.marks - frame))
+            return
+        }
+        val joined = track.joined(i + 1)
+        if (joined == track) {
+            window.show(window.state.copy(evenSaid = EvenSaid.NoRoom(track.id)))
+            return
+        }
+        val byHand = window.state.sectionsByHand.afterJoin(track.id, i + 1)
+        set(track, joined.copy(marks = track.marks - frame))
+        window.show(window.state.copy(sectionsByHand = byHand))
     }
 
     private fun usable(): Track? {
@@ -96,23 +100,65 @@ internal class MarkTool(private val window: ToolWindow) {
         return s.current?.takeIf { s.tool == Tool.Tempo && s.ready && it.recording.file !in s.unopened }
     }
 
-    private fun set(track: Track, marks: List<Long>) {
-        if (marks != track.marks) {
-            window.change(listOf(Changed(track.copy(marks = marks), null)), null, window.state.view, null)
+    private fun set(track: Track, next: Track) {
+        if (next != track) {
+            val s = window.state
+            window.change(listOf(Changed(next, null)), null, viewAfter(s, next), null)
         }
     }
 
-    /** Moves the mark at [frame] of the recording towards [to], as far as [movedMark] lets it: one step. */
+    /**
+     * Moves the mark at [frame] of the recording towards [to], as far as [movedMark] lets it: one step. A section that
+     * starts there goes with it.
+     */
     fun move(frame: Long, to: Long) {
         val track = usable()?.takeIf { frame in it.marks } ?: return
-        set(track, (track.marks - frame + track.movedMark(frame, to)).sorted())
+        val mark = track.movedMark(frame, to)
+        set(
+            track,
+            track.copy(
+                marks = (track.marks - frame + mark).sorted(),
+                sections = track.sections.map { if (it.start == frame) it.copy(start = mark) else it },
+            ),
+        )
     }
+}
+
+/**
+ * With a mark at [mark], a frame of the recording: it takes the place of every mark less than 0.15 s away, and the start
+ * of a section along with its mark (ADR 0023), if it stays between the starts beside it. A second start so near keeps
+ * its mark. This track, if it has [MAX_MARKS] already.
+ */
+internal fun Track.withMark(mark: Long): Track {
+    val pieces = EditedTime.pieces(recordedFrames, edits)
+    fun near(distance: Long) = abs(distance) * 100 < TOO_NEAR * sampleRate
+    fun heard(recorded: Long) = pieces.filter { recorded in it }.map { it.first + recorded - it.recorded }
+    val places = heard(mark)
+    // Near in the recording, or in the sound, where a cut can bring two together: every copy of one against every
+    // copy of the other.
+    val near = marks.filter { other ->
+        near(other - mark) || heard(other).any { theirs -> places.any { near(it - theirs) } }
+    }.toSet()
+    val taken = sections.indices.filter { i ->
+        sections[i].start in near && mark > (sections.getOrNull(i - 1)?.start ?: 0) &&
+            mark < (sections.getOrNull(i + 1)?.start ?: recordedFrames)
+    }.minByOrNull { abs(sections[it].start - mark) }
+    val starts = sections.filterIndexed { i, _ -> i != taken }.map { it.start }.toSet()
+    val kept = marks.filter { it !in near || it in starts }
+    if (kept.size >= MAX_MARKS) {
+        return this
+    }
+    return copy(
+        marks = (kept + mark).distinct().sorted(),
+        sections = sections.mapIndexed { i, it -> if (i == taken) it.copy(start = mark) else it },
+    )
 }
 
 /**
  * The frame of the recording where the mark at [frame] gets to on its way to [to]. It stops 0.15 s before the next mark
  * that is heard, in the recording and in every copy where the two are heard, so it passes none. It stays on the sound
- * of [stay].
+ * of [stay]. The mark of the start of a section (ADR 0023) also stops 0.15 s before the start before it and the one
+ * after it, whose marks may be cut away.
  */
 internal fun Track.movedMark(
     frame: Long,
@@ -121,6 +167,16 @@ internal fun Track.movedMark(
 ): Long {
     val pieces = EditedTime.pieces(recordedFrames, edits)
     val gap = (TOO_NEAR * sampleRate + 99) / 100
+    val own = sections.indexOfFirst { it.start == frame }
+    val sounds = if (own < 0) {
+        stay
+    } else {
+        within(
+            stay,
+            (sections.getOrNull(own - 1)?.start ?: 0) + gap,
+            sections.getOrNull(own + 1)?.let { it.start - gap + 1 } ?: recordedFrames,
+        )
+    }
     val on = to >= frame
     var end = to.coerceIn(0, recordedFrames - 1)
     // The frames of the recording nearer than the gap to [center], but only those of [first] until [last].
@@ -150,11 +206,18 @@ internal fun Track.movedMark(
         }
     }
     val sound = if (on) {
-        stay.filter { it.recorded <= end }.maxOfOrNull { minOf(end, it.recorded + it.length - 1) }
+        sounds.filter { it.recorded <= end }.maxOfOrNull { minOf(end, it.recorded + it.length - 1) }
     } else {
-        stay.filter { it.recorded + it.length > end }.minOfOrNull { maxOf(end, it.recorded) }
+        sounds.filter { it.recorded + it.length > end }.minOfOrNull { maxOf(end, it.recorded) }
     }
     return sound?.takeIf { if (on) it >= frame else it <= frame } ?: frame
+}
+
+/** Of [pieces], what is of the frames of the recording from [first] up to, without, [end]. */
+private fun within(pieces: List<Piece>, first: Long, end: Long): List<Piece> = pieces.mapNotNull {
+    val from = maxOf(first, it.recorded)
+    val to = minOf(end, it.recorded + it.length)
+    if (from < to) Piece(from, it.first + from - it.recorded, to - from) else null
 }
 
 /**

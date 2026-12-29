@@ -31,27 +31,59 @@ private const val UNEVEN_MARKS = 3
 private const val MAX_COUNT = 3
 
 /**
- * The beats of the track [id] as they are found: from the search, and until it has said, from the last tap. Null: not
+ * The beats of the section [id] as they are found: from the search, and until it has said, from the last tap. Null: not
  * known. Only the search says that there is no clear beat: what a tap found may be of the sound before an edit.
  */
-private fun MatchState.own(id: Int): BeatLines? =
+private fun MatchState.own(id: PartId): BeatLines? =
     lines[id] ?: found[id]?.strongest?.takeIf { it.frames.isNotEmpty() }
 
-/** The lines that the marks of the track [id] give; null: none, as without a mark, or with one and no found beat. */
-private fun MatchState.ofMarks(id: Int): BeatLines? = marked[id]?.beats?.strongest?.takeIf { it.frames.isNotEmpty() }
+/** The lines that the marks of the section [id] give; null: none, as without a mark, or with one and no found beat. */
+private fun MatchState.ofMarks(id: PartId): BeatLines? = marked[id]?.beats?.strongest?.takeIf { it.frames.isNotEmpty() }
 
 /**
  * The lines of the track [id], in frames of its recording (ADR 0022): those of its marks, else those that a match used,
  * else those found, in the count of the track. Empty: the track was searched and has no clear beat. Null: none are to
  * be drawn, as without the Tempo tool, or while the track is still being searched ([findingBeats]), or when its file
  * cannot be read.
+ *
+ * With sections (ADR 0023), each has its own, from its start to the next one; [BeatLines.bpm] is then that of the
+ * section at the cursor, or of the first with lines.
  */
 internal fun TracksState.linesOf(id: Int): BeatLines? {
     val track = tracks.firstOrNull { it.id == id } ?: return null
-    val lines = uncounted(id) ?: return null
-    val times = doublings(track, lines)
+    if (track.sections.isEmpty()) {
+        return linesOf(track.parts().first())
+    }
+    val parts = track.parts()
+    val lines = parts.map { it to linesOf(it) }
+    val some = lines.filter { (_, its) -> its != null && its.frames.isNotEmpty() }
+    if (some.isEmpty()) {
+        return if (lines.any { it.second == null }) null else BeatLines(LongArray(0), 0f)
+    }
+    val frames = some.flatMap { (part, its) ->
+        val n = part.id.section
+        val first = if (n == 0) 0 else track.sections[n - 1].start
+        val end = track.sections.getOrNull(n)?.start ?: track.recordedFrames
+        checkNotNull(its).frames.filter { it >= first && it < end }
+    }.toLongArray().apply { sort() }
+    val shown = some.firstOrNull { it.first.id.section == section && id == currentId } ?: some.first()
+    return BeatLines(frames, checkNotNull(shown.second).bpm)
+}
+
+/** As [linesOf], of one section of a track, or of a track without a split. */
+internal fun TracksState.linesOf(part: SectionPart): BeatLines? {
+    val track = part.track
+    val lines = uncounted(part.id) ?: return null
+    val times = doublings(track, part.id, lines)
     // Of the lines taken away, none is the first mark, or without one the line that the reference has too.
-    val kept = if (times < 0) track.marks.firstOrNull() ?: lineOfTheReference(track, lines) else null
+    val first = if (times >= 0) {
+        null
+    } else if (tracks.first { it.id == track.id }.sections.isEmpty()) {
+        track.marks.firstOrNull()
+    } else {
+        track.heardMarks().minOfOrNull { it.mark }
+    }
+    val kept = if (times < 0) first ?: lineOfTheReference(track, part.id, lines) else null
     return counted(lines, times, track, kept)
 }
 
@@ -60,10 +92,10 @@ internal fun TracksState.linesOf(id: Int): BeatLines? {
  * its recording: tracks that a match has put on the reference are halved so that the lines stay one under the other.
  * Null: [track] was not matched, or no line is so near.
  */
-private fun TracksState.lineOfTheReference(track: Track, lines: BeatLines): Long? {
+private fun TracksState.lineOfTheReference(track: Track, id: PartId, lines: BeatLines): Long? {
     val match = match ?: return null
     val reference = tracks.firstOrNull { it.id == match.reference && it.id != track.id } ?: return null
-    if (track.id !in match.matched) {
+    if (id !in match.matched) {
         return null
     }
     val theirs = linesOf(reference.id) ?: return null
@@ -84,41 +116,71 @@ private fun Track.heardLines(frames: LongArray): List<Pair<Long, Long>> =
     }
 
 /** As [linesOf], in whatever count they come. */
-private fun TracksState.uncounted(id: Int): BeatLines? {
+private fun TracksState.uncounted(id: PartId): BeatLines? {
     val match = match?.takeIf { tool == Tool.Tempo } ?: return null
-    val used = if (id == match.reference) match.matched[currentId]?.reference else match.matched[id]?.track
+    val used = if (id.track == match.reference) {
+        currentId?.let { match.matched[PartId(it)] }?.reference
+    } else {
+        match.matched[id]?.track
+    }
     return match.ofMarks(id) ?: used ?: match.own(id)
 }
 
 /**
- * How many times the [lines] of [track], as they come, are doubled; below 0: halved. A count that the user chose
- * ([Track.count]) is of the track's own beats, those of its marks or those found, so that no match changes it. Without
- * one, the track is counted as near as possible to the reference.
+ * How many times the [lines] of the section [id], which is [track], as they come, are doubled; below 0: halved. A count
+ * that the user chose ([Track.count]) is of the section's own beats, those of its marks or those found, so that no match
+ * changes it. Without one, it is counted as near as possible to the reference, which has no split. With sections, a
+ * chosen count keeps them as far apart as they were counted by themselves, so that one step moves each by one.
  */
-private fun TracksState.doublings(track: Track, lines: BeatLines): Int {
-    val match = match ?: return 0
-    if (lines.bpm <= 0f) {
+private fun TracksState.doublings(track: Track, id: PartId, lines: BeatLines): Int {
+    if (match == null || lines.bpm <= 0f) {
         return 0
     }
-    track.count?.let { return octaves(ownBpm(track.id, lines), lines.bpm) + it }
+    val count = track.count ?: return automatic(track, id, lines)
+    return octaves(ownBpm(id, lines), lines.bpm) + count + apart(track, id, lines)
+}
+
+/** As [doublings] without a chosen count. */
+private fun TracksState.automatic(track: Track, id: PartId, lines: BeatLines): Int {
+    val match = match ?: return 0
     val reference = tracks.firstOrNull { it.id == match.reference && it.id != track.id } ?: return 0
-    val theirs = uncounted(reference.id)?.takeIf { it.frames.isNotEmpty() && it.bpm > 0f }
-    val pair = match.matched[track.id]
+    val theirs = uncounted(PartId(reference.id))?.takeIf { it.frames.isNotEmpty() && it.bpm > 0f }
+    val pair = match.matched[id]
     return when {
         // A match has chosen the count. It follows what the user chose for the reference.
         pair != null -> {
-            val shift = reference.count?.let { octaves(ownBpm(reference.id, pair.reference), pair.reference.bpm) + it }
+            val shift = reference.count?.let {
+                octaves(ownBpm(PartId(reference.id), pair.reference), pair.reference.bpm) + it
+            }
             octaves(pair.track.bpm, lines.bpm) + (shift ?: 0)
         }
         // Taken at the tempo of the recording of the track, or a step of its tempo could halve the number.
-        theirs != null ->
-            octaves(theirs.bpm * 2f.pow(doublings(reference, theirs)) * reference.tempo / SAME_TEMPO, lines.bpm)
+        theirs != null -> {
+            val doubled = theirs.bpm * 2f.pow(doublings(reference, PartId(reference.id), theirs))
+            octaves(doubled * reference.tempo / SAME_TEMPO, lines.bpm)
+        }
         else -> 0
     }
 }
 
-/** The BPM of the own beats of the track [id], which a chosen count is of; that of [lines] while they are not known. */
-private fun TracksState.ownBpm(id: Int, lines: BeatLines): Float =
+/**
+ * How many more times than the first section the section [id], which is [track] with [lines], would double its own
+ * beats without a chosen count. 0 for the first one, and without a split.
+ */
+private fun TracksState.apart(track: Track, id: PartId, lines: BeatLines): Int {
+    val whole = tracks.first { it.id == track.id }
+    if (whole.sections.isEmpty()) {
+        return 0
+    }
+    val first = whole.parts().first()
+    val theirs = uncounted(first.id)?.takeIf { first.id != id && it.bpm > 0f } ?: return 0
+    fun ownSteps(part: Track, its: PartId, found: BeatLines) =
+        automatic(part, its, found) - octaves(ownBpm(its, found), found.bpm)
+    return ownSteps(track, id, lines) - ownSteps(first.track, first.id, theirs)
+}
+
+/** The BPM of the own beats of the section [id], which a chosen count is of; that of [lines] while not known. */
+private fun TracksState.ownBpm(id: PartId, lines: BeatLines): Float =
     match?.let { it.ofMarks(id) ?: it.own(id) }?.bpm?.takeIf { it > 0f } ?: lines.bpm
 
 /** The power of 2 that brings [bpm] nearest to [to]. */
@@ -227,9 +289,11 @@ private fun between(part: LinesOfPiece, parts: Int, track: Track, gap: Long, bea
  * be counted more than 8 times as many, or as few, as its own beats.
  */
 internal fun TracksState.countAfter(by: Int): Int? {
-    val track = current ?: return null
-    val lines = linesOf(track.id)?.takeIf { it.frames.isNotEmpty() && it.bpm > 0f } ?: return null
-    val count = track.count ?: octaves(lines.bpm, ownBpm(track.id, lines))
+    val part = partAtCursor() ?: return null
+    val lines = linesOf(part)?.takeIf { it.frames.isNotEmpty() && it.bpm > 0f } ?: return null
+    val count = part.track.count ?: uncounted(part.id)?.let {
+        octaves(lines.bpm, ownBpm(part.id, it)) - apart(part.track, part.id, it)
+    } ?: return null
     return (count + by).takeIf { it in -MAX_COUNT..MAX_COUNT }
 }
 
@@ -266,65 +330,64 @@ data class BeatsPerMinute(
 )
 
 /**
- * What the second line can say of the current track; null: nothing, as without a found beat or two marks. A track that
- * the last match could not place has its beats said again once its tempo is set by hand.
+ * What the second line can say of the section at the cursor; null: nothing, as without a found beat or two marks. A
+ * track that the last match could not place has its beats said again once its tempo is set by hand.
  */
 val TracksState.beatsPerMinute: BeatsPerMinute?
     get() {
         val match = match ?: return null
         val id = currentId ?: return null
-        val notPlaced = match.ofMarks(id) == null && id in match.unsure && id !in byHand &&
-            (id == match.reference || id !in match.matched)
+        val part = PartId(id, section)
+        val notPlaced = match.ofMarks(part) == null && part in match.unsure && id !in byHand &&
+            (id == match.reference || part !in match.matched)
         return heardBeats().takeUnless { notPlaced }
     }
 
 /**
- * The BPM of the current track as it is heard, which the panel shows and sets; null: not known, as without a found beat
- * or two marks, or without the Tempo tool. Also for a track that a match could not place.
+ * The BPM of the current track at the cursor as it is heard, which the panel shows and sets; null: not known, as
+ * without a found beat or two marks, or without the Tempo tool. Also for a track that a match could not place.
  */
 val TracksState.tempoBpm: Float?
     get() = heardBeats()?.bpm
 
 /**
- * The tempo, in hundredths of a percent, at which the current track has [bpm], in hundredths of a BPM. Null: no BPM is
- * known, or the tempo would be outside the limits (see [Placing.tempo]).
+ * The tempo, in hundredths of a percent, at which the section at the cursor has [bpm], in hundredths of a BPM. Null: no
+ * BPM is known, or the tempo would be outside the limits (see [limitedTempo]).
  */
 internal fun TracksState.tempoAt(bpm: Int): Int? {
-    val track = current ?: return null
     val heard = tempoBpm ?: return null
-    val tempos = Placing.tempo(track, SLOWEST_TEMPO)..Placing.tempo(track, FASTEST_TEMPO)
-    return Tempos.at(track.tempo, heard, bpm / 100.0).takeIf { it in tempos }
+    val tempos = limitedTempo(SLOWEST_TEMPO)..limitedTempo(FASTEST_TEMPO)
+    return Tempos.at(sectionTempo, heard, bpm / 100.0).takeIf { it in tempos }
 }
 
-/** What − or + gives the current track: the next whole BPM, within the limits. Null: no BPM is known. */
+/** What − or + gives the section at the cursor: the next whole BPM, within the limits. Null: no BPM is known. */
 internal fun TracksState.steppedTempo(faster: Boolean): Int? {
-    val track = current ?: return null
     val heard = tempoBpm ?: return null
-    return Placing.tempo(track, Tempos.at(track.tempo, heard, Tempos.next(heard, faster).toDouble()))
+    return limitedTempo(Tempos.at(sectionTempo, heard, Tempos.next(heard, faster).toDouble()))
 }
 
 /** The least and the most whole BPM that [tempoAt] takes. Null: no BPM is known. */
 internal val TracksState.bpmLimits: IntRange?
     get() {
-        val track = current ?: return null
         // The BPM of a hundredth of a percent.
-        val each = (tempoBpm ?: return null).toDouble() / track.tempo
-        val least = each * Placing.tempo(track, SLOWEST_TEMPO)
+        val each = (tempoBpm ?: return null).toDouble() / sectionTempo
+        val least = each * limitedTempo(SLOWEST_TEMPO)
         // As near as a typed number can be.
-        return ceil(least - 0.005).toInt()..floor(each * Placing.tempo(track, FASTEST_TEMPO) + 0.005).toInt()
+        return ceil(least - 0.005).toInt()..floor(each * limitedTempo(FASTEST_TEMPO) + 0.005).toInt()
     }
 
-/** The BPM of the current track, and of the reference. Null: the current track has no known beat. */
+/** The BPM of the section at the cursor, and of the reference. Null: it has no known beat. */
 private fun TracksState.heardBeats(): BeatsPerMinute? {
     val match = match?.takeIf { tool == Tool.Tempo } ?: return null
-    val current = current ?: return null
+    val part = partAtCursor() ?: return null
+    val current = part.track
     val reference = tracks.firstOrNull { it.id == match.reference }?.takeIf { it.id != current.id }
-    val own = linesOf(current.id)?.takeIf { it.frames.isNotEmpty() } ?: return null
+    val own = linesOf(part)?.takeIf { it.frames.isNotEmpty() } ?: return null
     val theirs = reference?.let { linesOf(it.id) }?.takeIf { it.frames.isNotEmpty() }
     val referenceBpm = theirs?.let { it.bpm * checkNotNull(reference).tempo / SAME_TEMPO }
     val bpm = own.bpm * current.tempo / SAME_TEMPO
-    val marks = match.ofMarks(current.id)
-    val uneven = match.marked[current.id]?.takeIf {
+    val marks = match.ofMarks(part.id)
+    val uneven = match.marked[part.id]?.takeIf {
         marks != null && keptMarks(current.markSeconds()) >= UNEVEN_MARKS &&
             it.apart * SAME_TEMPO / current.tempo > UNEVEN
     }
@@ -341,27 +404,30 @@ private fun TracksState.heardBeats(): BeatsPerMinute? {
 }
 
 /**
- * What the marks of the current track ask for. Places are ticks of the time line. [next]: where a mark helps most;
- * null: nowhere, or **Match** was tapped since the marks changed. [unsure]: the middle of the earliest gap between two
- * marks whose count of beats is not sure; null: every count is sure. [beats]: the lines from the first mark to the
+ * What the marks of the section at the cursor ask for. Places are ticks of the time line. [next]: where a mark helps
+ * most; null: nowhere, or **Match** was tapped since the marks changed. [unsure]: the middle of the earliest gap between
+ * two marks whose count of beats is not sure; null: every count is sure. [beats]: the lines from the first mark to the
  * last.
  */
 data class Marking(val next: Long?, val unsure: Long?, val beats: Int)
 
-/** Of the current track; null: it has no mark, or there is no Tempo tool. */
+/** Of the current track at the cursor; null: that section has no mark, or there is no Tempo tool. */
 val TracksState.marking: Marking?
     get() {
         val match = match?.takeIf { tool == Tool.Tempo } ?: return null
         val current = current ?: return null
-        val marked = match.marked[current.id] ?: return null
-        val seconds = current.markSeconds()
+        val part = partAtCursor() ?: return null
+        val marked = match.marked[part.id] ?: return null
+        val sound = part.track
+        val seconds = sound.markSeconds()
         if (seconds.isEmpty()) {
             return null
         }
-        // A place of the sound once evened.
-        fun ticks(place: Double) =
-            current.ticksAt(current.speedMap.unevened((place * current.sampleRate).roundToLong()))
-        val next = marked.next?.takeIf { match.told[current.id] != current.marks }
+        // A place of the section once evened, on the map of the whole track: that of a part can be off.
+        fun ticks(place: Double) = current.ticksAt(
+            part.frameOf(sound.speedMap.unevened((place * current.sampleRate).roundToLong())),
+        )
+        val next = marked.next?.takeIf { match.told[part.id] != current.marks }
         val beats = ((seconds.last() - seconds.first()) * marked.beats.strongest.bpm / 60).roundToInt()
         return Marking(next?.let(::ticks), marked.unsure?.let(::ticks), beats)
     }

@@ -86,10 +86,22 @@ class TracksController(
     private val _state = Seen(TracksState(hasProjects = projects != null), ::completed, ::prepare)
     val state: StateFlow<TracksState> = _state.flow.asStateFlow()
 
-    private val _cursor = MutableStateFlow(0L)
+    /** The flow of the cursor, which [moved] is told of. */
+    private class Followed(private val moved: () -> Unit) {
+        val flow = MutableStateFlow(0L)
+
+        var value: Long
+            get() = flow.value
+            set(next) {
+                flow.value = next
+                moved()
+            }
+    }
+
+    private val _cursor = Followed(::cursorMoved)
 
     /** In ticks. Apart from [state]: it changes 30 times a second, and only the line and the time follow it. */
-    val cursor: StateFlow<Long> = _cursor.asStateFlow()
+    val cursor: StateFlow<Long> = _cursor.flow.asStateFlow()
 
     private val _used = MutableStateFlow<Set<File>>(emptySet())
 
@@ -255,6 +267,8 @@ class TracksController(
     private val markTool = MarkTool(toolWindow)
 
     private val matchTool = MatchTool(toolWindow, beats)
+
+    private val sectionTool = SectionTool(toolWindow)
 
     private val evenTool = EvenTool(toolWindow)
 
@@ -817,24 +831,48 @@ class TracksController(
         playChanged()
     }
 
+    /** The last use of the BPM: a button still held stays on its section, wherever the cursor is by then. */
+    private var tempoUse: TempoUse? = null
+
     /**
-     * The tempo of the current track, with the Tempo tool, in hundredths of a percent: a typed BPM, − and +, or
-     * **Original tempo**. [goesOn]: a button is still held, and this joins the step of its first value. See
-     * [TempoTool.set].
+     * The tempo of the section of the current track at the cursor, with the Tempo tool, in hundredths of a percent: a
+     * typed BPM, − and +, or **Original tempo**. [goesOn]: a button is still held, and this joins the step of its first
+     * value, on the section of that one. With sections, while nothing plays, the cursor stays at its place of the
+     * sound. See [TempoTool.set].
      */
     fun setTempo(tempo: Int, goesOn: Boolean = false) {
-        val s = ready() ?: return
-        val id = s.currentId ?: return
+        setTempo(tempoState(goesOn) ?: return, tempo, goesOn)
+    }
+
+    /** Minus and plus, with the Tempo tool: the next whole BPM. [goesOn]: as in [setTempo]. */
+    fun stepTempo(faster: Boolean, goesOn: Boolean) {
+        val s = tempoState(goesOn) ?: return
+        setTempo(s, s.steppedTempo(faster) ?: return, goesOn)
+    }
+
+    /** The state, at the section of the button that is still held if it [goesOn]; null: nothing can be set now. */
+    private fun tempoState(goesOn: Boolean): TracksState? {
+        val s = ready() ?: return null
+        val held = tempoUse?.takeIf {
+            goesOn && it.press == press && it.trackId == s.currentId && it.section <= (s.current?.sections?.size ?: 0)
+        }
+        return if (held == null) s else s.copy(section = held.section)
+    }
+
+    private fun setTempo(s: TracksState, tempo: Int, goesOn: Boolean) {
+        val former = s.current ?: return
         if (!goesOn) {
             press++
         }
-        tempoTool.set(tempo, TempoUse(id, press))
-    }
-
-    /** Minus and plus, with the Tempo tool: the next whole BPM. [goesOn]: as in [nudge]. */
-    fun stepTempo(faster: Boolean, goesOn: Boolean) {
-        val tempo = ready()?.steppedTempo(faster) ?: return
-        setTempo(tempo, goesOn)
+        val use = TempoUse(former.id, press, s.section)
+        tempoUse = use
+        // Read before the step, which keeps it within the new time line.
+        val cursor = _cursor.value
+        tempoTool.set(tempo, use, s.section)
+        val next = _state.value.current ?: return
+        if (!s.playing && former.sections.isNotEmpty() && next != former) {
+            _cursor.value = cursorAfter(former, next, cursor) ?: _cursor.value
+        }
     }
 
     /**
@@ -865,6 +903,23 @@ class TracksController(
     /** With the Tempo tool: the current track loses its mark at [frame] of its recording, as [markAt] gives it. */
     fun removeMark(frame: Long) {
         markTool.remove(frame)
+    }
+
+    /**
+     * **Split here**, with the Tempo tool: the current track gets a new section at the cursor, on a mark, which is added
+     * first if there is none. One step, which changes no sound. Nothing while something plays, or within 2 s of an end
+     * of the track or of a section. See [splitPlace].
+     */
+    fun splitHere() {
+        sectionTool.split(_cursor.value)
+    }
+
+    /**
+     * **Join with section n**, with the Tempo tool and the cursor on the start of a section: it is joined with the one
+     * before, whose tempo goes on. One step. Nothing while something plays. See [joinsWith].
+     */
+    fun joinHere() {
+        sectionTool.join(_cursor.value)
     }
 
     /**
@@ -995,7 +1050,10 @@ class TracksController(
             return
         }
         val tracks = s.tracks.map { if (it.id == track.id) it.copy(autotune = autotune.copy(on = on)) else it }
-        history.push(Step(s.tracks, track.id, s.selection, SwitchUse(track.id), project.sounds, s.byHand), tracks)
+        history.push(
+            Step(s.tracks, track.id, s.selection, SwitchUse(track.id), project.sounds, s.byHand, s.sectionsByHand),
+            tracks,
+        )
         publish(cleared(s).copy(tracks = tracks, undoable = !history.isEmpty))
         if (on) {
             searchAgain(track)
@@ -1065,7 +1123,16 @@ class TracksController(
         val changed = previous.tracks != next.tracks || previous.currentId != next.currentId ||
             previous.tool != next.tool
         val stale = changed && next.evenSaid === previous.evenSaid
-        return matchTool.shown(previous, if (stale) next.copy(evenSaid = null) else next)
+        val shown = matchTool.shown(previous, if (stale) next.copy(evenSaid = null) else next)
+        return shown.copy(section = shown.sectionAtCursor(_cursor.value))
+    }
+
+    /** The state says which section the cursor is in. */
+    private fun cursorMoved() {
+        val s = _state.value
+        if (s.sectionAtCursor(_cursor.value) != s.section) {
+            _state.value = s
+        }
     }
 
     /**
@@ -1134,14 +1201,20 @@ class TracksController(
     /** Keeps the tracks of [s] for Undo, and gives [s] with [tracks]. [use]: see [Step]. */
     private fun step(s: TracksState, tracks: List<Track>, trackId: Int, use: Any? = null): TracksState {
         val selection = s.selection.takeIf { trackId == s.currentId }
-        val gone = history.push(Step(s.tracks, trackId, selection, use, project.sounds, s.byHand), tracks)
+        val step = Step(s.tracks, trackId, selection, use, project.sounds, s.byHand, s.sectionsByHand)
+        val gone = history.push(step, tracks)
         // A tempo set by hand says so. A held button that went back to where it began has said nothing.
-        val byHand = when {
-            use !is TempoUse -> s.byHand
-            gone != null -> gone.byHand
-            else -> s.byHand + trackId
+        val (byHand, sectionsByHand) = when {
+            use !is TempoUse -> s.byHand to s.sectionsByHand
+            gone != null -> gone.byHand to gone.sectionsByHand
+            else -> s.byHand + trackId to s.sectionsByHand + PartId(trackId, use.section)
         }
-        return cleared(s).copy(tracks = tracks, undoable = !history.isEmpty, byHand = byHand)
+        return cleared(s).copy(
+            tracks = tracks,
+            undoable = !history.isEmpty,
+            byHand = byHand,
+            sectionsByHand = sectionsByHand,
+        )
     }
 
     /** See [ToolWindow.change]. */
@@ -1595,6 +1668,7 @@ class TracksController(
         val anEdit = step.use is MatchUse || step.tracks.any { then ->
             s.tracks.find { it.id == then.id }?.let {
                 it.edits != then.edits || it.tempo != then.tempo || it.evening != then.evening ||
+                    it.sections != then.sections ||
                     it.recordedFrames != then.recordedFrames
             } == true
         }
@@ -1612,6 +1686,7 @@ class TracksController(
                 tracks = step.tracks,
                 projectSounds = project.sounds,
                 byHand = step.byHand,
+                sectionsByHand = step.sectionsByHand,
                 currentId = current.id,
                 selection = selection,
                 shapes = peaks,

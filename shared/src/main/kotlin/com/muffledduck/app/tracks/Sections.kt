@@ -16,7 +16,7 @@ import com.muffledduck.app.model.TimeLine
 internal class HeardSection(val n: Int, val first: Long, val end: Long)
 
 /** What a section of a track is known by. */
-internal data class PartId(val track: Int, val section: Int = 0)
+data class PartId(val track: Int, val section: Int = 0)
 
 /** The tempo of the section [n]. */
 internal fun Track.tempoOf(n: Int): Int = if (n == 0) tempo else sections[n - 1].tempo

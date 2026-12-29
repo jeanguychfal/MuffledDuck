@@ -36,6 +36,7 @@ import com.muffledduck.app.model.TICKS_PER_SECOND
 import com.muffledduck.app.tracks.BeatsPerMinute
 import com.muffledduck.app.tracks.EvenSaid
 import com.muffledduck.app.tracks.MatchSaid
+import com.muffledduck.app.tracks.PartId
 import com.muffledduck.app.tracks.Tool
 import com.muffledduck.app.tracks.Track
 import com.muffledduck.app.tracks.TracksController
@@ -272,7 +273,7 @@ private fun marksAway(state: TracksState, track: Track, done: MatchSaid.Done): D
         return null
     }
     // Of the marks and their line, at 100%.
-    val apart = state.match?.marked?.get(track.id)?.apart ?: return null
+    val apart = state.match?.marked?.get(PartId(track.id))?.apart ?: return null
     return (apart * SAME_TEMPO / track.tempo).takeIf { it > MARK_AWAY }
 }
 
@@ -293,8 +294,9 @@ private fun beatsForms(state: TracksState, track: Track): List<String> {
     }
     val beats = state.beatsPerMinute
     if (beats == null) {
-        val none = track.id in match.unsure ||
-            (match.lines[track.id] ?: match.found[track.id]?.strongest)?.frames?.isEmpty() == true
+        val part = PartId(track.id, state.section)
+        val none = part in match.unsure ||
+            (match.lines[part] ?: match.found[part]?.strongest)?.frames?.isEmpty() == true
         return when {
             marking != null -> listOf(phrase(TempoPhrases.markOneMore))
             !none -> emptyList()

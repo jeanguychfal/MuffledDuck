@@ -479,7 +479,7 @@ class MarkToolTest private constructor(private val window: TestWindow) : TrackWi
         val before = lines(sax)
         mark(3.7)
         assertTrue("the marks' own, as they are now", lines(sax) != before)
-        assertNull("what was matched before the mark is gone", match.matched[sax])
+        assertNull("what was matched before the mark is gone", match.matched[PartId(sax)])
     }
 
     @Test

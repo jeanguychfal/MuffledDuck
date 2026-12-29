@@ -5,6 +5,7 @@ import com.muffledduck.app.fakes.FakeDisk
 import com.muffledduck.app.fakes.FakeRecorderEngine
 import com.muffledduck.app.fakes.FakeTrackEngine
 import com.muffledduck.app.model.Autotune
+import com.muffledduck.app.model.Edit
 import com.muffledduck.app.model.EditKind
 import com.muffledduck.app.model.FrameRange
 import com.muffledduck.app.model.MusicalKey
@@ -3369,6 +3370,55 @@ class ProjectWindowTest private constructor(private val window: TestAppWindow) :
         tracks.undo()
         run()
         assertEquals(former, current)
+    }
+
+    /**
+     * "Jam", open: the guitar, 20 minutes at 8 kHz, split at 10 minutes, at 70% and then 150%, with the second from
+     * 10:00 heard again 11 minutes later. It lasts 28 minutes.
+     */
+    private fun longJam() {
+        val second = 8_000L
+        val format = FakeTrackEngine.Format(8_000, 1_200 * second)
+        engine.formats[guitar.file] = format
+        open()
+        saveFirst()
+        val saved = document()
+        val repeat = Edit(EditKind.Repeat, FrameRange(600 * second, 601 * second), copies = 1, every = 660 * second)
+        val track = saved.tracks.single().copy(
+            tempo = 7_000, sections = listOf(SavedSection(600 * second, 15_000)), edits = listOf(repeat),
+        )
+        leave()
+        projectFile().writeBytes(ProjectText.write(saved.copy(tracks = listOf(track)), TextKind.Project))
+        engine.formats[sound(GUITAR)] = format
+        openProject()
+    }
+
+    /** The silence between the copies is then of the section before: a cut slows it down, and **Cut** checks no end. */
+    @Test
+    fun saveThisSoundOfATrackOver31MinutesWritesNothing() {
+        longJam()
+        tracks.select(FrameRange(600 * 8_000L, 601 * 8_000L))
+        tracks.apply(EditKind.Cut)
+        run()
+        assertEquals(17_588_571L, current.heardFrames)
+        val former = current
+        val file = projectFile().readText()
+        val writes = engine.writes.size
+        assertTrue("its dialog says so", state.soundTooLong)
+        saveSound(replace = true)
+        saveSound(replace = false)
+        assertNull("never started", state.problem)
+        assertEquals(writes, engine.writes.size)
+        assertEquals(former, current)
+        assertEquals(file, projectFile().readText())
+        // Save works: the project reads back as it is.
+        save()
+        assertFalse(state.unsaved)
+        leave()
+        openProject()
+        assertEquals(former.edits, current.edits)
+        assertEquals(former.sections, current.sections)
+        assertEquals(former.end, current.end)
     }
 
     // Even out (ADR 0022)

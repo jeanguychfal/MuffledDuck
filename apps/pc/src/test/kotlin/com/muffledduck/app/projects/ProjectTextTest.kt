@@ -860,6 +860,8 @@ class ProjectTextTest {
         for (tempo in listOf("6999", "15001", "0", "-7000", "1.5")) {
             assertDamaged(second("22050 $tempo"))
         }
+        // No section starts where the sound does: a split never makes one there.
+        assertDamaged(with("section=1 10000", "section=0 10000", text))
         fun many(count: Int) = written(
             document.copy(
                 tracks = listOf(document.tracks[0].copy(sections = List(count) { SavedSection(it + 1L, 10_000) })),

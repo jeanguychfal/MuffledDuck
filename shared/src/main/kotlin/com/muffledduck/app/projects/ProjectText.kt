@@ -520,7 +520,8 @@ object ProjectText {
     private fun laterSections(section: Section, frames: Long): List<SavedSection> {
         val lines = section.all("section")
         check(lines.size <= MAX_LATER_SECTIONS) { "more than $MAX_LATER_SECTIONS sections of a track" }
-        var after = 0L
+        // The first section starts with the sound: a later one does not.
+        var after = 1L
         return lines.map { line ->
             // One word more than allowed is enough to tell, as for the marks.
             val words = line.split(' ', limit = 3)

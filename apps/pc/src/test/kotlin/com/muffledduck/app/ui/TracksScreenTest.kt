@@ -8,25 +8,25 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toAwtImage
-import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.DesktopComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.TouchInjectionScope
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
-import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.captureToImage
@@ -51,7 +51,9 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.muffledduck.app.fakes.FakeBeatEngine
 import com.muffledduck.app.fakes.FakeRecorderEngine
+import com.muffledduck.app.fakes.FakeTrackEngine
 import com.muffledduck.app.fakes.pitchMap
+import com.muffledduck.app.model.Edit
 import com.muffledduck.app.model.EditKind
 import com.muffledduck.app.model.FrameRange
 import com.muffledduck.app.model.NoteFix
@@ -62,6 +64,8 @@ import com.muffledduck.app.projects.Disk
 import com.muffledduck.app.projects.Place
 import com.muffledduck.app.projects.ProjectDocument
 import com.muffledduck.app.projects.ProjectText
+import com.muffledduck.app.projects.ReadText
+import com.muffledduck.app.projects.SavedSection
 import com.muffledduck.app.projects.SavedTrack
 import com.muffledduck.app.projects.SoundRef
 import com.muffledduck.app.projects.SystemDisk
@@ -83,6 +87,7 @@ import java.io.RandomAccessFile
 import java.util.Base64
 import javax.imageio.ImageIO
 import kotlin.coroutines.CoroutineContext
+import kotlin.math.sign
 import kotlinx.coroutines.CoroutineDispatcher
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -90,7 +95,6 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import kotlin.math.sign
 
 private const val RATE = 48_000L
 private const val SECOND = TICKS_PER_SECOND.toLong()
@@ -2238,6 +2242,38 @@ class TracksProjectScreenTest {
             click("sound_confirm")
             assertEquals("guitar_E2", current.recording.name)
             assertEquals(emptyList<Any>(), current.edits)
+        }
+    }
+
+    @Test
+    fun aSoundOver31MinutesSaysSoAndCannotBeSaved() = onTheWindow { ui ->
+        with(ui) {
+            // 20 minutes at 8 kHz, all at 70% once the second at 150%, from 10:00, is cut away: see ProjectWindowTest.
+            val format = FakeTrackEngine.Format(8_000, 1_200 * 8_000L)
+            app.tracking.formats[recording("guitar_E2").file] = format
+            tracks.leave()
+            tracks.open(recording("guitar_E2"))
+            waitForIdle()
+            saved(ui)
+            tracks.leave()
+            val file = File(File(app.projects, "Jam"), "project.muffledduck")
+            val document = (ProjectText.read(file.readBytes(), TextKind.Project) as ReadText.Read).document
+            val edits = listOf(
+                Edit(EditKind.Repeat, FrameRange(600 * 8_000L, 601 * 8_000L), copies = 1, every = 660 * 8_000L),
+                Edit(EditKind.Cut, FrameRange(600 * 8_000L, 601 * 8_000L)),
+            )
+            val track = document.tracks.single().copy(
+                tempo = 7_000, sections = listOf(SavedSection(600 * 8_000L, 15_000)), edits = edits,
+            )
+            file.writeBytes(ProjectText.write(document.copy(tracks = listOf(track)), TextKind.Project))
+            app.tracking.formats[File(File(app.projects, "Jam"), "guitar_E2.wav")] = format
+            tracks.openProject("Jam")
+            waitForIdle()
+            soundDialog(ui)
+            text("sound_too_long", "This sound is too long. The limit is 31 minutes.")
+            disabled("sound_confirm")
+            click("sound_replace")
+            disabled("sound_confirm")
         }
     }
 

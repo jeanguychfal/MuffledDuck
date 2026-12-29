@@ -585,6 +585,30 @@ class ProjectWorkTest {
         assertEquals(document, (read as ReadText.Read).document)
     }
 
+    /**
+     * Without sections, the silence of a Repeat has the one tempo, or in an evened track the speed as recorded, whatever
+     * is cut: a cut only takes time away, so no such track gets past 31 minutes and *Save this sound* never refuses it.
+     */
+    @Test
+    fun aCutNeverMakesATrackOfOneSectionLonger() {
+        val second = 8_000L
+        val repeat = Edit(EditKind.Repeat, FrameRange(600 * second, 601 * second), copies = 1, every = 100 * second)
+        val plain = Window().track(recording("guitar")).copy(
+            sampleRate = 8_000, recordedFrames = 1_200 * second, numFrames = 1_300 * second, edits = listOf(repeat),
+        )
+        val evening = listOf(EvenPoint(0, 0), EvenPoint(600 * second, 840 * second))
+        for (track in listOf(plain.copy(tempo = 7_000), plain.copy(evening = evening))) {
+            var cut = track
+            // The sound before the silence, then what is left before it.
+            for (range in listOf(FrameRange(600 * second, 601 * second), FrameRange(0, 600 * second))) {
+                val edit = Edit(EditKind.Cut, range)
+                val next = cut.copy(edits = cut.edits + edit, numFrames = cut.numFrames - (range.end - range.first))
+                assertTrue("${next.heardFrames}", next.heardFrames < cut.heardFrames)
+                cut = next
+            }
+        }
+    }
+
     @Test
     fun aReplaceOfASoundThatAnotherTrackUsesIsRefused() {
         val window = Window()

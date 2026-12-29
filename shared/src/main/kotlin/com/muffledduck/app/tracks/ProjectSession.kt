@@ -248,7 +248,7 @@ internal class ProjectSession(
         val s = ready()?.takeIf { it.canSaveSound } ?: return
         val track = s.current ?: return
         val refused = if (replace) s.soundShared else RecordingNames.problem(copyName, soundNames()) != null
-        if (refused) {
+        if (refused || s.soundTooLong) {
             return
         }
         val name = work.name ?: return

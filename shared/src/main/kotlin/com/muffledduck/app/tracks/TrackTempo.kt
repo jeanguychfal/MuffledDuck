@@ -43,7 +43,26 @@ private fun MatchState.ofMarks(id: Int): BeatLines? = marked[id]?.beats?.stronge
 internal fun TracksState.linesOf(id: Int): BeatLines? {
     val match = match?.takeIf { tool == Tool.Tempo } ?: return null
     val used = if (id == match.reference) match.matched[currentId]?.reference else match.matched[id]?.track
-    return match.ofMarks(id) ?: used ?: match.own(id)
+    val marked = match.ofMarks(id)?.let { lines -> tracks.firstOrNull { it.id == id }?.let(lines::evened) ?: lines }
+    return marked ?: used ?: match.own(id)
+}
+
+/**
+ * The lines of marks, for [track]: they are worked out in its sound once evened ([markSeconds]), and are given here
+ * in frames of the recording again.
+ */
+private fun BeatLines.evened(track: Track): BeatLines {
+    if (track.evening.isEmpty()) {
+        return this
+    }
+    val pieces = EditedTime.pieces(track.recordedFrames, track.edits)
+    val moved = frames.toList().mapNotNull { recorded ->
+        val piece = pieces.firstOrNull { recorded >= it.recorded && recorded < it.recorded + it.length }
+        val frame = piece?.let { track.speedMap.unevened(it.first + recorded - it.recorded) }
+        frame?.let { at -> pieces.firstOrNull { at >= it.first && at < it.first + it.length } }
+            ?.let { it.recorded + frame - it.first }
+    }
+    return BeatLines(moved.sorted().distinct().toLongArray(), bpm)
 }
 
 /**
@@ -184,7 +203,9 @@ val TracksState.marking: Marking?
         if (seconds.isEmpty()) {
             return null
         }
-        fun ticks(place: Double) = current.ticksAt((place * current.sampleRate).roundToLong())
+        // A place of the sound once evened.
+        fun ticks(place: Double) =
+            current.ticksAt(current.speedMap.unevened((place * current.sampleRate).roundToLong()))
         val next = marked.next?.takeIf { match.told[current.id] != current.marks }
         val beats = ((seconds.last() - seconds.first()) * marked.beats.strongest.bpm / 60).roundToInt()
         return Marking(next?.let(::ticks), marked.unsure?.let(::ticks), beats)

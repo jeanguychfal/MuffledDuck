@@ -1,6 +1,5 @@
 package com.muffledduck.app.tracks
 
-import com.muffledduck.app.model.SAME_TEMPO
 import com.muffledduck.app.model.TimeLine
 import com.muffledduck.app.record.PlaybackController
 import com.muffledduck.app.record.Recording
@@ -69,7 +68,8 @@ internal fun writeProgram(
 internal fun MixPart.soundName(): String = name
 
 /** The frames of a part as heard, after its edits and its tempo, at its file's rate. */
-private fun MixPart.heardFrames(): Long = TimeLine.heard(lengthAfter(recordedFrames, edits) ?: 0, tempo)
+private fun MixPart.heardFrames(): Long =
+    if (nodes.isEmpty()) TimeLine.heard(lengthAfter(recordedFrames, edits) ?: 0, tempo) else nodes.last()
 
 /** Where the range of the program starts, in ticks. */
 internal fun Program.startTicks(): Long = TimeLine.ticks(first, sampleRate)
@@ -278,7 +278,7 @@ internal class TrackPlayer(
         closePlayer()
         val alone = wanted.parts.singleOrNull()
         val untouched = alone != null && alone.edits.isEmpty() && alone.levelDb == 0 && alone.tuning == null &&
-            alone.tempo == SAME_TEMPO
+            !alone.isStretched
         if (alone != null && untouched && wanted.end == Long.MAX_VALUE) {
             val durationMs = alone.recordedFrames * 1000 / alone.sampleRate
             listener.onTurnedDown(0)

@@ -50,8 +50,8 @@ internal object Placing {
      */
     fun tempo(track: Track, wanted: Int): Int {
         val room = TimeLine.LONGEST - track.start
-        val recorded = TimeLine.ticks(track.numFrames, track.sampleRate)
-        // TimeLine.heard(recorded, tempo) <= room exactly from here on.
+        val recorded = TimeLine.ticks(track.speedMap.evened(track.numFrames), track.sampleRate)
+        // TimeLine.heard(recorded, tempo) <= room exactly from here on; [recorded] is the sound once evened.
         val slowest = recorded * 2 * SAME_TEMPO / (2 * room + 1) + 1
         return wanted.coerceIn(slowest.coerceIn(SLOWEST_TEMPO.toLong(), FASTEST_TEMPO.toLong()).toInt(), FASTEST_TEMPO)
     }

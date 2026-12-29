@@ -1304,6 +1304,8 @@ class MatchToolTest private constructor(private val window: TestWindow) : TrackW
             "previewVolume" to { tracks.previewVolume(1) },
             "evenOut" to { tracks.evenOut() },
             "evenOutAll" to { tracks.evenOutAll() },
+            "evenBeats" to { tracks.evenBeats() },
+            "playAsPlayed" to { tracks.playAsPlayed() },
             "closeTool" to { tracks.closeTool() },
             "openAutotune" to { tracks.openAutotune(440f) },
             "closeAutotune" to { tracks.closeAutotune() },

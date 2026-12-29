@@ -4,6 +4,7 @@ import com.muffledduck.app.model.Edit
 import com.muffledduck.app.model.EditKind
 import com.muffledduck.app.model.FrameRange
 import com.muffledduck.app.model.SAME_TEMPO
+import com.muffledduck.app.model.TimeLine
 import com.muffledduck.app.projects.Made
 import com.muffledduck.app.projects.Make
 import com.muffledduck.app.projects.OpenedProject
@@ -15,6 +16,7 @@ import com.muffledduck.app.projects.ReadText
 import com.muffledduck.app.projects.SaveOutcome
 import com.muffledduck.app.projects.SaveRequest
 import com.muffledduck.app.projects.SavedPoint
+import com.muffledduck.app.projects.SavedSection
 import com.muffledduck.app.projects.SoundRef
 import com.muffledduck.app.projects.TextKind
 import com.muffledduck.app.record.Recording
@@ -468,6 +470,119 @@ class ProjectWorkTest {
         assertEquals(SAME_TEMPO, opened.document.tracks.single().tempo)
         window.undo()
         assertEquals(former, window.tracks)
+    }
+
+    @Test
+    fun aChangeOfASectionIsUnsavedAndSaved() {
+        val window = Window()
+        window.add(recording("guitar"))
+        window.save("Jam")
+        window.alter(0) { it.split(24_000) }
+        // Also at one tempo, which sounds as before.
+        assertTrue(window.work.isUnsaved(window.tracks))
+        window.save()
+        window.alter(0) { it.withTempo(1, 9_000) }
+        assertTrue(window.work.isUnsaved(window.tracks))
+        val safety = window.work.unsavedDocument(window.tracks)
+        assertEquals(listOf(SavedSection(24_000, 9_000)), safety.tracks.single().sections)
+        window.save()
+        val opened = window.store.open("Jam") as OpenedProject.Read
+        assertEquals(listOf(SavedSection(24_000, 9_000)), opened.document.tracks.single().sections)
+    }
+
+    @Test
+    fun aSoundWrittenOfSectionsHasTheirTemposBuiltIn() {
+        val window = Window()
+        window.add(recording("guitar"))
+        window.save("Jam")
+        window.alter(0) {
+            it.copy(marks = listOf(0, 12_000, 24_000, 36_000)).split(24_000).withTempo(0, 8_000).withTempo(1, 15_000)
+        }
+        val former = window.tracks
+        window.saveSound(0, replace = true)
+        val track = window.tracks.single()
+        // 24 000 frames at 80%, then as many at 150%.
+        assertEquals(46_000L, track.recordedFrames)
+        assertEquals(SAME_TEMPO, track.tempo)
+        assertEquals(listOf(Section(30_000, SAME_TEMPO)), track.sections)
+        assertEquals(listOf(0L, 15_000L, 30_000L, 38_000L), track.marks)
+        window.undo()
+        assertEquals(former, window.tracks)
+    }
+
+    @Test
+    fun aSectionHeardTwiceIsTwoInTheWrittenSoundAndOneCutAwayIsGone() {
+        val window = Window()
+        window.add(recording("guitar"))
+        window.save("Jam")
+        // The first 6000 frames, with the first section, are cut away; 18 000 to 30 000 of what is left, across the
+        // second split, are heard twice.
+        val edits = listOf(
+            Edit(EditKind.Cut, FrameRange(0, 6_000)),
+            Edit(EditKind.Repeat, FrameRange(18_000, 30_000), copies = 1, every = 12_000),
+        )
+        window.alter(0) {
+            it.split(6_000).split(30_000).withTempo(1, 8_000)
+                .copy(edits = edits, numFrames = 54_000, marks = listOf(6_000, 30_000))
+        }
+        window.saveSound(0, replace = true)
+        // The second section, 24 000 frames at 80%; then 6000 at 100%, 6000 of the second again at 80%, and the rest.
+        val track = window.tracks.single()
+        assertEquals(listOf(30_000L, 36_000L, 43_500L), track.sections.map { it.start })
+        assertEquals(listOf(SAME_TEMPO), track.sections.map { it.tempo }.distinct())
+        assertEquals(listOf(0L, 30_000L, 43_500L), track.marks)
+        assertEquals(61_500L, track.recordedFrames)
+    }
+
+    @Test
+    fun everyStartAndMarkOfAWrittenSoundIsWhereItWasHeard() {
+        val window = Window()
+        window.add(recording("guitar"))
+        window.save("Jam")
+        val points = listOf(EvenPoint(0, -100), EvenPoint(17_001, 21_007), EvenPoint(36_000, 41_900))
+        window.alter(0) {
+            var next = it.copy(marks = listOf(701, 9_973, 23_011, 40_009), evening = points)
+            for (mark in next.marks.drop(1)) {
+                next = next.split(mark)
+            }
+            next.withTempo(1, 7_700).withTempo(2, 13_100).withTempo(3, 8_900)
+        }
+        val track = window.tracks.single()
+        val nodes = track.speedMap.nodes.toList().chunked(2)
+
+        // Where the engine plays a frame: evenly from one node to the next.
+        fun played(frame: Long): Double {
+            val (from, to) = nodes.zipWithNext().first { (_, to) -> frame <= to[0] }
+            return from[1] + (frame - from[0]).toDouble() * (to[1] - from[1]) / (to[0] - from[0])
+        }
+        window.saveSound(0, replace = true)
+        val written = window.tracks.single()
+        assertEquals(nodes.last()[1], written.recordedFrames)
+        assertEquals(track.marks.size, written.marks.size)
+        for ((mark, place) in track.marks.zip(written.marks)) {
+            assertEquals("mark $mark", played(mark), place.toDouble(), 1.0)
+        }
+        // Each start is where its mark is.
+        assertEquals(written.marks.drop(1), written.sections.map { it.start })
+    }
+
+    /** A check that refused what the app makes would lose work (devlog 010-12). */
+    @Test
+    fun theLongestAndSlowestTrackOfTheMostSectionsReadsBack() {
+        val window = Window()
+        // At 70% it ends at 31 minutes.
+        val frames = 1860L * 48_000 * 7 / 10
+        var track = window.track(recording("guitar")).copy(recordedFrames = frames, numFrames = frames)
+        for (n in 1..MAX_SECTIONS) {
+            track = track.split(n * 48_000L)
+        }
+        track = track.copy(tempo = 7_000, sections = track.sections.map { it.copy(tempo = 7_000) })
+        assertEquals(TimeLine.LONGEST, track.end)
+        assertEquals(track, track.withTempo(3, 6_000))
+        window.change(listOf(track))
+        val document = window.work.unsavedDocument(window.tracks)
+        val read = ProjectText.read(ProjectText.write(document, TextKind.Unsaved), TextKind.Unsaved)
+        assertEquals(document, (read as ReadText.Read).document)
     }
 
     @Test

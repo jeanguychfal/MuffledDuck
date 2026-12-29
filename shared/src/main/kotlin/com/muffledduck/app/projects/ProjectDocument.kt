@@ -22,6 +22,9 @@ data class SoundRef(val name: String, val file: String, val place: Place = Place
 /** A point of an evened track as saved: see `EvenPoint` of the tracks, which this package cannot use (ADR 0021). */
 data class SavedPoint(val frame: Long, val evened: Long)
 
+/** A later section of a track as saved: see `Section` of the tracks. [tempo] is in hundredths of a percent. */
+data class SavedSection(val start: Long, val tempo: Int)
+
 /**
  * A track as saved. [sound] is an index into [ProjectDocument.sounds], from 0. [sampleRate] and [recordedFrames] are
  * of the sound's file, unedited. [scale] is what the waveform is drawn times, in thousandths. [start] is in ticks.
@@ -45,6 +48,8 @@ data class SavedTrack(
     val evening: List<SavedPoint> = emptyList(),
     /** As the user counts its beats, from -3 to 3; null: not chosen. */
     val count: Int? = null,
+    /** The sections after the first one, whose tempo is [tempo], in order of their starts (ADR 0023). */
+    val sections: List<SavedSection> = emptyList(),
 )
 
 /** A file that the app made, with what it was: only then may it be deleted. */

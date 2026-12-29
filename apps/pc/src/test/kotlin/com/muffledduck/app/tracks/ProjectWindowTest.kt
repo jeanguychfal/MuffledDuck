@@ -18,6 +18,7 @@ import com.muffledduck.app.projects.ProjectText
 import com.muffledduck.app.projects.ProjectsProblem
 import com.muffledduck.app.projects.ReadText
 import com.muffledduck.app.projects.SavedPoint
+import com.muffledduck.app.projects.SavedSection
 import com.muffledduck.app.projects.SoundRef
 import com.muffledduck.app.projects.SystemDisk
 import com.muffledduck.app.projects.TextKind
@@ -3315,6 +3316,59 @@ class ProjectWindowTest private constructor(private val window: TestAppWindow) :
         run()
         assertEquals(former, state.whole)
         assertEquals(FrameRange(0, former), state.view)
+    }
+
+    // Sections (ADR 0023)
+
+    /** "Jam" of the guitar and the sax, open, the guitar split after 4 s and its second section at 80%. */
+    private fun jamWithSections(): Track {
+        savedJam()
+        openProject()
+        val wanted = current.split(4 * RATE).withTempo(1, 8_000)
+        val saved = document()
+        val tracks = saved.tracks.mapIndexed { i, track ->
+            val sections = wanted.sections.map { SavedSection(it.start, it.tempo) }
+            if (i == 0) track.copy(sections = sections) else track
+        }
+        leave()
+        projectFile().writeBytes(ProjectText.write(saved.copy(tracks = tracks), TextKind.Project))
+        openProject()
+        assertEquals(wanted.sections, current.sections)
+        return current
+    }
+
+    @Test
+    fun sectionsAreFoundAgainInAProjectAndAfterACrash() {
+        val former = jamWithSections()
+        assertFalse(state.unsaved)
+        assertTrue("set by hand", former.id in state.byHand)
+        change(-6)
+        pass(1_000)
+        assertEquals(1, copyDocument().tracks[0].sections.size)
+        start()
+        continueWork()
+        assertEquals(former.sections, current.sections)
+        save()
+        leave()
+        openProject()
+        assertEquals(former.sections, current.sections)
+    }
+
+    @Test
+    fun saveThisSoundBuildsTheSectionsInAndKeepsThePlaces() {
+        val former = jamWithSections()
+        assertTrue("tempos alone", state.canSaveSound)
+        // 4 s as recorded, then the rest, of 6 s, at 80%.
+        tracks.select(FrameRange(2 * RATE, 6 * RATE))
+        run()
+        saveSound(replace = true)
+        assertEquals(listOf(Section(4 * RATE, SAME_TEMPO)), current.sections)
+        assertEquals("the same length", former.end, current.end)
+        assertEquals("the same part, where it was heard", FrameRange(2 * RATE, 13 * RATE / 2), state.selection)
+        assertEquals(((current.numFrames + 63) / 64).toInt(), state.shapes.getValue(current.id).size)
+        tracks.undo()
+        run()
+        assertEquals(former, current)
     }
 
     // Even out (ADR 0022)

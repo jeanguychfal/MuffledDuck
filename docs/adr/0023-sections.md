@@ -57,9 +57,9 @@ Decided already: `section=frame tempo` in the file, version 7, and one engine fo
 ### Match
 
 - **Anchor:** the first section with beats that is not kept goes through `match`: tempo and place, then onto a whole beat, as `match` also uses half beats of a reference under 100 BPM (measured). Those before it keep their tempo and move with its start.
-- **Then forward.** With beats: the power of two that keeps its tempo nearest to that of the section before, within 70 to 150%; its first mark on the nearest beat of the reference. Without beats, or kept: its end goes onto the nearest beat, so by half a beat at most. **If it is the last one, it keeps its tempo exactly.**
+- **Then forward.** With beats: the power of two that keeps its tempo nearest to that of the section before, within 70 to 150%. **The count goes on** (changed after 010-22): its first beat is a whole number of steps from the last beat of the section before that has beats, the number nearest to where it is heard. A step is one beat of the reference, or one beat of that section if it is counted faster. The end of a section without beats, or kept, goes onto the same steps, so by half a step at most; only the anchor goes onto a whole beat of the reference. **If it is the last one, it keeps its tempo exactly.**
 - **Then the fit** of all places at once, and the tempos rounded to 0.01% one after the other, each from where the last one really ends.
-- **Nothing changes** ("not sure") if no free section has a beat, a tempo leaves 70 to 150%, or a mark stays over 0.3 s away. Before 0:00: all go one beat later, until not.
+- **Nothing changes** ("not sure") if no free section has a beat, a tempo leaves 70 to 150%, or a mark stays further from its place than half a beat, of the reference or of its own section, whichever is shorter as heard, and never more than 0.3 s. Before 0:00: all go one beat later, until not.
 - **The reference with sections:** `asOne` joins its beats into one grid, as heard. Measured, both tracks with two sections: 0.8 / 14 ms with exact marks, 24 / 45 with taps 0.03 s off.
 
 Measured, whole algorithm, median / 99% / most:
@@ -73,6 +73,16 @@ Measured, whole algorithm, median / 99% / most:
 | Twenty: the last mark alone | 0.9 ms at 99% | 22 ms at 99% |
 
 **AC28 holds, and there is no drift.** A second **Match** changed nothing in any of them. The reference was within 5% of the track here. At any tempo of the reference, a few tracks in 1,000 had a mark 0.3 s off, near the limits of 70 and 150%: the prototype did not have the last rule but one yet, which is there for them. 9b.1 checks it.
+
+**A track counted twice as fast as the reference** (measured after 010-22; four sections, 18,000 tracks a row, taps 0.03 s off):
+
+| First beat of a section | Wrong count | 99% / most |
+|---|---|---|
+| On the nearest beat of the reference (the rule before) | 71% | 252 / 284 ms |
+| On a step of the section before | 15% | 228 / 273 ms |
+| **The count goes on** | **0.06%** | **42 / 54 ms** |
+
+Counted half or the same, the three give the same results. The bound of 0.3 s alone caught none of the wrong counts, half a beat all of them; it refuses 0.5% of right results of a player who wavers by 4%. **Accepted limit:** a kept section set by hand 2% off is miscounted in about 11% of tracks, up to 1% off in 0.2%.
 
 **Limits.** A cut off the beat across a split leaves about 0.08 s, as the music itself is then off. If a part repeated across a split makes a section be heard twice, **Match** stops before the second time: later sections keep their tempo until ***Save this sound***.
 

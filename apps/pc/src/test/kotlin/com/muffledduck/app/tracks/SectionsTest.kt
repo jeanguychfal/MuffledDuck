@@ -256,8 +256,8 @@ class SectionsTest {
     /** What a tool needs, with one track and [selection] in it. */
     private class OneTrackWindow(track: Track, selection: FrameRange) : ToolWindow {
         override var state = TracksState(
-            tracks = listOf(track), currentId = track.id, shapes = mapOf(track.id to FloatArray((track.numFrames / 64).toInt() + 1)),
-            selection = selection,
+            tracks = listOf(track), currentId = track.id, selection = selection,
+            shapes = mapOf(track.id to FloatArray((track.numFrames / 64).toInt() + 1)),
         )
 
         override fun change(changed: List<Changed>, selection: FrameRange?, view: FrameRange, use: Any?) {

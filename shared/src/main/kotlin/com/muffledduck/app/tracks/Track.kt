@@ -29,8 +29,8 @@ const val MAX_SECTIONS = 1000
 /**
  * A recording placed in the window: what project files will save, but the [id] and the [scale]. [recordedFrames] are
  * the file's, [numFrames] the edited sound's; [minFrames] is the shortest selection. [scale] is what the peaks are
- * drawn times. [start] is in ticks. [tempo], [sections] and [evening] are applied after the edits: they change how long the
- * sound is heard, and nothing that is counted in frames.
+ * drawn times. [start] is in ticks. [tempo], [sections] and [evening] are applied after the edits: they change how long
+ * the sound is heard, and nothing that is counted in frames.
  */
 data class Track(
     val id: Int,

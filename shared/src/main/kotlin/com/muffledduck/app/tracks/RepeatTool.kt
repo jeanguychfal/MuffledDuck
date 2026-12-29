@@ -35,20 +35,21 @@ internal class RepeatTool(private val window: ToolWindow) {
         opening = new
         val part = s.selection ?: FrameRange(0, track.numFrames)
         val every = part.end - part.first
-        put(new, track, part, minOf(1, most(new, track, every)), every)
+        put(new, track, part, minOf(1, most(new, track, part, every)), every)
     }
 
     /** 0 to 99, or what fits. */
     fun setCopies(copies: Int) {
         val (open, track, repeat) = opened() ?: return
-        put(open, track, repeat.part, copies.coerceIn(0, most(open, track, repeat.every)), repeat.every)
+        val most = most(open, track, repeat.part, repeat.every)
+        put(open, track, repeat.part, copies.coerceIn(0, most), repeat.every)
     }
 
     /** From the start of one copy to that of the next: the length of the part or more, as far as the copies fit. */
     fun setEvery(frames: Long) {
         val (open, track, repeat) = opened() ?: return
         val length = repeat.part.end - repeat.part.first
-        val longest = room(open, track) / maxOf(1, repeat.copies)
+        val longest = longestEvery(open, track, repeat.part, maxOf(1, repeat.copies))
         put(open, track, repeat.part, repeat.copies, frames.coerceIn(length, maxOf(length, longest)))
     }
 
@@ -66,11 +67,8 @@ internal class RepeatTool(private val window: ToolWindow) {
 
     private fun put(open: Opening, track: Track, part: FrameRange, copies: Int, every: Long) {
         val edit = Edit(EditKind.Repeat, part, copies, every)
-        val next = track.copy(
-            edits = if (copies > 0) open.edits + edit else open.edits,
-            numFrames = open.numFrames + copies * every,
-        )
-        val repeat = RepeatState(part, copies, every, most(open, track, every))
+        val next = repeated(open, track, edit)
+        val repeat = RepeatState(part, copies, every, most(open, track, part, every))
         val selection = FrameRange(part.first, part.end + copies * every)
         val before = window.state
         val view = view(before, next, selection)
@@ -104,10 +102,57 @@ internal class RepeatTool(private val window: ToolWindow) {
         return FrameRange(start, start + length)
     }
 
-    private fun most(open: Opening, track: Track, every: Long): Int =
-        (room(open, track) / every).coerceIn(0, MAX_COPIES.toLong()).toInt()
+    /** [track] as it was at the opening, with the copies of [edit]. */
+    private fun repeated(open: Opening, track: Track, edit: Edit): Track =
+        track.copy(
+            edits = if (edit.copies > 0) open.edits + edit else open.edits,
+            numFrames = open.numFrames + edit.copies * edit.every,
+        )
 
-    /** The frames that can be added before the end of the time line. */
+    private fun most(open: Opening, track: Track, part: FrameRange, every: Long): Int =
+        if (track.evening.isEmpty()) {
+            (room(open, track) / every).coerceIn(0, MAX_COPIES.toLong()).toInt()
+        } else {
+            val fitting = largest(0, MAX_COPIES.toLong()) {
+                fits(open, track, Edit(EditKind.Repeat, part, it.toInt(), every))
+            }
+            fitting.toInt()
+        }
+
+    /** The frames from one copy to the next at which [copies] of [part] still fit, the length of the part or more. */
+    private fun longestEvery(open: Opening, track: Track, part: FrameRange, copies: Int): Long {
+        if (track.evening.isEmpty()) {
+            return room(open, track) / copies
+        }
+        val longest = TimeLine.frames(TimeLine.LONGEST, track.sampleRate) / copies
+        return largest(part.end - part.first, longest) { fits(open, track, Edit(EditKind.Repeat, part, copies, it)) }
+    }
+
+    /**
+     * Whether the track with the copies of [edit] ends in time. A copy of an evened part is heard at the speeds of that
+     * part, which only the map of the track with the copies knows.
+     */
+    private fun fits(open: Opening, track: Track, edit: Edit): Boolean {
+        val next = repeated(open, track, edit)
+        return next.numFrames <= TimeLine.frames(TimeLine.LONGEST, track.sampleRate) && next.end <= TimeLine.LONGEST
+    }
+
+    /** The largest of [low] to [high] that [fits], which all below it do too; [low] if none above it does. */
+    private fun largest(low: Long, high: Long, fits: (Long) -> Boolean): Long {
+        var yes = low
+        var no = maxOf(low, high) + 1
+        while (no - yes > 1) {
+            val middle = (yes + no) / 2
+            if (fits(middle)) {
+                yes = middle
+            } else {
+                no = middle
+            }
+        }
+        return yes
+    }
+
+    /** The frames that can be added before the end of the time line, to a track that is not evened. */
     private fun room(open: Opening, track: Track): Long {
         var longest = minOf(track.frameAt(TimeLine.LONGEST), TimeLine.frames(TimeLine.LONGEST, track.sampleRate))
         while (track.ticksAt(longest) > TimeLine.LONGEST) {

@@ -188,7 +188,7 @@ By [slice](#slices). The second line keeps its height, as in 008.
 - **6:** *n* marks · the four spoken actions
 - **7:** Even out · Even out · needs 3 marks · As played · even (lane) · Up to *n* s apart. Try ⋮ Even out. · Marks changed. Even out again? · Large change near *0:24*: *n*%. Check that mark, or Undo. · Marks too close or too far near *0:24*. Move one.
 - **8:** Count double · Count half; **9:** Split here · Join with section *n* · *name*, section *n*/*n* · *n* sections (lane); **10:** Up to *n* s apart. Split near *0:23*. (after a **Match**, also one that refused the track)
-- **After 10:** Not all sections matched. Try Save this sound, then Match. A narrow line, or after another warning: Not all sections matched. Of another track: *name*: before it.
+- **After 10:** Not all matched. Save this sound, then Match. A narrow line, or after another warning (also "Large change"): Not all sections matched. Of another track: *name*: before it.
 
 ## States
 

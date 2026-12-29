@@ -393,7 +393,7 @@ class MatchSectionsTest private constructor(private val window: TestWindow) : Tr
         tap(1.0)
         match()
         assertEquals(listOf(sax), said().partly)
-        assertEquals("Not all sections matched. Try Save this sound, then Match.", line())
+        assertEquals("Not all matched. Save this sound, then Match.", line())
         tracks.closeTool()
         tracks.save()
         run()
@@ -432,16 +432,31 @@ class MatchSectionsTest private constructor(private val window: TestWindow) : Tr
             return matchForms(shown, checkNotNull(shown.current))
         }
         val short = "Not all sections matched."
-        val long = "$short Try Save this sound, then Match."
+        val long = "Not all matched. Save this sound, then Match."
         assertEquals(listOf(long, short), forms(done))
         val guitar = state.tracks.first { it.id != sax }.id
         val warned = forms(done.copy(noBeat = listOf(guitar)))
         assertTrue("$warned", "No clear beat" in warned.first() && warned.first().endsWith(" $short"))
         assertTrue("$warned", short !in warned.last())
+        val full = forms(done.copy(noRoom = listOf(guitar)))
+        assertTrue("$full", full.first().endsWith(" $short") && "No room" in full.last() && short !in full.last())
         val name = track(guitar).recording.name
         val other = forms(done.copy(matched = listOf(guitar, sax), partly = listOf(guitar)))
         assertTrue("$other", other.any { it.endsWith(" $name: $long") })
         assertTrue("$other", other.containsAll(listOf("$name: $long", "$name: $short")))
+        // Of the current track alone: a large change and a mark that is not sure go first.
+        val shown = state.copy(match = checkNotNull(state.match).copy(said = done))
+        val fast = shown.copy(tracks = shown.tracks.map { if (it.id == sax) it.copy(tempo = 13_000) else it })
+        val large = matchForms(fast, checkNotNull(fast.current))
+        assertTrue("$large", large.size == 2 && large.first() == "${large.last()} $short")
+        assertTrue("$large", large.last().startsWith("Large change"))
+        val match = checkNotNull(shown.match)
+        val part = PartId(sax, shown.section)
+        val lines = checkNotNull(match.marked[part])
+        val unsure = MarkedLines(lines.beats, 1.0, lines.next, lines.apart, lines.slowest, lines.fastest)
+        val doubted = shown.copy(match = match.copy(marked = match.marked + (part to unsure)))
+        val asked = matchForms(doubted, checkNotNull(doubted.current))
+        assertTrue("$asked", asked.single().startsWith("Not sure of the beats near"))
     }
 
     /**

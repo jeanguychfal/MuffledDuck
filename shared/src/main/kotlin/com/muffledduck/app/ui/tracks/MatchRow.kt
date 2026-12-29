@@ -222,7 +222,9 @@ internal fun matchForms(state: TracksState, track: Track): List<String> {
             state.shorter(last.id, most)?.let { phrase(TempoPhrases.noBeatInReference, it) }
         }
         // A large change is said in place of all that is calm.
-        is MatchSaid.Done -> largeChangeForms(state, track, last).ifEmpty {
+        is MatchSaid.Done -> largeChangeForms(state, track, last).let { large ->
+            withRest(state, last, large, warns = true).takeIf { large.isNotEmpty() }
+        } ?: run {
             // In place of "No clear beat", where Match refused the track for its change of tempo.
             val refused = refusedAdvice(state, track, last)
             val done = if (refused == null) last else last.copy(noBeat = last.noBeat - track.id)
@@ -235,7 +237,7 @@ internal fun matchForms(state: TracksState, track: Track): List<String> {
                 }
             }
             val forms = DONE_FORMS.mapNotNull { (names, most) -> doneText(state, done, names, most, away) }
-            withRest(state, done, forms.distinct(), warns = away != null || done.noBeat.isNotEmpty())
+            withRest(state, done, forms.distinct(), warns = away != null || done.noBeat.isNotEmpty() || done.noRoom.isNotEmpty())
         }
     }
     return forms.ifEmpty { beatsForms(state, track) }.distinct()
@@ -248,7 +250,8 @@ internal fun matchForms(state: TracksState, track: Track): List<String> {
  */
 private fun withRest(state: TracksState, done: MatchSaid.Done, forms: List<String>, warns: Boolean): List<String> {
     val id = done.partly.firstOrNull { it == state.currentId } ?: done.partly.firstOrNull() ?: return forms
-    val asks = state.marksChanged && state.canEvenBeats || state.beatsPerMinute == null
+    val asks = state.marking?.unsure != null || state.marksChanged && state.canEvenBeats ||
+        state.beatsPerMinute == null
     if (forms.isEmpty() && asks) {
         return forms
     }

@@ -77,7 +77,13 @@ internal fun TracksState.stretches(track: Track): Boolean = track.id in shapes &
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun TempoRows(tracks: TracksController, state: TracksState, track: Track, onType: () -> Unit) {
+internal fun TempoRows(
+    tracks: TracksController,
+    state: TracksState,
+    track: Track,
+    hold: Hold = remember(track.id) { Hold() },
+    onType: () -> Unit,
+) {
     Column(Modifier.fillMaxWidth()) {
         if (LocalDensity.current.fontScale > LARGE_TEXT) {
             FlowRow(
@@ -91,7 +97,7 @@ internal fun TempoRows(tracks: TracksController, state: TracksState, track: Trac
                 Box(middle) { MatchButton(tracks, state) }
                 Box(middle) { TempoMenu(tracks, state, track) }
             }
-            Value(tracks, state, track, onType)
+            Value(tracks, state, track, hold, onType)
             ReferenceChoice(tracks, state, Modifier.align(Alignment.End).padding(end = 8.dp))
         } else {
             Row(
@@ -105,7 +111,7 @@ internal fun TempoRows(tracks: TracksController, state: TracksState, track: Trac
                 Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) { TempoDone(tracks) }
             }
             Row(Modifier.fillMaxWidth().heightIn(min = ROW), verticalAlignment = Alignment.CenterVertically) {
-                Value(tracks, state, track, onType)
+                Value(tracks, state, track, hold, onType)
                 Box(Modifier.weight(1f).padding(end = 8.dp), contentAlignment = Alignment.CenterEnd) {
                     ReferenceChoice(tracks, state)
                 }
@@ -116,13 +122,19 @@ internal fun TempoRows(tracks: TracksController, state: TracksState, track: Trac
 
 /** The controls of the Tempo tool in the column of the landscape layout. */
 @Composable
-internal fun TempoColumn(tracks: TracksController, state: TracksState, track: Track, onType: () -> Unit) {
+internal fun TempoColumn(
+    tracks: TracksController,
+    state: TracksState,
+    track: Track,
+    hold: Hold = remember(track.id) { Hold() },
+    onType: () -> Unit,
+) {
     Column(Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f, fill = false)) { MarkButton(tracks, state, track) }
             TempoMenu(tracks, state, track)
         }
-        Value(tracks, state, track, onType, Modifier.widthIn(max = NARROW_STEP))
+        Value(tracks, state, track, hold, onType, Modifier.widthIn(max = NARROW_STEP))
         if (LocalDensity.current.fontScale > LARGE_TEXT) {
             MatchButton(tracks, state)
             ReferenceChoice(tracks, state)
@@ -201,11 +213,11 @@ private fun Value(
     tracks: TracksController,
     state: TracksState,
     track: Track,
+    hold: Hold,
     onType: () -> Unit,
     step: Modifier = Modifier,
 ) {
     // While − or + is held, all of this is of the section where it began, wherever the playback has taken the cursor.
-    val hold = remember(track.id) { Hold() }
     val shown = hold.section?.let { state.copy(section = it) } ?: state
     val bpm = shown.tempoBpm
     val number = bpm?.let(Tempos::shown)
@@ -251,7 +263,7 @@ private fun Value(
 }
 
 /** The section where the finger went down on − or +, while it is there; null: neither is held. */
-private class Hold {
+internal class Hold {
     var section by mutableStateOf<Int?>(null)
 }
 

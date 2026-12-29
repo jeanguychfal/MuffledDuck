@@ -70,8 +70,7 @@ import com.muffledduck.app.tracks.Shapes
 import com.muffledduck.app.tracks.Tempos
 import com.muffledduck.app.tracks.Track
 import com.muffledduck.app.tracks.TracksState
-import com.muffledduck.app.tracks.heardSections
-import com.muffledduck.app.tracks.tempoOf
+import com.muffledduck.app.tracks.heardTempos
 import com.muffledduck.app.ui.Phrases
 import com.muffledduck.app.ui.TempoPhrases
 import com.muffledduck.app.ui.phrase
@@ -317,10 +316,8 @@ private fun Lane(
     )
     val tuned = track.autotune?.on == true
     // With several sections there is no one tempo: how many there are is said in its place.
-    val heard = remember(track.sections, track.edits) {
-        if (track.sections.isEmpty()) listOf(0) else track.heardSections().map { it.n }.distinct()
-    }
-    val percent = if (heard.size == 1) track.tempoOf(heard[0]) else SAME_TEMPO
+    val heard = remember(track.sections, track.edits, track.tempo) { track.heardTempos() }
+    val percent = heard.singleOrNull() ?: SAME_TEMPO
     val tempo = if (heard.size > 1) {
         phrase(TempoPhrases.sectionsInLane, heard.size)
     } else if (percent != SAME_TEMPO) {

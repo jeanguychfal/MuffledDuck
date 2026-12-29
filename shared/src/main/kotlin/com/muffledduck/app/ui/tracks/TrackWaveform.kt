@@ -133,6 +133,7 @@ internal fun TrackWaveform(
     held: Long? = null,
     onMarkDrag: (MarkMove?) -> Unit = {},
     onMoveMark: (Long, Long) -> Unit = { _, _ -> },
+    heldSection: Int? = null,
 ) {
     val current = rememberUpdatedState(real)
     val holdView = rememberUpdatedState(onHoldView)
@@ -145,7 +146,9 @@ internal fun TrackWaveform(
     val beatColors = beatColors()
     val at = cursor.collectAsState()
     val track = state.current
-    val section = state.sectionNumber?.takeIf { state.tool == Tool.Tempo }
+    // While − or + is held, that of the section it is held on, as the panel.
+    val named = heldSection?.let { state.copy(section = it) } ?: state
+    val section = named.sectionNumber?.takeIf { state.tool == Tool.Tempo }
         ?.let { phrase(TempoPhrases.sectionOf, it.number, it.of) }
     val below = LocalDensity.current.fontScale > LARGE_TEXT
     Column(modifier) {

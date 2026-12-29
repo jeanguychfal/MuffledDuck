@@ -19,6 +19,7 @@ object TempoPhrases {
     val sectionOf = Phrase("section %1\$d/%2\$d")
     val sectionAfterName = Phrase(", %1\$s")
     val sectionsInLane = Phrase("%1\$d sections")
+    val toolsTempoSections = Phrase("Tempo \u00b7 %1\$d sections")
 
     /** The second line. Times are minutes and seconds. */
     val noBeatIn = Phrase("No clear beat in %1\$s. Mark two beats.")

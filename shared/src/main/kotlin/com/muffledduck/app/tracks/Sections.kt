@@ -83,6 +83,10 @@ internal fun Track.part(n: Int): Track? {
     return slice(heard[i].first, end, tempoOf(n)).copy(start = ticksAt(heard[i].first))
 }
 
+/** The tempo of each section that is heard, in the order of the sections; without sections, that of the track. */
+internal fun Track.heardTempos(): List<Int> =
+    if (sections.isEmpty()) listOf(tempo) else heardSections().map { it.n }.distinct().sorted().map { tempoOf(it) }
+
 /** The section heard at [ticks] of the time line: before the track the first one, after it the last. */
 internal fun Track.sectionAt(ticks: Long): Int {
     val heard = heardSections()

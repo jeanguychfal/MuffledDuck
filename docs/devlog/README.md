@@ -125,5 +125,6 @@ line here when the task is merged, so parallel tasks do not conflict.
 | [010-10](010-10.md) | tempo, bridge, shared | `TempoSource` follows a tempo that varies, 12.5 ms at most from its place | After a test is shortened, remove its rule again: the short one may no longer fail |
 | [010-11](010-11.md) | shared | **Even out** and **As played**, `SpeedMap`: where each frame is heard | Lines and marks went through the same wrong map, so "mark on its line" could not see it: test the time between beats as heard |
 | [010-12](010-12.md) | shared | **Even out** in the project, file version 6, *Save this sound* | A check that refuses what the app itself makes loses work without a word: the safety copy goes through the same check |
+| [010-13](010-13.md) | shared, android, apps/pc | **Even out** and **As played** in ⋮, the evened waveform, Repeat times as heard | A warning in the place of a result must say which track it is about |
 | [010-15](010-15.md) | beat, bridge, shared | With marks, `match` goes by whole beats of the reference | A rule made for guessed beats can be wrong for beats that the user gives |
 | [010-16](010-16.md) | shared | **Repeat** on an evened track stays within 31 minutes | A limit must be worked out from the track as it will be, not as it is |

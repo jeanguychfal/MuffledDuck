@@ -15,8 +15,11 @@ interface BeatEngine {
      */
     fun beats(rises: FloatArray, sampleRate: Int, pieces: List<Piece>): FoundBeats?
 
-    /** The tempo and start that put the beats of [track] on those of [reference]. Null: not sure, or failed and logged. */
-    fun match(reference: PlacedBeats, track: PlacedBeats): BeatMatch?
+    /**
+     * The tempo and start that put the beats of [track] on those of [reference]. Null: not sure, or failed and logged.
+     * [trackFromMarks]: those of [track] come from its marks, so it moves by whole beats of the reference only.
+     */
+    fun match(reference: PlacedBeats, track: PlacedBeats, trackFromMarks: Boolean = false): BeatMatch?
 
     /**
      * The beats that marks made by hand give a track (ADR 0022). [marks], in order and not empty, [likely] and

@@ -120,3 +120,4 @@ line here when the task is merged, so parallel tasks do not conflict.
 | [010-05](010-05.md) | shared, android, apps/pc | **Mark a beat**, the marks, the place of the next one; the drag that stretched and the slider go | What takes a tap must be drawn: limit marks to the view, as lines are |
 | [010-06](010-06.md) | shared | Marks in the project, the safety copy and after *Save this sound* | *Save this sound* turns the mark of a repeated part into one mark per copy: off the beat, the BPM can double |
 | [010-10](010-10.md) | tempo, bridge, shared | `TempoSource` follows a tempo that varies, 12.5 ms at most from its place | After a test is shortened, remove its rule again: the short one may no longer fail |
+| [010-15](010-15.md) | beat, bridge, shared | With marks, `match` goes by whole beats of the reference | A rule made for guessed beats can be wrong for beats that the user gives |

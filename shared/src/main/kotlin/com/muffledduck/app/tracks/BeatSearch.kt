@@ -12,7 +12,7 @@ internal object NoBeatEngine : BeatEngine {
 
     override fun beats(rises: FloatArray, sampleRate: Int, pieces: List<Piece>): FoundBeats? = null
 
-    override fun match(reference: PlacedBeats, track: PlacedBeats): BeatMatch? = null
+    override fun match(reference: PlacedBeats, track: PlacedBeats, trackFromMarks: Boolean): BeatMatch? = null
 
     override fun marked(
         marks: DoubleArray,

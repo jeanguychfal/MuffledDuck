@@ -1,3 +1,4 @@
+#include "muffledduck/beat/Marks.hpp"
 #include "muffledduck/beat/Match.hpp"
 #include "muffledduck/beat/Rises.hpp"
 
@@ -443,6 +444,28 @@ TEST(MatchTest, AStepLongerThanSixTenthsIsHalved) {
     const std::optional<Matched> once = match({of(reference), 10000, 1.0}, {of(track), 10000, 1.15});
     ASSERT_TRUE(once.has_value());
     EXPECT_NEAR(once->start, 1.0, 0.002);
+}
+
+// Under 100 BPM a beat is over 0.6 s: the halved step would put marks halfway between the lines.
+TEST(MatchTest, TheFirstMarkGoesOntoTheNearestLineOfASlowReference) {
+    for (const double bpm : {60.0, 75.0, 90.0, 99.0}) {
+        const double period = 60.0 / bpm;
+        const Grid reference = regular(0.3, period, 100);
+        const double beat = 1.05 * period;
+        const std::vector<double> marks{0.2, 0.2 + beat, 0.2 + 2 * beat, 0.2 + 5 * beat, 0.2 + 8 * beat};
+        const Grid track = beatsOfMarks(marks, nullptr, period, 30.0).grid;
+        const double line = 0.3 + 10 * period;
+        for (const double off : {-period / 3, period / 3}) {
+            const std::optional<Matched> matched =
+                match({of(reference), 10000, 0.0}, {of(track), 10000, line + off - marks.front()}, true);
+
+            ASSERT_TRUE(matched.has_value()) << bpm;
+            EXPECT_NEAR(heard(*matched, marks.front()), line, 0.02) << bpm << " " << off;
+            for (const double mark : marks) {
+                EXPECT_LT(offGrid(heard(*matched, mark), 0.3, period), 0.02) << bpm << " " << off << " " << mark;
+            }
+        }
+    }
 }
 
 TEST(MatchTest, AShortStepIsNotHalved) {

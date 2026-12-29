@@ -131,3 +131,4 @@ Kept by the Production Manager. Status: `Waiting` · `Todo` · `Ready` · `In pr
 | [010-12](010-tempo-marks/12-keep-even.md) | 010-tempo-marks | Even out in the project | 010-11 | Paused | `task/010-tempo-marks-12` |
 | [010-13](010-tempo-marks/13-even-screen.md) | 010-tempo-marks | Even out on the screen | 010-11 | Todo | `task/010-tempo-marks-13` |
 | [010-14](010-tempo-marks/14-count.md) | 010-tempo-marks | Count double, Count half | 010-13 | Todo | `task/010-tempo-marks-14` |
+| [010-15](../devlog/010-15.md) | 010-tempo-marks | Marks go onto whole beats of the reference (bug of slice 2, no task file) | 010-05 | Merged | [PR 119](https://github.com/jeanguychfal/MuffledDuck/pull/119) |

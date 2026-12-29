@@ -105,7 +105,8 @@ val TracksState.tempoBpm: Float?
 internal fun TracksState.tempoAt(bpm: Int): Int? {
     val track = current ?: return null
     val heard = tempoBpm ?: return null
-    return Tempos.at(track.tempo, heard, bpm / 100.0).takeIf { it in Placing.tempo(track, SLOWEST_TEMPO)..FASTEST_TEMPO }
+    val tempos = Placing.tempo(track, SLOWEST_TEMPO)..Placing.tempo(track, FASTEST_TEMPO)
+    return Tempos.at(track.tempo, heard, bpm / 100.0).takeIf { it in tempos }
 }
 
 /** What − or + gives the current track: the next whole BPM, within the limits. Null: no BPM is known. */
@@ -123,7 +124,7 @@ internal val TracksState.bpmLimits: IntRange?
         val each = (tempoBpm ?: return null).toDouble() / track.tempo
         val least = each * Placing.tempo(track, SLOWEST_TEMPO)
         // As near as a typed number can be.
-        return ceil(least - 0.005).toInt()..floor(each * FASTEST_TEMPO + 0.005).toInt()
+        return ceil(least - 0.005).toInt()..floor(each * Placing.tempo(track, FASTEST_TEMPO) + 0.005).toInt()
     }
 
 /** A power of 2: the count that brings [bpm] nearest to [to]. */
@@ -184,7 +185,9 @@ val TracksState.marking: Marking?
         if (seconds.isEmpty()) {
             return null
         }
-        fun ticks(place: Double) = current.ticksAt((place * current.sampleRate).roundToLong())
+        // A place of the sound once evened.
+        fun ticks(place: Double) =
+            current.ticksAt(current.speedMap.unevened((place * current.sampleRate).roundToLong()))
         val next = marked.next?.takeIf { match.told[current.id] != current.marks }
         val beats = ((seconds.last() - seconds.first()) * marked.beats.strongest.bpm / 60).roundToInt()
         return Marking(next?.let(::ticks), marked.unsure?.let(::ticks), beats)

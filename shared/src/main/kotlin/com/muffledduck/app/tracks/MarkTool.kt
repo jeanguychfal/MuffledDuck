@@ -24,12 +24,13 @@ internal fun Track.heardMarks(): List<HeardMark> = EditedTime.pieces(recordedFra
 }
 
 /**
- * The marks that the edits leave, in order, as seconds of the edited sound: what [BeatEngine.marked] takes. Each once,
- * where it is heard first.
+ * The marks that the edits leave, in order, as seconds of the edited sound once evened, at 100%: what
+ * [BeatEngine.marked] takes. Each once, where it is heard first.
  */
 internal fun Track.markSeconds(): DoubleArray {
     val pieces = EditedTime.pieces(recordedFrames, edits)
     return marks.mapNotNull { mark -> pieces.firstOrNull { mark in it }?.let { it.first + mark - it.recorded } }
+        .map(speedMap::evened)
         .sorted()
         .map { it.toDouble() / sampleRate }
         .toDoubleArray()

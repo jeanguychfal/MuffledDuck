@@ -1,6 +1,5 @@
 package com.muffledduck.app.tracks
 
-import com.muffledduck.app.model.SAME_TEMPO
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
@@ -40,7 +39,7 @@ internal class SpliceSearch(
      */
     fun follow(idle: Program?) {
         val wanted = idle?.parts
-            ?.filter { it.tempo != SAME_TEMPO }
+            ?.filter { it.isStretched }
             ?.map { it.copy(startFrame = 0, levelDb = 0) }
             ?.takeIf { it.isNotEmpty() }
         if (wanted == followed) {

@@ -11,10 +11,17 @@ import com.muffledduck.app.record.Recording
 const val MAX_MARKS = 1000
 
 /**
+ * A mark as **Even out** left it (ADR 0022): [frame] of the recording is at [evened], both at 100%. From one point to
+ * the next the recording gets the frames between their [evened], evenly, and outside them it is as recorded. Only
+ * these differences are heard: what all points have moved by is how far **As played** moves the start back.
+ */
+data class EvenPoint(val frame: Long, val evened: Long)
+
+/**
  * A recording placed in the window: what project files will save, but the [id] and the [scale]. [recordedFrames] are
  * the file's, [numFrames] the edited sound's; [minFrames] is the shortest selection. [scale] is what the peaks are
- * drawn times. [start] is in ticks. [tempo] is applied after the edits: it changes how long the sound is heard, and
- * nothing that is counted in frames.
+ * drawn times. [start] is in ticks. [tempo] and [evening] are applied after the edits: they change how long the sound is
+ * heard, and nothing that is counted in frames.
  */
 data class Track(
     val id: Int,
@@ -36,21 +43,26 @@ data class Track(
      * sound through the edits; one in a part that is repeated is heard in each copy. See [heardMarks].
      */
     val marks: List<Long> = emptyList(),
+    /** Empty: not evened. One point for each mark that there was, in order of the recording. */
+    val evening: List<EvenPoint> = emptyList(),
 ) {
+    /** Where its frames are heard. */
+    internal val speedMap: SpeedMap by lazy { SpeedMap(this) }
+
     /** In ticks. */
     val end: Long get() = ticksAt(numFrames)
 }
 
 /*
- * The only places that turn frames of the edited sound of a track into ticks of the time line and back: what changes
- * how long a sound is heard changes these.
+ * The only places that turn frames of the edited sound of a track into ticks of the time line and back. They ask
+ * [SpeedMap]: what changes how long a sound is heard changes it.
  */
 
-/** The ticks that [frames] of the sound of this track last, at its tempo. */
-fun Track.ticks(frames: Long): Long = TimeLine.heard(TimeLine.ticks(frames, sampleRate), tempo)
+/** The ticks that the first [frames] of the sound of this track last, as they are heard. */
+fun Track.ticks(frames: Long): Long = speedMap.heard(frames)
 
-/** The frames of the sound of this track that are heard in [ticks]; negative too. */
-fun Track.frames(ticks: Long): Long = TimeLine.frames(TimeLine.recorded(ticks, tempo), sampleRate)
+/** The frames of the sound of this track that are heard in its first [ticks]; negative too. */
+fun Track.frames(ticks: Long): Long = speedMap.frame(ticks)
 
 /** Where [frame] of the sound of this track is on the time line. */
 fun Track.ticksAt(frame: Long): Long = start + ticks(frame)

@@ -256,6 +256,8 @@ class TracksController(
 
     private val matchTool = MatchTool(toolWindow, beats)
 
+    private val evenTool = EvenTool(toolWindow)
+
     private val project =
         ProjectSession(projects, window, engine, history, scope, engineDispatcher, postToMain, log)
 
@@ -857,6 +859,19 @@ class TracksController(
     }
 
     /**
+     * **Even out**, with the Tempo tool: every mark of the current track goes onto its line, in one step. See
+     * [TracksState.canEvenBeats] and [EvenTool].
+     */
+    fun evenBeats() {
+        evenTool.even()
+    }
+
+    /** **As played**: takes the evening of the current track back, in one step. The first line stays. */
+    fun playAsPlayed() {
+        evenTool.asPlayed()
+    }
+
+    /**
      * With the Tempo tool: puts the other tracks at the tempo and on the beats of the reference, but those set by hand,
      * the current one excepted. In one step. Playback pauses, and the beats are waited for first; [closeTool] and a
      * take give that up. See [TracksState.canMatch] and [MatchTool].
@@ -1028,8 +1043,13 @@ class TracksController(
 
     private fun matching(s: TracksState): Boolean = s.match?.percent != null
 
-    /** Before [next] is shown: see [MatchTool.shown]. */
-    private fun completed(previous: TracksState, next: TracksState): TracksState = matchTool.shown(previous, next)
+    /** Before [next] is shown: see [MatchTool.shown]. What **Even out** said goes with the next change. */
+    private fun completed(previous: TracksState, next: TracksState): TracksState {
+        val changed = previous.tracks != next.tracks || previous.currentId != next.currentId ||
+            previous.tool != next.tool
+        val stale = changed && next.evenSaid === previous.evenSaid
+        return matchTool.shown(previous, if (stale) next.copy(evenSaid = null) else next)
+    }
 
     /**
      * After each change of [s]: with the Tempo tool, the beats are searched, also while something plays or is prepared
@@ -1054,7 +1074,7 @@ class TracksController(
         // With "This track only", the current one, muted or not.
         val heard = if (s.only && s.tracks.size > 1) listOf(current) else s.tracks.filterNot { it.muted }
         val stretched = heard
-            .filter { it.tempo != SAME_TEMPO && it.recording.file !in s.unopened }
+            .filter { (it.tempo != SAME_TEMPO || it.speedMap.nodes.isNotEmpty()) && it.recording.file !in s.unopened }
             // Without its notes it would be heard without its correction: play refuses it.
             .filterNot { it.autotune?.on == true && s.pitchMaps.of(it) == null }
         if (stretched.isEmpty()) {
@@ -1557,7 +1577,8 @@ class TracksController(
         // A Match changes tracks that are not the current one, and may only move them: a whole view stays whole.
         val anEdit = step.use is MatchUse || step.tracks.any { then ->
             s.tracks.find { it.id == then.id }?.let {
-                it.edits != then.edits || it.tempo != then.tempo || it.recordedFrames != then.recordedFrames
+                it.edits != then.edits || it.tempo != then.tempo || it.evening != then.evening ||
+                    it.recordedFrames != then.recordedFrames
             } == true
         }
         var view = if (anEdit) viewOf(s, whole) else Viewport.moveTo(s.view, s.view.first, whole)

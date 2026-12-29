@@ -1,6 +1,7 @@
 package com.muffledduck.app.tracks
 
 import com.muffledduck.app.model.FrameRange
+import java.text.DecimalFormatSymbols
 import kotlin.math.roundToInt
 
 /** What the step of one typed value, or of one held button, is known by. */
@@ -67,8 +68,9 @@ internal object Tempos {
         return if (decimals.isEmpty()) "${hundredths / 100}" else "${hundredths / 100}.$decimals"
     }
 
-    /** A BPM as it is shown, to a tenth. */
-    fun shown(bpm: Float): String = text(tenths(bpm) * 10)
+    /** A BPM as it is shown, to a tenth, with the decimal separator of the phone, as the second line has it. */
+    fun shown(bpm: Float): String =
+        text(tenths(bpm) * 10).replace('.', DecimalFormatSymbols.getInstance().decimalSeparator)
 
     /** Rounded as the second line writes it: in Float, 96.35, which is a little less, would round up. */
     private fun tenths(bpm: Float): Int = (bpm.toDouble() * 10).roundToInt()

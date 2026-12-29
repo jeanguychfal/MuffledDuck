@@ -208,7 +208,7 @@ class MatchRowTest {
     }
 
     @Test
-    fun aTrackThatCouldNotBePlacedHasTheOrdinaryLineOnceSetByHand() = onTracks(tool = false) { ui ->
+    fun aTrackWithoutABeatIsToldWhatToMarkAlsoOnceSetByHand() = onTracks(tool = false) { ui ->
         with(ui) {
             // Before the search: the lines of the tool have none either.
             beats.noBeat.add(recording(SAX).file)
@@ -218,7 +218,7 @@ class MatchRowTest {
             says("No clear beat in $SAX. Mark two beats.")
             tracks.setTempo(10_010)
             waitForIdle()
-            says("0:09.99 long instead of 0:10.00")
+            says("No clear beat in $SAX. Mark two beats.")
         }
     }
 
@@ -631,14 +631,14 @@ class MatchRowTest {
             with { copy(found = mapOf(1 to found(100f), 2 to found(100f)), unsure = setOf(2)) }.copy(byHand = setOf(2)),
         )
         line(
-            "0:12.50 long instead of 0:10.00",
+            "No clear beat in sax. Mark two beats.",
             with { copy(found = mapOf(1 to found(100f), 2 to noLines), unsure = setOf(2)) }.copy(
                 byHand = setOf(2),
                 tracks = lineTracks.map { if (it.id == 2) it.copy(tempo = 8_000) else it },
             ),
         )
-        // Right after a tap that could not place it, it is said, without the advice that was followed.
-        line("No clear beat in sax.", said(done(noBeat = listOf(2))).copy(byHand = setOf(2)))
+        // Right after a tap that could not place it, too.
+        line("No clear beat in sax. Mark two beats.", said(done(noBeat = listOf(2))).copy(byHand = setOf(2)))
         // Before a tap, or for a track that was not searched: as in part 3.
         line(NOTHING, with { copy(found = emptyMap()) })
         line(NOTHING, base.copy(currentId = 3))

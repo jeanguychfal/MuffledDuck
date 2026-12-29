@@ -366,15 +366,20 @@ class TempoPanelTest {
     // The second line
 
     @Test
-    fun theSecondLineSaysHowLongATrackWithoutABeatHasBecome() = onTheWindow { ui ->
+    fun theSecondLineSaysWhatToMarkWhileThereIsNoTempo() = onTheWindow { ui ->
         with(ui) {
+            val mark = "No clear beat in guitar_E2. Mark two beats."
             beats.noBeat.add(recording("guitar_E2").file)
             tracks.openTempo()
             waitForIdle()
-            text("tracks_info", "No clear beat in guitar_E2. Mark two beats.")
-            tracks.setTempo(12_500)
+            text("tracks_info", mark)
+            // A track stretched before, as of an older project.
+            tracks.setTempo(10_400)
             waitForIdle()
-            text("tracks_info", "0:08.00 long instead of 0:10.00")
+            text("tracks_info", mark)
+            tapOn(this, "tempo_more")
+            click("tempo_original")
+            text("tracks_info", mark)
         }
     }
 

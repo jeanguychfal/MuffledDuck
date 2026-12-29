@@ -7,6 +7,7 @@ import com.muffledduck.app.model.SLOWEST_TEMPO
 import com.muffledduck.app.model.TICKS_PER_SECOND
 import com.muffledduck.app.model.TimeLine
 import com.muffledduck.app.record.Recording
+import java.util.Locale
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -361,6 +362,20 @@ class TempoToolTest : TempoToolScene(TestWindow()) {
         assertEquals("as the second line writes it", "96.3", Tempos.shown(96.35f))
         for (tempo in SLOWEST_TEMPO..FASTEST_TEMPO) {
             assertEquals(tempo, Tempos.parsed(Tempos.text(tempo)))
+        }
+    }
+
+    @Test
+    fun aBpmHasTheDecimalSeparatorOfThePhoneAndBothAreRead() {
+        val language = Locale.getDefault()
+        try {
+            Locale.setDefault(Locale.FRANCE)
+            assertEquals("96,3", Tempos.shown(96.35f))
+            assertEquals("104", Tempos.shown(104f))
+            assertEquals(9_630, Tempos.parsed("96,3"))
+            assertEquals(9_630, Tempos.parsed("96.3"))
+        } finally {
+            Locale.setDefault(language)
         }
     }
 

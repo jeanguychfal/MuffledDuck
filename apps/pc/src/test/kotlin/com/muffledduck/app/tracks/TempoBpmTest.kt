@@ -2,6 +2,7 @@ package com.muffledduck.app.tracks
 
 import com.muffledduck.app.fakes.FakeBeatEngine
 import com.muffledduck.app.fakes.beatLines
+import com.muffledduck.app.model.TICKS_PER_SECOND
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -156,6 +157,23 @@ class TempoBpmTest private constructor(private val window: TestWindow) : TrackWi
         assertNull(state.tempoAt(10_000))
         step(true)
         assertEquals(10_000, current.tempo)
+    }
+
+    @Test
+    fun aBpmFromTwoMarksAloneIsTypedAndStepped() {
+        beats.noBeat.add(recording(SAX).file)
+        openTempo(SAX)
+        for (second in listOf(1, 3)) {
+            tracks.tap(second * TICKS_PER_SECOND.toLong() / 2)
+            tracks.markBeat(0)
+            run()
+        }
+        val marked = bpm
+        set(checkNotNull(state.tempoAt((marked * 90).toInt())))
+        assertEquals(marked * 0.9f, bpm, 0.1f)
+        val typed = bpm
+        step(true)
+        assertEquals(Tempos.next(typed, true).toFloat(), bpm, 0.02f)
     }
 
     @Test

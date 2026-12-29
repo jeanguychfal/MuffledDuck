@@ -26,6 +26,8 @@ Only these may change, plus the dev log `docs/devlog/010-21.md`. `S/` = `shared/
 4. What is disabled until 9b says nothing new: no text for it.
 5. Look at each new screenshot before accepting its hash.
 
+6. (Review of 010-14) `TrackLanes.kt` asks for the lines of a counted track several times at each drawing, also during a drag: 9 ms a call with 1,000 lines and 200 cuts on a PC. Keep the result while the track is the same (`remember`).
+
 ## Done when
 
 - [ ] AC26, AC27, AC29 and AC31 on the screen

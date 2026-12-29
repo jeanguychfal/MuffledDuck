@@ -7,6 +7,7 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.unit.dp
 import com.muffledduck.app.model.FrameRange
@@ -37,6 +38,7 @@ private val EDGE_WIDTH = 1.dp
 /** Three times a line, so that the two are told apart without colour (design 010). */
 private val MARK_WIDTH = LINE_WIDTH * 3
 private val HANDLE_RADIUS = 6.dp
+private val HELD_DOT = 4.dp
 private val LANE_HANDLE_RADIUS = 4.dp
 
 /** The band of the next place, at the bottom. */
@@ -393,6 +395,18 @@ internal fun DrawScope.drawMarks(view: FrameRange, marks: DrawnMarks, colors: Be
     val radius = HANDLE_RADIUS.toPx()
     drawMarks(view, marks.theirs, 0f, half, radius, colors)
     drawMarks(view, marks.ours, if (marks.full) 0f else half, size.height, radius, colors)
+}
+
+/** The dotted line at the mark that the finger holds, which crosses all tracks. */
+internal fun DrawScope.drawHeld(view: FrameRange, ticks: Long, colors: BeatColors) {
+    if (ticks !in view.first..view.end) {
+        return
+    }
+    val x = WaveformGeometry(view, size.width, TIME_MARGIN.toPx()).xOf(ticks)
+    val dots = PathEffect.dashPathEffect(floatArrayOf(HELD_DOT.toPx(), HELD_DOT.toPx()))
+    val width = MARK_WIDTH.toPx()
+    drawLine(colors.edge, Offset(x, 0f), Offset(x, size.height), width + 2 * EDGE_WIDTH.toPx(), pathEffect = dots)
+    drawLine(colors.line, Offset(x, 0f), Offset(x, size.height), width, pathEffect = dots)
 }
 
 /** The band of the next place in the large view. */

@@ -872,6 +872,14 @@ class TracksController(
     }
 
     /**
+     * With the Tempo tool: moves the mark of the current track at [frame] of its recording towards [to], a frame of it
+     * too: one step, which changes no sound. See [MarkTool.move].
+     */
+    fun moveMark(frame: Long, to: Long) {
+        markTool.move(frame, to)
+    }
+
+    /**
      * With the Tempo tool: puts the other tracks at the tempo and on the beats of the reference, but those set by hand,
      * the current one excepted. In one step. Playback pauses, and the beats are waited for first; [closeTool] and a
      * take give that up. See [TracksState.canMatch] and [MatchTool].

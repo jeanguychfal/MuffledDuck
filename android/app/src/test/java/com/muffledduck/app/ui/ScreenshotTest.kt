@@ -30,6 +30,7 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.github.takahirom.roborazzi.captureScreenRoboImage
@@ -912,8 +913,10 @@ class ScreenshotTest {
 
     /** The sax, without a clear beat, marked on three beats: the next place is named, and the cursor is on a mark. */
     private fun tracksMarks(size: String, largeText: Boolean = false) = captureMatch(
-        "tracks_marks_$size", said = { beats.noBeat.add(it) }, largeText = largeText,
-    ) { controllers ->
+        "tracks_marks_$size", said = { beats.noBeat.add(it) }, largeText = largeText, after = ::markThree,
+    )
+
+    private fun markThree(controllers: AppControllers) {
         val marks = listOf(6.0, 7.2, 8.4).map { (it * TICKS_PER_SECOND).toLong() }
         for (at in marks) {
             controllers.tracks.tap(at)
@@ -934,6 +937,34 @@ class ScreenshotTest {
     fun tracksMarksLargeTextSmallPortrait() = tracksMarks("large_text_small_portrait", largeText = true)
     @Test @Config(qualifiers = RecordToolTest.SMALL_LANDSCAPE)
     fun tracksMarksSmallLandscape() = tracksMarks("small_landscape")
+
+    /** The last mark of [tracksMarks] held and dragged: the dotted line. A drag that is cut off puts the mark back. */
+    @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
+    fun tracksMarkHeldSmallPortrait() {
+        lateinit var app: AppControllers
+        fun marks() = app.tracks.state.value.current!!.marks
+        var before = emptyList<Long>()
+        captureMatch(
+            "tracks_mark_held_small_portrait", said = { beats.noBeat.add(it) },
+            opened = {
+                before = marks()
+                compose.onNodeWithTag("waveform").performTouchInput {
+                    // 8.4 s in a view from 4 to 16 s, with 24 dp on both sides.
+                    val margin = 24.dp.toPx()
+                    down(Offset(margin + 4.4f / 12 * (width - 2 * margin), height / 3f))
+                    moveBy(Offset(60.dp.toPx(), 0f))
+                }
+                compose.waitForIdle()
+            },
+        ) { controllers ->
+            app = controllers
+            markThree(controllers)
+        }
+        assertEquals("not moved before the release", before, marks())
+        compose.onNodeWithTag("waveform").performTouchInput { cancel() }
+        compose.waitForIdle()
+        assertEquals(before, marks())
+    }
 
     private fun tracksMatchBefore(size: String) = captureMatch("tracks_match_before_$size")
 

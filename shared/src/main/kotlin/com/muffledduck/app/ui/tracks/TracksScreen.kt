@@ -32,6 +32,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
@@ -109,6 +110,9 @@ internal fun TracksScreen(context: ToolContext, landscape: Boolean) {
     var draggedDb by remember { mutableStateOf<Int?>(null) }
     // What is shown: the preview of that drag, over what the controller knows.
     val state = remember(controlled, draggedDb) { previewed(controlled, draggedDb?.let(tracks::previewVolume)) }
+    // The mark that is being dragged, which the tracks and the large view show where the finger has it.
+    var heldMark by remember { mutableStateOf<MarkMove?>(null) }
+    val marked = remember(state, heldMark) { withHeld(state, heldMark) }
     // Where the track that is being dragged is shown.
     var dragged by remember { mutableStateOf<Long?>(null) }
     // By how many semitones the notes under the finger are being dragged.
@@ -186,12 +190,13 @@ internal fun TracksScreen(context: ToolContext, landscape: Boolean) {
                             Modifier.weight(1f),
                             most = { height -> (height * TRACKS_SHARE).toInt() },
                             top = { SecondLine(state, chosen = chosen, draggedBy = { draggedBy }) },
-                            lanes = { Lanes(tracks, state, controlled) { dragged = it } },
+                            lanes = { Lanes(tracks, marked, controlled, heldMark?.ticks) { dragged = it } },
                             navigator = { NavigatorRow(tracks, state) },
                             large = {
                                 LargeView(
-                                    tracks, state, controlled, bars,
+                                    tracks, marked, controlled, bars,
                                     onDragged = { draggedBy = it }, onVolume = { draggedDb = it },
+                                    held = heldMark?.ticks, onMarkDrag = { heldMark = it },
                                 )
                             },
                             navigatorLast = true,
@@ -214,12 +219,13 @@ internal fun TracksScreen(context: ToolContext, landscape: Boolean) {
                             SecondLine(state, chosen = chosen, draggedBy = { draggedBy })
                         }
                     },
-                    lanes = { Lanes(tracks, state, controlled) { dragged = it } },
+                    lanes = { Lanes(tracks, marked, controlled, heldMark?.ticks) { dragged = it } },
                     navigator = { NavigatorRow(tracks, state) },
                     large = {
                         LargeView(
-                            tracks, state, controlled, bars,
+                            tracks, marked, controlled, bars,
                             onDragged = { draggedBy = it }, onVolume = { draggedDb = it },
+                            held = heldMark?.ticks, onMarkDrag = { heldMark = it },
                         )
                     },
                     play = { PlayRow(tracks, state) },
@@ -646,12 +652,20 @@ private fun Lanes(
     tracks: TracksController,
     state: TracksState,
     real: TracksState,
+    held: Long?,
     onDragged: (Long?) -> Unit,
 ) {
-    TrackLanes(
-        state, tracks.cursor, tracks::choose, tracks::moveTo, { id, by -> tracks.nudge(id, by, false) }, onDragged,
-        settled = real.tracks,
-    )
+    val colors = beatColors()
+    val line = Modifier.drawWithContent {
+        drawContent()
+        held?.let { drawHeld(state.view, it, colors) }
+    }
+    Box(line, propagateMinConstraints = true) {
+        TrackLanes(
+            state, tracks.cursor, tracks::choose, tracks::moveTo, { id, by -> tracks.nudge(id, by, false) }, onDragged,
+            settled = real.tracks,
+        )
+    }
 }
 
 @Composable
@@ -662,6 +676,8 @@ private fun LargeView(
     bars: List<ShownBar>,
     onDragged: (Int?) -> Unit,
     onVolume: (Int?) -> Unit,
+    held: Long?,
+    onMarkDrag: (MarkMove?) -> Unit,
 ) {
     // The state of the controller as it is: a drag gives up when a selection is not one of its own.
     if (state.notesShown) {
@@ -677,6 +693,9 @@ private fun LargeView(
             onVolumeChange = tracks::changeVolume,
             real = real,
             onHoldView = tracks::holdView,
+            held = held,
+            onMarkDrag = onMarkDrag,
+            onMoveMark = tracks::moveMark,
         )
     }
 }

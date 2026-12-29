@@ -1027,7 +1027,12 @@ class ScreenshotTest {
         "tracks_sections_$file".also { work = Dispatchers.Unconfined },
         waveform = if (largeText) null else 120f,
         largeText = largeText,
-        whole = if (largeText) listOf("tempo_mark", "tempo_done") else {
+        // The menu is a window of its own, and the panel is scrolled to it.
+        whole = if (dialog) {
+            emptyList()
+        } else if (largeText) {
+            listOf("tempo_mark", "tempo_done")
+        } else {
             listOf("tracks_back", "tracks_info", "navigator", "current_name") + panelOfTempo
         },
         dialog = dialog,

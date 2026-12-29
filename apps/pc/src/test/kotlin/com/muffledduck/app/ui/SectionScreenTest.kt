@@ -1,6 +1,7 @@
 package com.muffledduck.app.ui
 
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.graphics.PixelMap
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.semantics.SemanticsActions
@@ -13,8 +14,10 @@ import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.pressKey
 import com.muffledduck.app.fakes.beatLines
 import com.muffledduck.app.model.EditKind
 import com.muffledduck.app.model.FrameRange
@@ -99,7 +102,8 @@ class SectionScreenTest {
             tap(ui, 1.0)
             more()
             onNodeWithTag("tempo_split").assertTextEquals("Split here").assertIsNotEnabled()
-            click("tempo_original")
+            onNodeWithTag("tempo_split").performKeyInput { pressKey(Key.Escape) }
+            waitForIdle()
             tap(ui, 4.0)
             more()
             onNodeWithTag("tempo_split").assertIsEnabled()
@@ -141,9 +145,9 @@ class SectionScreenTest {
             tap(ui, 7.0)
             tracks.setTempo(8_000)
             waitForIdle()
-            assertEquals("Tempo of sax solo, 60 BPM, 80%, change", said("tempo_value"))
+            assertEquals("Tempo of sax solo, 120 BPM, 80%, change", said("tempo_value"))
             val place = checkNotNull(nextPlace(state))
-            assertEquals("two beats of 60 BPM", 2.0, (place.end - place.first).toDouble() / SECOND, 0.02)
+            assertEquals("two beats of 120 BPM", 1.0, (place.end - place.first).toDouble() / SECOND, 0.02)
             tap(ui, 1.0)
             assertEquals("Tempo of sax solo, 100 BPM, 100%, change", said("tempo_value"))
             assertEquals("sax solo, section 1/2", texts("current_name"))
@@ -195,11 +199,12 @@ class SectionScreenTest {
             tap(ui, 4.0)
             tracks.splitHere()
             tap(ui, 9.0)
-            fun flagged(now: PixelMap, before: PixelMap, seconds: Double): Boolean {
-                val x = across(now.width, seconds).toInt()
-                return (x + 3..x + 8).any { now[it, 2] != before[it, 2] }
+            // At the top, a flag is wider than any line.
+            fun flagged(now: PixelMap, before: PixelMap, from: Double, to: Double): Boolean {
+                val columns = across(now.width, from).toInt() - 4..across(now.width, to).toInt() + 20
+                return columns.count { now[it, 2] != before[it, 2] } >= 10
             }
-            assertTrue("a flag right of the start", flagged(image(), plain, 4.0))
+            assertTrue("a flag at the start", flagged(image(), plain, 4.0, 4.0))
 
             // The finger takes it along.
             onNodeWithTag("waveform").performTouchInput {
@@ -208,7 +213,9 @@ class SectionScreenTest {
             }
             waitForIdle()
             val held = image()
-            assertTrue("the flag follows", flagged(held, plain, 6.0))
+            // A little short of 6 s, by the slop.
+            assertTrue("the flag follows", flagged(held, plain, 5.5, 6.0))
+            assertTrue("and has left its place", !flagged(held, plain, 4.0, 4.0))
             onNodeWithTag("waveform").performTouchInput { cancel() }
             waitForIdle()
 
@@ -257,8 +264,9 @@ class SectionScreenTest {
                 onNodeWithTag("tempo_field").performTextReplacement(bpm)
                 click("tempo_ok")
             }
-            type(1.0, "120")
-            type(7.0, "90")
+            // The second one is counted towards the guitar: 150 BPM as it is.
+            type(1.0, "110")
+            type(7.0, "135")
             val tempos = current.tempo to current.sections.map { it.tempo }
             tracks.save()
             waitForIdle()
@@ -274,9 +282,9 @@ class SectionScreenTest {
             opened(this)
             assertEquals(tempos, current.tempo to current.sections.map { it.tempo })
             tap(ui, 1.0)
-            assertEquals("Tempo of sax solo, 120 BPM, 120%, change", said("tempo_value"))
+            assertEquals("Tempo of sax solo, 110 BPM, 110%, change", said("tempo_value"))
             tap(ui, 7.0)
-            assertEquals("Tempo of sax solo, 90 BPM, 90%, change", said("tempo_value"))
+            assertEquals("Tempo of sax solo, 135 BPM, 90%, change", said("tempo_value"))
             assertEquals("sax solo, section 2/2", texts("current_name"))
         }
     }

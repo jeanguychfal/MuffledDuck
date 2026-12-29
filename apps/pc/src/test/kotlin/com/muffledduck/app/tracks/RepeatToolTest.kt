@@ -1,11 +1,16 @@
 package com.muffledduck.app.tracks
 
+import com.muffledduck.app.fakes.FakeTrackEngine
 import com.muffledduck.app.model.Edit
 import com.muffledduck.app.model.EditKind
 import com.muffledduck.app.model.FrameRange
 import com.muffledduck.app.model.MAX_EDITS
 import com.muffledduck.app.model.TICKS_PER_SECOND
 import com.muffledduck.app.model.TimeLine
+import com.muffledduck.app.projects.ProjectText
+import com.muffledduck.app.projects.ReadText
+import com.muffledduck.app.projects.SavedPoint
+import com.muffledduck.app.projects.TextKind
 import com.muffledduck.app.record.Recording
 import java.io.File
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -260,6 +265,44 @@ class RepeatToolTest : RepeatToolScene(TestWindow()) {
         tracks.setEvery(100 * SECOND)
         assertEquals(5 * RATE, repeat.every)
         assertEquals(2, repeat.copies)
+        assertEquals(TimeLine.LONGEST, current.end)
+    }
+
+    /** The guitar, of 25 minutes, open with its first minute evened to last 1.4 times as long, and that selected. */
+    private fun openEvenedGuitar() {
+        engine.formats[guitar.file] = FakeTrackEngine.Format(RATE.toInt(), 25 * 60 * RATE)
+        open()
+        save("Jam")
+        tracks.leave()
+        run()
+        val file = File(File(projects, "Jam"), "project.muffledduck")
+        val saved = (ProjectText.read(file.readBytes(), TextKind.Project) as ReadText.Read).document
+        val evening = listOf(SavedPoint(0, 0), SavedPoint(60 * RATE, 84 * RATE))
+        val next = saved.copy(tracks = saved.tracks.map { it.copy(evening = evening) })
+        file.writeBytes(ProjectText.write(next, TextKind.Project))
+        engine.formats[File(File(projects, "Jam"), "$GUITAR.wav")] = engine.formats.getValue(guitar.file)
+        tracks.openProject("Jam")
+        run()
+        select(0, 60)
+        openRepeat()
+    }
+
+    @Test
+    fun theCopiesOfAnEvenedPartStopAtTheEndOfTheTimeLineAsTheyAreHeard() {
+        openEvenedGuitar()
+        // It lasts 25:24, and each copy of the minute 84 s: four fit, though five minutes of the recording would.
+        tracks.setCopies(99)
+        run()
+        assertEquals(4, repeat.copies)
+        assertEquals(4, repeat.most)
+        assertEquals(TimeLine.LONGEST, current.end)
+
+        tracks.setCopies(2)
+        run()
+        tracks.setEvery(TimeLine.LONGEST)
+        run()
+        assertEquals(144 * RATE, repeat.every)
+        assertEquals(2, repeat.most)
         assertEquals(TimeLine.LONGEST, current.end)
     }
 

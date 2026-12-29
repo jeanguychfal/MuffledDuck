@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import com.muffledduck.app.model.SAME_TEMPO
 import com.muffledduck.app.model.TICKS_PER_SECOND
 import com.muffledduck.app.tracks.BeatsPerMinute
+import com.muffledduck.app.tracks.EditedTime
 import com.muffledduck.app.tracks.EvenSaid
 import com.muffledduck.app.tracks.MatchSaid
 import com.muffledduck.app.tracks.PartId
@@ -44,12 +45,17 @@ import com.muffledduck.app.tracks.TracksState
 import com.muffledduck.app.tracks.apartOf
 import com.muffledduck.app.tracks.beatsPerMinute
 import com.muffledduck.app.tracks.canMatch
+import com.muffledduck.app.tracks.canSplitAt
 import com.muffledduck.app.tracks.largeChange
 import com.muffledduck.app.tracks.marking
+import com.muffledduck.app.tracks.partAtCursor
+import com.muffledduck.app.tracks.ticksAt
 import com.muffledduck.app.tracks.sectionTempo
 import com.muffledduck.app.ui.Phrases
 import com.muffledduck.app.ui.TempoPhrases
 import com.muffledduck.app.ui.phrase
+import kotlin.math.abs
+import kotlin.math.roundToLong
 
 /** A name in a sentence of the second line has so many letters at most. */
 private const val NAME_MOST = 20
@@ -216,7 +222,14 @@ internal fun matchForms(state: TracksState, track: Track): List<String> {
         }
         // A large change is said in place of all that is calm.
         is MatchSaid.Done -> largeChangeForms(state, track, last).ifEmpty {
-            val away = marksAway(state, track, last)
+            val away = marksAway(state, track, last)?.let { apart ->
+                val split = splitNear(state, track)
+                if (split == null) {
+                    phrase(TempoPhrases.unevenMarks, apart)
+                } else {
+                    phrase(TempoPhrases.splitNear, apart, minutes(split))
+                }
+            }
             DONE_FORMS.mapNotNull { (names, most) -> doneText(state, last, names, most, away) }
         }
     }
@@ -291,6 +304,25 @@ private fun marksAway(state: TracksState, track: Track, done: MatchSaid.Done): D
 internal fun marksApart(state: TracksState, track: Track): Double? {
     val apart = state.match?.marked?.get(PartId(track.id, state.section))?.apart ?: return null
     return apart * SAME_TEMPO / state.sectionTempo
+}
+
+/**
+ * Where the current track [track] can be split, as heard in ticks: at the mark of the section at the cursor where its
+ * tempo changes, in its first place in the section. Null: no mark is named, or **Split here** does not work there.
+ */
+private fun splitNear(state: TracksState, track: Track): Long? {
+    val part = state.partAtCursor() ?: return null
+    val seconds = state.match?.marked?.get(part.id)?.split ?: return null
+    val sound = part.track
+    val named = part.frameOf(sound.speedMap.unevened((seconds * sound.sampleRate).roundToLong()))
+    // An evened sound can round a frame off the mark: the one heard nearest.
+    val (mark, frame) = EditedTime.pieces(track.recordedFrames, track.edits)
+        .flatMap { piece ->
+            track.marks.filter { it >= piece.recorded && it < piece.recorded + piece.length }
+                .map { it to piece.first + it - piece.recorded }
+        }
+        .minByOrNull { (_, at) -> abs(at - named) } ?: return null
+    return track.ticksAt(frame).takeIf { track.canSplitAt(mark, frame) }
 }
 
 /** Under so many beats between the first and the last mark, the next place is all that the line says. */
@@ -370,7 +402,7 @@ private fun minutes(ticks: Long): String {
  * The tracks matched and those left as they were, with [names] of each kind at most; 0: counts alone. Null: nothing to
  * add to the beats of the current track, as when it alone was matched.
  */
-private fun doneText(state: TracksState, done: MatchSaid.Done, names: Int, most: Int, away: Double?): String? {
+private fun doneText(state: TracksState, done: MatchSaid.Done, names: Int, most: Int, away: String?): String? {
     // The names of a kind; that of a kind of one track is [most] letters long at most. Null: the name tells nothing.
     fun named(ids: List<Int>, atMost: Int): String? {
         val one = ids.singleOrNull() ?: return state.named(ids, atMost)
@@ -400,7 +432,7 @@ private fun doneText(state: TracksState, done: MatchSaid.Done, names: Int, most:
     // What Even out can do is said of the current track, in the place of the average where it alone was matched.
     state.apartOf(done)?.takeIf { away == null || moved != listOf(state.currentId) }
         ?.let { sentences.add(phrase(Phrases.matchOnAverage, it)) }
-    away?.let { sentences.add(phrase(TempoPhrases.unevenMarks, it)) }
+    away?.let(sentences::add)
     if (done.noBeat.isNotEmpty()) {
         val alone = sentences.isEmpty() && done.byHand.isEmpty() && done.noRoom.isEmpty()
         // The current track with a single mark: what it lacks is said in place of this.

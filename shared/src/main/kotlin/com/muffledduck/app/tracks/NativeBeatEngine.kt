@@ -8,11 +8,11 @@ import kotlin.math.roundToInt
 private const val DONE = 1000
 
 /** The numbers before the grid of marked beats, as BeatJni.cpp. */
-private const val BEFORE_GRID = 5
+private const val BEFORE_GRID = 6
 
 /**
- * BeatEngine backed by the C++ RisesFinder, findBeats, match, matchSections and beatsOfMarks, through JNI. The native
- * side logs why it failed.
+ * BeatEngine backed by the C++ RisesFinder, findBeats, match, matchSections, beatsOfMarks and whereToSplit, through JNI.
+ * The native side logs why it failed.
  */
 class NativeBeatEngine : BeatEngine {
     override fun open(file: File, sampleRate: Int, recordedFrames: Long): RisesSearch? {
@@ -38,6 +38,7 @@ class NativeBeatEngine : BeatEngine {
         val numbers = nativeMarked(marks, found?.grids, likely, soundSeconds, neighbor) ?: return null
         val beats = found(numbers.copyOfRange(BEFORE_GRID, numbers.size), sampleRate, pieces)
         val (unsure, next, apart, slowest, fastest) = numbers
+        val split = numbers[BEFORE_GRID - 1]
         return MarkedLines(
             beats,
             unsure.takeUnless { it.isNaN() },
@@ -45,6 +46,7 @@ class NativeBeatEngine : BeatEngine {
             apart,
             slowest,
             fastest,
+            split.takeUnless { it.isNaN() },
         )
     }
 

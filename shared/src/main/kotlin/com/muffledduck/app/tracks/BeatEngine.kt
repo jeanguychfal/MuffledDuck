@@ -95,7 +95,8 @@ class SectionsMatch(val tempos: List<Int>, val startSeconds: Double, val apart: 
  * The beats of marked beats. [beats] has one grid, what [BeatEngine.match] takes, and its lines; a single mark without
  * a clear beat has no line, and a BPM of 0. [unsure] is the middle of a gap whose count is not sure, and [next] the
  * place where a mark helps most: seconds of the edited sound, null: none. [apart] is the largest distance in seconds of
- * a mark from its line; [slowest] and [fastest] are the beats a minute between marks next to each other.
+ * a mark from its line; [slowest] and [fastest] are the beats a minute between marks next to each other. [split] is
+ * the mark at which a change of tempo is named (ADR 0023), in seconds of the edited sound; null: nowhere.
  */
 class MarkedLines(
     val beats: FoundBeats,
@@ -104,6 +105,7 @@ class MarkedLines(
     val apart: Double,
     val slowest: Double,
     val fastest: Double,
+    val split: Double? = null,
 )
 
 /**

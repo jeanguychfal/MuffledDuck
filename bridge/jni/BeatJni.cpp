@@ -6,7 +6,8 @@
 //   the number of grids, then for each grid: first, period, strength, between, steady (0 or 1), lines per minute,
 //   the number of beats, time and count of each, the number of lines, the time of each.
 // The lines are in seconds of the sound of the rises; Kotlin turns them into frames of the recording.
-// The beats of marks are unsure and next (NaN: none), apart, slowest, fastest, and then the array above with one grid.
+// The beats of marks are unsure and next (NaN: none), apart, slowest, fastest, split (NaN: none), and then the array
+// above with one grid.
 // Sections are their number, then for each: seconds, tempo, kept (0 or 1) and the array above.
 //
 // The message of a failure can hold a path, so only the class of an exception is logged.
@@ -18,6 +19,7 @@
 #include "muffledduck/beat/Marks.hpp"
 #include "muffledduck/beat/Match.hpp"
 #include "muffledduck/beat/Sections.hpp"
+#include "muffledduck/beat/Split.hpp"
 #include "muffledduck/bridge/RisesFinder.hpp"
 
 #include <jni.h>
@@ -178,8 +180,12 @@ JNIEXPORT jdoubleArray JNICALL Java_com_muffledduck_app_tracks_NativeBeatEngine_
         const beat::MarkedBeats marked = beat::beatsOfMarks(
             times, theirs.grids.empty() ? nullptr : &theirs.grids.front(), likely, soundSeconds, neighbor == JNI_TRUE);
         constexpr double kNone = std::numeric_limits<double>::quiet_NaN();
+        // Only two marks or more have a BPM; the beats of the grid of one are not marks.
+        const std::optional<std::size_t> split =
+            marked.slowest > 0.0 ? beat::whereToSplit(marked.grid.beats) : std::nullopt;
         std::vector<jdouble> numbers{marked.unsure.value_or(kNone), marked.next.value_or(kNone), marked.apart,
-                                     marked.slowest, marked.fastest};
+                                     marked.slowest, marked.fastest,
+                                     split.has_value() ? marked.grid.beats[*split].time : kNone};
         const std::vector<jdouble> grid = numbersOf(beat::Beats{{marked.grid}}, [soundSeconds](const beat::Grid& each) {
             return beat::linesAcross(each, soundSeconds);
         });

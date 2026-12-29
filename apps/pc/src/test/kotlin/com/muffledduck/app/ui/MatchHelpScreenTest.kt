@@ -9,9 +9,10 @@ import androidx.compose.ui.test.performScrollTo
 import com.muffledduck.app.fakes.beatLines
 import com.muffledduck.app.model.TICKS_PER_SECOND
 import com.muffledduck.app.tracks.BeatMatch
+import com.muffledduck.app.tracks.MarkedLines
 import org.junit.Test
 
-/** What **Match** says of a single mark and of a large change (design 010, slice 5). */
+/** What **Match** says of a single mark, of a large change and of where to split (design 010). */
 @OptIn(ExperimentalTestApi::class)
 class MatchHelpScreenTest {
     /** A guitar, a sax and drums, all from 0:00, the sax current, with the Tempo tool. [before] says what is found. */
@@ -71,6 +72,25 @@ class MatchHelpScreenTest {
             waitForIdle()
             match()
             says("Large change: sax solo 75%. Check it, or Undo.")
+        }
+    }
+
+    @Test
+    fun thePlaceWhereTheTempoChangesIsNamedInPlaceOfEvenOut() = onTheSax(
+        before = {
+            beats.noBeat.add(recording("sax solo").file)
+            // The mark at 4 s is named.
+            beats.markedAnswer = { MarkedLines(it.beats, null, it.next, 0.16, it.slowest, it.fastest, 4.0) }
+        },
+    ) { ui ->
+        with(ui) {
+            for (second in listOf(1, 4, 7)) {
+                tracks.tap(second.toLong() * TICKS_PER_SECOND)
+                tracks.markBeat(0)
+            }
+            waitForIdle()
+            match()
+            says("Up to 0.16 s apart. Split near 0:04.")
         }
     }
 }

@@ -120,7 +120,8 @@ internal fun ReferenceChoice(tracks: TracksController, state: TracksState, modif
                         tracks.setReference(track.id)
                     },
                     modifier = Modifier.testTag("reference_${track.id}").semantics { selected = present },
-                    enabled = track.recording.file !in state.unopened,
+                    // Not one with sections (ADR 0023, until 9b).
+                    enabled = track.recording.file !in state.unopened && track.sections.isEmpty(),
                     trailingIcon = if (present) {
                         { Check() }
                     } else {

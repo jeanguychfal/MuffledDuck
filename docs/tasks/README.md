@@ -137,7 +137,7 @@ Kept by the Production Manager. Status: `Waiting` · `Todo` · `Ready` · `In pr
 | [010-18](010-tempo-marks/18-count-beside-a-neighbor.md) | 010-tempo-marks | Count the beats of a section by its neighbor | 010-15 | Merged | [PR 128](https://github.com/jeanguychfal/MuffledDuck/pull/128) |
 | [010-19](010-tempo-marks/19-keep-sections.md) | 010-tempo-marks | Sections in the project | 010-17 | Merged | [PR 133](https://github.com/jeanguychfal/MuffledDuck/pull/133) |
 | [010-20](010-tempo-marks/20-split-and-join.md) | 010-tempo-marks | Split, join, and a BPM for each section | 010-17, 010-18 | Merged | [PR 134](https://github.com/jeanguychfal/MuffledDuck/pull/134) |
-| [010-21](010-tempo-marks/21-sections-on-screen.md) | 010-tempo-marks | Sections on the screen | 010-20 | In progress | `task/010-tempo-marks-21` |
+| [010-21](010-tempo-marks/21-sections-on-screen.md) | 010-tempo-marks | Sections on the screen | 010-20 | Merged | [PR 136](https://github.com/jeanguychfal/MuffledDuck/pull/136) |
 | [010-22](010-tempo-marks/22-match-sections-engine.md) | 010-tempo-marks | Match a track with sections: the engine | 010-18 | Merged | [PR 135](https://github.com/jeanguychfal/MuffledDuck/pull/135) |
-| [010-23](010-tempo-marks/23-match-by-section.md) | 010-tempo-marks | Match by section | 010-21, 010-22 | Todo | `task/010-tempo-marks-23` |
-| [010-24](010-tempo-marks/24-even-out-a-section.md) | 010-tempo-marks | Even out one section | 010-21 | Todo | `task/010-tempo-marks-24` |
+| [010-23](010-tempo-marks/23-match-by-section.md) | 010-tempo-marks | Match by section | 010-21, 010-22 | In progress | `task/010-tempo-marks-23` |
+| [010-24](010-tempo-marks/24-even-out-a-section.md) | 010-tempo-marks | Even out one section | 010-21 | In progress | `task/010-tempo-marks-24` |

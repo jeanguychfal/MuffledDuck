@@ -133,4 +133,5 @@ line here when the task is merged, so parallel tasks do not conflict.
 | [010-18](010-18.md) | beat, bridge, shared | Marks of a section are counted by the tempo beside | Near 20% no rule on one gap tells 3 beats from 4: say the limit |
 | [010-19](010-19.md) | shared | Sections in the project file and in *Save this sound* | A cut can make a track with sections longer: silence takes the tempo of the section before it |
 | [010-20](010-20.md) | shared | Split, join, and a BPM for each section | Changing a tempo moves what is under the cursor: a held button must keep the section where it began |
+| [010-21](010-21.md) | shared, android, apps/pc | Sections on the screen: flags, names, **Split here**, **Join** | A fixture that the app cannot make hides a crash: build tracks with the app's own functions |
 | [010-22](010-22.md) | beat, bridge, shared | The engine that matches a track with sections | Count on from the last beat, not from the nearest line: with eighth notes the nearest line is half a beat away |

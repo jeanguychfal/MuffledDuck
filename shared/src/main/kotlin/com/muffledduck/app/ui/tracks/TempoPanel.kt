@@ -24,8 +24,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -47,6 +49,7 @@ import com.muffledduck.app.tracks.Track
 import com.muffledduck.app.tracks.TracksController
 import com.muffledduck.app.tracks.TracksState
 import com.muffledduck.app.tracks.markAt
+import com.muffledduck.app.tracks.sectionTempo
 import com.muffledduck.app.tracks.steppedTempo
 import com.muffledduck.app.tracks.tempoBpm
 import com.muffledduck.app.ui.Phrases
@@ -74,7 +77,13 @@ internal fun TracksState.stretches(track: Track): Boolean = track.id in shapes &
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun TempoRows(tracks: TracksController, state: TracksState, track: Track, onType: () -> Unit) {
+internal fun TempoRows(
+    tracks: TracksController,
+    state: TracksState,
+    track: Track,
+    hold: Hold = remember(track.id) { Hold() },
+    onType: () -> Unit,
+) {
     Column(Modifier.fillMaxWidth()) {
         if (LocalDensity.current.fontScale > LARGE_TEXT) {
             FlowRow(
@@ -88,7 +97,7 @@ internal fun TempoRows(tracks: TracksController, state: TracksState, track: Trac
                 Box(middle) { MatchButton(tracks, state) }
                 Box(middle) { TempoMenu(tracks, state, track) }
             }
-            Value(tracks, state, track, onType)
+            Value(tracks, state, track, hold, onType)
             ReferenceChoice(tracks, state, Modifier.align(Alignment.End).padding(end = 8.dp))
         } else {
             Row(
@@ -102,7 +111,7 @@ internal fun TempoRows(tracks: TracksController, state: TracksState, track: Trac
                 Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) { TempoDone(tracks) }
             }
             Row(Modifier.fillMaxWidth().heightIn(min = ROW), verticalAlignment = Alignment.CenterVertically) {
-                Value(tracks, state, track, onType)
+                Value(tracks, state, track, hold, onType)
                 Box(Modifier.weight(1f).padding(end = 8.dp), contentAlignment = Alignment.CenterEnd) {
                     ReferenceChoice(tracks, state)
                 }
@@ -113,13 +122,19 @@ internal fun TempoRows(tracks: TracksController, state: TracksState, track: Trac
 
 /** The controls of the Tempo tool in the column of the landscape layout. */
 @Composable
-internal fun TempoColumn(tracks: TracksController, state: TracksState, track: Track, onType: () -> Unit) {
+internal fun TempoColumn(
+    tracks: TracksController,
+    state: TracksState,
+    track: Track,
+    hold: Hold = remember(track.id) { Hold() },
+    onType: () -> Unit,
+) {
     Column(Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f, fill = false)) { MarkButton(tracks, state, track) }
             TempoMenu(tracks, state, track)
         }
-        Value(tracks, state, track, onType, Modifier.widthIn(max = NARROW_STEP))
+        Value(tracks, state, track, hold, onType, Modifier.widthIn(max = NARROW_STEP))
         if (LocalDensity.current.fontScale > LARGE_TEXT) {
             MatchButton(tracks, state)
             ReferenceChoice(tracks, state)
@@ -198,19 +213,29 @@ private fun Value(
     tracks: TracksController,
     state: TracksState,
     track: Track,
+    hold: Hold,
     onType: () -> Unit,
     step: Modifier = Modifier,
 ) {
-    val bpm = state.tempoBpm
+    // While − or + is held, all of this is of the section where it began, wherever the playback has taken the cursor.
+    val shown = hold.section?.let { state.copy(section = it) } ?: state
+    val bpm = shown.tempoBpm
     val number = bpm?.let(Tempos::shown)
-    val percent = Tempos.text(track.tempo)
+    val percent = Tempos.text(shown.sectionTempo)
     val label = phrase(Phrases.tempoChange, track.recording.name, number ?: "\u2013", percent)
-    val usable = state.ready && state.stretches(track) && bpm != null
+    val usable = shown.ready && shown.stretches(track) && bpm != null
+    fun stepBy(faster: Boolean): (Boolean) -> Unit = { goesOn ->
+        if (!goesOn && hold.section != null) {
+            // The one that the controller takes for this press.
+            hold.section = tracks.state.value.section
+        }
+        tracks.stepTempo(faster, goesOn)
+    }
     Row(verticalAlignment = Alignment.CenterVertically) {
         // Not at 70 %, nor where the track would end after 31 minutes.
-        val slower = usable && state.steppedTempo(false) != track.tempo
-        Box(step) {
-            StepButton(Phrases.tempoSlower, "tempo_minus", plus = false, slower) { tracks.stepTempo(false, it) }
+        val slower = usable && shown.steppedTempo(false) != shown.sectionTempo
+        Box(step.holds(tracks, hold)) {
+            StepButton(Phrases.tempoSlower, "tempo_minus", plus = false, slower, stepBy(false))
         }
         TextButton(
             onClick = onType,
@@ -230,8 +255,28 @@ private fun Value(
                 Text(phrase(Phrases.tempoValue, percent), style = MaterialTheme.typography.labelSmall)
             }
         }
-        val faster = usable && state.steppedTempo(true) != track.tempo
-        Box(step) { StepButton(Phrases.tempoFaster, "tempo_plus", plus = true, faster) { tracks.stepTempo(true, it) } }
+        val faster = usable && shown.steppedTempo(true) != shown.sectionTempo
+        Box(step.holds(tracks, hold)) {
+            StepButton(Phrases.tempoFaster, "tempo_plus", plus = true, faster, stepBy(true))
+        }
+    }
+}
+
+/** The section where the finger went down on − or +, while it is there; null: neither is held. */
+internal class Hold {
+    var section by mutableStateOf<Int?>(null)
+}
+
+/** Keeps [hold] while a finger or the mouse is on this; it takes no touch from the button inside. */
+private fun Modifier.holds(tracks: TracksController, hold: Hold): Modifier = pointerInput(hold) {
+    awaitEachGesture {
+        awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+        hold.section = tracks.state.value.section
+        try {
+            waitForUpOrCancellation(PointerEventPass.Initial)
+        } finally {
+            hold.section = null
+        }
     }
 }
 

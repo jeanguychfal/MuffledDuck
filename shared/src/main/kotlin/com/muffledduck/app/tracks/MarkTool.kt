@@ -227,13 +227,24 @@ private fun within(pieces: List<Piece>, first: Long, end: Long): List<Piece> = p
  * where it lands, in that run.
  */
 internal fun Track.draggedMark(frame: Long, from: Long, to: Long): HeardMark {
-    val pieces = EditedTime.pieces(recordedFrames, edits)
-    fun ticksIn(piece: Piece, mark: Long) = ticksAt(piece.first + mark - piece.recorded)
-    fun runsOn(at: Int) = pieces[at].recorded >= pieces[at - 1].recorded + pieces[at - 1].length
-    val held = pieces.indices.filter { frame in pieces[it] }.minByOrNull { abs(ticksIn(pieces[it], frame) - from) }
+    val held = heldCopy(frame, from)
     if (held == null || to == from) {
         return HeardMark(frame, from)
     }
+    val mark = movedMark(frame, recordedIn(held.run, frameAt(to)), held.run)
+    val piece = held.run.first { mark in it }
+    return HeardMark(mark, ticksAt(piece.first + mark - piece.recorded))
+}
+
+/** A copy of a frame that is held: its [piece], and the [run] of pieces in which the recording goes on forwards. */
+internal data class HeldCopy(val piece: Piece, val run: List<Piece>)
+
+/** The copy of [frame] of the recording that is heard nearest to [ticks]; null: it is not heard. */
+internal fun Track.heldCopy(frame: Long, ticks: Long): HeldCopy? {
+    val pieces = EditedTime.pieces(recordedFrames, edits)
+    fun runsOn(at: Int) = pieces[at].recorded >= pieces[at - 1].recorded + pieces[at - 1].length
+    val held = pieces.indices.filter { frame in pieces[it] }
+        .minByOrNull { abs(ticksAt(pieces[it].first + frame - pieces[it].recorded) - ticks) } ?: return null
     var first: Int = held
     while (first > 0 && runsOn(first)) {
         first--
@@ -242,11 +253,12 @@ internal fun Track.draggedMark(frame: Long, from: Long, to: Long): HeardMark {
     while (last < pieces.lastIndex && runsOn(last + 1)) {
         last++
     }
-    val run = pieces.subList(first, last + 1)
-    val sound = frameAt(to)
-    // Where the run has no sound at [to], the nearest that it has.
+    return HeldCopy(pieces[held], pieces.subList(first, last + 1))
+}
+
+/** The frame of the recording at [sound] of the edited sound in [run]; where it has none, the nearest that it has. */
+internal fun recordedIn(run: List<Piece>, sound: Long): Long {
     val (piece, at) = run.map { it to sound.coerceIn(it.first, it.first + it.length - 1) }
         .minBy { (_, at) -> abs(at - sound) }
-    val mark = movedMark(frame, piece.recorded + at - piece.first, run)
-    return HeardMark(mark, ticksIn(run.first { mark in it }, mark))
+    return piece.recorded + at - piece.first
 }

@@ -33,6 +33,7 @@ import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.isPrimaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
@@ -43,6 +44,7 @@ import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -60,9 +62,11 @@ import com.muffledduck.app.tracks.WaveformGeometry
 import com.muffledduck.app.tracks.frameAt
 import com.muffledduck.app.tracks.frames
 import com.muffledduck.app.tracks.heardMarks
+import com.muffledduck.app.tracks.sectionNumber
 import com.muffledduck.app.tracks.ticksAt
 import com.muffledduck.app.ui.Phrase
 import com.muffledduck.app.ui.Phrases
+import com.muffledduck.app.ui.TempoPhrases
 import com.muffledduck.app.ui.phrase
 import com.muffledduck.app.ui.tuner.dimColor
 import kotlin.math.abs
@@ -129,6 +133,7 @@ internal fun TrackWaveform(
     held: Long? = null,
     onMarkDrag: (MarkMove?) -> Unit = {},
     onMoveMark: (Long, Long) -> Unit = { _, _ -> },
+    heldSection: Int? = null,
 ) {
     val current = rememberUpdatedState(real)
     val holdView = rememberUpdatedState(onHoldView)
@@ -141,21 +146,58 @@ internal fun TrackWaveform(
     val beatColors = beatColors()
     val at = cursor.collectAsState()
     val track = state.current
+    // While − or + is held, that of the section it is held on, as the panel.
+    val named = heldSection?.let { state.copy(section = it) } ?: state
+    val section = named.sectionNumber?.takeIf { state.tool == Tool.Tempo }
+        ?.let { phrase(TempoPhrases.sectionOf, it.number, it.of) }
+    val below = LocalDensity.current.fontScale > LARGE_TEXT
     Column(modifier) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = TIME_MARGIN),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             ViewTime(state.view.first, "view_start")
+            if (section == null || below) {
+                Text(
+                    track?.recording?.name ?: "",
+                    modifier = Modifier.weight(1f).testTag("current_name"),
+                    style = MaterialTheme.typography.bodySmall,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            } else {
+                // The name is shortened, never the section.
+                Row(
+                    Modifier.weight(1f).testTag("current_name").semantics(mergeDescendants = true) {},
+                    horizontalArrangement = Arrangement.Center,
+                ) {
+                    Text(
+                        track?.recording?.name ?: "",
+                        modifier = Modifier.weight(1f, fill = false),
+                        style = MaterialTheme.typography.bodySmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        phrase(TempoPhrases.sectionAfterName, section),
+                        style = MaterialTheme.typography.bodySmall,
+                        softWrap = false,
+                        maxLines = 1,
+                    )
+                }
+            }
+            ViewTime(state.view.end, "view_end")
+        }
+        if (section != null && below) {
+            // With large text the line of the name has no room for it.
             Text(
-                track?.recording?.name ?: "",
-                modifier = Modifier.weight(1f).testTag("current_name"),
+                section,
+                modifier = Modifier.fillMaxWidth().testTag("current_section"),
                 style = MaterialTheme.typography.bodySmall,
                 textAlign = TextAlign.Center,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
             )
-            ViewTime(state.view.end, "view_end")
         }
         Box(
             Modifier.fillMaxWidth().weight(1f)
@@ -209,11 +251,21 @@ internal fun TrackWaveform(
                     )
                 }
                 val marks = remember(state.tracks, state.currentId, state.tool, state.match) { marksOf(state) }
-                val next = remember(state.tracks, state.currentId, state.tool, state.match) { nextPlace(state) }
+                val next = remember(state.tracks, state.currentId, state.tool, state.match, state.section) {
+                    nextPlace(state)
+                }
+                val starts = remember(state.tracks, state.currentId, state.tool) { startsOf(state) }
+                val measurer = rememberTextMeasurer()
+                val style = MaterialTheme.typography.labelSmall
+                val density = LocalDensity.current
+                val numbers = remember(starts, style, density) {
+                    starts.map { it.number }.distinct().associateWith { measurer.measure("$it", style) }
+                }
                 Spacer(
                     Modifier.fillMaxSize().drawBehind {
                         // Over the lines, under the cursor.
                         next?.let { drawNextPlace(state.view, it, beatColors) }
+                        drawStarts(state.view, starts, numbers, beatColors)
                         drawMarks(state.view, marks, beatColors)
                         held?.let { drawHeld(state.view, it, beatColors) }
                         drawVolumes(state, track, scale, cursorColor)
@@ -435,7 +487,7 @@ private fun AwaitPointerEventScope.gripAt(state: TracksState, position: Offset):
 /** The sound that a gesture started on is still there, at the same place and on the same time line. */
 internal fun Track.isStill(now: Track?): Boolean =
     now != null && now.id == id && now.numFrames == numFrames && now.start == start && now.tempo == tempo &&
-        now.evening == evening
+        now.evening == evening && now.sections == sections
 
 /** What one finger, or the mouse, does from where it went down to where it is released. */
 internal interface FingerDrag {
@@ -496,7 +548,10 @@ internal fun AwaitPointerEventScope.tappedAt(state: TracksState, x: Float): Long
     fun near(ticks: List<Long>, reach: Dp): Long? =
         ticks.minByOrNull { abs(geometry.xOf(it) - x) }?.takeIf { abs(geometry.xOf(it) - x) <= reach.toPx() }
     // Only those that are drawn: one just outside the view would take the tap unseen.
-    val marks = state.current?.heardMarks().orEmpty().map { it.ticks }.filter { it in state.view.first..state.view.end }
+    // The start of a section too, which may have no mark: **Join** needs the cursor on it.
+    val starts = startsOf(state).map { it.ticks }
+    val marks = (state.current?.heardMarks().orEmpty().map { it.ticks } + starts)
+        .filter { it in state.view.first..state.view.end }
     val drawn = maxOf(1f, size.width - 2 * TIME_MARGIN.toPx())
     val apart = (LINE_APART.toPx().toDouble() / drawn * (state.view.end - state.view.first)).toLong()
     val lines = beatsOf(state)?.inView(state.view, apart)?.ours?.toList().orEmpty()

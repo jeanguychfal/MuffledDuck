@@ -9,18 +9,23 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.unit.dp
 import com.muffledduck.app.model.FrameRange
 import com.muffledduck.app.model.SAME_TEMPO
 import com.muffledduck.app.model.TICKS_PER_SECOND
+import com.muffledduck.app.tracks.BeatLines
 import com.muffledduck.app.tracks.EditedTime
 import com.muffledduck.app.tracks.Tool
 import com.muffledduck.app.tracks.Track
 import com.muffledduck.app.tracks.TracksState
 import com.muffledduck.app.tracks.WaveformGeometry
 import com.muffledduck.app.tracks.heardMarks
+import com.muffledduck.app.tracks.heardSections
 import com.muffledduck.app.tracks.linesOf
 import com.muffledduck.app.tracks.marking
+import com.muffledduck.app.tracks.sectionTempo
 import com.muffledduck.app.tracks.shownLines
 import com.muffledduck.app.tracks.ticks
 import com.muffledduck.app.tracks.ticksAt
@@ -41,6 +46,9 @@ private val MARK_WIDTH = LINE_WIDTH * 3
 private val HANDLE_RADIUS = 6.dp
 private val HELD_DOT = 4.dp
 private val LANE_HANDLE_RADIUS = 4.dp
+
+/** Beside the number in the flag of a section: more than half of the cursor's line, which may stand on its start. */
+private val FLAG_PADDING = 4.dp
 
 /** The band of the next place, at the bottom. */
 private val BAND_HEIGHT = 12.dp
@@ -81,6 +89,8 @@ internal class TrackBeats(private val track: Track, private val frames: LongArra
     /** How far apart two lines are at this tempo, in ticks; the most there is with a single one. */
     val spacing: Long = if (frames.size < 2) {
         Long.MAX_VALUE
+    } else if (track.sections.isNotEmpty()) {
+        nearestSection()
     } else if (track.speedMap.nodes.isEmpty()) {
         track.ticks((frames.last() - frames.first()) / (frames.size - 1))
     } else {
@@ -91,10 +101,25 @@ internal class TrackBeats(private val track: Track, private val frames: LongArra
      * Of the lines as heard, the middle one of their distances: the speed of an evened track varies, so no one stretch
      * of its recording says it. A cut or a copy changes a few of the distances only.
      */
-    private fun usualGap(): Long {
-        val gaps = LongArray(maxOf(0, size - 1)) { at(it + 1) - at(it) }
+    private fun usualGap(from: Int = 0, end: Int = size): Long {
+        val gaps = LongArray(maxOf(0, end - from - 1)) { at(from + it + 1) - at(from + it) }
         gaps.sort()
         return if (gaps.isEmpty()) Long.MAX_VALUE else gaps[gaps.size / 2]
+    }
+
+    /**
+     * With sections, each has its own tempo and lines: the usual distance in the one whose lines are nearest to one
+     * another, so that none is drawn closer than asked.
+     */
+    private fun nearestSection(): Long {
+        val ends = track.heardSections().map { lowerBound(track.ticksAt(it.end)) }
+        var from = 0
+        var least = Long.MAX_VALUE
+        for (end in ends) {
+            least = minOf(least, usualGap(from, end))
+            from = end
+        }
+        return least
     }
 
     fun at(index: Int): Long {
@@ -141,6 +166,17 @@ internal class Beats(val theirs: TrackBeats?, val ours: TrackBeats?, val full: B
 /** The lines that are drawn, in ticks. */
 internal class DrawnBeats(val theirs: LongArray, val ours: LongArray)
 
+/** The lines of one track and those of the reference of the lane, as they come: see [laneLines]. */
+internal class LaneLines(val own: BeatLines?, val theirs: BeatLines?)
+
+/** The reference of the lane of [track]; null: none, or it is [track]. */
+internal fun TracksState.referenceOf(track: Track): Track? =
+    tracks.firstOrNull { it.id == match?.reference && it.id != track.id }
+
+/** What [beatsOfLane] and the lane of [track] need of its lines; working them out takes a while for a long track. */
+internal fun TracksState.laneLines(track: Track): LaneLines =
+    LaneLines(linesOf(track.id), referenceOf(track)?.let { linesOf(it.id) })
+
 /** The lines of [state]; null: none. */
 internal fun beatsOf(state: TracksState): Beats? {
     val shown = state.shownLines ?: return null
@@ -158,10 +194,9 @@ internal fun beatsOf(state: TracksState): Beats? {
  * The lines of the lane of [track], shown at [start], thinned as in the large view: beside those of the reference, so
  * that matched lines are one under the other. Null: none.
  */
-internal fun beatsOfLane(state: TracksState, track: Track, start: Long): Beats? {
-    val lines = state.linesOf(track.id)?.takeIf { it.frames.isNotEmpty() } ?: return null
-    val reference = state.tracks.firstOrNull { it.id == state.match?.reference && it.id != track.id }
-    val theirs = reference?.let { other -> state.linesOf(other.id)?.let { TrackBeats(other, it.frames, it.bpm) } }
+internal fun beatsOfLane(state: TracksState, track: Track, start: Long, lane: LaneLines = state.laneLines(track)): Beats? {
+    val lines = lane.own?.takeIf { it.frames.isNotEmpty() } ?: return null
+    val theirs = state.referenceOf(track)?.let { other -> lane.theirs?.let { TrackBeats(other, it.frames, it.bpm) } }
     return Beats(theirs, TrackBeats(track.copy(start = start), lines.frames, lines.bpm), full = theirs == null)
 }
 
@@ -174,7 +209,9 @@ internal fun beatsToStickTo(state: TracksState, id: Int, apart: Long): Pair<Long
     val beats = beatsOf(state.copy(currentId = id))
     val ours = beats?.ours
     val theirs = beats?.theirs
-    if (ours == null || theirs == null || minOf(ours.spacing, theirs.spacing) < apart ||
+    // Nor a track with sections at several tempos: its lines are at no one of them.
+    val several = state.tracks.first { it.id == id }.let { track -> track.sections.any { it.tempo != track.tempo } }
+    if (ours == null || theirs == null || several || minOf(ours.spacing, theirs.spacing) < apart ||
         !sameTempo(ours.heardBpm, theirs.heardBpm)
     ) {
         return LongArray(0) to LongArray(0)
@@ -363,13 +400,41 @@ internal fun marksOfLane(state: TracksState, track: Track, start: Long): LongArr
  * Where the current track of [state] is best marked next: two of its beats around that place, in ticks, moved by
  * [moved] as its lane is while dragged. Null: no place is named.
  */
-internal fun nextPlace(state: TracksState, moved: Long = 0): FrameRange? {
+internal fun nextPlace(state: TracksState, moved: Long = 0, lines: BeatLines? = null): FrameRange? {
     val next = state.marking?.next ?: return null
     val current = state.current ?: return null
-    val bpm = state.linesOf(current.id)?.bpm?.takeIf { it > 0f } ?: return null
-    val beat = (TICKS_PER_SECOND * 60.0 * SAME_TEMPO / (bpm.toDouble() * current.tempo)).roundToLong()
+    val bpm = (lines ?: state.linesOf(current.id))?.bpm?.takeIf { it > 0f } ?: return null
+    val beat = (TICKS_PER_SECOND * 60.0 * SAME_TEMPO / (bpm.toDouble() * state.sectionTempo)).roundToLong()
     return FrameRange(maxOf(0, next + moved - beat), maxOf(0, next + moved + beat))
 }
+
+/** Where a section starts, in [ticks], and the [number] in its flag, counted as "section 2/3" counts. */
+internal data class SectionStart(val ticks: Long, val number: Int)
+
+/**
+ * Where the heard sections of this track change, in order: not the start of the track. One in a repeated part is in each
+ * copy; one that is cut away, nowhere. A start need not have a mark, as after *Save this sound*.
+ */
+internal fun Track.sectionStarts(): List<SectionStart> {
+    if (sections.isEmpty()) {
+        return emptyList()
+    }
+    val heard = heardSections()
+    val numbers = heard.map { it.n }.distinct().sorted()
+    return heard.drop(1).map { SectionStart(ticksAt(it.first), numbers.indexOf(it.n) + 1) }
+}
+
+/** The starts of the sections of the current track of [state]: none without the Tempo tool. */
+internal fun startsOf(state: TracksState): List<SectionStart> =
+    state.current?.takeIf { state.tool == Tool.Tempo }?.sectionStarts().orEmpty()
+
+/** The starts of the sections in the lane of [track], shown at [start]. */
+internal fun startsOfLane(state: TracksState, track: Track, start: Long): LongArray =
+    if (state.tool != Tool.Tempo || track.sections.isEmpty()) {
+        LongArray(0)
+    } else {
+        track.copy(start = start).sectionStarts().map { it.ticks }.toLongArray()
+    }
 
 /** The pale band of the next [place], along the bottom: about here, not here. */
 private fun DrawScope.drawPlace(view: FrameRange, place: FrameRange, height: Float, color: Color) {
@@ -402,9 +467,11 @@ private fun DrawScope.drawMarks(
         val x = geometry.xOf(at)
         drawLine(colors.edge, Offset(x, top), Offset(x, bottom), width + 2 * edge)
         drawLine(colors.line, Offset(x, top), Offset(x, bottom), width)
-        val handle = Offset(x, bottom - radius - edge)
-        drawCircle(colors.edge, radius + edge, handle)
-        drawCircle(colors.line, radius, handle)
+        if (radius > 0f) {
+            val handle = Offset(x, bottom - radius - edge)
+            drawCircle(colors.edge, radius + edge, handle)
+            drawCircle(colors.line, radius, handle)
+        }
     }
 }
 
@@ -414,6 +481,34 @@ internal fun DrawScope.drawMarks(view: FrameRange, marks: DrawnMarks, colors: Be
     val radius = HANDLE_RADIUS.toPx()
     drawMarks(view, marks.theirs, 0f, half, radius, colors)
     drawMarks(view, marks.ours, if (marks.full) 0f else half, size.height, radius, colors)
+}
+
+/**
+ * The starts of sections in the large view: each a line as thick as a mark over the full height, with its number in a
+ * flag at the top, whose text [numbers] has, by number. Its handle, if it has a mark, is that of the mark.
+ */
+internal fun DrawScope.drawStarts(
+    view: FrameRange,
+    starts: List<SectionStart>,
+    numbers: Map<Int, TextLayoutResult>,
+    colors: BeatColors,
+) {
+    val ticks = LongArray(starts.size) { starts[it].ticks }
+    drawMarks(view, ticks, 0f, size.height, 0f, colors)
+    val geometry = WaveformGeometry(view, size.width, TIME_MARGIN.toPx())
+    val edge = EDGE_WIDTH.toPx()
+    val padding = FLAG_PADDING.toPx()
+    for (start in starts) {
+        val number = numbers[start.number]
+        if (start.ticks !in view.first..view.end || number == null) {
+            continue
+        }
+        val x = geometry.xOf(start.ticks)
+        val flag = Size(number.size.width + 2 * padding, number.size.height.toFloat())
+        drawRect(colors.edge, Offset(x - edge, 0f), Size(flag.width + 2 * edge, flag.height + edge))
+        drawRect(colors.line, Offset(x, 0f), flag)
+        drawText(number, colors.edge, Offset(x + padding, 0f))
+    }
 }
 
 /** The dotted line at the mark that the finger holds, which crosses all tracks. */
@@ -443,8 +538,9 @@ internal fun Modifier.laneBeats(
     marks: LongArray,
     next: FrameRange?,
     colors: BeatColors,
+    starts: LongArray = LongArray(0),
 ): Modifier =
-    if (beats == null && marks.isEmpty() && next == null) {
+    if (beats == null && marks.isEmpty() && next == null && starts.isEmpty()) {
         this
     } else {
         drawWithCache {
@@ -459,6 +555,7 @@ internal fun Modifier.laneBeats(
                     drawPlace(view, next, LANE_BAND_HEIGHT.toPx(), colors.line)
                 }
                 drawLines(geometry, ticks, 0f, size.height, colors)
+                drawMarks(view, starts, 0f, size.height, 0f, colors)
                 drawMarks(view, marks, 0f, size.height, LANE_HANDLE_RADIUS.toPx(), colors)
             }
         }

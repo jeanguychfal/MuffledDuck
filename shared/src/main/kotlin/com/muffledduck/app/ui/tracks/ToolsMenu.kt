@@ -23,7 +23,9 @@ import com.muffledduck.app.tracks.Tempos
 import com.muffledduck.app.tracks.Track
 import com.muffledduck.app.tracks.TracksController
 import com.muffledduck.app.tracks.TracksState
+import com.muffledduck.app.tracks.heardTempos
 import com.muffledduck.app.ui.Phrases
+import com.muffledduck.app.ui.TempoPhrases
 import com.muffledduck.app.ui.phrase
 
 /**
@@ -37,7 +39,9 @@ internal fun ToolsButton(tracks: TracksController, state: TracksState, track: Tr
         LaunchedEffect(Unit) { open = false }
     }
     val tuned = track.autotune?.on == true
-    val stretched = track.tempo != SAME_TEMPO
+    // Of each section that is heard: with several, as the lane, their number and no percentage.
+    val tempos = remember(track.sections, track.edits, track.tempo) { track.heardTempos() }
+    val stretched = tempos.any { it != SAME_TEMPO }
     val on = tuned || stretched
     val label = phrase(Phrases.toolsOf, track.recording.name)
     val modifier = Modifier.testTag("tracks_tools").semantics {
@@ -80,10 +84,12 @@ internal fun ToolsButton(tracks: TracksController, state: TracksState, track: Tr
             )
             DropdownMenuItem(
                 text = {
-                    val text = if (stretched) {
-                        phrase(Phrases.toolsTempoAt, Tempos.text(track.tempo))
-                    } else {
+                    val text = if (!stretched) {
                         phrase(Phrases.toolsTempo)
+                    } else if (tempos.size > 1) {
+                        phrase(TempoPhrases.toolsTempoSections, tempos.size)
+                    } else {
+                        phrase(Phrases.toolsTempoAt, Tempos.text(tempos[0]))
                     }
                     Text(text)
                 },

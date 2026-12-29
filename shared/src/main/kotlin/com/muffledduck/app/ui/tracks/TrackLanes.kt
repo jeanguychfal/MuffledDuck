@@ -70,7 +70,7 @@ import com.muffledduck.app.tracks.Shapes
 import com.muffledduck.app.tracks.Tempos
 import com.muffledduck.app.tracks.Track
 import com.muffledduck.app.tracks.TracksState
-import com.muffledduck.app.tracks.linesOf
+import com.muffledduck.app.tracks.heardTempos
 import com.muffledduck.app.ui.Phrases
 import com.muffledduck.app.ui.TempoPhrases
 import com.muffledduck.app.ui.phrase
@@ -224,16 +224,28 @@ internal fun TrackLanes(
                         val latest = rememberUpdatedState(track)
                         DisposableEffect(Unit) { onDispose { end(track.id) } }
                         val start = drag?.takeIf { it.id == track.id }?.start ?: track.start
+                        // Kept while the track is the same: a drag asks for them at each frame.
+                        val reference = state.referenceOf(track)
+                        val lines = remember(
+                            track, reference, state.match, state.tool, state.currentId, state.section,
+                        ) {
+                            state.laneLines(track)
+                        }
                         Lane(
                             track = track,
                             settled = settled.firstOrNull { it.id == track.id } ?: track,
                             peaks = state.shapes[track.id] ?: NO_PEAKS,
                             view = state.view,
                             start = start,
-                            beats = beatsOfLane(state, track, start),
+                            beats = beatsOfLane(state, track, start, lines),
                             marks = marksOfLane(state, track, start),
-                            next = if (track.id == state.currentId) nextPlace(state, start - track.start) else null,
-                            noBeat = state.linesOf(track.id)?.frames?.isEmpty() == true,
+                            starts = startsOfLane(state, track, start),
+                            next = if (track.id != state.currentId) {
+                                null
+                            } else {
+                                nextPlace(state, start - track.start, lines.own)
+                            },
+                            noBeat = lines.own?.frames?.isEmpty() == true,
                             lineColors = lineColors,
                             selected = track.id == state.currentId,
                             enabled = state.ready,
@@ -284,6 +296,7 @@ private fun Lane(
     start: Long,
     beats: Beats?,
     marks: LongArray,
+    starts: LongArray,
     next: FrameRange?,
     noBeat: Boolean,
     lineColors: BeatColors,
@@ -302,7 +315,16 @@ private fun Lane(
         Phrases.mixLane, track.recording.name, TimeLine.text(start), TimeLine.text(track.end - track.start),
     )
     val tuned = track.autotune?.on == true
-    val tempo = if (track.tempo != SAME_TEMPO) phrase(Phrases.tempoInLane, Tempos.text(track.tempo)) else null
+    // With several sections there is no one tempo: how many there are is said in its place.
+    val heard = remember(track.sections, track.edits, track.tempo) { track.heardTempos() }
+    val percent = heard.singleOrNull() ?: SAME_TEMPO
+    val tempo = if (heard.size > 1) {
+        phrase(TempoPhrases.sectionsInLane, heard.size)
+    } else if (percent != SAME_TEMPO) {
+        phrase(Phrases.tempoInLane, Tempos.text(percent))
+    } else {
+        null
+    }
     val evened = if (track.evening.isNotEmpty()) phrase(TempoPhrases.evenInLane) else null
     val label = listOfNotNull(
         spoken,
@@ -430,7 +452,7 @@ private fun Lane(
                 Modifier.padding(horizontal = NAME_INSET),
             )
             // The lines are not clipped with the shape: one at an end of the view is whole, as in the large view.
-            Box(Modifier.fillMaxWidth().height(SHAPE_HEIGHT).laneBeats(view, beats, marks, next, lineColors)) {
+            Box(Modifier.fillMaxWidth().height(SHAPE_HEIGHT).laneBeats(view, beats, marks, next, lineColors, starts)) {
                 Box(Modifier.fillMaxSize().padding(horizontal = TIME_MARGIN).clipToBounds()) {
                     LaneShape(track, peaks, view, start, onColumns)
                 }

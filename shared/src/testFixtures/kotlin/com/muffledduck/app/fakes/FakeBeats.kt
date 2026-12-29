@@ -8,7 +8,9 @@ import com.muffledduck.app.tracks.FoundBeats
 import com.muffledduck.app.tracks.MarkedLines
 import com.muffledduck.app.tracks.Piece
 import com.muffledduck.app.tracks.PlacedBeats
+import com.muffledduck.app.tracks.PlacedSection
 import com.muffledduck.app.tracks.RisesSearch
+import com.muffledduck.app.tracks.SectionsMatch
 import java.io.File
 import kotlin.math.abs
 import kotlin.math.ceil
@@ -36,6 +38,9 @@ fun beatLines(bpm: Float = 120f, sampleRate: Int = 48_000, recordedFrames: Long 
  * likely period, nearest to it. The lines are even, from the first mark to both ends. A single mark has the found BPM,
  * or no line and 0. Never unsure; the next place is as the real one. [markedAnswer] can change that, or give null:
  * failed. Its grid has these counts, as BeatJni.cpp lays one out, for **Even out**.
+ *
+ * [matchSections] does to each section what a match does, but leaves one that is kept or without beats; [sectionsAnswer]
+ * can change that, or give null: not sure, as it is without a section to match.
  */
 class FakeBeatEngine : BeatEngine {
     val lines = mutableMapOf<File, BeatLines>()
@@ -183,6 +188,34 @@ class FakeBeatEngine : BeatEngine {
         return markedAnswer(
             MarkedLines(beats, null, next, apart, between.minOrNull() ?: 0.0, between.maxOrNull() ?: 0.0),
         )
+    }
+
+    /** The calls of [matchSections]: the reference, then the track. */
+    val sectionMatches = mutableListOf<Pair<List<PlacedSection>, List<PlacedSection>>>()
+
+    var sectionsAnswer: (SectionsMatch) -> SectionsMatch? = { it }
+
+    override fun matchSections(
+        reference: List<PlacedSection>,
+        referenceStart: Double,
+        track: List<PlacedSection>,
+        startSeconds: Double,
+    ): SectionsMatch? {
+        sectionMatches.add(reference to track)
+        val heard = reference.first().beats.strongest.bpm * reference.first().tempo / 10_000f
+        fun free(section: PlacedSection) = !section.kept && section.beats.strongest.bpm > 0f
+        if (heard == 0f || track.none(::free)) {
+            return null
+        }
+        val tempos = track.map {
+            if (free(it)) {
+                val own = it.beats.strongest.bpm
+                (10_000 * heard / own * 2f.pow(-log2(heard / own).roundToInt())).roundToInt()
+            } else {
+                it.tempo
+            }
+        }
+        return sectionsAnswer(SectionsMatch(tempos, startSeconds, List(track.size) { 0f }))
     }
 
     private inner class Search(private val file: File, private val place: Int) : RisesSearch {

@@ -1,4 +1,5 @@
-// JNI glue: NativeBeatEngine.kt <-> RisesFinder, findBeats, match and beatsOfMarks. Keep it thin: no logic here.
+// JNI glue: NativeBeatEngine.kt <-> RisesFinder, findBeats, match, matchSections and
+// beatsOfMarks. Keep it thin: no logic here.
 // Compiled into each app's JNI library, as JniBridge.cpp is.
 //
 // The beats cross JNI as one array of numbers, laid out as in NativeBeatEngine.kt:
@@ -6,6 +7,7 @@
 //   the number of beats, time and count of each, the number of lines, the time of each.
 // The lines are in seconds of the sound of the rises; Kotlin turns them into frames of the recording.
 // The beats of marks are unsure and next (NaN: none), apart, slowest, fastest, and then the array above with one grid.
+// Sections are their number, then for each: seconds, tempo, kept (0 or 1) and the array above.
 //
 // The message of a failure can hold a path, so only the class of an exception is logged.
 
@@ -15,6 +17,7 @@
 #include "muffledduck/beat/Beats.hpp"
 #include "muffledduck/beat/Marks.hpp"
 #include "muffledduck/beat/Match.hpp"
+#include "muffledduck/beat/Sections.hpp"
 #include "muffledduck/bridge/RisesFinder.hpp"
 
 #include <jni.h>
@@ -88,6 +91,22 @@ public:
             m_at += count();  // the lines
         }
         return beats;
+    }
+
+    [[nodiscard]] std::vector<beat::Section> sections() {
+        std::vector<beat::Section> sections(count());
+        for (beat::Section& section : sections) {
+            section.length = next();
+            const double tempo = next();
+            // A number out of range cannot be converted; matchSections refuses what no section has.
+            if (!(tempo >= 0.0 && tempo <= std::numeric_limits<std::int32_t>::max())) {
+                throw std::invalid_argument("a tempo that no section has");
+            }
+            section.tempo = static_cast<std::uint32_t>(tempo);
+            section.kept = next() != 0.0;
+            section.beats = beats();
+        }
+        return sections;
     }
 
 private:
@@ -188,6 +207,27 @@ JNIEXPORT jdoubleArray JNICALL Java_com_muffledduck_app_tracks_NativeBeatEngine_
         return doubles(env, {static_cast<jdouble>(matched->tempo), matched->start, matched->apart,
                              static_cast<jdouble>(matched->referenceGrid), static_cast<jdouble>(matched->trackGrid),
                              matched->count});
+    });
+}
+
+/// Empty: not sure. Otherwise the start, the tempo of each section, then how far apart each one stays. Null: failed.
+JNIEXPORT jdoubleArray JNICALL Java_com_muffledduck_app_tracks_NativeBeatEngine_nativeMatchSections(
+    JNIEnv* env, jclass, jdoubleArray reference, jdouble referenceStart, jdoubleArray track, jdouble trackStart) {
+    return platform::orFallback("sections not matched", jdoubleArray{nullptr}, [&] {
+        if (!std::isfinite(referenceStart) || !std::isfinite(trackStart)) {
+            throw std::invalid_argument("a start that no track has");
+        }
+        const beat::Beats theirs = beat::asOne(Numbers(env, reference).sections());
+        const std::vector<beat::Section> ours = Numbers(env, track).sections();
+        const std::optional<beat::MatchedSections> matched =
+            beat::matchSections({theirs, 10000, referenceStart}, ours, trackStart);
+        if (!matched.has_value()) {
+            return doubles(env, {});
+        }
+        std::vector<jdouble> numbers{matched->start};
+        numbers.insert(numbers.end(), matched->tempos.begin(), matched->tempos.end());
+        numbers.insert(numbers.end(), matched->apart.begin(), matched->apart.end());
+        return doubles(env, numbers);
     });
 }
 

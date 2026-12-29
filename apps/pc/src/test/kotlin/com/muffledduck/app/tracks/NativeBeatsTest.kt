@@ -506,6 +506,43 @@ class NativeBeatsTest {
         assertEquals(listOf("error: beats not marked: marks out of order"), log())
     }
 
+    // ---- Sections ----
+
+    /** The rules are tested in C++ (SectionsTest): here, what crosses JNI. */
+    @Test
+    fun theSectionsOfATrackAreMatchedToThoseOfTheReference() {
+        val whole = EditedTime.pieces(30L * RATE, emptyList())
+        // A section marked every beat from `first` seconds on, three times.
+        fun section(seconds: Double, first: Double, period: Double, tempo: Int = 10_000, kept: Boolean = false) =
+            PlacedSection(
+                checkNotNull(
+                    engine.marked(DoubleArray(3) { first + it * period }, null, period, seconds, RATE, whole),
+                ).beats,
+                seconds,
+                tempo,
+                kept,
+            )
+        // The reference: 0.5 s a beat from 1 s on, and 0.53 s from 10 s on.
+        val reference = listOf(section(10.0, 1.0, 0.5), section(10.0, 0.0, 0.53))
+        val track = listOf(section(18 * 0.51, 0.0, 0.51), section(11.0, 0.0, 0.55))
+
+        val match = checkNotNull(engine.matchSections(reference, 0.0, track, 1.1))
+
+        assertEquals(listOf(10_200, 10_377), match.tempos)
+        assertEquals(1.0, match.startSeconds, 0.002)
+        assertEquals(2, match.apart.size)
+        assertTrue(match.apart.all { it in 0f..0.002f })
+
+        // The last one, set by hand, keeps its tempo; with both, nothing is left to match.
+        val kept = listOf(track[0], section(11.0, 0.0, 0.55, 9_000, kept = true))
+        assertEquals(listOf(10_200, 9_000), checkNotNull(engine.matchSections(reference, 0.0, kept, 1.1)).tempos)
+        assertNull(engine.matchSections(reference, 0.0, listOf(section(11.0, 0.0, 0.55, kept = true)), 1.1))
+        assertEquals("not sure is no error", emptyList<String>(), log())
+
+        assertNull(engine.matchSections(reference, 0.0, listOf(section(11.0, 0.0, 0.55, tempo = 0)), 1.1))
+        assertEquals(listOf("error: sections not matched: a tempo that no section has"), log())
+    }
+
     // ---- Helpers ----
 
     private fun log(): List<String> =

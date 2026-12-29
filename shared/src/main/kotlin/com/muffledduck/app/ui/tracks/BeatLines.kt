@@ -25,6 +25,7 @@ import com.muffledduck.app.tracks.shownLines
 import com.muffledduck.app.tracks.ticks
 import com.muffledduck.app.tracks.ticksAt
 import kotlin.math.abs
+import kotlin.math.pow
 import kotlin.math.roundToLong
 
 /** Where lines would be nearer than this, only one in 2, 4, 8… is drawn (design 008). */
@@ -48,6 +49,9 @@ private const val BAND_ALPHA = 0.35f
 
 /** Two BPM this near are the same, to a float's precision (ADR 0019). */
 private const val AS_NEAR = 0.1001f
+
+/** The most that two counts are apart, as a power of 2: each track 2 to the 3rd either way, and 2 between them. */
+private const val MOST_DOUBLINGS = 7
 
 /**
  * The beat lines of [track] on the time line, in ticks and in order. [frames] are of its recording, in order: a line is
@@ -179,9 +183,12 @@ internal fun beatsToStickTo(state: TracksState, id: Int, apart: Long): Pair<Long
     return LongArray(ours.size) { ours.at(it) - start } to LongArray(theirs.size) { theirs.at(it) }
 }
 
-/** [bpm] is that of [reference] within 0.1, or half or double of it: the lines of the two then make one grid. */
+/**
+ * [bpm] is that of [reference] within 0.1 once doubled or halved as far as a match and the counts of the two tracks can
+ * set them apart: the lines of the two then make one grid.
+ */
 internal fun sameTempo(bpm: Float, reference: Float): Boolean =
-    floatArrayOf(0.5f, 1f, 2f).any { abs(bpm * it - reference) <= AS_NEAR }
+    (-MOST_DOUBLINGS..MOST_DOUBLINGS).any { abs(bpm * 2f.pow(it) - reference) <= AS_NEAR }
 
 /**
  * Those of [view], one in 2, 4, 8… where they would be less than [apart] ticks from one another. Of the current track,

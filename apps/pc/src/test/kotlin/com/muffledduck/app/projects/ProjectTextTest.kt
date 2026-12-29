@@ -811,7 +811,7 @@ class ProjectTextTest {
         val full = fullest.copy(tracks = fullest.tracks.map { it.copy(autotune = autotune, tempo = 7_000) })
         val text = written(full)
         // Every line that a track can have: the marks, autotune, key, strength, a4, the fixes and the tempo.
-        assertEquals(17_078 + 8 * (4 + MAX_FIXES + 1), text.count { it == '\n' })
+        assertEquals(17_086 + 8 * (4 + MAX_FIXES + 1), text.count { it == '\n' })
         assertEquals(full, document(text))
         assertDamaged(with("revision=41", "revision=41\nk=v", text))
     }
@@ -992,12 +992,12 @@ class ProjectTextTest {
         )
     }
 
-    /** As much as the limits allow: 17 078 lines in 2 009 sections, with the first and the last. */
+    /** As much as the limits allow: 17 086 lines in 2 009 sections, with the first and the last. */
     private val fullest = document.copy(
         sounds = List(1000) { SoundRef("s$it", "s$it.wav", made = OwnedFile("s$it.wav", 1, 2)) },
         tracks = List(8) {
             val edits = List(1000) { Edit(EditKind.FadeIn, FrameRange(0, 5)) }
-            document.tracks[0].copy(edits = edits, marks = listOf(0))
+            document.tracks[0].copy(edits = edits, marks = listOf(0), count = -3)
         },
         leftovers = List(1000) { OwnedFile("l$it.wav", 1, 2) },
     )
@@ -1005,7 +1005,7 @@ class ProjectTextTest {
     @Test
     fun theFullestDocumentIsRead() {
         val text = written(fullest)
-        assertEquals(17_078, text.count { it == '\n' })
+        assertEquals(17_086, text.count { it == '\n' })
         assertEquals(fullest, document(text))
     }
 
@@ -1121,6 +1121,20 @@ class ProjectTextTest {
         }
         assertEquals(1000, document(marks((1..1000).joinToString(" "))).tracks[0].marks.size)
         assertDamaged(marks((1..1001).joinToString(" ")))
+    }
+
+    @Test
+    fun theCountIsAKeyOfTheSameVersionFromMinus3To3() {
+        val counted = document.copy(
+            tracks = listOf(document.tracks[0].copy(count = -3), document.tracks[1].copy(count = 0)),
+        )
+        val text = written(counted)
+        assertTrue(text.startsWith("MuffledDuck project\nversion=1\n"))
+        assertEquals(counted, document(text))
+        assertEquals(0, (read(text) as ReadText.Read).ignored)
+        for (value in listOf("", "4", "-4", "x", "+1", "1\ncount=1")) {
+            assertDamaged(with("count=-3", "count=$value", text))
+        }
     }
 
     // Version 6: an evened track (ADR 0022)

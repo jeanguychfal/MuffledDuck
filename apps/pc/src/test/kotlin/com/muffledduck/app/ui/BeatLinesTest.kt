@@ -200,11 +200,12 @@ class BeatLinesTest {
     }
 
     @Test
-    fun twoTempoAreOneGridWithinATenthOfABpmOrHalfOrDouble() {
-        for (bpm in listOf(100f, 100.1f, 99.9f, 50f, 200.1f)) {
+    fun twoTempoAreOneGridWithinATenthOfABpmAtAPowerOf2() {
+        // Each track counted up to 8 times as many or as few, and half or double between the two: 2 to the 7th.
+        for (bpm in listOf(100f, 100.1f, 99.9f, 50f, 200.1f, 25f, 400f, 12_800f, 0.78125f)) {
             assertTrue("$bpm", sameTempo(bpm, 100f))
         }
-        for (bpm in listOf(100.2f, 99.8f, 104f, 150f, 25f, 400f)) {
+        for (bpm in listOf(100.2f, 99.8f, 104f, 150f, 300f, 25_600f, 0.390625f)) {
             assertTrue("$bpm", !sameTempo(bpm, 100f))
         }
     }

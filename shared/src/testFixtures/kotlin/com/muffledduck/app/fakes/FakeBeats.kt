@@ -69,6 +69,9 @@ class FakeBeatEngine : BeatEngine {
     /** The matches asked for: the reference, then the track. */
     val matches = mutableListOf<Pair<File, File>>()
 
+    /** Of each of [matches]: the beats of the track came from its marks. */
+    val matchedFromMarks = mutableListOf<Boolean>()
+
     private class Recorded(val file: File, val sampleRate: Int, val frames: Long)
 
     /** The rises of a search, and the grids of its beats, are only the place of the recording in this list. */
@@ -100,10 +103,11 @@ class FakeBeatEngine : BeatEngine {
         return FoundBeats(doubleArrayOf(rises[0].toDouble()), found)
     }
 
-    override fun match(reference: PlacedBeats, track: PlacedBeats): BeatMatch? {
+    override fun match(reference: PlacedBeats, track: PlacedBeats, trackFromMarks: Boolean): BeatMatch? {
         val theirs = fileOf(reference.beats)
         val ours = fileOf(track.beats)
         matches.add(theirs to ours)
+        matchedFromMarks.add(trackFromMarks)
         // No clear beat and no marks that give one.
         if (reference.beats.strongest.bpm == 0f || track.beats.strongest.bpm == 0f) {
             return null

@@ -119,4 +119,5 @@ line here when the task is merged, so parallel tasks do not conflict.
 | [010-04](010-04.md) | shared | Marks in the track, their lines, BPM and next place, and **Match** with them | A rule on a distance must be checked in every copy of a repeated part, not in the one that was tapped |
 | [010-05](010-05.md) | shared, android, apps/pc | **Mark a beat**, the marks, the place of the next one; the drag that stretched and the slider go | What takes a tap must be drawn: limit marks to the view, as lines are |
 | [010-06](010-06.md) | shared | Marks in the project, the safety copy and after *Save this sound* | *Save this sound* turns the mark of a repeated part into one mark per copy: off the beat, the BPM can double |
+| [010-07](010-07.md) | shared | The tempo in BPM, **Original tempo** in ⋮ | A condition written for a control that is later removed must go with it |
 | [010-15](010-15.md) | beat, bridge, shared | With marks, `match` goes by whole beats of the reference | A rule made for guessed beats can be wrong for beats that the user gives |

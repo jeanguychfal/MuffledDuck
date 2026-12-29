@@ -5,6 +5,7 @@ import com.muffledduck.app.model.EditKind
 import com.muffledduck.app.model.FrameRange
 import com.muffledduck.app.model.TICKS_PER_SECOND
 import com.muffledduck.app.model.TimeLine
+import com.muffledduck.app.ui.tracks.evenForms
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -285,6 +286,28 @@ class EvenSectionTest private constructor(private val window: TestWindow) : Trac
         assertEquals(track, current)
         val out = state.evenSaid as EvenSaid.OutOfRange
         assertEquals(from + 2.3, out.at.toDouble() / SECOND, 0.05)
+    }
+
+    @Test
+    fun evenOutRefusedInASectionNeverEvenedIsNotSaidToBeDoneAgainWhereAnotherOneIsEvened() {
+        mark(1.0, 2.0, 3.05)
+        splitAt(8.0)
+        go(0)
+        even()
+        go(1)
+        tracks.setTempo(14_000)
+        run()
+        val from = current.ticksAt(9 * RATE).toDouble() / SECOND
+        mark(from + 1, from + 1.5, from + 2, from + 2.6, from + 3.1, from + 3.6)
+        go(1)
+
+        even()
+
+        assertNotNull(state.evenSaid as EvenSaid.OutOfRange)
+        val line = evenForms(state).single()
+        assertTrue(line, "Even out again" !in line)
+        go(0)
+        assertTrue(state.evened)
     }
 
     /** A tone with a click every 0.7 s, 40 s long, as the file of the recording. */

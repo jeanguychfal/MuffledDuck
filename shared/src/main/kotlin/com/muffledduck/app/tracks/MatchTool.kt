@@ -520,17 +520,25 @@ internal class MatchTool(private val window: ToolWindow, private val search: Bea
             }
         }
 
-        val found: List<FoundBeats> = runs.map {
-            val pieces = EditedTime.pieces(it.track.recordedFrames, it.track.edits)
-            engine.beats(rises, it.track.sampleRate, pieces) ?: NO_BEATS
+        private val search = { it: Track ->
+            engine.beats(rises, it.sampleRate, EditedTime.pieces(it.recordedFrames, it.edits)) ?: NO_BEATS
         }
+
+        val found: List<FoundBeats> = runs.map { search(it.track) }
 
         val beats: MutableList<FoundBeats> = runs.indices.map { found[it].evened(runs[it].track) }.toMutableList()
 
         /** How many runs, from the first one, a match does: up to the first section that is heard again. */
         val once: Int = runs.indices.firstOrNull { i -> (0 until i).any { runs[it].id == runs[i].id } } ?: runs.size
 
-        val clear: Boolean get() = beats.any { it.strongest.frames.isNotEmpty() }
+        /**
+         * Of the last of the [once] runs, where its section is heard again further on, which [mark] fills: the beats of
+         * all its runs together, as they give its lines and its BPM (ADR 0023). The run itself can have few of its
+         * marks. It starts where they start, so their times are those of the run, also past its end.
+         */
+        private var whole: FoundBeats? = null
+
+        val clear: Boolean get() = (beats + listOfNotNull(whole)).any { it.strongest.frames.isNotEmpty() }
 
         val pulse: Pulse? get() = runs.indices.firstNotNullOfOrNull { pulseOf(runs[it], beats[it].strongest) }
 
@@ -546,6 +554,18 @@ internal class MatchTool(private val window: ToolWindow, private val search: Bea
             } else {
                 val lines = runs.indices.associate { runs[it].id to found[it].strongest }
                 askOutwards(runs, lines, ::ask)
+                val cut = once - 1
+                if (runs.drop(once).any { it.id == runs[cut].id }) {
+                    val part = track.parts().first { it.id == runs[cut].id }
+                    val own = search(part.track)
+                    val beside = beats.getOrNull(cut - 1)?.strongest?.bpm?.takeIf { it > 0 }
+                    val marks = marksOf(part.track, own, theirs, beside?.let { 60.0 / it })
+                    whole = if (marks == null) {
+                        own.evened(part.track)
+                    } else {
+                        marks.ask(part.track, engine::marked)?.beats ?: NO_BEATS
+                    }
+                }
             }
         }
 
@@ -555,7 +575,8 @@ internal class MatchTool(private val window: ToolWindow, private val search: Bea
                 track.sampleRate
             // A stretch of a frame or so can round to none.
             val least = 1.0 / track.sampleRate
-            PlacedSection(beats[it], maxOf(seconds, least), runs[it].track.tempo, runs[it].id in kept)
+            val own = whole?.takeIf { _ -> it == count - 1 && count < runs.size } ?: beats[it]
+            PlacedSection(own, maxOf(seconds, least), runs[it].track.tempo, runs[it].id in kept)
         }
 
         /**

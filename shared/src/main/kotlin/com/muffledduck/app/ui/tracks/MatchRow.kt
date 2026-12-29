@@ -31,9 +31,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
-import com.muffledduck.app.model.FASTEST_TEMPO
 import com.muffledduck.app.model.SAME_TEMPO
-import com.muffledduck.app.model.SLOWEST_TEMPO
 import com.muffledduck.app.model.TICKS_PER_SECOND
 import com.muffledduck.app.tracks.BeatsPerMinute
 import com.muffledduck.app.tracks.EvenSaid
@@ -43,11 +41,9 @@ import com.muffledduck.app.tracks.Tool
 import com.muffledduck.app.tracks.Track
 import com.muffledduck.app.tracks.TracksController
 import com.muffledduck.app.tracks.TracksState
-import com.muffledduck.app.tracks.alone
 import com.muffledduck.app.tracks.apartOf
 import com.muffledduck.app.tracks.beatsPerMinute
 import com.muffledduck.app.tracks.canMatch
-import com.muffledduck.app.tracks.heardSections
 import com.muffledduck.app.tracks.largeChange
 import com.muffledduck.app.tracks.marking
 import com.muffledduck.app.tracks.sectionTempo
@@ -267,19 +263,11 @@ internal fun evenForms(state: TracksState): List<String> {
 }
 
 /**
- * Whether the track [id] has speeds of an evening: of the current track with sections, its section at the cursor, which
- * the message is then about.
+ * Whether the track [id] has speeds of an evening: of the current track, those of its section at the cursor, which the
+ * message is then about.
  */
-private fun TracksState.keepsSpeeds(id: Int): Boolean {
-    val track = tracks.firstOrNull { it.id == id } ?: return false
-    if (track.evening.isEmpty() || track.sections.isEmpty() || id != currentId) {
-        return track.evening.isNotEmpty()
-    }
-    val heard = track.heardSections()
-    // Only an evened part narrows the tempos that a sound can have.
-    return heard.indices.filter { heard[it].n == section }
-        .any { track.alone(heard, it).speedMap.tempos != SLOWEST_TEMPO..FASTEST_TEMPO }
-}
+private fun TracksState.keepsSpeeds(id: Int): Boolean =
+    if (id == currentId) evened else tracks.firstOrNull { it.id == id }?.evening?.isNotEmpty() == true
 
 /** A mark that stays further than this from its line after a **Match** is said. In seconds, as heard. */
 private const val MARK_AWAY = 0.05

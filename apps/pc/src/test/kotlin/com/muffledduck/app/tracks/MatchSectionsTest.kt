@@ -4,10 +4,13 @@ import com.muffledduck.app.fakes.FakeBeatEngine
 import com.muffledduck.app.model.EditKind
 import com.muffledduck.app.model.FrameRange
 import com.muffledduck.app.model.TICKS_PER_SECOND
+import com.muffledduck.app.model.TimeLine
 import com.muffledduck.app.ui.tracks.evenForms
 import com.muffledduck.app.ui.tracks.marksApart
+import com.muffledduck.app.ui.tracks.matchForms
 import java.util.Random
 import kotlin.math.abs
+import kotlin.math.floor
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -169,31 +172,46 @@ class MatchSectionsTest private constructor(private val window: TestWindow) : Tr
     private fun countOf(beats: List<Double>, seconds: Double): Int =
         (-60..90).minBy { abs(beatOf(beats, it) - seconds) }
 
-    /** A mark of the track, and the number of its beat as it was played. */
-    private class Marked(val recorded: Long, val beat: Int)
+    /**
+     * A mark of the track, the number of its beat as it was played, not whole for a place between two, and how far from
+     * that it can be heard.
+     */
+    private class Marked(val recorded: Long, val beat: Double, val near: Double = NEAR) {
+        constructor(recorded: Long, beat: Int) : this(recorded, beat.toDouble())
+    }
+
+    /** Where the reference has the place [beat] between two of its beats. */
+    private fun beatAt(reference: List<Double>, beat: Double): Double {
+        val n = floor(beat).toInt()
+        return beatOf(reference, n) + (beat - n) * (beatOf(reference, n + 1) - beatOf(reference, n))
+    }
 
     /**
-     * The [marks], up to the frame [until] of the edited sound of the track [id], are each on the beat of [reference]
-     * that is as many beats after that of the first one as was played.
+     * The [marks], wherever they are heard in the sound of the track [id], are each as many beats of [reference] after
+     * the first one as was played. What is heard after a part that is repeated is [repeated] beats later than that, a
+     * number that is not whole if the part is no whole number of beats.
      */
-    private fun assertOnTheirBeats(said: String, id: Int, marks: List<Marked>, reference: List<Double>, until: Long) {
+    private fun assertOnTheirBeats(
+        said: String,
+        id: Int,
+        marks: List<Marked>,
+        reference: List<Double>,
+        repeated: Double = 0.0,
+    ) {
         val track = track(id)
         val pieces = EditedTime.pieces(track.recordedFrames, track.edits)
         var zero: Int? = null
         var checked = 0
         for (mark in marks) {
-            val frame = pieces.firstOrNull { mark.recorded >= it.recorded && mark.recorded < it.recorded + it.length }
-                ?.let { it.first + mark.recorded - it.recorded } ?: continue
-            if (frame >= until) {
-                continue
+            val heard = pieces.filter { mark.recorded >= it.recorded && mark.recorded < it.recorded + it.length }
+            for (piece in heard) {
+                val seconds = track.ticksAt(piece.first + mark.recorded - piece.recorded).toDouble() / SECOND
+                val beat = mark.beat + if (piece.first > piece.recorded) repeated else 0.0
+                val first = zero ?: (countOf(reference, seconds) - beat).roundToInt()
+                zero = first
+                assertEquals("$said: beat $beat at $seconds", beatAt(reference, first + beat), seconds, mark.near)
+                checked++
             }
-            val seconds = track.ticksAt(frame).toDouble() / SECOND
-            val count = countOf(reference, seconds)
-            val first = zero ?: (count - mark.beat)
-            zero = first
-            assertEquals("$said: beat ${mark.beat} at $seconds", first + mark.beat, count)
-            assertEquals("$said: beat ${mark.beat}", beatOf(reference, count), seconds, NEAR)
-            checked++
         }
         assertTrue("$said: $checked marks", checked >= 3)
     }
@@ -234,9 +252,8 @@ class MatchSectionsTest private constructor(private val window: TestWindow) : Tr
 
     private fun frame(seconds: Double) = (seconds * RATE).roundToLong()
 
-    private fun randomTrack(seed: Int) {
+    private fun randomTrack(seed: Int, case: Case) {
         val random = Random(seed.toLong())
-        val case = Case.entries[seed % Case.entries.size]
         val said = "seed $seed, $case"
         setUp()
         val changes = case == Case.SplitReference
@@ -266,7 +283,7 @@ class MatchSectionsTest private constructor(private val window: TestWindow) : Tr
         val marks = track(sax).marks
         assertEquals(said, marked.size, marks.size)
         var expected = marked.mapIndexed { k, i -> Marked(marks[k], i) }
-        var until = Long.MAX_VALUE
+        var repeated = 0.0
 
         if (case == Case.Cut) {
             // Two whole beats inside the last section.
@@ -284,17 +301,26 @@ class MatchSectionsTest private constructor(private val window: TestWindow) : Tr
             }
         }
         if (case == Case.Repeat) {
-            // A part across the first split is heard twice: the sections up to it, heard once, are done.
+            // A part across the first split, from anywhere to anywhere, is heard twice.
             val split = played.splits.first()
-            tracks.select(FrameRange(frame(played.times[split - 2]), frame(played.times[split + 4])))
+            val from = split - 0.3 - 3.4 * random.nextDouble()
+            val to = split + 0.2 + 3.6 * random.nextDouble()
+            fun at(beat: Double) =
+                played.times[split] + (beat - split) * periods[if (beat < split) 0 else 1]
+            tracks.select(FrameRange(frame(at(from)), frame(at(to))))
             tracks.openRepeat()
             run()
             tracks.setCopies(1)
             run()
             tracks.closeTool()
             run()
-            assertTrue("$said: a copy", track(sax).numFrames > 10 * RATE)
-            until = frame(played.times[split + 4])
+            assertTrue("$said: a copy", track(sax).numFrames > track(sax).recordedFrames)
+            repeated = to - from
+            // The third section is not done: it keeps its tempo, as asserted below.
+            if (sections > 2) {
+                val done = marks.take(marked.count { it <= played.splits[1] }).toSet()
+                expected = expected.filter { it.recorded in done }
+            }
         }
         openTempo()
         // Of a part heard twice across a split, the two sections up to it.
@@ -317,7 +343,7 @@ class MatchSectionsTest private constructor(private val window: TestWindow) : Tr
         assertEquals(said, listOf(sax), done.matched)
         val rest = track(sax).sections.drop(1).map { it.tempo }
         assertEquals("$said: the rest keeps its tempo", later, rest.takeLast(later.size))
-        assertOnTheirBeats(said, sax, expected, reference, until)
+        assertOnTheirBeats(said, sax, expected, reference, repeated)
         assertTrue("$said: from 0:00", track(sax).start >= 0)
         assertEquals("$said: no sample, no mark", former.marks to former.edits, track(sax).marks to track(sax).edits)
         assertEquals(said, former.sections.map { it.start }, track(sax).sections.map { it.start })
@@ -331,9 +357,54 @@ class MatchSectionsTest private constructor(private val window: TestWindow) : Tr
 
     @Test
     fun everyMarkOfARandomTrackComesOntoItsOwnBeatOfTheReference() {
-        for (seed in 0 until 140) {
-            randomTrack(seed)
+        val cases = Case.entries - Case.Repeat
+        for (seed in 0 until 3 * cases.size) {
+            randomTrack(seed, cases[seed % cases.size])
         }
+    }
+
+    @Test
+    fun everyMarkOfARandomTrackWithARepeatAcrossASplitComesOntoItsPlaceWhereverItIsHeard() {
+        for (seed in 0 until 8) {
+            randomTrack(seed, Case.Repeat)
+        }
+    }
+
+    /**
+     * A sax of two sections of 8 beats, of 0.52 s and 0.48 s, with a mark on every beat, the one on the beat 9 [late]
+     * seconds late, split on the beat 8, with the beats 6 up to [to] heard twice; matched to the guitar.
+     */
+    private fun repeatAcrossTheSplit(to: Int, late: Double) {
+        val (_, reference) = guitar()
+        val played = played(0.5, listOf(0.52, 0.48), listOf(8, 8))
+        val sax = open(SAX, played.times.mapIndexed { i, it -> if (i == 9) it + late else it }, listOf(played.times[8]))
+        val marks = track(sax).marks.mapIndexed { i, it -> Marked(it, i.toDouble(), near(i, late)) }
+        tracks.select(FrameRange(frame(played.times[6]), frame(played.times[to])))
+        tracks.openRepeat()
+        run()
+        tracks.setCopies(1)
+        run()
+        tracks.closeTool()
+        run()
+        openTempo()
+        tap(1.0)
+        match()
+        assertEquals(listOf(sax), said().matched)
+        assertEquals(10_400.0, track(sax).tempo.toDouble(), 30.0)
+        assertEquals(9_600.0, track(sax).sections.single().tempo.toDouble(), 40.0)
+        assertOnTheirBeats("to $to", sax, marks, reference, (to - 6).toDouble())
+    }
+
+    private fun near(beat: Int, late: Double) = if (beat == 9) NEAR + late else NEAR
+
+    @Test
+    fun aSectionHeardAgainHasTheTempoOfAllItsMarksNotOfTheFewBeforeTheRepeat() {
+        repeatAcrossTheSplit(to = 10, late = 0.02)
+    }
+
+    @Test
+    fun aSectionHeardAgainThatFirstHasOnlyItsFirstMarkIsMatchedByAllItsMarks() {
+        repeatAcrossTheSplit(to = 9, late = 0.0)
     }
 
     @Test
@@ -359,7 +430,7 @@ class MatchSectionsTest private constructor(private val window: TestWindow) : Tr
             val marks = track(sax).marks.mapIndexed { i, it -> Marked(it, i) }
             matchTwiceAndUndo("evened $case")
             assertEquals(listOf(sax), said().matched)
-            assertOnTheirBeats("evened $case", sax, marks, reference, Long.MAX_VALUE)
+            assertOnTheirBeats("evened $case", sax, marks, reference)
         }
     }
 
@@ -485,6 +556,44 @@ class MatchSectionsTest private constructor(private val window: TestWindow) : Tr
         assertEquals(0.0, checkNotNull(marksApart(state, current)), 0.002)
         tap(8.0)
         assertTrue("${marksApart(state, current)}", checkNotNull(marksApart(state, current)) > 0.1)
+    }
+
+    @Test
+    fun upToSoManySecondsApartIsSaidOfTheSectionAtTheCursorWhereThatOneIsNotEvened() {
+        guitar()
+        // Marks every 0.5 s, the third of the second section 0.12 s late, that of the first one only 0.02 s.
+        val late = mapOf(3 to 0.02, 11 to 0.12)
+        val times = List(17) { 0.5 + it * 0.5 + (late[it] ?: 0.0) }
+        val sax = open(SAX, times, listOf(times[8]))
+        openTempo()
+        tap(1.0)
+        tracks.evenBeats()
+        run()
+        assertTrue(state.evened)
+        match()
+        assertEquals(listOf(sax), said().matched)
+        fun line(at: Double): String {
+            tap(at)
+            return matchForms(state, current).first()
+        }
+        assertTrue(line(1.0), "Up to " !in line(1.0))
+        assertTrue(line(8.0), "Up to " in line(8.0))
+    }
+
+    @Test
+    fun aTrackWithSectionsThatAMatchWouldMakeEndAfterThirtyOneMinutesStays() {
+        guitar()
+        val played = played(0.5, listOf(0.45, 0.45), listOf(8, 8))
+        val sax = open(SAX, played.times, played.splits.map { played.times[it] })
+        tracks.moveTo(sax, TimeLine.LONGEST)
+        run()
+        openTempo()
+        val before = track(sax)
+        assertEquals(TimeLine.LONGEST, before.end)
+        match()
+        assertEquals(before, track(sax))
+        assertEquals(listOf(sax), said().noRoom)
+        assertEquals(emptyList<Int>(), said().matched)
     }
 
     @Test

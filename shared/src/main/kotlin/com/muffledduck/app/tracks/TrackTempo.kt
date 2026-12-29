@@ -95,7 +95,8 @@ internal fun TracksState.linesOf(part: SectionPart): BeatLines? {
 private fun TracksState.lineOfTheReference(track: Track, id: PartId, lines: BeatLines): Long? {
     val match = match ?: return null
     val reference = tracks.firstOrNull { it.id == match.reference && it.id != track.id } ?: return null
-    // With sections on either side, a match leaves no lines of its own: the line on the reference is taken as it is.
+    // With sections on either side, a match leaves no lines of its own: the line on the reference is taken as it is,
+    // also before any match, when the track has not been put on the reference.
     val split = reference.sections.isNotEmpty() || tracks.first { it.id == id.track }.sections.isNotEmpty()
     if (id !in match.matched && !split) {
         return null

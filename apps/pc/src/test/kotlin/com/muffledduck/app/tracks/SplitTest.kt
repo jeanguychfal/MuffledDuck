@@ -415,6 +415,25 @@ class SplitTest private constructor(private val window: TestWindow) : TrackWindo
         assertEquals(current.ticksAt(frame).toDouble(), next.toDouble(), SECOND / RATE.toDouble())
     }
 
+    @Test
+    fun saveThisSoundForgetsWhatWasSetByHandAndUndoBringsItBack() {
+        val id = twoSections(7.0)
+        tracks.setTempo(9_000)
+        run()
+        assertEquals(setOf(PartId(id, 1)), state.sectionsByHand)
+        tracks.save()
+        run()
+        tracks.saveNamed("Jam")
+        run()
+        assertTrue(state.canSaveSound)
+        tracks.saveSound(true, tracks.proposedCopyName())
+        run()
+        assertEquals("Jam", state.savedAs)
+        assertEquals("its sections are numbered anew", emptySet<PartId>(), state.sectionsByHand)
+        undo()
+        assertEquals(setOf(PartId(id, 1)), state.sectionsByHand)
+    }
+
     /** The seconds from [from] to [to], once more after themselves; the Tempo tool stays open. */
     private fun repeated(from: Double, to: Double) {
         tracks.closeTool()

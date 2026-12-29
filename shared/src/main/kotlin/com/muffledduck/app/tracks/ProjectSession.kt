@@ -387,7 +387,10 @@ internal class ProjectSession(
             raised
         }
         val step = worked?.let {
-            Step(tracks, it.track.id, it.selection, sounds = work.sounds, byHand = window.state.byHand)
+            Step(
+                tracks, it.track.id, it.selection, sounds = work.sounds, byHand = window.state.byHand,
+                sectionsByHand = window.state.sectionsByHand,
+            )
         }
         after = then
         window.state = window.cleared(window.state).copy(saving = true, naming = null, question = null)
@@ -483,6 +486,8 @@ internal class ProjectSession(
             undoable = !history.isEmpty,
             savedAs = work.name,
             raisedByDb = raisedByDb,
+            // The sections of a sound that was written are numbered anew (ADR 0023).
+            sectionsByHand = s.sectionsByHand.filter { it.track != step?.trackId }.toSet(),
             problem = outcome.missing.takeIf { it.isNotEmpty() }
                 ?.let { TracksProblem.SoundGone(it.joinToString(", ")) },
         )

@@ -518,8 +518,8 @@ internal class ProjectSession(
 
     /**
      * [next] after *Save this sound*, whose [step] has the tracks of before. A tempo and an evening are now in the
-     * sound: its shape and its selection are those of the frames of the written file. These are whole: the time line may be up to half
-     * a frame shorter or longer, and the view follows it.
+     * sound: its shape and its selection are those of the frames of the written file. These are whole: the time line
+     * may be up to half a frame shorter or longer, and the view follows it.
      */
     private fun builtIn(next: TracksState, step: Step): TracksState {
         val former = step.tracks.first { it.id == step.trackId }

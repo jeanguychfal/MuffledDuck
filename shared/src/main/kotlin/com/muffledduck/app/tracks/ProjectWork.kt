@@ -200,7 +200,7 @@ internal class ProjectWork(private val projects: File?) {
             if (written != null && track.id == of) {
                 val frames = requireNotNull(lengthAfter(track.recordedFrames, track.edits)) { "an edit is out" }
                 val heard = TimeLine.heard(track.speedMap.evened(frames), track.tempo)
-                // The written sound has the tempo and the evening too. What of its autotune is not in it: see NoteRules.kept.
+                // Its tempo and evening are written too. What of its autotune is not: see NoteRules.kept.
                 saved(
                     track.copy(autotune = kept, tempo = SAME_TEMPO, evening = emptyList()), entries.indexOf(written),
                 ).copy(recordedFrames = heard, edits = emptyList(), marks = writtenMarks(track, heard))
@@ -262,7 +262,8 @@ internal class ProjectWork(private val projects: File?) {
                 track.copy(
                     recording = new, recordedFrames = saved.recordedFrames, edits = emptyList(),
                     numFrames = saved.recordedFrames, autotune = saved.autotune, tempo = saved.tempo,
-                    levelDb = saved.levelDb, marks = saved.marks, evening = saved.evening.map { EvenPoint(it.frame, it.evened) },
+                    levelDb = saved.levelDb, marks = saved.marks,
+                    evening = saved.evening.map { EvenPoint(it.frame, it.evened) },
                 )
             } else {
                 files[track.recording.file]?.let { track.copy(recording = it) } ?: track

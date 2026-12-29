@@ -46,7 +46,7 @@ object ProjectText {
     const val MAX_BYTES = 8_000_000
     private const val EARLIER_MAX_BYTES = 4_000_000
 
-    /** A file without autotune, Repeat, Volume, tempo nor evening is of [PLAIN], which a version of the app without them reads. */
+    /** A file without any of what follows is of [PLAIN], which a version of the app without them reads. */
     private const val PLAIN = 1L
     private const val TUNED = 2L
     private const val REPEATED = 3L
@@ -509,8 +509,8 @@ object ProjectText {
 
     /**
      * "frame evened frame evened …": the frames in order, in the recording of [frames] frames, and from one point to
-     * the next a speed of 70 to 150%, with a frame for what was rounded. Where [SavedPoint.evened] is, is not checked: it
-     * carries how far the start has moved, and can be below 0 or past the end.
+     * the next a speed of 70 to 150%, with a frame for what was rounded. Where [SavedPoint.evened] is, is not checked:
+     * it carries how far the start has moved, and can be below 0 or past the end.
      */
     private fun evening(section: Section, frames: Long): List<SavedPoint> {
         val line = section.optional("even") ?: return emptyList()

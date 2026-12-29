@@ -1,0 +1,38 @@
+# Task 010-21: Sections on the screen
+
+- **Feature branch:** `feature/010-tempo-marks-sections`
+- **Task branch:** `task/010-tempo-marks-21`
+- **ADR:** [0023](../../adr/0023-sections.md), task 9a.5
+- **Design:** [010-tempo-marks](../../design/010-tempo-marks.md), "Sections", the sketches with sections, **⋮**, texts of slice 9
+- **Needs:** 010-20, 010-19 for the whole-app test
+- **In parallel with:** none
+
+## Goal
+
+The user sees the sections, splits, joins and sets the BPM of each.
+
+## Files
+
+Only these may change, plus the dev log `docs/devlog/010-21.md`. `S/` = `shared/src/main/kotlin/com/muffledduck/app/`, `PT/` = `apps/pc/src/test/kotlin/com/muffledduck/app/`, `AT/` = `android/app/src/test/`, `FX/` = `shared/src/testFixtures/kotlin/com/muffledduck/app/`.
+
+- `S/ui/tracks/{TrackWaveform,TrackLanes,BeatLines,TempoMenu,TempoPanel,TracksScreen}.kt`, `S/ui/TempoPhrases.kt`: change
+- `PT/ui/`, `AT/java/com/muffledduck/app/ui/ScreenshotTest.kt`, `AT/screenshots.sha256`, one whole-app test (split, two BPM, open again): tests
+
+## To do
+
+1. Tests first.
+2. The flag of each start, "sax, section 2/3" above the large view, "sax · 3 sections" in the lane, lines and marks of each section.
+3. **Split here** and **Join with section *n*** in **⋮**, and what is spoken.
+4. What is disabled until 9b says nothing new: no text for it.
+5. Look at each new screenshot before accepting its hash.
+
+## Done when
+
+- [ ] AC26, AC27, AC29 and AC31 on the screen
+- [ ] At most 8 new screen tests, one whole-app test
+- [ ] The affected tests pass, without warnings; no test is removed or weakened
+- [ ] Reviewer approved, dev log written
+
+## Out of scope
+
+**Match** and **Even out** by section (9b), where to split (slice 10).

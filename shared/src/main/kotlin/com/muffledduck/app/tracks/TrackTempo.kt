@@ -129,14 +129,20 @@ private fun TracksState.uncounted(id: PartId): BeatLines? {
 /**
  * How many times the [lines] of the section [id], which is [track], as they come, are doubled; below 0: halved. A count
  * that the user chose ([Track.count]) is of the section's own beats, those of its marks or those found, so that no match
- * changes it. Without one, it is counted as near as possible to the reference, which has no split.
+ * changes it. Without one, it is counted as near as possible to the reference, which has no split. With sections, a
+ * chosen count keeps them as far apart as they were counted by themselves, so that one step moves each by one.
  */
 private fun TracksState.doublings(track: Track, id: PartId, lines: BeatLines): Int {
-    val match = match ?: return 0
-    if (lines.bpm <= 0f) {
+    if (match == null || lines.bpm <= 0f) {
         return 0
     }
-    track.count?.let { return octaves(ownBpm(id, lines), lines.bpm) + it }
+    val count = track.count ?: return automatic(track, id, lines)
+    return octaves(ownBpm(id, lines), lines.bpm) + count + apart(track, id, lines)
+}
+
+/** As [doublings] without a chosen count. */
+private fun TracksState.automatic(track: Track, id: PartId, lines: BeatLines): Int {
+    val match = match ?: return 0
     val reference = tracks.firstOrNull { it.id == match.reference && it.id != track.id } ?: return 0
     val theirs = uncounted(PartId(reference.id))?.takeIf { it.frames.isNotEmpty() && it.bpm > 0f }
     val pair = match.matched[id]
@@ -155,6 +161,22 @@ private fun TracksState.doublings(track: Track, id: PartId, lines: BeatLines): I
         }
         else -> 0
     }
+}
+
+/**
+ * How many more times than the first section the section [id], which is [track] with [lines], would double its own
+ * beats without a chosen count. 0 for the first one, and without a split.
+ */
+private fun TracksState.apart(track: Track, id: PartId, lines: BeatLines): Int {
+    val whole = tracks.first { it.id == track.id }
+    if (whole.sections.isEmpty()) {
+        return 0
+    }
+    val first = whole.parts().first()
+    val theirs = uncounted(first.id)?.takeIf { first.id != id && it.bpm > 0f } ?: return 0
+    fun ownSteps(part: Track, its: PartId, found: BeatLines) =
+        automatic(part, its, found) - octaves(ownBpm(its, found), found.bpm)
+    return ownSteps(track, id, lines) - ownSteps(first.track, first.id, theirs)
 }
 
 /** The BPM of the own beats of the section [id], which a chosen count is of; that of [lines] while not known. */
@@ -269,7 +291,9 @@ private fun between(part: LinesOfPiece, parts: Int, track: Track, gap: Long, bea
 internal fun TracksState.countAfter(by: Int): Int? {
     val part = partAtCursor() ?: return null
     val lines = linesOf(part)?.takeIf { it.frames.isNotEmpty() && it.bpm > 0f } ?: return null
-    val count = part.track.count ?: octaves(lines.bpm, ownBpm(part.id, lines))
+    val count = part.track.count ?: uncounted(part.id)?.let {
+        octaves(lines.bpm, ownBpm(part.id, it)) - apart(part.track, part.id, it)
+    } ?: return null
     return (count + by).takeIf { it in -MAX_COUNT..MAX_COUNT }
 }
 
@@ -401,7 +425,7 @@ val TracksState.marking: Marking?
         }
         // A place of the section once evened, on the map of the whole track: that of a part can be off.
         fun ticks(place: Double) = current.ticksAt(
-            part.first + sound.speedMap.unevened((place * current.sampleRate).roundToLong()),
+            part.frameOf(sound.speedMap.unevened((place * current.sampleRate).roundToLong())),
         )
         val next = marked.next?.takeIf { match.told[part.id] != current.marks }
         val beats = ((seconds.last() - seconds.first()) * marked.beats.strongest.bpm / 60).roundToInt()

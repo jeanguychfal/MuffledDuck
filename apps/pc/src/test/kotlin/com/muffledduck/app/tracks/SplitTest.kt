@@ -227,22 +227,6 @@ class SplitTest private constructor(private val window: TestWindow) : TrackWindo
     }
 
     @Test
-    fun aHeldButtonThatGoesOnInTheNextSectionIsAStepOfItsOwn() {
-        openSax()
-        mark(0.5, 1.0, 6.0, 6.5)
-        splitAt(5.0)
-        tap(1.0)
-        tracks.stepTempo(faster = false, goesOn = false)
-        tap(7.0)
-        tracks.stepTempo(faster = false, goesOn = true)
-        run()
-        assertTrue(current.sections.single().tempo < 10_000)
-        undo()
-        assertEquals(10_000, current.sections.single().tempo)
-        assertTrue(current.tempo < 10_000)
-    }
-
-    @Test
     fun eachSectionHasTheLinesAndTheMarksOfItsOwn() {
         val id = openSax()
         mark(0.6, 1.2)
@@ -429,6 +413,169 @@ class SplitTest private constructor(private val window: TestWindow) : TrackWindo
         val place = checkNotNull(checkNotNull(state.match).marked[part.id]?.next)
         val frame = part.first + part.track.speedMap.unevened((place * RATE).toLong())
         assertEquals(current.ticksAt(frame).toDouble(), next.toDouble(), SECOND / RATE.toDouble())
+    }
+
+    /** The seconds from [from] to [to], once more after themselves; the Tempo tool stays open. */
+    private fun repeated(from: Double, to: Double) {
+        tracks.closeTool()
+        tracks.select(FrameRange((from * RATE).toLong(), (to * RATE).toLong()))
+        tracks.openRepeat()
+        tracks.setCopies(1)
+        tracks.closeTool()
+        run()
+        openTempo()
+    }
+
+    /** A track split at 5 s with marks on both sides, the cursor [at] these seconds. */
+    private fun twoSections(at: Double): Int {
+        val id = openSax()
+        mark(0.6, 1.2)
+        mark(6.0, 6.6)
+        splitAt(5.0)
+        tap(at)
+        return id
+    }
+
+    @Test
+    fun aHeldButtonStaysOnItsSectionAndIsOneStep() {
+        twoSections(4.8)
+        repeat(8) {
+            tracks.stepTempo(faster = true, goesOn = it > 0)
+            run()
+            assertEquals("press $it", 0, state.section)
+        }
+        assertEquals(10_000, current.sections.single().tempo)
+        assertTrue(current.tempo > 10_500)
+        undo()
+        assertEquals(10_000, current.tempo)
+    }
+
+    @Test
+    fun tapsAndATypedBpmLeaveTheCursorOnItsPlaceOfTheRecording() {
+        twoSections(4.8)
+        val frame = current.frameAt(cursor)
+        repeat(8) {
+            tracks.stepTempo(faster = true, goesOn = false)
+            run()
+        }
+        assertEquals(0, state.section)
+        assertEquals(10_000, current.sections.single().tempo)
+        assertEquals(frame.toDouble(), current.frameAt(cursor).toDouble(), 1.0)
+        tracks.setTempo(7_000)
+        run()
+        assertEquals(frame.toDouble(), current.frameAt(cursor).toDouble(), 1.0)
+        tracks.setTempo(15_000)
+        run()
+        assertEquals(0, state.section)
+        // Just before the next section, where the sound gets shorter than the cursor's tolerance.
+        tracks.setTempo(10_000)
+        run()
+        tracks.tap(5 * SECOND - SECOND / 170)
+        run()
+        assertEquals(0, state.section)
+        tracks.setTempo(15_000)
+        run()
+        assertEquals(0, state.section)
+    }
+
+    @Test
+    fun whilePlayingAHeldButtonKeepsItsSectionAndTheSoundDoesNotJump() {
+        twoSections(4.0)
+        play()
+        tracks.stepTempo(faster = true, goesOn = false)
+        run()
+        assertEquals("not moved", 4 * SECOND, cursor)
+        // The sound goes on into the next section.
+        tracks.tap(7 * SECOND)
+        run()
+        assertEquals(1, state.section)
+        tracks.stepTempo(faster = true, goesOn = true)
+        run()
+        assertEquals(7 * SECOND, cursor)
+        assertEquals(10_000, current.sections.single().tempo)
+        undo()
+        assertEquals(10_000, current.tempo)
+    }
+
+    @Test
+    fun aSectionHeardInTwoRunsHasItsMarksFromBoth() {
+        engine.numFrames = 12 * RATE
+        val id = openSax()
+        splitAt(5.0)
+        repeated(3.0, 6.0)
+        assertEquals(listOf(0, 1, 0, 1), current.heardSections().map { it.n })
+        // All in the second run of the second section: 7.4, 8 and 8.6 s of the recording.
+        mark(10.4, 11.0, 11.6)
+        tap(12.0)
+        val bpm = checkNotNull(state.tempoBpm)
+        assertTrue(checkNotNull(state.marking).beats > 0)
+        val lines = checkNotNull(state.linesOf(id)).frames.toList()
+        assertTrue("on the marks", lines.containsAll(current.marks.drop(1)))
+        assertTrue("in the first run too", lines.any { it >= 5 * RATE && it < 6 * RATE })
+        tap(5.5)
+        assertEquals(1, state.section)
+        assertEquals(bpm, checkNotNull(state.tempoBpm), 0f)
+        tracks.setTempo(9_000)
+        run()
+        assertEquals(9_000, current.sections.single().tempo)
+        val next = state.marking?.next
+        assertTrue(next == null || current.sectionAt(next) == 1)
+    }
+
+    @Test
+    fun splitHereKeepsTwoSecondsInEveryCopy() {
+        openSax()
+        repeated(0.0, 4.0)
+        // 1 s and 5 s are one frame of the recording.
+        assertNull(state.splitPlace(SECOND))
+        assertNull(state.splitPlace(5 * SECOND))
+        assertNotNull(state.splitPlace(6 * SECOND))
+        splitAt(6.0)
+        assertEquals(frames(2.0), starts())
+        assertEquals(listOf(0, 1, 0, 1), current.heardSections().map { it.n })
+    }
+
+    @Test
+    fun splitHereIsDisabledWhereItWouldChangeNothing() {
+        openSax()
+        mark(0.0)
+        repeated(0.0, 4.0)
+        assertNull(state.splitPlace(4 * SECOND))
+    }
+
+    @Test
+    fun oneTapOfCountDoubleMovesEverySectionByOneStep() {
+        val (_, sax) = openBoth()
+        // The second section is found in half as many beats as the first: beside the guitar, it is shown doubled.
+        beats.markedAnswer = { marked ->
+            val lines = marked.beats.strongest
+            if (lines.frames.none { it == 7 * RATE * 9 / 10 }) {
+                marked
+            } else {
+                val half = BeatLines(lines.frames.filterIndexed { i, _ -> i % 2 == 0 }.toLongArray(), lines.bpm / 2)
+                MarkedLines(
+                    FoundBeats(marked.beats.grids, half), marked.unsure, marked.next, marked.apart, marked.slowest,
+                    marked.fastest,
+                )
+            }
+        }
+        mark(0.6, 1.2)
+        mark(5.7, 6.3)
+        splitAt(5.0)
+        fun bpm(seconds: Double): Float {
+            tap(seconds)
+            return checkNotNull(state.tempoBpm)
+        }
+        for (from in listOf(1.0, 7.0)) {
+            val before = bpm(1.0) to bpm(7.0)
+            tap(from)
+            tracks.countBeats(double = true)
+            run()
+            assertEquals("from $from", before.first * 2, bpm(1.0), 0.01f)
+            assertEquals("from $from", before.second * 2, bpm(7.0), 0.01f)
+            undo()
+        }
+        assertEquals(sax, current.id)
     }
 
     /** Starts in order, each on a mark, and every section starts where the one before ends. */

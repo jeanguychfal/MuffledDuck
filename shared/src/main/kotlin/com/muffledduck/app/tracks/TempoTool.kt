@@ -20,17 +20,17 @@ internal class TempoTool(private val window: ToolWindow) {
     }
 
     /**
-     * [tempo] for the section of the current track at the cursor, as near as [withTempo] allows: one step, or none if it
-     * changes nothing.
+     * [tempo] for the [section] of the current track, as near as [withTempo] allows: one step, or none if it changes
+     * nothing.
      * Changes of one [use] in a row are one step. A whole view stays whole.
      */
-    fun set(tempo: Int, use: Any?) {
+    fun set(tempo: Int, use: Any?, section: Int = window.state.section) {
         val s = window.state
         if (s.tool != Tool.Tempo || !s.ready) {
             return
         }
         val track = s.current ?: return
-        val next = track.withTempo(s.section, tempo)
+        val next = track.withTempo(section, tempo)
         if (next == track) {
             return
         }

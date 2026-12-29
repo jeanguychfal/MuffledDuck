@@ -831,24 +831,48 @@ class TracksController(
         playChanged()
     }
 
+    /** The last use of the BPM: a button still held stays on its section, wherever the cursor is by then. */
+    private var tempoUse: TempoUse? = null
+
     /**
-     * The tempo of the current track, with the Tempo tool, in hundredths of a percent: a typed BPM, − and +, or
-     * **Original tempo**. [goesOn]: a button is still held, and this joins the step of its first value. See
+     * The tempo of the section of the current track at the cursor, with the Tempo tool, in hundredths of a percent: a
+     * typed BPM, − and +, or **Original tempo**. [goesOn]: a button is still held, and this joins the step of its first
+     * value, on the section of that one. While nothing plays, the cursor stays at its place of the sound. See
      * [TempoTool.set].
      */
     fun setTempo(tempo: Int, goesOn: Boolean = false) {
-        val s = ready() ?: return
-        val id = s.currentId ?: return
+        setTempo(tempoState(goesOn) ?: return, tempo, goesOn)
+    }
+
+    /** Minus and plus, with the Tempo tool: the next whole BPM. [goesOn]: as in [setTempo]. */
+    fun stepTempo(faster: Boolean, goesOn: Boolean) {
+        val s = tempoState(goesOn) ?: return
+        setTempo(s, s.steppedTempo(faster) ?: return, goesOn)
+    }
+
+    /** The state, at the section of the button that is still held if it [goesOn]; null: nothing can be set now. */
+    private fun tempoState(goesOn: Boolean): TracksState? {
+        val s = ready() ?: return null
+        val held = tempoUse?.takeIf {
+            goesOn && it.press == press && it.trackId == s.currentId && it.section <= (s.current?.sections?.size ?: 0)
+        }
+        return if (held == null) s else s.copy(section = held.section)
+    }
+
+    private fun setTempo(s: TracksState, tempo: Int, goesOn: Boolean) {
+        val former = s.current ?: return
         if (!goesOn) {
             press++
         }
-        tempoTool.set(tempo, TempoUse(id, press, s.section))
-    }
-
-    /** Minus and plus, with the Tempo tool: the next whole BPM. [goesOn]: as in [nudge]. */
-    fun stepTempo(faster: Boolean, goesOn: Boolean) {
-        val tempo = ready()?.steppedTempo(faster) ?: return
-        setTempo(tempo, goesOn)
+        val use = TempoUse(former.id, press, s.section)
+        tempoUse = use
+        // Read before the step, which keeps it within the new time line.
+        val cursor = _cursor.value
+        tempoTool.set(tempo, use, s.section)
+        val next = _state.value.current ?: return
+        if (!s.playing && next != former) {
+            _cursor.value = cursorAfter(former, next, cursor) ?: _cursor.value
+        }
     }
 
     /**

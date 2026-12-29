@@ -1,5 +1,7 @@
 package com.muffledduck.app.tracks
 
+import com.muffledduck.app.model.Edit
+import com.muffledduck.app.model.EditKind
 import com.muffledduck.app.model.FrameRange
 import com.muffledduck.app.model.TICKS_PER_SECOND
 import kotlin.math.abs
@@ -18,25 +20,95 @@ private const val SHORTEST_SECONDS = 2
  */
 private const val ON_START = TICKS_PER_SECOND / 200L
 
-/** The section [id] as [Track.part] has it, as [track], and the frame of the whole edited sound where it starts. */
-internal class SectionPart(val id: PartId, val first: Long, val track: Track)
+/**
+ * The section [id] as a track of its own, [track]; [first] is the frame of the whole edited sound where it is first
+ * heard, and [frameOf] gives that of each frame of [track].
+ */
+internal class SectionPart(val id: PartId, val first: Long, val track: Track, val frameOf: (Long) -> Long)
 
 /**
- * Every section that is heard, in order of its number, each as a track of its own where it is heard first. A track
- * without a split is its one section.
+ * Every section that is heard, in order of its number, each as a track of its own: as [Track.part] has it, or, where it
+ * is heard in several runs, as by a repeat across a split, with what all of them have. A track without a split is its
+ * one section.
  */
 internal fun Track.parts(): List<SectionPart> {
     if (sections.isEmpty()) {
-        return listOf(SectionPart(PartId(id), 0, this))
+        return listOf(SectionPart(PartId(id), 0, this) { it })
     }
     val heard = heardSections()
     return heard.indices.distinctBy { heard[it].n }.sortedBy { heard[it].n }.map { i ->
         val section = heard[i]
-        val next = heard.getOrNull(i + 1)
-        val end = section.end + if (next != null && next.n > section.n) 1 else 0
-        val part = slice(section.first, end, tempoOf(section.n)).copy(start = ticksAt(section.first))
-        SectionPart(PartId(id, section.n), section.first, part)
+        val n = section.n
+        if (heard.count { it.n == n } > 1) {
+            joinedRuns(n, section.first)
+        } else {
+            val next = heard.getOrNull(i + 1)
+            val end = section.end + if (next != null && next.n > n) 1 else 0
+            val part = slice(section.first, end, tempoOf(n)).copy(start = ticksAt(section.first))
+            SectionPart(PartId(id, n), section.first, part) { section.first + it }
+        }
     }
+}
+
+/**
+ * The section [n], heard first at [first], as every frame of the recording that any of its runs has, each once and in
+ * the order of the recording: the marks count wherever they are heard, and what is found in them is in every run.
+ */
+private fun Track.joinedRuns(n: Int, first: Long): SectionPart {
+    val from = if (n == 0) 0 else sections[n - 1].start
+    // With the first frame of the next section, which the mark at the split needs.
+    val to = sections.getOrNull(n)?.let { it.start + 1 } ?: recordedFrames
+    val whole = EditedTime.pieces(recordedFrames, edits)
+    val kept = mutableListOf<LongRange>()
+    for (piece in whole.sortedBy { it.recorded }) {
+        val start = maxOf(from, piece.recorded)
+        val end = minOf(to, piece.recorded + piece.length)
+        val last = kept.lastOrNull()
+        if (start >= end) {
+            continue
+        }
+        if (last != null && start <= last.last + 1) {
+            kept[kept.lastIndex] = last.first..maxOf(last.last, end - 1)
+        } else {
+            kept.add(start..end - 1)
+        }
+    }
+    // All else is cut, the last first, so that the frames of each cut are still those of the recording.
+    val starts = listOf(0L) + kept.map { it.last + 1 }
+    val ends = kept.map { it.first } + recordedFrames
+    val cuts = starts.zip(ends).filter { (start, end) -> start < end }.asReversed()
+        .map { (start, end) -> Edit(EditKind.Cut, FrameRange(start, end)) }
+    val part = copy(
+        tempo = tempoOf(n),
+        sections = emptyList(),
+        edits = cuts,
+        numFrames = kept.sumOf { it.last - it.first + 1 },
+        start = ticksAt(first),
+    )
+    val own = EditedTime.pieces(recordedFrames, cuts)
+    return SectionPart(PartId(id, n), first, part) { frame ->
+        val piece = own.lastOrNull { frame >= it.first } ?: own.first()
+        val recorded = piece.recorded + (frame - piece.first).coerceIn(0, piece.length - 1)
+        // Where it is heard first.
+        val there = whole.first { recorded >= it.recorded && recorded < it.recorded + it.length }
+        there.first + recorded - there.recorded
+    }
+}
+
+/**
+ * Where the cursor at [cursor] goes when [next] replaces [former] with other tempos: to the same place of the sound, and
+ * not into another section. Null: it stays, as where there is no sound.
+ */
+internal fun cursorAfter(former: Track, next: Track, cursor: Long): Long? {
+    val frame = former.frameAt(cursor)
+    if (frame < 0 || frame > former.numFrames) {
+        return null
+    }
+    val at = next.ticksAt(frame)
+    val heard = former.heardSections()
+    val section = heard.firstOrNull { cursor + ON_START < former.ticksAt(it.end) } ?: heard.last()
+    // A shorter sound can bring the cursor as near to the next start as counts as on it.
+    return if (section === heard.last()) at else minOf(at, next.ticksAt(section.end) - ON_START - 1)
 }
 
 /** The section of the current track that [cursor] is in; 0 without a current track or a split. */
@@ -100,8 +172,26 @@ internal fun TracksState.splitPlace(cursor: Long): Long? {
     if (frame < shortest || track.numFrames - frame < shortest || starts.any { abs(frame - it) < shortest }) {
         return null
     }
-    // With a mark there, if there is room for one.
-    return recorded.takeIf { recorded in track.marks || recorded in track.withMark(recorded).marks }
+    return recorded.takeIf { track.splitsAt(recorded, shortest) }
+}
+
+/**
+ * Whether splitting at [mark], a frame of the recording, with a mark there first, changes the track, and leaves every
+ * start that this adds to what is heard, in every copy, [shortest] frames or more from the ends and from the others.
+ */
+private fun Track.splitsAt(mark: Long, shortest: Long): Boolean {
+    val marked = if (mark in marks) this else withMark(mark)
+    val next = marked.split(mark)
+    // Without room for a mark, or with no section to add.
+    if (mark !in marked.marks || next == marked) {
+        return false
+    }
+    val former = heardSections().drop(1).map { it.first }.toSet()
+    val starts = next.heardSections().drop(1).map { it.first }
+    return starts.filter { it !in former }.all { added ->
+        added >= shortest && numFrames - added >= shortest &&
+            starts.none { it != added && abs(it - added) < shortest }
+    }
 }
 
 /** Where the cursor is on the start of section [to], which **Join** joins with [from], the one heard before it. */

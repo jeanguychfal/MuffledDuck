@@ -26,6 +26,7 @@ import com.muffledduck.app.model.FrameRange
 import com.muffledduck.app.model.TICKS_PER_SECOND
 import com.muffledduck.app.record.Recording
 import com.muffledduck.app.settings.ThemeMode
+import com.muffledduck.app.tracks.PartId
 import com.muffledduck.app.tracks.BeatMatch
 import com.muffledduck.app.tracks.EvenPoint
 import com.muffledduck.app.tracks.MatchState
@@ -156,7 +157,7 @@ class BeatLinesTest {
             2, Recording("s", File("s.wav"), 1, 10_000), RATE, 10L * RATE, 2_400, 1f, start = SECOND / 2,
             tempo = 10_020, numFrames = 10L * RATE,
         )
-        val match = MatchState(reference = 1, lines = mapOf(1 to beatLines(120f), 2 to beatLines(120f)))
+        val match = MatchState(reference = 1, lines = mapOf(PartId(1) to beatLines(120f), PartId(2) to beatLines(120f)))
         val state = TracksState(tracks = listOf(reference, corrected), currentId = 2, tool = Tool.Tempo, match = match)
         for (beats in listOf(beatsOf(state), beatsOfLane(state, corrected, corrected.start))) {
             val drawn = checkNotNull(beats).inView(FrameRange(0, 9 * SECOND), 3 * SECOND / 4).ours

@@ -187,7 +187,7 @@ class MatchHelpTest private constructor(private val window: TestWindow) : TrackW
         assertEquals(guitar, match.reference)
         tap()
         assertEquals(guitar, match.reference)
-        assertNull(match.matched[guitar])
+        assertNull(match.matched[PartId(guitar)])
     }
 
     // ---- A large change (AC17) ----

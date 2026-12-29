@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import com.muffledduck.app.fakes.beatLines
 import com.muffledduck.app.model.TICKS_PER_SECOND
 import com.muffledduck.app.record.Recording
+import com.muffledduck.app.tracks.PartId
 import com.muffledduck.app.tracks.BeatLines
 import com.muffledduck.app.tracks.BeatMatch
 import com.muffledduck.app.tracks.FoundBeats
@@ -304,7 +305,7 @@ class MatchRowTest {
     // Every message of part 4 on a screen 360 dp wide: none is higher than the hint, so the drawings never move.
 
     private fun everyMessageIsAsHighAsTheHint(fontScale: Float) = runDesktopComposeUiTest(360, 640) {
-        val match = MatchState(reference = 1, found = mapOf(1 to found(100f), 2 to found(96f)))
+        val match = MatchState(reference = 1, found = mapOf(PartId(1) to found(100f), PartId(2) to found(96f)))
         val base = TracksState(tracks = lineTracks, currentId = 2, tool = Tool.Tempo, match = match)
         val hint = base.copy(match = MatchState())
         var shown by mutableStateOf(hint)
@@ -322,8 +323,8 @@ class MatchRowTest {
         val long = 5
         val messages = listOf(
             base,
-            base.copy(match = match.copy(found = mapOf(1 to found(100f), 2 to found(96f)), percent = 40)),
-            base.copy(match = match.copy(found = mapOf(1 to found(100f), 2 to noLines))),
+            base.copy(match = match.copy(found = mapOf(PartId(1) to found(100f), PartId(2) to found(96f)), percent = 40)),
+            base.copy(match = match.copy(found = mapOf(PartId(1) to found(100f), PartId(2) to noLines))),
             base.copy(currentId = 1),
             said(MatchSaid.NoBeat),
             said(MatchSaid.NoBeatInReference(long)),
@@ -334,7 +335,7 @@ class MatchRowTest {
             said(done(matched = listOf(2, 3, 4), apart = 0.3f, noBeat = listOf(long, 6), byHand = listOf(1, 3))),
             said(done(matched = listOf(2), byHand = listOf(1, 3, 4, long, 6))),
             said(done(noRoom = listOf(3))),
-            base.copy(currentId = long, match = match.copy(reference = 1, found = mapOf(long to noLines))),
+            base.copy(currentId = long, match = match.copy(reference = 1, found = mapOf(PartId(long) to noLines))),
         )
         for (state in messages) {
             val high = height(state)
@@ -604,7 +605,7 @@ class MatchRowTest {
         // The sax is current, the guitar is the reference.
         val base = TracksState(
             tracks = lineTracks, currentId = 2, tool = Tool.Tempo,
-            match = MatchState(reference = 1, found = mapOf(1 to found(100f), 2 to found(96f))),
+            match = MatchState(reference = 1, found = mapOf(PartId(1) to found(100f), PartId(2) to found(96f))),
         )
         var shown by mutableStateOf(base)
         setContent { MaterialTheme { SecondLine(shown) } }
@@ -618,21 +619,21 @@ class MatchRowTest {
 
         line("96.0 BPM, guitar 100.0", base)
         // Not matched, counted half: in the count of the reference.
-        line("96.0 BPM, guitar 100.0", with { copy(found = mapOf(1 to found(100f), 2 to found(48f))) })
-        line("96.0 BPM", with { copy(found = mapOf(1 to noLines, 2 to found(96f))) })
+        line("96.0 BPM, guitar 100.0", with { copy(found = mapOf(PartId(1) to found(100f), PartId(2) to found(48f))) })
+        line("96.0 BPM", with { copy(found = mapOf(PartId(1) to noLines, PartId(2) to found(96f))) })
         line("100.0 BPM", base.copy(currentId = 1))
-        line("No clear beat in sax. Mark two beats.", with { copy(found = mapOf(1 to found(100f), 2 to noLines)) })
-        line("No clear beat in sax. Mark two beats.", with { copy(unsure = setOf(2)) })
+        line("No clear beat in sax. Mark two beats.", with { copy(found = mapOf(PartId(1) to found(100f), PartId(2) to noLines)) })
+        line("No clear beat in sax. Mark two beats.", with { copy(unsure = setOf(PartId(2))) })
         // Once its tempo is set by hand, the line of any track: its beats if some were found, else its length.
-        val unplaced = with { copy(unsure = setOf(2)) }
+        val unplaced = with { copy(unsure = setOf(PartId(2))) }
         line("96.0 BPM, guitar 100.0", unplaced.copy(byHand = setOf(2)))
         line(
             "100.0 BPM, as guitar",
-            with { copy(found = mapOf(1 to found(100f), 2 to found(100f)), unsure = setOf(2)) }.copy(byHand = setOf(2)),
+            with { copy(found = mapOf(PartId(1) to found(100f), PartId(2) to found(100f)), unsure = setOf(PartId(2))) }.copy(byHand = setOf(2)),
         )
         line(
             "No clear beat in sax. Mark two beats.",
-            with { copy(found = mapOf(1 to found(100f), 2 to noLines), unsure = setOf(2)) }.copy(
+            with { copy(found = mapOf(PartId(1) to found(100f), PartId(2) to noLines), unsure = setOf(PartId(2))) }.copy(
                 byHand = setOf(2),
                 tracks = lineTracks.map { if (it.id == 2) it.copy(tempo = 8_000) else it },
             ),
@@ -643,11 +644,11 @@ class MatchRowTest {
         line(NOTHING, with { copy(found = emptyMap()) })
         line(NOTHING, base.copy(currentId = 3))
         // After Save this sound, or its Undo, nothing is known of that track; without that of the reference, one figure.
-        line(NOTHING, with { copy(found = mapOf(1 to found(100f))) })
-        line("96.0 BPM", with { copy(found = mapOf(2 to found(96f))) })
+        line(NOTHING, with { copy(found = mapOf(PartId(1) to found(100f))) })
+        line("96.0 BPM", with { copy(found = mapOf(PartId(2) to found(96f))) })
         line(
             "100.0 BPM, as guitar",
-            with { copy(matched = mapOf(2 to BeatMatch(10_400, 0.0, 0f, beatLines(100f), beatLines(100f)))) },
+            with { copy(matched = mapOf(PartId(2) to BeatMatch(10_400, 0.0, 0f, beatLines(100f), beatLines(100f)))) },
         )
 
         line("Finding the beats… 40%", with { copy(percent = 40, said = MatchSaid.NoBeat) })
@@ -658,7 +659,7 @@ class MatchRowTest {
 
         line("No clear beat in guitar. Mark two beats in it.", said(MatchSaid.NoBeatInReference(1)))
         // No beat anywhere.
-        line("No clear beat found. Mark two beats in each track.", with { copy(found = mapOf(2 to noLines), said = MatchSaid.NoBeat) })
+        line("No clear beat found. Mark two beats in each track.", with { copy(found = mapOf(PartId(2) to noLines), said = MatchSaid.NoBeat) })
         // The current track alone, matched: its beats say it.
         line("96.0 BPM, guitar 100.0", said(done(matched = listOf(2))))
         line("drums matched.", said(done(matched = listOf(3))))

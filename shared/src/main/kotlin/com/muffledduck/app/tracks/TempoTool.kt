@@ -1,11 +1,10 @@
 package com.muffledduck.app.tracks
 
-import com.muffledduck.app.model.FrameRange
 import java.text.DecimalFormatSymbols
 import kotlin.math.roundToInt
 
 /** What the step of one typed value, or of one held button, is known by. */
-internal data class TempoUse(val trackId: Int, val press: Int)
+internal data class TempoUse(val trackId: Int, val press: Int, val section: Int = 0)
 
 /**
  * The Tempo tool while it is open (ADR 0018): the tempo of the current track, which the window shows from the state.
@@ -21,7 +20,8 @@ internal class TempoTool(private val window: ToolWindow) {
     }
 
     /**
-     * [tempo] for the current track, as near as [Placing.tempo] allows: one step, or none if it changes nothing.
+     * [tempo] for the section of the current track at the cursor, as near as [withTempo] allows: one step, or none if it
+     * changes nothing.
      * Changes of one [use] in a row are one step. A whole view stays whole.
      */
     fun set(tempo: Int, use: Any?) {
@@ -30,15 +30,11 @@ internal class TempoTool(private val window: ToolWindow) {
             return
         }
         val track = s.current ?: return
-        val next = track.copy(tempo = Placing.tempo(track, tempo))
+        val next = track.withTempo(s.section, tempo)
         if (next == track) {
             return
         }
-        val view = if (s.view == FrameRange(0, s.whole)) {
-            FrameRange(0, Placing.whole(s.tracks.map { if (it.id == next.id) next else it }))
-        } else {
-            s.view
-        }
+        val view = viewAfter(s, next)
         // In frames, the shape is the same.
         window.change(listOf(Changed(next, null)), null, view, use)
     }

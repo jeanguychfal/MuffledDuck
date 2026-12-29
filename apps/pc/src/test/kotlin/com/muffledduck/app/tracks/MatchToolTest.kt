@@ -1125,9 +1125,9 @@ class MatchToolTest private constructor(private val window: TestWindow) : TrackW
         run()
         assertEquals(10_000, track(sax).tempo)
         assertEquals(setOf(sax), state.byHand)
-        assertFalse(sax in match.found)
-        assertFalse(sax in match.matched)
-        assertTrue(guitar in match.found)
+        assertFalse(PartId(sax) in match.found)
+        assertFalse(PartId(sax) in match.matched)
+        assertTrue(PartId(guitar) in match.found)
         openTempo()
         tap()
         assertEquals("its rises are made again", track(sax).recording.file, beats.opens.drop(opens).single())
@@ -1242,7 +1242,7 @@ class MatchToolTest private constructor(private val window: TestWindow) : TrackW
         tracks.apply(EditKind.FadeIn)
         run()
         openTempo()
-        assertFalse(sax in match.unsure)
+        assertFalse(PartId(sax) in match.unsure)
         assertNotNull(state.beatsPerMinute)
     }
 
@@ -1337,6 +1337,8 @@ class MatchToolTest private constructor(private val window: TestWindow) : TrackW
             "markBeat" to { tracks.markBeat(0) },
             "countBeats" to { tracks.countBeats(true) },
             "removeMark" to { tracks.removeMark(RATE) },
+            "splitHere" to { tracks.splitHere() },
+            "joinHere" to { tracks.joinHere() },
             "moveMark" to { tracks.moveMark(RATE, 2 * RATE) },
             "remove" to { tracks.remove(guitar) },
         )

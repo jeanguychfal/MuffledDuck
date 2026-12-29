@@ -236,14 +236,28 @@ private fun largeChangeForms(state: TracksState, current: Track, done: MatchSaid
 }
 
 /**
- * What **Even out** or **As played** says, in the place of anything about **Match**, also where it is about another track than the
- * current one: a match that the limits of an evened track stop says it this way. Null: nothing.
+ * What **Even out** or **As played** says, in the place of anything about **Match**; longest first. It is about the
+ * current track, or about another one, which is then named: a match that the limits of an evened track stop says it
+ * this way. Empty: nothing.
  */
-internal fun evenText(state: TracksState): String? = when (val said = state.evenSaid) {
-    null -> null
-    is EvenSaid.LargeChange -> phrase(TempoPhrases.evenedLarge, minutes(said.at), said.percent)
-    is EvenSaid.OutOfRange -> phrase(TempoPhrases.evenOutOfRange, minutes(said.at))
-    is EvenSaid.NoRoom -> phrase(Phrases.repeatNoRoom)
+internal fun evenForms(state: TracksState): List<String> {
+    val said = state.evenSaid ?: return emptyList()
+    val text = when (said) {
+        is EvenSaid.LargeChange -> phrase(TempoPhrases.evenedLarge, minutes(said.at), said.percent)
+        is EvenSaid.OutOfRange -> {
+            // An evened track keeps its speeds until it is evened again.
+            val evened = state.tracks.any { it.id == said.id && it.evening.isNotEmpty() }
+            val outOfRange = if (evened) TempoPhrases.evenedOutOfRange else TempoPhrases.evenOutOfRange
+            phrase(outOfRange, minutes(said.at))
+        }
+        is EvenSaid.NoRoom -> phrase(Phrases.repeatNoRoom)
+    }
+    if (said.id == state.currentId) {
+        return listOf(text)
+    }
+    return NAME_LENGTHS.mapNotNull { most ->
+        state.shorter(said.id, most)?.let { phrase(TempoPhrases.aboutTrack, it, text) }
+    }.distinct()
 }
 
 /** A mark that stays further than this from its line after a **Match** is said. In seconds, as heard. */
@@ -420,7 +434,8 @@ private fun doneText(state: TracksState, done: MatchSaid.Done, names: Int, most:
 /**
  * The second line with the Tempo tool. It is as high as the longest of its usual sentences, at this width and text
  * size, so that what it says takes nothing from the drawings. It shows [text], or the first of [forms] that fits in
- * that height, the last one cut with an ellipsis; a screen reader says the first. [modifier] places it, [textModifier]
+ * that height, the last one cut with an ellipsis; with [whole], none is cut, and the line grows as far as the last one
+ * needs. A screen reader says the first. [modifier] places it, [textModifier]
  * is that of the text itself.
  */
 @Composable
@@ -431,6 +446,7 @@ internal fun TempoLine(
     style: TextStyle,
     modifier: Modifier,
     textModifier: Modifier,
+    whole: Boolean = false,
 ) {
     BoxWithConstraints(modifier) {
         val measurer = rememberTextMeasurer()
@@ -442,9 +458,10 @@ internal fun TempoLine(
             measurer.measure(usual, style, constraints = width).lineCount
         }
         // Measured when the sentence or the room changes, not at each frame.
-        val shown = remember(measurer, forms, lines, style, width, density) {
-            forms.firstOrNull { measurer.measure(it, style, constraints = width).lineCount <= lines }
-                ?: forms.lastOrNull()
+        val shown = remember(measurer, forms, lines, whole, style, width, density) {
+            fun height(form: String) = measurer.measure(form, style, constraints = width).lineCount
+            val room = if (whole) maxOf(lines, forms.lastOrNull()?.let(::height) ?: 0) else lines
+            forms.firstOrNull { height(it) <= room } ?: forms.lastOrNull()
         }
         val full = forms.firstOrNull()
         val spoken = if (full != null && full != shown) {
@@ -460,7 +477,7 @@ internal fun TempoLine(
             color = color,
             minLines = lines,
             // What is not of Match is never cut: an error stays whole.
-            maxLines = if (forms.isEmpty()) Int.MAX_VALUE else lines,
+            maxLines = if (forms.isEmpty() || whole) Int.MAX_VALUE else lines,
             overflow = TextOverflow.Ellipsis,
         )
     }

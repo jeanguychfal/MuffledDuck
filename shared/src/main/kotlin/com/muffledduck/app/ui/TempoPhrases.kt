@@ -51,4 +51,8 @@ object TempoPhrases {
     val marksChanged = Phrase("Marks changed. Even out again?")
     val evenedLarge = Phrase("Large change near %1\$s: %2\$d%%. Check that mark, or Undo.")
     val evenOutOfRange = Phrase("Marks too close or too far near %1\$s. Move one.")
+    val evenedOutOfRange = Phrase("Marks too close or too far near %1\$s. Move one, then Even out again.")
+
+    /** What **Even out** says of another track than the current one: its name, then the sentence. */
+    val aboutTrack = Phrase("%1\$s: %2\$s")
 }

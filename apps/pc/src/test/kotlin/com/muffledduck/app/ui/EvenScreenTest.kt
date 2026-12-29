@@ -141,8 +141,13 @@ class EvenScreenTest {
             }
             val tempo = current.tempo
             match()
-            says("Marks too close or too far near 0:03. Move one.")
+            says("Marks too close or too far near 0:03. Move one, then Even out again.")
             assertEquals(tempo, current.tempo)
+            // With the guitar current, the track that stops the match is another one: it is named.
+            tracks.choose(state.tracks[0].id)
+            waitForIdle()
+            match()
+            says("sax solo: Marks too close or too far near 0:03. Move one, then Even out again.")
         }
     }
 }

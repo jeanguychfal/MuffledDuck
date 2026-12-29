@@ -64,6 +64,7 @@ import com.muffledduck.app.tracks.TracksProblem
 import com.muffledduck.app.tracks.TracksState
 import com.muffledduck.app.tracks.Viewport
 import com.muffledduck.app.tracks.findingBeats
+import com.muffledduck.app.tracks.heardLonger
 import com.muffledduck.app.tracks.ticks
 import com.muffledduck.app.tracks.ticksAt
 import com.muffledduck.app.ui.Phrases
@@ -483,6 +484,8 @@ internal fun SecondLine(state: TracksState, chosen: ChosenNotes? = null, dragged
     var color = MaterialTheme.colorScheme.onSurface
     // What Match says, the longest form first: only where it is its turn to speak.
     var forms = emptyList<String>()
+    // What Even out says is never cut, however long.
+    var whole = false
     val text = if (state.blocked) {
         phrase(Phrases.stopToEdit)
     } else if (state.opening) {
@@ -531,13 +534,12 @@ internal fun SecondLine(state: TracksState, chosen: ChosenNotes? = null, dragged
     } else if (volume != null) {
         volumeText(state, volume)
     } else if (state.tool == Tool.Tempo && track != null) {
-        // What Even out says is never cut.
-        evenText(state) ?: run {
-            forms = matchForms(state, track)
-            forms.firstOrNull() ?: tempoText(track)
-        }
+        val even = evenForms(state)
+        whole = even.isNotEmpty()
+        forms = even.ifEmpty { matchForms(state, track) }
+        forms.firstOrNull() ?: tempoText(track)
     } else if (repeat != null && track != null) {
-        repeatText(track, repeat)
+        repeatText(state, repeat)
     } else if (selection != null && track != null) {
         val first = track.ticksAt(selection.first)
         val end = track.ticksAt(selection.end)
@@ -561,18 +563,18 @@ internal fun SecondLine(state: TracksState, chosen: ChosenNotes? = null, dragged
     // With the Tempo tool, it is what a change of the tempo does: it is read aloud.
     if (state.tool == Tool.Tempo) {
         val told = Modifier.testTag("tracks_info").semantics { liveRegion = LiveRegionMode.Polite }
-        TempoLine(text, forms, color, secondLineStyle(), Modifier.secondLine(), told)
+        TempoLine(text, forms, color, secondLineStyle(), Modifier.secondLine(), told, whole)
     } else {
         Text(text, modifier = Modifier.secondLine().testTag("tracks_info"), style = secondLineStyle(), color = color)
     }
 }
 
 /** How many copies there are and how much longer they make the track, or that there is no room for one. */
-private fun repeatText(track: Track, repeat: RepeatState): String {
+private fun repeatText(state: TracksState, repeat: RepeatState): String {
     if (repeat.most == 0) {
         return phrase(Phrases.repeatNoRoom)
     }
-    val more = TimeLine.text(track.ticks(repeat.copies * repeat.every))
+    val more = TimeLine.text(state.heardLonger)
     return if (repeat.copies == 1) {
         phrase(Phrases.repeatOneMore, more)
     } else {

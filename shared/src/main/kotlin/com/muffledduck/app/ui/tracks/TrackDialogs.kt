@@ -49,7 +49,7 @@ import com.muffledduck.app.tracks.TracksState
 import com.muffledduck.app.tracks.bpmLimits
 import com.muffledduck.app.tracks.tempoAt
 import com.muffledduck.app.tracks.tempoBpm
-import com.muffledduck.app.tracks.ticks
+import com.muffledduck.app.tracks.heardEvery
 import com.muffledduck.app.ui.Phrase
 import com.muffledduck.app.ui.Phrases
 import com.muffledduck.app.ui.ToolContext
@@ -151,13 +151,11 @@ internal fun TypedTimeDialog(tracks: TracksController, state: TracksState, id: I
 /** One every of the Repeat tool, typed. */
 @Composable
 internal fun TypedEveryDialog(tracks: TracksController, state: TracksState, onDismiss: () -> Unit) {
-    val track = state.current
-    val repeat = state.repeat
-    if (track == null || repeat == null || state.blocked) {
+    if (state.current == null || state.repeat == null || state.blocked) {
         LaunchedEffect(Unit) { onDismiss() }
         return
     }
-    TypedTime(Phrases.repeatEvery, runOf(tracks), "every", track.ticks(repeat.every), tracks::setEvery, onDismiss)
+    TypedTime(Phrases.repeatEvery, runOf(tracks), "every", state.heardEvery, tracks::setEvery, onDismiss)
 }
 
 /** The BPM of the current track, typed. */

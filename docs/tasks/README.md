@@ -136,5 +136,5 @@ Kept by the Production Manager. Status: `Waiting` · `Todo` · `Ready` · `In pr
 | [010-17](010-tempo-marks/17-sections-in-the-track.md) | 010-tempo-marks | Sections in the track | slice 7 | Merged | [PR 132](https://github.com/jeanguychfal/MuffledDuck/pull/132) |
 | [010-18](010-tempo-marks/18-count-beside-a-neighbor.md) | 010-tempo-marks | Count the beats of a section by its neighbor | 010-15 | Merged | [PR 128](https://github.com/jeanguychfal/MuffledDuck/pull/128) |
 | [010-19](010-tempo-marks/19-keep-sections.md) | 010-tempo-marks | Sections in the project | 010-17 | In review | [PR 133](https://github.com/jeanguychfal/MuffledDuck/pull/133) |
-| [010-20](010-tempo-marks/20-split-and-join.md) | 010-tempo-marks | Split, join, and a BPM for each section | 010-17, 010-18 | In progress | `task/010-tempo-marks-20` |
+| [010-20](010-tempo-marks/20-split-and-join.md) | 010-tempo-marks | Split, join, and a BPM for each section | 010-17, 010-18 | In review | [PR 134](https://github.com/jeanguychfal/MuffledDuck/pull/134) |
 | [010-21](010-tempo-marks/21-sections-on-screen.md) | 010-tempo-marks | Sections on the screen | 010-20 | Todo | `task/010-tempo-marks-21` |

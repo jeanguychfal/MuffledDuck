@@ -3,6 +3,7 @@ package com.muffledduck.app.tracks
 import com.muffledduck.app.model.FASTEST_TEMPO
 import com.muffledduck.app.model.SAME_TEMPO
 import com.muffledduck.app.model.SLOWEST_TEMPO
+import com.muffledduck.app.model.TICKS_PER_SECOND
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
@@ -48,8 +49,39 @@ private fun MatchState.ofMarks(id: Int): BeatLines? = marked[id]?.beats?.stronge
 internal fun TracksState.linesOf(id: Int): BeatLines? {
     val track = tracks.firstOrNull { it.id == id } ?: return null
     val lines = uncounted(id) ?: return null
-    return counted(lines, doublings(track, lines), track.recordedFrames, track.marks.firstOrNull())
+    val times = doublings(track, lines)
+    // Of the lines taken away, none is the first mark, or without one the line that the reference has too.
+    val kept = if (times < 0) track.marks.firstOrNull() ?: lineOfTheReference(track, lines) else null
+    return counted(lines, times, track, kept)
 }
+
+/**
+ * The first of the [lines] of [track] that is heard on a line of the reference, within a quarter of a beat, in frames of
+ * its recording: tracks that a match has put on the reference are halved so that the lines stay one under the other.
+ * Null: [track] was not matched, or no line is so near.
+ */
+private fun TracksState.lineOfTheReference(track: Track, lines: BeatLines): Long? {
+    val match = match ?: return null
+    val reference = tracks.firstOrNull { it.id == match.reference && it.id != track.id } ?: return null
+    if (track.id !in match.matched) {
+        return null
+    }
+    val theirs = linesOf(reference.id) ?: return null
+    val heard = reference.heardLines(theirs.frames).map { it.second }.sorted().toLongArray()
+    val quarter = TICKS_PER_SECOND * 60.0 * SAME_TEMPO / (lines.bpm.toDouble() * track.tempo) / 4
+    return track.heardLines(lines.frames).firstOrNull { (_, at) ->
+        val found = heard.binarySearch(at)
+        val after = if (found >= 0) found else -found - 1
+        listOf(after - 1, after).any { it in heard.indices && abs(heard[it] - at) <= quarter }
+    }?.first
+}
+
+/** The [frames] of the recording that are heard, each with its place on the time line, in each copy of its part. */
+private fun Track.heardLines(frames: LongArray): List<Pair<Long, Long>> =
+    EditedTime.pieces(recordedFrames, edits).flatMap { piece ->
+        frames.filter { it >= piece.recorded && it < piece.recorded + piece.length }
+            .map { it to ticksAt(piece.first + it - piece.recorded) }
+    }
 
 /** As [linesOf], in whatever count they come. */
 private fun TracksState.uncounted(id: Int): BeatLines? {
@@ -92,45 +124,102 @@ private fun TracksState.ownBpm(id: Int, lines: BeatLines): Float =
 /** The power of 2 that brings [bpm] nearest to [to]. */
 private fun octaves(to: Float, bpm: Float): Int = log2(to / bpm).roundToInt()
 
+/** A line of the recording, and its place in the sound of the track once evened, where the beats are even. */
+private class Line(val frame: Long, val place: Long)
+
+/** The lines of the part of the recording that [piece] is. */
+private class LinesOfPiece(val piece: Piece, val lines: List<Line>)
+
 /**
- * [lines] of a recording of [frames] frames, [times] doubled, or halved where below 0. A line goes between each two,
- * and half a spacing on before the first and after the last; a gap of several beats, as a cut leaves one, counts as
- * that many. Of the lines taken away, none is the one nearest to [kept], the first mark, or without one the first line.
+ * [lines] of [track], [times] doubled, or halved where below 0. Beats are counted and divided as they are heard: in the
+ * edited sound once evened, where a cut leaves no gap that is not heard. Of the lines taken away, none is the one
+ * nearest to [kept], a frame of the recording, or without it the first line.
  */
-private fun counted(lines: BeatLines, times: Int, frames: Long, kept: Long?): BeatLines {
-    val old = lines.frames
-    if (times == 0 || old.isEmpty()) {
+private fun counted(lines: BeatLines, times: Int, track: Track, kept: Long?): BeatLines {
+    if (times == 0 || lines.frames.isEmpty()) {
         return lines
     }
     val bpm = lines.bpm * 2f.pow(times)
-    if (old.size < 2) {
-        return BeatLines(old, bpm)
+    val pieces = EditedTime.pieces(track.recordedFrames, track.edits)
+    fun place(piece: Piece, frame: Long) = track.speedMap.evened(piece.first + frame - piece.recorded)
+    // A line is of the first part that has it: a copy shows those of what it repeats.
+    fun earlier(at: Int, frame: Long) =
+        (0 until at).any { frame >= pieces[it].recorded && frame < pieces[it].recorded + pieces[it].length }
+    val parts = pieces.map { piece ->
+        val within = lines.frames.filter { it >= piece.recorded && it < piece.recorded + piece.length }
+        LinesOfPiece(piece, within.map { Line(it, place(piece, it)) })
     }
-    val gap = LongArray(old.size - 1) { old[it + 1] - old[it] }.apply { sort() }[(old.size - 1) / 2]
-    val beats = IntArray(old.size)
-    for (i in 1 until old.size) {
-        beats[i] = beats[i - 1] + maxOf(1, ((old[i] - old[i - 1]).toDouble() / gap).roundToInt())
-    }
-    if (times < 0) {
-        val at = if (kept == null) 0 else old.indices.minBy { abs(old[it] - kept) }
-        val left = old.indices.filter { Math.floorMod(beats[it] - beats[at], 1 shl -times) == 0 }
-        return BeatLines(LongArray(left.size) { old[left[it]] }, bpm)
-    }
-    val parts = 1 shl times
-    val all = ArrayList<Long>()
-    for (part in parts - 1 downTo 1) {
-        all.add(old.first() - gap * part / parts)
-    }
-    for (i in 0 until old.size - 1) {
-        val between = (beats[i + 1] - beats[i]) * parts
-        for (part in 0 until between) {
-            all.add(old[i] + (old[i + 1] - old[i]) * part / between)
+    val gaps = parts.flatMap { part -> part.lines.zipWithNext { a, b -> b.place - a.place } }.sorted()
+    // Without two lines in one part, what the BPM says.
+    val gap = gaps.getOrNull(gaps.size / 2) ?: (track.sampleRate * 60.0 / lines.bpm).roundToLong()
+    fun beats(from: Line, to: Line) = maxOf(1, ((to.place - from.place).toDouble() / gap).roundToInt())
+    val result = if (times < 0) {
+        val own = parts.flatMapIndexed { at, part -> part.lines.filterNot { earlier(at, it.frame) } }
+        everyOther(own, 1 shl -times, kept, ::beats)
+    } else {
+        parts.flatMapIndexed { at, part ->
+            between(part, 1 shl times, track, gap, ::beats).filterNot { earlier(at, it) }
         }
     }
-    for (part in 0 until parts) {
-        all.add(old.last() + gap * part / parts)
+    return BeatLines(result.toLongArray().apply { sort() }, bpm)
+}
+
+/** One beat in [every] of the [lines], in order of the sound, that of the line nearest to [kept] among them. */
+private fun everyOther(lines: List<Line>, every: Int, kept: Long?, beats: (Line, Line) -> Int): List<Long> {
+    if (lines.isEmpty()) {
+        return emptyList()
     }
-    return BeatLines(all.filter { it in 0 until frames }.toLongArray(), bpm)
+    val count = IntArray(lines.size)
+    for (i in 1 until lines.size) {
+        count[i] = count[i - 1] + beats(lines[i - 1], lines[i])
+    }
+    val anchor = if (kept == null) 0 else lines.indices.minBy { abs(lines[it].frame - kept) }
+    return lines.indices.filter { Math.floorMod(count[it] - count[anchor], every) == 0 }.map { lines[it].frame }
+}
+
+/**
+ * The lines of [part] with [parts] for each beat: between each two, and on from the first and the last one, less than a
+ * beat, as far as the part goes. There the beat is that of the two nearest lines, or else [gap].
+ */
+private fun between(part: LinesOfPiece, parts: Int, track: Track, gap: Long, beats: (Line, Line) -> Int): List<Long> {
+    val lines = part.lines
+    if (lines.isEmpty()) {
+        return emptyList()
+    }
+    val piece = part.piece
+    fun frame(place: Long) = piece.recorded + track.speedMap.unevened(place) - piece.first
+    fun beat(from: Int): Long =
+        if (from < 0 || from + 1 > lines.lastIndex) {
+            gap
+        } else {
+            (lines[from + 1].place - lines[from].place) / beats(lines[from], lines[from + 1])
+        }
+    val start = track.speedMap.evened(piece.first)
+    val end = track.speedMap.evened(piece.first + piece.length)
+    val result = mutableListOf<Long>()
+    val first = beat(0)
+    for (step in 1 until parts) {
+        val place = lines.first().place - first * step / parts
+        if (place >= start) {
+            result.add(frame(place))
+        }
+    }
+    for ((from, to) in lines.zipWithNext()) {
+        result.add(from.frame)
+        val steps = beats(from, to) * parts
+        for (step in 1 until steps) {
+            result.add(frame(from.place + (to.place - from.place) * step / steps))
+        }
+    }
+    result.add(lines.last().frame)
+    val last = beat(lines.lastIndex - 1)
+    for (step in 1 until parts) {
+        val place = lines.last().place + last * step / parts
+        if (place < end) {
+            result.add(frame(place))
+        }
+    }
+    return result
 }
 
 /**
@@ -162,9 +251,9 @@ val TracksState.shownLines: ShownLines?
     }
 
 /**
- * The BPM of the current track as it is heard. [reference] and [referenceBpm]: those of the reference, in the same
- * count; null: the current track is the reference, or the reference has no clear beat. [asReference]: the two are
- * within 0.1. [slowest] and [fastest]: between two marks next to each other, in the same count; null unless there are
+ * The BPM of the current track as it is heard. [reference] and [referenceBpm]: those of the reference, each of the two
+ * in the count of its own track; null: the current track is the reference, or the reference has no clear beat. [asReference]: the two are
+ * within 0.1. [slowest] and [fastest]: between two marks next to each other, in the count of the current track; null unless there are
  * three marks or more and one is heard more than 0.02 s from its line.
  */
 data class BeatsPerMinute(

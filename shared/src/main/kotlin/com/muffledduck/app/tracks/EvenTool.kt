@@ -27,15 +27,16 @@ private val List<EvenPoint>.shift: Long get() = firstOrNull()?.let { it.evened -
  * sound, and through its edits into the recording.
  */
 internal fun Track.askEvened(
-    marked: (DoubleArray, FoundBeats?, Double, Double, Int, List<Piece>) -> MarkedLines?,
+    marked: (DoubleArray, FoundBeats?, Double, Double, Int, List<Piece>, Boolean) -> MarkedLines?,
     seconds: DoubleArray,
     found: FoundBeats?,
     likely: Double,
+    neighbor: Boolean,
 ): MarkedLines? {
     val length = speedMap.evened(numFrames)
     val result = marked(
         seconds, found?.evened(this), likely, length.toDouble() / sampleRate, sampleRate,
-        listOf(Piece(0, 0, length + 1)),
+        listOf(Piece(0, 0, length + 1)), neighbor,
     ) ?: return null
     val pieces = EditedTime.pieces(recordedFrames, edits)
     fun recorded(lines: LongArray): LongArray = BeatTime.recordingFrames(
@@ -159,7 +160,7 @@ internal class EvenTool(private val window: ToolWindow) {
         }
         val track = checkNotNull(s.current)
         // The line of the marks: a beat every period from first on, and the count of each.
-        val grid = s.match?.marked?.get(track.id)?.let { Grid.read(it.beats.grids) }?.first() ?: return
+        val grid = s.match?.marked?.get(PartId(track.id))?.let { Grid.read(it.beats.grids) }?.first() ?: return
         val counts = grid.beats.map { it.count }
         val pieces = EditedTime.pieces(track.recordedFrames, track.edits)
         val marks = placed(track, pieces)

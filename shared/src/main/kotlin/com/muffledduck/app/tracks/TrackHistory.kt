@@ -7,7 +7,7 @@ import java.io.File
 /**
  * What Undo brings back: the [tracks] as they were before a step, the track it concerned and its selection. [use]:
  * what made it; changes of one use in a row are one step. Null: a step of its own. [sounds]: the project's, as they
- * were. [byHand]: the tracks set by hand, as they were.
+ * were. [byHand] and [sectionsByHand]: the tracks and the sections set by hand, as they were.
  */
 internal class Step(
     var tracks: List<Track>,
@@ -16,6 +16,7 @@ internal class Step(
     val use: Any? = null,
     var sounds: List<Recording>,
     val byHand: Set<Int> = emptySet(),
+    val sectionsByHand: Set<PartId> = emptySet(),
 )
 
 /** One press of a button that can be held, on a track. */

@@ -158,6 +158,13 @@ data class TracksState(
      */
     val byHand: Set<Int> = emptySet(),
     val evenSaid: EvenSaid? = null,
+    /**
+     * The section of the current track that the cursor is in (ADR 0023), 0 without a split: its BPM, lines and marks
+     * are those shown, and what the BPM sets. It follows the cursor.
+     */
+    val section: Int = 0,
+    /** The sections whose tempo the user set with the BPM in this window, beside [byHand]. Not saved. */
+    val sectionsByHand: Set<PartId> = emptySet(),
 ) {
     val current: Track? get() = tracks.firstOrNull { it.id == currentId }
 
@@ -285,8 +292,9 @@ data class TracksState(
     val canEvenBeats: Boolean
         get() {
             val track = current ?: return false
-            return tool == Tool.Tempo && ready && track.recording.file !in unopened &&
-                match?.marked?.containsKey(track.id) == true && keptMarks(track.markSeconds()) >= 3
+            // Not by section yet (ADR 0023, until 9b).
+            return tool == Tool.Tempo && ready && track.recording.file !in unopened && track.sections.isEmpty() &&
+                match?.marked?.containsKey(PartId(track.id)) == true && keptMarks(track.markSeconds()) >= 3
         }
 
     /** **As played** can be tapped. */

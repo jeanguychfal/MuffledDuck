@@ -25,6 +25,7 @@ Only these may change, plus the dev log `docs/devlog/010-23.md`. `S/` = `shared/
 3. A section set by hand is kept, but the one at the cursor. A section heard twice: up to the first one heard again; the rest keeps its tempo.
 4. The second line says the result of the section at the cursor. A track without sections: the same calls and results as before, `==`.
 5. Remove `Phrases.matchNoBeatInReference` if nothing uses it.
+6. (Second review of 010-20) `Track.part(n)` in `Sections.kt` is no longer used by the app: use it here, or remove it with its tests' use.
 
 ## Done when
 

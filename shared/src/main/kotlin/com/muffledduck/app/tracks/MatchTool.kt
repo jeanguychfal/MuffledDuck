@@ -58,7 +58,9 @@ internal fun TracksState.largeChange(done: MatchSaid.Done): Track? {
  * that a tap waits for; null: nothing is waited for. [found]: the beats of each track at the last tap. [matched]: the
  * lines that the match of each track used. [unsure]: the tracks that the last match of each could not place.
  *
- * With the Tempo tool, and empty or null without it (ADR 0022): [lines], those of each track whose search has ended,
+ * All that is of the beats is of each section (ADR 0023), known by its [PartId]; a track without a split is one.
+ *
+ * With the Tempo tool, and empty or null without it (ADR 0022): [lines], those of each section whose search has ended,
  * none of them in a track without a clear beat; [finding], how far the search of all tracks is, in percent, while the
  * lines of one are still to come. Read them with [linesOf] and [findingBeats].
  *
@@ -70,19 +72,20 @@ data class MatchState(
     val reference: Int? = null,
     val chosen: Boolean = false,
     val percent: Int? = null,
-    val found: Map<Int, FoundBeats> = emptyMap(),
-    val matched: Map<Int, BeatMatch> = emptyMap(),
+    val found: Map<PartId, FoundBeats> = emptyMap(),
+    val matched: Map<PartId, BeatMatch> = emptyMap(),
     val said: MatchSaid? = null,
-    val unsure: Set<Int> = emptySet(),
-    val lines: Map<Int, BeatLines> = emptyMap(),
+    val unsure: Set<PartId> = emptySet(),
+    val lines: Map<PartId, BeatLines> = emptyMap(),
     val finding: Int? = null,
-    val marked: Map<Int, MarkedLines> = emptyMap(),
-    val told: Map<Int, List<Long>> = emptyMap(),
+    val marked: Map<PartId, MarkedLines> = emptyMap(),
+    val told: Map<PartId, List<Long>> = emptyMap(),
 )
 
-/** **Match** can be tapped. */
+/** **Match** can be tapped. Not on a track with sections (ADR 0023, until 9b). */
 val TracksState.canMatch: Boolean
-    get() = tool == Tool.Tempo && ready && tracks.count { it.recording.file !in unopened } >= 2
+    get() = tool == Tool.Tempo && ready && current?.sections.orEmpty().isEmpty() &&
+        tracks.count { it.recording.file !in unopened } >= 2
 
 /**
  * How far the search for the beats of all tracks is, in percent; null: no lines are still to come, no Tempo tool, or
@@ -116,7 +119,7 @@ internal class MatchTool(private val window: ToolWindow, private val search: Bea
     private var foundIn: Map<Int, FloatArray> = emptyMap()
 
     /** What [BeatSearch.marked] gave each track, and out of what: it is asked again only when that changes. */
-    private val markedOf = mutableMapOf<Int, Pair<Marks, MarkedLines?>>()
+    private val markedOf = mutableMapOf<PartId, Pair<Marks, MarkedLines?>>()
 
     /** The Tempo tool has opened. */
     fun opened() {
@@ -129,7 +132,8 @@ internal class MatchTool(private val window: ToolWindow, private val search: Bea
     fun setReference(id: Int) {
         val s = window.state
         val match = s.match ?: return
-        if (s.tool != Tool.Tempo || !s.ready || s.tracks.none { it.id == id && it.recording.file !in s.unopened }) {
+        val usable = s.tracks.any { it.id == id && it.recording.file !in s.unopened && it.sections.isEmpty() }
+        if (s.tool != Tool.Tempo || !s.ready || !usable) {
             return
         }
         // The lines of a match are those of its reference.
@@ -193,12 +197,18 @@ internal class MatchTool(private val window: ToolWindow, private val search: Bea
             match = match.copy(said = null)
         }
         if (previous.tracks != next.tracks) {
-            val before = previous.tracks.associate { it.id to (it.edits to it.marks) }
-            val same = next.tracks.filter { before[it.id] == (it.edits to it.marks) }.map { it.id }.toSet()
+            // What the beats of a track and of its sections are found in; a tempo alone changes none.
+            fun sound(track: Track) = Triple(track.edits, track.marks, track.sections.map { it.start })
+            val before = previous.tracks.associate { it.id to sound(it) }
+            val same = next.tracks.filter { before[it.id] == sound(it) }.map { it.id }.toSet()
             val edited = next.tracks.map { it.id }.filter { it in before && it !in same }.toSet()
-            // The lines of a match are those of the sounds and the marks that it had.
-            val matched = if (match.reference in edited) emptyMap() else match.matched - edited
-            match = match.copy(unsure = match.unsure intersect same, matched = matched)
+            // The lines of a match are those of the sounds, the marks and the sections that it had.
+            val matched = if (match.reference in edited) {
+                emptyMap()
+            } else {
+                match.matched.filterKeys { it.track !in edited }
+            }
+            match = match.copy(unsure = match.unsure.filter { it.track in same }.toSet(), matched = matched)
         }
         val reference = referenceOf(next)
         // Gone with the reference of the match: its lines.
@@ -214,34 +224,82 @@ internal class MatchTool(private val window: ToolWindow, private val search: Bea
             return match.copy(lines = emptyMap(), finding = null, marked = emptyMap())
         }
         val usable = s.tracks.filter { it.recording.file !in s.unopened }
-        val lines = usable
-            .mapNotNull { t -> search.foundOf(t.recording.file, t.edits)?.let { t.id to it.strongest } }
+        val parts = usable.associate { it.id to it.parts() }
+        val sounds = parts.values.flatten()
+        val lines = sounds
+            .mapNotNull { part ->
+                search.foundOf(part.track.recording.file, part.track.edits)?.let { part.id to it.strongest }
+            }
             .toMap()
         val files = usable.map { it.recording.file }.distinct().filterNot(search::failed)
-        val waiting = usable.any { it.id !in lines && !search.failed(it.recording.file) }
+        val waiting = sounds.any { it.id !in lines && !search.failed(it.track.recording.file) }
         val percent = if (waiting) minOf(99, files.sumOf(search::reached) / maxOf(1, files.size) / 10) else null
-        return match.copy(lines = lines, finding = percent, marked = markedIn(s, match, lines))
+        return match.copy(lines = lines, finding = percent, marked = markedIn(s, match, parts, lines))
     }
 
-    /** What the marks give, of each track of [s] that has some: the reference first, whose beat the others take. */
-    private fun markedIn(s: TracksState, match: MatchState, lines: Map<Int, BeatLines>): Map<Int, MarkedLines> {
-        val marked = mutableMapOf<Int, MarkedLines>()
+    /** What the marks give, of each section of [s] that has some: the reference first, whose beat the others take. */
+    private fun markedIn(
+        s: TracksState,
+        match: MatchState,
+        parts: Map<Int, List<SectionPart>>,
+        lines: Map<PartId, BeatLines>,
+    ): Map<PartId, MarkedLines> {
+        val marked = mutableMapOf<PartId, MarkedLines>()
         val reference = s.tracks.firstOrNull { it.id == match.reference }
         var theirs: BeatLines? = null
+
+        /** [neighbor]: the period of the section beside, in seconds of the sound; null: there is none. */
+        fun ask(part: SectionPart, neighbor: Double?): MarkedLines? {
+            val track = part.track
+            val found = search.foundOf(track.recording.file, track.edits)
+            val marks = marksOf(track, found, reference, theirs, neighbor) ?: return null
+            val known = markedOf[part.id]?.takeIf { (of, _) -> of == marks }
+                ?: (marks to marks.ask(track, search::marked)).also { markedOf[part.id] = it }
+            return known.second?.also { marked[part.id] = it }
+        }
+
         val tracks = s.tracks.filter { it.recording.file !in s.unopened }.sortedBy { it.id != reference?.id }
         for (track in tracks) {
-            val marks = marksOf(track, search.foundOf(track.recording.file, track.edits), reference, theirs)
-            val result = marks?.let {
-                val known = markedOf[track.id]?.takeIf { (of, _) -> of == marks }
-                    ?: (marks to marks.ask(track, search::marked)).also { markedOf[track.id] = it }
-                known.second
-            }
-            result?.let { marked[track.id] = it }
-            if (track.id == reference?.id) {
-                theirs = result?.beats?.strongest?.takeIf { it.frames.isNotEmpty() } ?: lines[track.id]
+            val its = parts.getValue(track.id)
+            if (track.sections.isEmpty()) {
+                val result = ask(its.first(), null)
+                if (track.id == reference?.id) {
+                    theirs = result?.beats?.strongest?.takeIf { it.frames.isNotEmpty() } ?: lines[its.first().id]
+                }
+            } else {
+                askOutwards(its, lines, ::ask)
             }
         }
         return marked
+    }
+
+    /**
+     * The sections of one track (ADR 0023): the one with the two nearest marks first, as a sound of its own, then those
+     * after it and those before it, each with the period of the last one asked on the way there that has a beat.
+     */
+    private fun askOutwards(
+        parts: List<SectionPart>,
+        lines: Map<PartId, BeatLines>,
+        ask: (SectionPart, Double?) -> MarkedLines?,
+    ) {
+        fun nearest(part: SectionPart): Double {
+            val seconds = part.track.markSeconds()
+            return (1 until seconds.size).map { seconds[it] - seconds[it - 1] }
+                .filter { keptMarks(doubleArrayOf(0.0, it)) == 2 }
+                .minOrNull() ?: Double.POSITIVE_INFINITY
+        }
+        val anchor = parts.indices.minBy { nearest(parts[it]) }
+        fun period(part: SectionPart, result: MarkedLines?): Double? {
+            val bpm = result?.beats?.strongest?.bpm?.takeIf { it > 0 } ?: lines[part.id]?.bpm?.takeIf { it > 0 }
+            return bpm?.let { 60.0 / it }
+        }
+        val first = period(parts[anchor], ask(parts[anchor], null))
+        for (side in listOf(anchor + 1..parts.lastIndex, anchor - 1 downTo 0)) {
+            var last = first
+            for (i in side) {
+                last = period(parts[i], ask(parts[i], last)) ?: last
+            }
+        }
     }
 
     /** The search has gone further: the state shows what it has now. */
@@ -255,17 +313,22 @@ internal class MatchTool(private val window: ToolWindow, private val search: Bea
      * are of two sounds: with that of the reference, all go.
      */
     private fun ofTheSounds(match: MatchState, tracks: List<Track>): MatchState {
+        val found = match.found.keys.map { it.track }.toSet()
         val stale = tracks
-            .filter { it.id in match.found && search.risesOf(it.recording.file) !== foundIn[it.id] }
+            .filter { it.id in found && search.risesOf(it.recording.file) !== foundIn[it.id] }
             .map { it.id }
             .toSet()
         if (stale.isEmpty()) {
             return match
         }
         return match.copy(
-            found = match.found - stale,
-            matched = if (match.reference in stale) emptyMap() else match.matched - stale,
-            unsure = match.unsure - stale,
+            found = match.found.filterKeys { it.track !in stale },
+            matched = if (match.reference in stale) {
+                emptyMap()
+            } else {
+                match.matched.filterKeys { it.track !in stale }
+            },
+            unsure = match.unsure.filter { it.track !in stale }.toSet(),
         )
     }
 
@@ -275,6 +338,8 @@ internal class MatchTool(private val window: ToolWindow, private val search: Bea
         return s.tracks
             .filter { it.recording.file !in s.unopened }
             .sortedBy { track -> first.indexOf(track.id).let { if (it < 0) first.size else it } }
+            .flatMap { it.parts() }
+            .map { it.track }
             .map { Recorded(it.recording.file, it.sampleRate, it.recordedFrames, it.edits) }
             .distinct()
     }
@@ -283,7 +348,8 @@ internal class MatchTool(private val window: ToolWindow, private val search: Bea
         if (s.tracks.size < 2) {
             return null
         }
-        val usable = s.tracks.filter { it.recording.file !in s.unopened }
+        // Not one with sections (ADR 0023, until 9b).
+        val usable = s.tracks.filter { it.recording.file !in s.unopened && it.sections.isEmpty() }
         // In advance: the first other track that a match could take; while that is not known, the first other one.
         val others = usable.filter { it.id != s.currentId }
         return usable.firstOrNull { it.id == kept }?.id ?: (others.firstOrNull(::hasBeat) ?: others.firstOrNull())?.id
@@ -320,23 +386,32 @@ internal class MatchTool(private val window: ToolWindow, private val search: Bea
         val sampleRate: Int,
         val pieces: List<Piece>,
         val evening: List<EvenPoint>,
+        /** [likely] is the period of the section beside. */
+        val neighbor: Boolean,
     ) {
         fun ask(
             track: Track,
-            marked: (DoubleArray, FoundBeats?, Double, Double, Int, List<Piece>) -> MarkedLines?,
+            marked: (DoubleArray, FoundBeats?, Double, Double, Int, List<Piece>, Boolean) -> MarkedLines?,
         ): MarkedLines? =
             if (evening.isEmpty()) {
-                marked(seconds.toDoubleArray(), found, likely, soundSeconds, sampleRate, pieces)
+                marked(seconds.toDoubleArray(), found, likely, soundSeconds, sampleRate, pieces, neighbor)
             } else {
-                track.askEvened(marked, seconds.toDoubleArray(), found, likely)
+                track.askEvened(marked, seconds.toDoubleArray(), found, likely, neighbor)
             }
     }
 
     /**
      * Of the marks of [track], whose found beats are [found]; null: its edits leave none. [reference] and [theirs], its
-     * lines, say what two marks alone should come near to: its beat at the tempo of [track].
+     * lines, say what two marks alone should come near to: its beat at the tempo of [track]; or else [neighbor], the
+     * period of the section beside.
      */
-    private fun marksOf(track: Track, found: FoundBeats?, reference: Track?, theirs: BeatLines?): Marks? {
+    private fun marksOf(
+        track: Track,
+        found: FoundBeats?,
+        reference: Track?,
+        theirs: BeatLines?,
+        neighbor: Double? = null,
+    ): Marks? {
         val seconds = track.markSeconds()
         if (seconds.isEmpty()) {
             return null
@@ -345,11 +420,13 @@ internal class MatchTool(private val window: ToolWindow, private val search: Bea
         return Marks(
             seconds.asList(),
             found?.takeIf { it.strongest.bpm > 0 },
-            if (bpm == null) LIKELY_PERIOD else 60.0 * track.tempo / (bpm * checkNotNull(reference).tempo),
+            neighbor
+                ?: if (bpm == null) LIKELY_PERIOD else 60.0 * track.tempo / (bpm * checkNotNull(reference).tempo),
             track.speedMap.evened(track.numFrames).toDouble() / track.sampleRate,
             track.sampleRate,
             EditedTime.pieces(track.recordedFrames, track.edits),
             track.evening,
+            neighbor != null,
         )
     }
 
@@ -357,6 +434,8 @@ internal class MatchTool(private val window: ToolWindow, private val search: Bea
     private class Asked(
         val tracks: List<Track>,
         val usable: List<Track>,
+        /** With sections: left as they are, as set by hand (ADR 0023, until 9b). */
+        val split: List<Int>,
         val rises: Map<java.io.File, FloatArray>,
         val currentId: Int,
         /** The reference that must be used; null: the first with a clear beat. */
@@ -378,12 +457,14 @@ internal class MatchTool(private val window: ToolWindow, private val search: Bea
     private fun compute() {
         val s = window.state
         val usable = s.tracks.filter { it.recording.file !in s.unopened }
+        val (split, whole) = usable.partition { it.sections.isNotEmpty() }
         val asked = Asked(
             tracks = s.tracks,
-            usable = usable.filter { search.risesOf(it.recording.file) != null },
+            usable = whole.filter { search.risesOf(it.recording.file) != null },
+            split = split.map { it.id },
             rises = usable.mapNotNull { t -> search.risesOf(t.recording.file)?.let { t.recording.file to it } }.toMap(),
             currentId = s.currentId ?: return,
-            kept = kept?.takeIf { id -> usable.any { it.id == id } },
+            kept = kept?.takeIf { id -> whole.any { it.id == id } },
             byHand = s.byHand,
         )
         val gone = usable.filter { search.failed(it.recording.file) }.map { it.recording.name }.distinct()
@@ -421,7 +502,7 @@ internal class MatchTool(private val window: ToolWindow, private val search: Bea
         if (reference != null && !clear(reference)) {
             return Worked(reference, MatchSaid.NoBeatInReference(reference), emptyList(), found, emptyMap())
         }
-        if (reference == null && asked.usable.none { clear(it.id) }) {
+        if (reference == null && asked.split.isEmpty() && asked.usable.none { clear(it.id) }) {
             return Worked(null, MatchSaid.NoBeat, emptyList(), found, emptyMap())
         }
         // With a clear beat in the current track only, there is nothing to match to: the others are named.
@@ -479,7 +560,7 @@ internal class MatchTool(private val window: ToolWindow, private val search: Bea
             }
         }
         val apart = matched.values.maxOfOrNull { it.apart }?.takeIf { it > ON_AVERAGE }
-        val said = MatchSaid.Done(matched.keys.toList(), apart, noBeat, byHand.map { it.id }, noRoom, onBeat)
+        val said = MatchSaid.Done(matched.keys.toList(), apart, noBeat, byHand.map { it.id } + asked.split, noRoom, onBeat)
         val out = beyond.firstOrNull { it.id == asked.currentId } ?: beyond.firstOrNull()
         return Worked(reference, said, changed, found, matched, out)
     }
@@ -549,8 +630,8 @@ internal class MatchTool(private val window: ToolWindow, private val search: Bea
         val done = worked.said as? MatchSaid.Done
         // What was tried now replaces what was known of these tracks; a track set by hand keeps its own.
         val tried = (done?.run { matched + onBeat + noBeat + noRoom } ?: emptyList()).toSet()
-        val old = if (sameReference) before.matched.filterKeys { it !in tried } else emptyMap()
-        val unsure = if (sameReference) before.unsure - tried else emptySet()
+        val old = if (sameReference) before.matched.filterKeys { it.track !in tried } else emptyMap()
+        val unsure = if (sameReference) before.unsure.filter { it.track !in tried }.toSet() else emptySet()
         // The reference was part of a match that matched at least one track.
         val moved = worked.matched.keys + (done?.onBeat ?: emptyList())
         val placed = moved + listOfNotNull(worked.reference.takeIf { moved.isNotEmpty() })
@@ -561,15 +642,16 @@ internal class MatchTool(private val window: ToolWindow, private val search: Bea
             after.copy(
                 evenSaid = worked.out,
                 byHand = after.byHand - worked.matched.keys,
+                sectionsByHand = after.sectionsByHand.filter { it.track !in worked.matched }.toSet(),
                 problem = gone.takeIf { it.isNotEmpty() }?.let { TracksProblem.SoundGone(it.joinToString(", ")) },
                 match = checkNotNull(after.match).copy(
                     reference = worked.reference ?: after.match.reference,
-                    found = worked.found,
-                    matched = old + worked.matched,
-                    unsure = unsure + (done?.noBeat ?: emptyList()),
+                    found = worked.found.mapKeys { PartId(it.key) },
+                    matched = old + worked.matched.mapKeys { PartId(it.key) },
+                    unsure = unsure + (done?.noBeat ?: emptyList()).map { PartId(it) },
                     said = worked.said,
                     told = after.match.told +
-                        asked.tracks.filter { it.id in placed }.associate { it.id to it.marks },
+                        asked.tracks.filter { it.id in placed }.associate { PartId(it.id) to it.marks },
                 ),
             ),
         )

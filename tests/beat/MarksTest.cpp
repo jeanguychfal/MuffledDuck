@@ -224,6 +224,15 @@ TEST(MarksTest, WithANeighborTheNearestTwoMarksAreSeveralBeats) {
     }
 }
 
+TEST(MarksTest, WithANeighborTheNearestTwoMarksNeedNotBeTheFirstTwo) {
+    // 6, 4 and 3 beats apart: the last two are the nearest.
+    const std::vector<double> marks{1.0, 4.0, 6.0, 7.5};
+
+    const MarkedBeats marked = beatsOfMarks(marks, nullptr, 0.53, 30.0, true);
+
+    EXPECT_EQ(countsOf(marked.grid), (std::vector<double>{0, 6, 10, 13}));
+}
+
 TEST(MarksTest, TheCountByANeighborIsSureOnlyUpToFourBeats) {
     for (const double likely : {0.53, 0.47}) {
         for (const int apart : {4, 5, 16}) {

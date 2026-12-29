@@ -127,8 +127,8 @@ class SectionScreenTest {
             assertTrue(said(lane), ", 2 sections" in said(lane))
             more()
             onNodeWithTag("tempo_join").assertTextEquals("Join with section 1").assertIsEnabled()
-            // Not by section yet: nothing new is said of it.
-            onNodeWithTag("tempo_even").assertTextEquals("Even out").assertIsNotEnabled()
+            // The new section has no mark but that of its start.
+            onNodeWithTag("tempo_even").assertTextEquals("Even out \u00B7 needs 3 marks").assertIsNotEnabled()
             tracks.play()
             waitForIdle()
             onNodeWithTag("tempo_split").assertIsNotEnabled()

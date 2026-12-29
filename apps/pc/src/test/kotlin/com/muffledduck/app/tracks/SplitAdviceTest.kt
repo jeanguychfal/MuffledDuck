@@ -29,8 +29,8 @@ private val NAMED = Regex("""Up to \d+\.\d\d s apart\. Split near (\d+:\d\d)\.""
 private val EVEN = Regex("""Up to \d+\.\d\d s apart\. Try . Even out\.""")
 
 /**
- * **Match** names the place where to split (ADR 0023, AC30). The beats of marks, the place and both matches are those of
- * the real library; no sound has a found beat. Every recording is 40 s.
+ * **Match** names the place where to split (ADR 0023, AC30). The beats of marks, the place and both matches are those
+ * of the real library; no sound has a found beat. Every recording is 40 s.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class SplitAdviceTest private constructor(private val window: TestWindow) : TrackWindow by window {

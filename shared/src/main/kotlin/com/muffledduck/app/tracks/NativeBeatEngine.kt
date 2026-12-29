@@ -11,8 +11,8 @@ private const val DONE = 1000
 private const val BEFORE_GRID = 6
 
 /**
- * BeatEngine backed by the C++ RisesFinder, findBeats, match, matchSections, beatsOfMarks and whereToSplit, through JNI.
- * The native side logs why it failed.
+ * BeatEngine backed by the C++ RisesFinder, findBeats, match, matchSections, beatsOfMarks and whereToSplit, through
+ * JNI. The native side logs why it failed.
  */
 class NativeBeatEngine : BeatEngine {
     override fun open(file: File, sampleRate: Int, recordedFrames: Long): RisesSearch? {

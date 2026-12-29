@@ -232,6 +232,7 @@ class SectionScreenTest {
                 up()
             }
             waitForIdle()
+            println("DEBUG cursor=${tracks.cursor.value.toDouble() / SECOND} view=${state.view} starts=${current.sections} marks=${current.marks} tool=${state.tool} n=${current.numFrames} start=${current.start} edits=${current.edits}")
             assertEquals(3 * SECOND, tracks.cursor.value)
             onNodeWithTag("tempo_mark").assertTextEquals("Mark a beat")
             more()

@@ -187,6 +187,39 @@ TEST(SectionsTest, TheLastSectionWithoutBeatsKeepsItsTempoAndSoDoThoseBeforeTheF
     EXPECT_LT(largest(distances(track, *result)), 0.005);
 }
 
+// Each section placed only from where the one before ends would leave a mark 65 ms off.
+TEST(SectionsTest, AllSectionsArePlacedTogether) {
+    // 32 beats each, marked at both ends and near one, every tap 30 ms early or late.
+    const Track track{
+        {sectionOf({1.97, 3.97, 16.03}, 0.5, 16.03), sectionOf({0.0, 2.06, 16.9}, 0.53, 16.9),
+         sectionOf({0.0, 2.06, 16.0}, 0.5, 16.0)},
+        {{1.97, 3.97, 16.03}, {0.0, 2.06, 16.9}, {0.0, 2.06, 16.0}},
+    };
+
+    const std::optional<MatchedSections> result = matched(track);
+
+    ASSERT_TRUE(result.has_value());
+    EXPECT_LT(largest(distances(track, *result)), 0.05);
+}
+
+TEST(SectionsTest, WhatIsAboutInPlaceAlreadyIsLeftAsItIs) {
+    Track track = trackOf(plan(kPeriods, kBeats));
+    const std::optional<MatchedSections> once = matched(track);
+    ASSERT_TRUE(once.has_value());
+
+    // 0.01% and 2 ms from the best.
+    std::vector<std::uint32_t> tempos = once->tempos;
+    ++tempos[1];
+    for (std::size_t i = 0; i < track.sections.size(); ++i) {
+        track.sections[i].tempo = tempos[i];
+    }
+    const std::optional<MatchedSections> again = matched(track, once->start + 0.002);
+
+    ASSERT_TRUE(again.has_value());
+    EXPECT_EQ(again->tempos, tempos);
+    EXPECT_EQ(again->start, once->start + 0.002);
+}
+
 TEST(SectionsTest, WithTappedMarksTheSectionsDoNotDriftHoweverTheyAreCounted) {
     constexpr double kTap = 0.03;
     double last = 0.0;
@@ -302,6 +335,14 @@ TEST(SectionsTest, TheCountGoesOnAfterAnOddNumberOfBeatsCountedTwiceAsFast) {
     ends[1].tempo = 10650;
     ends[2].beats = {};
     expectCountGoesOn(ends, {10000, 10600, 10000});
+}
+
+TEST(SectionsTest, ASectionSetByHandEndsOnAHalfBeatAfterOneCountedTwiceAsFast) {
+    // 9 beats of 0.45 s three times: each is four and a half beats of the reference.
+    std::vector<Section> sections{twiceAsFast()[0], twiceAsFast()[0], twiceAsFast()[0]};
+    sections[1].kept = true;
+
+    expectCountGoesOn(sections, {10000, 10000, 10000});
 }
 
 TEST(SectionsTest, AMarkHalfABeatOfItsSectionFromItsPlaceIsNotSure) {

@@ -171,7 +171,7 @@ JNIEXPORT jdoubleArray JNICALL Java_com_muffledduck_app_tracks_NativeBeatEngine_
 /// Empty: not sure. Otherwise tempo, start, apart, the grid of the reference, that of the track, count. Null: failed.
 JNIEXPORT jdoubleArray JNICALL Java_com_muffledduck_app_tracks_NativeBeatEngine_nativeMatch(
     JNIEnv* env, jclass, jdoubleArray reference, jint referenceTempo, jdouble referenceStart, jdoubleArray track,
-    jint trackTempo, jdouble trackStart) {
+    jint trackTempo, jdouble trackStart, jboolean trackFromMarks) {
     return platform::orFallback("beats not matched", jdoubleArray{nullptr}, [&] {
         if (referenceTempo <= 0 || trackTempo <= 0 || !std::isfinite(referenceStart) || !std::isfinite(trackStart)) {
             throw std::invalid_argument("a tempo or a start that no track has");
@@ -180,7 +180,7 @@ JNIEXPORT jdoubleArray JNICALL Java_com_muffledduck_app_tracks_NativeBeatEngine_
         const beat::Beats ours = Numbers(env, track).beats();
         const std::optional<beat::Matched> matched =
             beat::match({theirs, static_cast<std::uint32_t>(referenceTempo), referenceStart},
-                        {ours, static_cast<std::uint32_t>(trackTempo), trackStart});
+                        {ours, static_cast<std::uint32_t>(trackTempo), trackStart}, trackFromMarks == JNI_TRUE);
         if (!matched.has_value()) {
             return doubles(env, {});
         }

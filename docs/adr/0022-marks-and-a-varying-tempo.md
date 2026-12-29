@@ -61,7 +61,7 @@ With marks that go further step by step, each at most twice as far as all before
 
 So the app **says where to mark next**, instead of asking for "a late beat". A steady player can stop as soon as the lines look right. The help of the sound is left out: 70 lines more, and still wrong too often.
 
-**`match` itself needs no change.** Given the marks of a track as a `Grid`, today's function puts them on the beats found of a reference (measured: 12 references of drums and guitar, 200 tracks each, up to 15% faster or slower, placed within a fifth of a beat):
+**`match` needs one parameter** (010-15): with the marks of a track, the place is a whole number of beats of the reference, as a user marks beats; without them, half beats of a slow reference count too, as before. Given the marks of a track as a `Grid`, today's function puts them on the beats found of a reference (measured: 12 references of drums and guitar, 200 tracks each, up to 15% faster or slower, placed within a fifth of a beat):
 
 | Marks, taps 0.03 s off | Not sure | On a wrong beat | A mark over 0.05 s off |
 |---|---|---|---|

@@ -399,7 +399,11 @@ internal class MatchTool(private val window: ToolWindow, private val search: Bea
         for (track in targets) {
             mark(track, theirs)
             val match = theirs?.takeIf { clear(track.id) }?.let {
-                engine.match(placed(it, beats.getValue(it.id)), placed(track, beats.getValue(track.id)))
+                engine.match(
+                    placed(it, beats.getValue(it.id)),
+                    placed(track, beats.getValue(track.id)),
+                    trackFromMarks = track.markSeconds().isNotEmpty(),
+                )
             }
             if (match == null) {
                 noBeat.add(track.id)

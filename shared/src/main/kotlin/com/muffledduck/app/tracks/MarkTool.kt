@@ -110,10 +110,14 @@ internal class MarkTool(private val window: ToolWindow) {
 
 /**
  * The frame of the recording where the mark at [frame] gets to on its way to [to]. It stops 0.15 s before the next mark
- * that is heard, in the recording and in every copy where the two are heard, so it passes none. It stays on sound that
- * is heard.
+ * that is heard, in the recording and in every copy where the two are heard, so it passes none. It stays on the sound
+ * of [stay].
  */
-internal fun Track.movedMark(frame: Long, to: Long): Long {
+internal fun Track.movedMark(
+    frame: Long,
+    to: Long,
+    stay: List<Piece> = EditedTime.pieces(recordedFrames, edits),
+): Long {
     val pieces = EditedTime.pieces(recordedFrames, edits)
     val gap = (TOO_NEAR * sampleRate + 99) / 100
     val on = to >= frame
@@ -140,18 +144,40 @@ internal fun Track.movedMark(frame: Long, to: Long): Long {
         }
     }
     val sound = if (on) {
-        pieces.filter { it.recorded <= end }.maxOfOrNull { minOf(end, it.recorded + it.length - 1) }
+        stay.filter { it.recorded <= end }.maxOfOrNull { minOf(end, it.recorded + it.length - 1) }
     } else {
-        pieces.filter { it.recorded + it.length > end }.minOfOrNull { maxOf(end, it.recorded) }
+        stay.filter { it.recorded + it.length > end }.minOfOrNull { maxOf(end, it.recorded) }
     }
     return sound?.takeIf { if (on) it >= frame else it <= frame } ?: frame
 }
 
-/** The frame of the recording that is heard at [ticks]; where the track has no sound there, the nearest one. */
-internal fun Track.recordedAt(ticks: Long): Long {
-    val frame = frameAt(ticks)
-    val (piece, at) = EditedTime.pieces(recordedFrames, edits)
-        .map { it to frame.coerceIn(it.first, it.first + it.length - 1) }
-        .minBy { (_, at) -> abs(at - frame) }
-    return piece.recorded + at - piece.first
+/**
+ * Where a drag, or a spoken step, takes the mark at [frame] of the recording: the copy of it that is heard nearest to
+ * [from] is held, and goes towards [to], both in ticks. It stays in the run of pieces of that copy, where the recording
+ * goes on forwards: across a cut, not into another copy of a repeated part. In it, [movedMark] stops it. The result is
+ * where it lands, in that run.
+ */
+internal fun Track.draggedMark(frame: Long, from: Long, to: Long): HeardMark {
+    val pieces = EditedTime.pieces(recordedFrames, edits)
+    fun ticksIn(piece: Piece, mark: Long) = ticksAt(piece.first + mark - piece.recorded)
+    fun runsOn(at: Int) = pieces[at].recorded >= pieces[at - 1].recorded + pieces[at - 1].length
+    val held = pieces.indices.filter { frame in pieces[it] }.minByOrNull { abs(ticksIn(pieces[it], frame) - from) }
+    if (held == null || to == from) {
+        return HeardMark(frame, from)
+    }
+    var first: Int = held
+    while (first > 0 && runsOn(first)) {
+        first--
+    }
+    var last: Int = held
+    while (last < pieces.lastIndex && runsOn(last + 1)) {
+        last++
+    }
+    val run = pieces.subList(first, last + 1)
+    val sound = frameAt(to)
+    // Where the run has no sound at [to], the nearest that it has.
+    val (piece, at) = run.map { it to sound.coerceIn(it.first, it.first + it.length - 1) }
+        .minBy { (_, at) -> abs(at - sound) }
+    val mark = movedMark(frame, piece.recorded + at - piece.first, run)
+    return HeardMark(mark, ticksIn(run.first { mark in it }, mark))
 }

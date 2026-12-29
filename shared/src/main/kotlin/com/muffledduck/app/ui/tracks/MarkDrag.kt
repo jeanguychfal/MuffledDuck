@@ -13,12 +13,11 @@ import com.muffledduck.app.tracks.Tool
 import com.muffledduck.app.tracks.Track
 import com.muffledduck.app.tracks.TracksState
 import com.muffledduck.app.tracks.WaveformGeometry
+import com.muffledduck.app.tracks.draggedMark
 import com.muffledduck.app.tracks.frames
 import com.muffledduck.app.tracks.heardMarks
 import com.muffledduck.app.tracks.markAt
 import com.muffledduck.app.tracks.markSeconds
-import com.muffledduck.app.tracks.movedMark
-import com.muffledduck.app.tracks.recordedAt
 import com.muffledduck.app.ui.TempoPhrases
 import com.muffledduck.app.ui.phrase
 import kotlin.math.abs
@@ -110,10 +109,8 @@ internal class MarkDrag(
         val track = state.current?.takeIf { mark.mark in it.marks } ?: return null
         val drawn = maxOf(1f, scope.size.width - 2 * with(scope) { TIME_MARGIN.toPx() })
         val by = ((x - start).toDouble() / drawn * (view.end - view.first)).roundToLong()
-        val ticks = mark.ticks + by
-        // A finger that is back has moved nothing, not even by what a frame and a tick round off.
-        val to = if (by == 0L) mark.mark else track.movedMark(mark.mark, track.recordedAt(ticks))
-        return MarkMove(track.id, mark.mark, to, track.heardAt(to, ticks) ?: mark.ticks)
+        val to = track.draggedMark(mark.mark, mark.ticks, mark.ticks + by)
+        return MarkMove(track.id, mark.mark, to.mark, to.ticks)
     }
 }
 
@@ -170,10 +167,10 @@ internal fun markActions(
         if (frame == null || heard == null) {
             false
         } else {
-            val to = track.movedMark(frame, track.recordedAt(heard + by))
-            actions.value.moveMark(frame, to)
-            track.heardAt(to, heard + by)?.let { goTo(it) }
-            to != frame
+            val to = track.draggedMark(frame, heard, heard + by)
+            actions.value.moveMark(frame, to.mark)
+            goTo(to.ticks)
+            to.mark != frame
         }
     }
 

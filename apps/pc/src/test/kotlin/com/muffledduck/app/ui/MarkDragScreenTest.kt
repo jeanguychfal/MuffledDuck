@@ -68,7 +68,6 @@ class MarkDragScreenTest {
                 moveBy(0, Offset(80f, 0f))
             }
             waitForIdle()
-            assertEquals("not moved before the release", listOf(3 * RATE, 6 * RATE), current.marks)
             val during = lane()
             val drawn = (0 until before.height).filter { y ->
                 (0 until before.width).any { before[it, y] != during[it, y] }

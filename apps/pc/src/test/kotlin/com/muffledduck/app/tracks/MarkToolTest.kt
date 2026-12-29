@@ -183,8 +183,70 @@ class MarkToolTest private constructor(private val window: TestWindow) : TrackWi
         openTempo()
         tracks.moveMark(RATE * 3 / 2, RATE * 5 / 2)
         assertEquals("the last frame before the cut", listOf(2 * RATE - 1), current.marks)
-        assertEquals("2.5 s is heard after the cut", RATE * 7 / 2, current.recordedAt(SECOND * 5 / 2))
-        assertEquals("before the sound, its first frame", 0L, current.recordedAt(-SECOND))
+    }
+
+    /** A drag, or a spoken step, of the mark at [frame] from where it is heard at [from] seconds to [to]. */
+    private fun drag(frame: Long, from: Double, to: Double): Long {
+        val dragged = current.draggedMark(frame, (from * SECOND).toLong(), (to * SECOND).toLong())
+        tracks.moveMark(frame, dragged.mark)
+        return dragged.ticks
+    }
+
+    /** The sax with its first 2 s twice, with the Tempo tool, and marks at [seconds]. */
+    private fun openRepeated(vararg seconds: Double) {
+        openSound(recording(SAX))
+        tracks.select(FrameRange(0, 2 * RATE))
+        tracks.openRepeat()
+        run()
+        tracks.closeTool()
+        openTempo()
+        mark(*seconds)
+    }
+
+    @Test
+    fun aMarkStopsAtTheEndOfTheCopyThatItIsHeldInAndAStepThereIsNone() {
+        openRepeated(1.995)
+        val edge = 2 * RATE - 1
+        drag(RATE * 1995 / 1000, from = 1.995, to = 2.005)
+        assertEquals(listOf(edge), current.marks)
+        drag(edge, from = 2.0 - 1.0 / RATE, to = 2.01)
+        assertEquals(listOf(edge), current.marks)
+        undo()
+        assertEquals("the step at the edge was none", listOf(RATE * 1995 / 1000), current.marks)
+    }
+
+    @Test
+    fun aMarkStopsAtTheStartOfTheCopyThatItIsHeldIn() {
+        openRepeated(0.0)
+        drag(0, from = 2.0, to = 1.99)
+        assertEquals(listOf(0L), current.marks)
+        undo()
+        assertTrue("no step but the mark's own", current.marks.isEmpty())
+        mark(0.5)
+        assertEquals(2 * SECOND, drag(RATE / 2, from = 2.5, to = 1.8))
+        assertEquals(listOf(0L), current.marks)
+    }
+
+    @Test
+    fun aMarkOfAnotherCopyDoesNotStopItBeforeTheEdge() {
+        openRepeated(0.5, 1.5)
+        assertEquals(2 * SECOND, drag(RATE / 2, from = 2.5, to = 1.8))
+        assertEquals(frames(0.0, 1.5), current.marks)
+    }
+
+    @Test
+    fun aDragCrossesACutBothWays() {
+        openSax()
+        mark(1.5)
+        tracks.closeTool()
+        tracks.select(FrameRange(2 * RATE, 3 * RATE))
+        tracks.apply(EditKind.Cut)
+        run()
+        openTempo()
+        assertEquals(SECOND * 5 / 2, drag(RATE * 3 / 2, from = 1.5, to = 2.5))
+        assertEquals(frames(3.5), current.marks)
+        assertEquals(SECOND * 3 / 2, drag(RATE * 7 / 2, from = 2.5, to = 1.5))
+        assertEquals(frames(1.5), current.marks)
     }
 
     @Test

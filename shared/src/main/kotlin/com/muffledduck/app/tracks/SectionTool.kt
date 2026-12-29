@@ -148,7 +148,7 @@ private fun TracksState.splittable(): Track? =
  * that the cursor is on, or of the sound at the cursor. Null: it is disabled.
  */
 internal fun TracksState.splitPlace(cursor: Long): Long? {
-    val track = splittable()?.takeIf { it.sections.size < MAX_SECTIONS } ?: return null
+    val track = splittable() ?: return null
     val pieces = EditedTime.pieces(track.recordedFrames, track.edits)
     val mark = markAt(cursor)
     val frame: Long
@@ -164,12 +164,18 @@ internal fun TracksState.splitPlace(cursor: Long): Long? {
             .map { it.first + mark - it.recorded }
             .minBy { abs(track.ticksAt(it) - cursor) }
     }
-    val shortest = SHORTEST_SECONDS.toLong() * track.sampleRate
-    val starts = track.heardSections().drop(1).map { it.first }
-    if (frame < shortest || track.numFrames - frame < shortest || starts.any { abs(frame - it) < shortest }) {
-        return null
-    }
-    return recorded.takeIf { track.splitsAt(recorded, shortest) }
+    return recorded.takeIf { track.canSplitAt(recorded, frame) }
+}
+
+/**
+ * Whether **Split here** can split this track at [mark], a frame of the recording that the cursor finds at [frame] of
+ * the edited sound: 2 seconds from the ends and from every start.
+ */
+internal fun Track.canSplitAt(mark: Long, frame: Long): Boolean {
+    val shortest = SHORTEST_SECONDS.toLong() * sampleRate
+    val starts = heardSections().drop(1).map { it.first }
+    return sections.size < MAX_SECTIONS && frame >= shortest && numFrames - frame >= shortest &&
+        starts.none { abs(frame - it) < shortest } && splitsAt(mark, shortest)
 }
 
 /**

@@ -140,7 +140,7 @@ Landscape and a wide PC window: the drawings are the same. The column of 208 dp 
 | Two | Both marks are on lines (or the found tempo, as above) |
 | Three or more | One tempo, the best for all. If a mark stays more than 0.05 s away, the second line says it and what helps |
 
-- **What helps:** the app tries each mark as a split, with at least three marks on each side, that mark included. If one brings the distance down to a third or less: "Up to 0.16 s apart. Split near 0:23." Otherwise: "Up to 0.08 s apart. Try ⋮ Even out." It names a place well for a steady player, less so for one who wavers. It never splits or evens by itself. 
+- **What helps:** the app tries each mark as a split, with at least three marks on each side, that mark included. If one brings the distance down to a third or less: "Up to 0.16 s apart. Split near 0:23." Otherwise: "Up to 0.08 s apart. Try ⋮ Even out." It names a place well for a steady player, less so for one who wavers. It never splits or evens by itself. It is said too when **Match** refuses the track for that reason: the track changed its tempo, so that no one tempo fits it. 
 - **Marks on the reference** correct or replace its lines in the same way. The reference never moves. It is chosen in advance: the first other track with a clear beat **or two marks**. **Neither has a clear beat:** mark two beats or more in each. Tap "guitar" in the list, mark, tap "sax", mark, **Match**.
 - **A beat off?** The app knows beats, not bars. Drag the track in the list by a beat: it sticks to the lines, as today.
 - **A result under 90% or over 110% is told, in place of the calm text:** "Large change: 75.3%. Check the marks, or Undo." For another track: "Large change: *bass* 131%. Check it, or Undo." Two marks badly placed and close together do this.
@@ -187,7 +187,7 @@ By [slice](#slices). The second line keeps its height, as in 008.
 - **5:** On the beat. Mark one more to set the tempo. · No clear beat in *name*. Mark two beats in it. (the reference) · No clear beat found. Mark two beats in each track. · Large change: *n*%. Check the marks, or Undo. · Large change: *name* *n*%. Check it, or Undo.
 - **6:** *n* marks · the four spoken actions
 - **7:** Even out · Even out · needs 3 marks · As played · even (lane) · Up to *n* s apart. Try ⋮ Even out. · Marks changed. Even out again? · Large change near *0:24*: *n*%. Check that mark, or Undo. · Marks too close or too far near *0:24*. Move one.
-- **8:** Count double · Count half; **9:** Split here · Join with section *n* · *name*, section *n*/*n* · *n* sections (lane); **10:** Up to *n* s apart. Split near *0:23*.
+- **8:** Count double · Count half; **9:** Split here · Join with section *n* · *name*, section *n*/*n* · *n* sections (lane); **10:** Up to *n* s apart. Split near *0:23*. (after a **Match**, also one that refused the track)
 
 ## States
 
@@ -267,7 +267,7 @@ Each is one small pull request that the PO can use alone. The criteria keep thei
 - **AC29:** The BPM, the second line, the name and the menu are those of the section at the cursor.
 - **AC31:** Sections follow cuts, copies, **Undo**, ***Save this sound*** and the project, and work with the spoken actions.
 **Slice 10**
-- **AC30:** With one change of 2% or more between two parts played steadily, and a mark on every fourth beat, the place named is the mark nearest to it or the one beside. Without one clear change, **Even out** is named. Nothing is split without a tap.
+- **AC30:** With one change of 2% or more between two parts played steadily, and a mark on every fourth beat, the place named is the mark nearest to it or the one beside. Without one clear change, **Even out** is named. Nothing is split without a tap. A change of 2% in a short take, whose marks are 0.05 s apart or less, needs no advice.
 
 ## Not in this version
 

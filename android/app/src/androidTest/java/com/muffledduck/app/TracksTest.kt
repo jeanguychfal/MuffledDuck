@@ -1376,7 +1376,9 @@ class TracksTest {
             val watching = CoroutineScope(Dispatchers.Unconfined)
             watching.launch { tracks.cursor.collect { positions.add(it) } }
             compose.tapOn("play_notes")
-            poll("the corrected melody heard to its end") { positions.any { it > 0 } && !state().playing }
+            poll("the corrected melody heard to its end") {
+                synchronized(positions) { positions.any { it > 0 } } && !state().playing
+            }
             watching.cancel()
             assertNull(state().problem)
             val heard = preview.readBytes()

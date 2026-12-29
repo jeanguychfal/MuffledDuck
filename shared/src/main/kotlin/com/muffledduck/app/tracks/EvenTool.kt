@@ -135,7 +135,9 @@ internal fun Track.askEvened(
         grids?.let(Grid::write) ?: result.beats.grids,
         BeatLines(recorded(strongest.frames), strongest.bpm),
     )
-    return MarkedLines(beats, result.unsure, result.next, result.apart, result.slowest, result.fastest)
+    return MarkedLines(
+        beats, result.unsure, result.next, result.apart, result.slowest, result.fastest, result.split,
+    )
 }
 
 /**

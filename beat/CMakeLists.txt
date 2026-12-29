@@ -6,6 +6,7 @@ add_library(md_beat
   include/muffledduck/beat/Match.hpp
   include/muffledduck/beat/Rises.hpp
   include/muffledduck/beat/Sections.hpp
+  include/muffledduck/beat/Split.hpp
   src/BeatLine.cpp
   src/BeatLine.hpp
   src/BeatPath.cpp
@@ -18,7 +19,8 @@ add_library(md_beat
   src/Repetition.cpp
   src/Repetition.hpp
   src/Rises.cpp
-  src/Sections.cpp)
+  src/Sections.cpp
+  src/Split.cpp)
 add_library(muffledduck::beat ALIAS md_beat)
 target_include_directories(md_beat PUBLIC include)
 target_link_libraries(md_beat PUBLIC muffledduck::core muffledduck::dsp)

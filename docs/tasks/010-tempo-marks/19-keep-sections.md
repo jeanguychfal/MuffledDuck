@@ -26,6 +26,7 @@ Only these may change, plus the dev log `docs/devlog/010-19.md`. `S/` = `shared/
 4. *Save this sound*: the tempos are in the sound; a section starts where it was heard, at 100%; every mark is where it was heard, within one frame.
 5. Read docs/devlog/010-12.md first: a check that refuses what the app makes loses work without a word. Every state that the app can make reads back, `==`; test the longest and the slowest.
 6. (From 010-17) `heardFrames` and `stretched` in `ProjectSession.kt` assume one tempo.
+7. (Review of 010-17) `ProjectSession.kt:615` and `ProjectWork.kt:203` work out a length from `tempo` alone. *Save this sound* takes every place from the map of the whole track, never from `part(n)`.
 
 ## Done when
 

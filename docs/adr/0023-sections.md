@@ -41,7 +41,7 @@ Decided already: `section=frame tempo` in the file, version 7, and one engine fo
 ### Data, edits and Undo
 
 - **The tempo of a frame of the recording is that of the last section that starts at or before it.** Cuts and copies need no code. If the start is cut away, the section begins at its first frame left. A section cut away whole is not heard, not counted in "2/3", and comes back with **Undo**.
-- **No gap (AC27):** only the start of the track is stored; each section is heard where the one before ends, added up in ticks.
+- **No gap (AC27):** only the start of the track is stored; each section is heard where the one before ends, added up in ticks. (Review of 010-17) This is exact on the map of the whole track, which is what the engine plays. `part(n)` serves the lines and the BPM: its end can be a tick away from the next start, and on an evened track its times can be up to 12 ms off. Never take a position to write in a file from it.
 - **Marks and starts move together:** dragging the mark of a start moves the start; a new mark that replaces it (under 0.15 s) takes the start over; **Remove mark** joins. Joined, the first tempo goes on.
 - The 2 seconds of **Split here** are of the edited sound. A drag or a cut may leave a shorter section.
 - **Undo** has everything, as it is all in `Track`.

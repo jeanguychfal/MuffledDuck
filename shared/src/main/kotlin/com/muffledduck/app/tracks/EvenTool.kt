@@ -143,13 +143,14 @@ private class Part(val from: Placed, val to: Placed, val frames: Long, val evene
 
 /**
  * **Even out** and **As played** (ADR 0022), for the current track, with the Tempo tool: each is one step. The start
- * moves so that the line of the first mark stays, to 0:00 at the least. **As played** moves it back as far. Marks
- * changed afterwards change no sample. Main thread.
+ * moves so that the line of the first mark stays, to 0:00 at the least. **As played** moves it back as far. Neither
+ * changes anything where the track would end after 31 minutes. Marks changed afterwards change no sample. Main thread.
  */
 internal class EvenTool(private val window: ToolWindow) {
     /**
      * From one mark to the next, the sound gets the length that their line gives the beats between. Over the joint of a
-     * repeated part, it stays as it is. Nothing is changed if a part would leave 70 to 150%: that is said.
+     * repeated part, it stays as it is. Nothing is changed if a part would leave 70 to 150%, or if the track would end
+     * after 31 minutes: that is said.
      */
     fun even() {
         val s = window.state
@@ -181,10 +182,12 @@ internal class EvenTool(private val window: ToolWindow) {
         val even = track.copy(evening = points)
         // From where its line has the first mark to where the evened sound has it.
         val line = ((grid.first + grid.period * counts.first()) * track.sampleRate).roundToLong()
-        val shift = line - even.speedMap.evened(marks.first().frame)
-        val all = track.evening.shift + shift
+        val former = track.evening.shift
+        val all = former + line - even.speedMap.evened(marks.first().frame)
         val next = even.copy(evening = points.map { EvenPoint(it.frame, it.evened + all) })
-        val moved = moved(next, shift)
+        // As far as the whole shift is heard more than the former one: not the step alone, whose rounding would
+        // add up, and **As played** takes back the whole.
+        val moved = moved(track, next, heard(all, track) - heard(former, track)) ?: return
         change(moved)
         val most = parts.maxByOrNull { it.percent }?.takeIf { it.percent > LARGE_PERCENT } ?: return
         val at = moved.ticksAt((most.from.frame + most.to.frame) / 2)
@@ -192,14 +195,17 @@ internal class EvenTool(private val window: ToolWindow) {
         window.show(window.state.copy(evenSaid = said))
     }
 
-    /** The sound as recorded again, and the start as far back as **Even out** moved it. */
+    /**
+     * The sound as recorded again, and the start as far back as **Even out** moved it. Nothing is changed if the track
+     * would then end after 31 minutes: that is said.
+     */
     fun asPlayed() {
         val s = window.state
         if (!s.canPlayAsPlayed) {
             return
         }
         val track = checkNotNull(s.current)
-        change(moved(track.copy(evening = emptyList()), -track.evening.shift))
+        change(moved(track, track.copy(evening = emptyList()), -heard(track.evening.shift, track)) ?: return)
     }
 
     /** The marks that the grid has counts for, in order: each where it is heard first, none too near the one before. */
@@ -254,10 +260,21 @@ internal class EvenTool(private val window: ToolWindow) {
         }
     }
 
-    /** [track] with what was at [frames] of its sound, at 100%, at its start now, as far as the time line goes. */
-    private fun moved(track: Track, frames: Long): Track {
-        val ticks = TimeLine.heard(TimeLine.ticks(abs(frames), track.sampleRate), track.tempo) * frames.sign
-        return track.copy(start = Placing.placed(track, track.start + ticks))
+    /** The ticks that [frames] at 100% of [track] last at its tempo; negative too. */
+    private fun heard(frames: Long, track: Track): Long =
+        TimeLine.heard(TimeLine.ticks(abs(frames), track.sampleRate), track.tempo) * frames.sign
+
+    /**
+     * [next], made of [track], with its start [ticks] later, at 0:00 at the least. Null, and said: it would end after
+     * 31 minutes. It is not moved earlier to fit, as for a tempo: that would move its line.
+     */
+    private fun moved(track: Track, next: Track, ticks: Long): Track? {
+        val start = maxOf(0, track.start + ticks)
+        if (start + next.ticks(next.numFrames) > TimeLine.LONGEST) {
+            window.show(window.state.copy(evenSaid = EvenSaid.NoRoom(track.id)))
+            return null
+        }
+        return next.copy(start = start)
     }
 
     /** One step. A whole view stays whole. */

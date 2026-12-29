@@ -11,6 +11,7 @@ import com.muffledduck.app.projects.ProjectSound
 import com.muffledduck.app.projects.ProjectText
 import com.muffledduck.app.projects.SaveOutcome
 import com.muffledduck.app.projects.SaveRequest
+import com.muffledduck.app.projects.SavedPoint
 import com.muffledduck.app.projects.SavedTrack
 import com.muffledduck.app.projects.SoundRef
 import com.muffledduck.app.record.Recording
@@ -39,6 +40,7 @@ internal class ProjectWork(private val projects: File?) {
         val autotune: Autotune?,
         val tempo: Int,
         val marks: List<Long>,
+        val evening: List<SavedPoint>,
     )
 
     /** What the last [request] was made of, until [afterSave]. */
@@ -197,12 +199,11 @@ internal class ProjectWork(private val projects: File?) {
         val saved = tracks.map { track ->
             if (written != null && track.id == of) {
                 val frames = requireNotNull(lengthAfter(track.recordedFrames, track.edits)) { "an edit is out" }
-                // The written sound has the tempo too. What of its autotune is not in it: see NoteRules.kept.
-                saved(track.copy(autotune = kept, tempo = SAME_TEMPO), entries.indexOf(written))
-                    .copy(
-                        recordedFrames = TimeLine.heard(frames, track.tempo), edits = emptyList(),
-                        marks = writtenMarks(track, TimeLine.heard(frames, track.tempo)),
-                    )
+                val heard = TimeLine.heard(track.speedMap.evened(frames), track.tempo)
+                // Its tempo and evening are written too. What of its autotune is not: see NoteRules.kept.
+                saved(
+                    track.copy(autotune = kept, tempo = SAME_TEMPO, evening = emptyList()), entries.indexOf(written),
+                ).copy(recordedFrames = heard, edits = emptyList(), marks = writtenMarks(track, heard))
             } else {
                 saved(track, indexes.getValue(track.recording.file))
             }
@@ -262,6 +263,7 @@ internal class ProjectWork(private val projects: File?) {
                     recording = new, recordedFrames = saved.recordedFrames, edits = emptyList(),
                     numFrames = saved.recordedFrames, autotune = saved.autotune, tempo = saved.tempo,
                     levelDb = saved.levelDb, marks = saved.marks,
+                    evening = saved.evening.map { EvenPoint(it.frame, it.evened) },
                 )
             } else {
                 files[track.recording.file]?.let { track.copy(recording = it) } ?: track
@@ -274,7 +276,7 @@ internal class ProjectWork(private val projects: File?) {
     private fun written(file: File, track: SavedTrack): Written =
         Written(
             file.path.lowercase(Locale.ROOT), track.edits, track.start, track.levelDb, track.muted, track.autotune,
-            track.tempo, track.marks,
+            track.tempo, track.marks, track.evening,
         )
 
     private fun saved(track: Track, sound: Int): SavedTrack =
@@ -282,7 +284,7 @@ internal class ProjectWork(private val projects: File?) {
             sound, track.sampleRate, track.recordedFrames,
             (track.scale * 1000).roundToInt().coerceIn(1, LARGEST_SCALE),
             track.edits, track.start, track.levelDb, track.muted, track.autotune?.let(ProjectText::held),
-            track.tempo, track.marks,
+            track.tempo, track.marks, track.evening.map { SavedPoint(it.frame, it.evened) },
         )
 
     /**

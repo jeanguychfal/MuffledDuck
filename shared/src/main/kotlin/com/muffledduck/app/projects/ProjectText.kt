@@ -36,8 +36,8 @@ sealed interface ReadText {
 /**
  * The text of the project file, of the safety copy and of the journal of a save (ADR 0015): lines of "key=value" in
  * UTF-8, in sections, ended by "end". What is read is untrusted. Pure, any thread. A file is of the lowest version
- * that holds what is in it (ADR 0016): 5 with a tempo, else 4 with a Volume, else 3 with a Repeat, else 2 with an
- * autotune, else 1. Marks change no sample and need no version of their own (ADR 0022).
+ * that holds what is in it (ADR 0016): 6 with an evened track, else 5 with a tempo, else 4 with a Volume, else 3 with
+ * a Repeat, else 2 with an autotune, else 1. Marks change no sample and need no version of their own (ADR 0022).
  *
  * Writing checks nothing: a document past a limit is written, and read as damaged.
  */
@@ -46,12 +46,13 @@ object ProjectText {
     const val MAX_BYTES = 8_000_000
     private const val EARLIER_MAX_BYTES = 4_000_000
 
-    /** A file without autotune, Repeat, Volume nor tempo is of [PLAIN], which a version of the app without them reads. */
+    /** A file without any of what follows is of [PLAIN], which a version of the app without them reads. */
     private const val PLAIN = 1L
     private const val TUNED = 2L
     private const val REPEATED = 3L
     private const val VOLUMES = 4L
     private const val STRETCHED = 5L
+    private const val EVENED = 6L
     private const val PROJECT = "MuffledDuck project"
     private const val UNSAVED = "MuffledDuck unsaved work"
     private const val JOURNAL = "MuffledDuck journal"
@@ -87,6 +88,8 @@ object ProjectText {
     private const val MAX_TUNED_LINES = MAX_LINES + MAX_TRACKS * AUTOTUNE_LINES
     /** With the tempo of each track. */
     private const val MAX_STRETCHED_LINES = MAX_TUNED_LINES + MAX_TRACKS
+    /** With the evening of each track. */
+    private const val MAX_EVENED_LINES = MAX_STRETCHED_LINES + MAX_TRACKS
     private const val ORIGINAL = "original"
     private const val MAJOR = "major"
     private const val MINOR = "minor"
@@ -154,6 +157,9 @@ object ProjectText {
             if (track.tempo != SAME_TEMPO) {
                 text.value("tempo", track.tempo)
             }
+            if (track.evening.isNotEmpty()) {
+                text.value("even", track.evening.joinToString(" ") { "${it.frame} ${it.evened}" })
+            }
             track.autotune?.let { text.autotune(it) }
         }
         text.files(document.leftovers)
@@ -163,7 +169,7 @@ object ProjectText {
 
     fun read(bytes: ByteArray, kind: TextKind): ReadText =
         try {
-            val content = sections(bytes, if (kind == TextKind.Unsaved) UNSAVED else PROJECT, STRETCHED)
+            val content = sections(bytes, if (kind == TextKind.Unsaved) UNSAVED else PROJECT, EVENED)
             if (content == null) {
                 ReadText.Newer
             } else {
@@ -222,6 +228,7 @@ object ProjectText {
     }
 
     private fun version(document: ProjectDocument): Long = when {
+        document.tracks.any { it.evening.isNotEmpty() } -> EVENED
         document.tracks.any { it.tempo != SAME_TEMPO } -> STRETCHED
         document.has(EditKind.Volume) -> VOLUMES
         document.has(EditKind.Repeat) -> REPEATED
@@ -362,6 +369,7 @@ object ProjectText {
         }
         check(version >= VOLUMES || bytes.size <= EARLIER_MAX_BYTES) { "more than $EARLIER_MAX_BYTES bytes" }
         val most = when {
+            version >= EVENED -> MAX_EVENED_LINES
             version >= STRETCHED -> MAX_STRETCHED_LINES
             version >= TUNED -> MAX_TUNED_LINES
             else -> MAX_LINES
@@ -417,7 +425,8 @@ object ProjectText {
             SOUND to if (unsaved) sound + "in" else sound + made,
             TRACK to setOf("sound", "rate", "frames", "scale", "start", "level", "muted", "edit", "marks") +
                 (if (version >= TUNED) setOf("autotune", "key", "strength", "a4", "fix") else emptySet()) +
-                if (version >= STRETCHED) setOf("tempo") else emptySet(),
+                (if (version >= STRETCHED) setOf("tempo") else emptySet()) +
+                if (version >= EVENED) setOf("even") else emptySet(),
             LEFTOVER to setOf("file", "bytes", "modified"),
         )
         return sections.sumOf { section -> known[section.name]?.let { section.others(it) } ?: 1 }
@@ -467,7 +476,12 @@ object ProjectText {
             edit
         }
         val tempo = if (version >= STRETCHED) tempo(section) else SAME_TEMPO
-        check(TimeLine.heard(length, tempo) <= LONGEST_SECONDS * rate) { "the tempo makes the sound too long" }
+        val evening = if (version >= EVENED) evening(section, frames) else emptyList()
+        // How long an evened track is heard, only the tracks package can tell (ADR 0021): the app keeps it within the
+        // limit, and its length at the tempo alone may well be beyond.
+        check(evening.isNotEmpty() || TimeLine.heard(length, tempo) <= LONGEST_SECONDS * rate) {
+            "the tempo makes the sound too long"
+        }
         return SavedTrack(
             sound = section.number("sound", 1L..sounds).toInt() - 1,
             sampleRate = rate.toInt(),
@@ -480,6 +494,7 @@ object ProjectText {
             autotune = if (version >= TUNED) autotune(section, frames) else null,
             tempo = tempo,
             marks = marks(section, frames),
+            evening = evening,
         )
     }
 
@@ -494,6 +509,35 @@ object ProjectText {
             val mark = number("a mark", word, after..frames - 1)
             after = mark + 1
             mark
+        }
+    }
+
+    /**
+     * "frame evened frame evened …": the frames in order, in the recording of [frames] frames, and from one point to
+     * the next a speed of 70 to 150%, with a frame for what was rounded. Where [SavedPoint.evened] is, is not checked:
+     * it carries how far the start has moved, and can be below 0 or past the end.
+     */
+    private fun evening(section: Section, frames: Long): List<SavedPoint> {
+        val line = section.optional("even") ?: return emptyList()
+        // One word more than allowed is enough to tell, as for the marks.
+        val words = line.split(' ', limit = 2 * MAX_MARKS + 1)
+        check(words.size <= 2 * MAX_MARKS) { "more than $MAX_MARKS points" }
+        check(words.size % 2 == 0) { "a point without its two numbers" }
+        var before: SavedPoint? = null
+        return (words.indices step 2).map { at ->
+            val frame = number("the frame of a point", words[at], (before?.let { it.frame + 1 } ?: 0)..frames - 1)
+            val evened = number("the place of a point", words[at + 1], -MAX_NUMBER..MAX_NUMBER)
+            before?.let {
+                val length = frame - it.frame
+                val goes = evened - it.evened
+                // The first condition keeps the products small.
+                check(
+                    goes in 0..2 * length &&
+                        (goes + 1) * FASTEST_TEMPO >= length * SAME_TEMPO &&
+                        (goes - 1) * SLOWEST_TEMPO <= length * SAME_TEMPO,
+                ) { "a speed out of the limits" }
+            }
+            SavedPoint(frame, evened).also { before = it }
         }
     }
 

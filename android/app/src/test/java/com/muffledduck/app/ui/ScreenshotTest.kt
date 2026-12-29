@@ -823,7 +823,8 @@ class ScreenshotTest {
     // Tempo (008, AC35).
 
     private val panelOfTempo = listOf(
-        "tempo_mark", "tempo_minus", "tempo_value", "tempo_plus", "tempo_match", "tracks_reference", "tempo_done",
+        "tempo_mark", "tempo_minus", "tempo_value", "tempo_plus", "tempo_match", "tempo_more", "tracks_reference",
+        "tempo_done",
     )
 
     /** A name that a lane cannot hold with what follows it. */
@@ -949,7 +950,7 @@ class ScreenshotTest {
 
     private fun tracksMatchCorrected(size: String) = captureMatch("tracks_match_corrected_$size") {
         it.tracks.match()
-        it.tracks.changeTempo(30, goesOn = false)
+        it.tracks.setTempo(it.tracks.state.value.current!!.tempo + 30)
     }
 
     private fun tracksMatchAverage(size: String) = captureMatch(

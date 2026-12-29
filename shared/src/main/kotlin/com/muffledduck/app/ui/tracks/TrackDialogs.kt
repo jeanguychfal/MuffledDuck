@@ -44,9 +44,11 @@ import com.muffledduck.app.record.RecordingNames
 import com.muffledduck.app.tracks.Answer
 import com.muffledduck.app.tracks.Question
 import com.muffledduck.app.tracks.Tempos
-import com.muffledduck.app.tracks.Tool
 import com.muffledduck.app.tracks.TracksController
 import com.muffledduck.app.tracks.TracksState
+import com.muffledduck.app.tracks.bpmLimits
+import com.muffledduck.app.tracks.tempoAt
+import com.muffledduck.app.tracks.tempoBpm
 import com.muffledduck.app.tracks.ticks
 import com.muffledduck.app.ui.Phrase
 import com.muffledduck.app.ui.Phrases
@@ -158,17 +160,19 @@ internal fun TypedEveryDialog(tracks: TracksController, state: TracksState, onDi
     TypedTime(Phrases.repeatEvery, runOf(tracks), "every", track.ticks(repeat.every), tracks::setEvery, onDismiss)
 }
 
-/** The tempo of the current track, typed. */
+/** The BPM of the current track, typed. */
 @Composable
 internal fun TypedTempoDialog(tracks: TracksController, state: TracksState, onDismiss: () -> Unit) {
-    val track = state.current
-    if (track == null || state.tool != Tool.Tempo || state.blocked) {
+    val bpm = state.tempoBpm
+    val limits = state.bpmLimits
+    if (bpm == null || limits == null || state.blocked) {
         LaunchedEffect(Unit) { onDismiss() }
         return
     }
     Typed(
-        Phrases.toolsTempo, "tracks", runOf(tracks), "tempo", { Tempos.text(track.tempo) }, Tempos::parsed,
-        Phrases.tempoType, { tracks.setTempo(it) }, onDismiss, KeyboardType.Decimal,
+        Phrases.toolsTempo, "tracks", runOf(tracks), "tempo", { Tempos.shown(bpm) },
+        { typed -> Tempos.parsed(typed)?.let(state::tempoAt) },
+        phrase(Phrases.tempoType, limits.first, limits.last), { tracks.setTempo(it) }, onDismiss, KeyboardType.Decimal,
     )
 }
 
@@ -183,7 +187,8 @@ private fun TypedTime(
     onDismiss: () -> Unit,
 ) {
     Typed(
-        title, kind, run, "time", { TimeLine.text(ticks) }, TimeLine::parsed, Phrases.tracksTypeTime, onTyped, onDismiss,
+        title, kind, run, "time", { TimeLine.text(ticks) }, TimeLine::parsed, phrase(Phrases.tracksTypeTime), onTyped,
+        onDismiss,
     )
 }
 
@@ -200,7 +205,7 @@ private fun <T : Any> Typed(
     tag: String,
     initial: () -> String,
     parse: (String) -> T?,
-    problem: Phrase,
+    problem: String,
     onTyped: (T) -> Unit,
     onDismiss: () -> Unit,
     keyboard: KeyboardType = KeyboardType.Text,
@@ -244,7 +249,7 @@ private fun <T : Any> Typed(
                     modifier = Modifier.fillMaxWidth().focusRequester(focus).testTag("${tag}_field"),
                 )
                 if (unreadable) {
-                    Problem(phrase(problem), "${tag}_problem")
+                    Problem(problem, "${tag}_problem")
                 }
             }
             LaunchedEffect(Unit) { focus.requestFocus() }

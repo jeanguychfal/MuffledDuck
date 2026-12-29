@@ -1,0 +1,52 @@
+package com.muffledduck.app.ui.tracks
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.testTag
+import com.muffledduck.app.model.SAME_TEMPO
+import com.muffledduck.app.tracks.Placing
+import com.muffledduck.app.tracks.Track
+import com.muffledduck.app.tracks.TracksController
+import com.muffledduck.app.tracks.TracksState
+import com.muffledduck.app.ui.Phrases
+import com.muffledduck.app.ui.phrase
+
+/** ⋮ of the Tempo tool (design 010), for what is used once: **Original tempo**, back to 100%, as a tempo set by hand. */
+@Composable
+internal fun TempoMenu(tracks: TracksController, state: TracksState, track: Track) {
+    var open by remember { mutableStateOf(false) }
+    val usable = state.ready && state.stretches(track)
+    if (!usable) {
+        LaunchedEffect(Unit) { open = false }
+    }
+    Box {
+        IconAction(phrase(Phrases.recordingMenu, track.recording.name), "tempo_more", usable, { open = true }) { color ->
+            for (dot in 0..2) {
+                val at = Offset(size.width / 2f, size.height * (1 + 3 * dot) / 8f)
+                drawCircle(color, radius = size.width / 9f, center = at)
+            }
+        }
+        DropdownMenu(expanded = open && usable, onDismissRequest = { open = false }) {
+            DropdownMenuItem(
+                text = { Text(phrase(Phrases.originalTempo)) },
+                onClick = {
+                    open = false
+                    tracks.setTempo(SAME_TEMPO)
+                },
+                // Not at it already, nor where the track would end after 31 minutes at any tempo nearer to it.
+                enabled = Placing.tempo(track, SAME_TEMPO) != track.tempo,
+                modifier = Modifier.testTag("tempo_original"),
+            )
+        }
+    }
+}

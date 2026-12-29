@@ -119,14 +119,14 @@ class MatchRowTest {
     fun oneTapOnMatchMatchesWithoutAnyOtherStep() = onTracks { ui ->
         with(ui) {
             assertEquals("nothing before the tap", 10_000, sax.tempo)
-            says(NOTHING)
+            says("96.0 BPM, $GUITAR 100.0")
             enabled("tempo_match", "tracks_reference")
             tap("tempo_match")
             assertEquals(10_420, sax.tempo)
             assertEquals(10_000, guitar.tempo)
             assertEquals(Tool.Tempo, state.tool)
             gone("tempo_dialog", "reference_${guitar.id}")
-            onNodeWithTag("tempo_value").assertTextEquals("104.2%")
+            onNodeWithTag("tempo_value").assertTextEquals("100 BPM", "104.2%")
             says("100.0 BPM, as $GUITAR")
             click("tracks_undo")
             assertEquals("one tap is one step", 10_000, sax.tempo)
@@ -145,7 +145,7 @@ class MatchRowTest {
             assertEquals(10_420, sax.tempo)
             onNodeWithContentDescription("Faster").performScrollTo().performClick()
             waitForIdle()
-            assertEquals(10_430, sax.tempo)
+            assertEquals(10_521, sax.tempo)
         }
     }
 
@@ -208,13 +208,17 @@ class MatchRowTest {
     }
 
     @Test
-    fun aTrackThatCouldNotBePlacedHasTheOrdinaryLineOnceSetByHand() = onTracks { ui ->
+    fun aTrackWithoutABeatIsToldWhatToMarkAlsoOnceSetByHand() = onTracks(tool = false) { ui ->
         with(ui) {
+            // Before the search: the lines of the tool have none either.
             beats.noBeat.add(recording(SAX).file)
+            tracks.openTempo()
+            waitForIdle()
             tap("tempo_match")
             says("No clear beat in $SAX. Mark two beats.")
-            tap("tempo_plus")
-            says("0:09.99 long instead of 0:10.00")
+            tracks.setTempo(10_010)
+            waitForIdle()
+            says("No clear beat in $SAX. Mark two beats.")
         }
     }
 
@@ -533,18 +537,18 @@ class MatchRowTest {
             }
             matched()
             tap("tempo_plus")
-            assertEquals(10_430, sax.tempo)
+            assertEquals(10_521, sax.tempo)
             back()
             matched()
             tap("tempo_minus")
-            assertEquals(10_410, sax.tempo)
+            assertEquals(10_313, sax.tempo)
             back()
             matched()
             tap("tempo_value")
-            onNodeWithTag("tempo_field").assertTextEquals("104.2")
+            onNodeWithTag("tempo_field").assertTextEquals("100")
             onNodeWithTag("tempo_field").performTextReplacement("103")
             click("tempo_ok")
-            assertEquals(10_300, sax.tempo)
+            assertEquals(10_729, sax.tempo)
         }
     }
 
@@ -554,11 +558,11 @@ class MatchRowTest {
             tap("tempo_match")
             says("100.0 BPM, as $GUITAR")
             tap("tempo_plus")
-            says("100.1 BPM, as $GUITAR")
+            says("101.0 BPM, $GUITAR 100.0")
             tap("tempo_plus")
-            says("100.2 BPM, $GUITAR 100.0")
+            says("102.0 BPM, $GUITAR 100.0")
             tap("tempo_minus")
-            says("100.1 BPM, as $GUITAR")
+            says("101.0 BPM, $GUITAR 100.0")
         }
     }
 
@@ -572,7 +576,7 @@ class MatchRowTest {
             assertEquals(10_000, sax.tempo)
             says("120.0 BPM, as $GUITAR")
             tap("tempo_plus")
-            says("120.1 BPM, $GUITAR 120.0")
+            says("121.0 BPM, $GUITAR 120.0")
         }
     }
 
@@ -627,14 +631,14 @@ class MatchRowTest {
             with { copy(found = mapOf(1 to found(100f), 2 to found(100f)), unsure = setOf(2)) }.copy(byHand = setOf(2)),
         )
         line(
-            "0:12.50 long instead of 0:10.00",
+            "No clear beat in sax. Mark two beats.",
             with { copy(found = mapOf(1 to found(100f), 2 to noLines), unsure = setOf(2)) }.copy(
                 byHand = setOf(2),
                 tracks = lineTracks.map { if (it.id == 2) it.copy(tempo = 8_000) else it },
             ),
         )
-        // Right after a tap that could not place it, it is said, without the advice that was followed.
-        line("No clear beat in sax.", said(done(noBeat = listOf(2))).copy(byHand = setOf(2)))
+        // Right after a tap that could not place it, too.
+        line("No clear beat in sax. Mark two beats.", said(done(noBeat = listOf(2))).copy(byHand = setOf(2)))
         // Before a tap, or for a track that was not searched: as in part 3.
         line(NOTHING, with { copy(found = emptyMap()) })
         line(NOTHING, base.copy(currentId = 3))

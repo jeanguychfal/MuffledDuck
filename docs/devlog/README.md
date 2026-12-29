@@ -124,4 +124,5 @@ line here when the task is merged, so parallel tasks do not conflict.
 | [010-09](010-09.md) | shared, android, apps/pc | Drag a mark, and the spoken actions | A rule about repeated parts has too many cases to list: a random test of the rules found what two reviews and the author missed |
 | [010-10](010-10.md) | tempo, bridge, shared | `TempoSource` follows a tempo that varies, 12.5 ms at most from its place | After a test is shortened, remove its rule again: the short one may no longer fail |
 | [010-11](010-11.md) | shared | **Even out** and **As played**, `SpeedMap`: where each frame is heard | Lines and marks went through the same wrong map, so "mark on its line" could not see it: test the time between beats as heard |
+| [010-12](010-12.md) | shared | **Even out** in the project, file version 6, *Save this sound* | A check that refuses what the app itself makes loses work without a word: the safety copy goes through the same check |
 | [010-15](010-15.md) | beat, bridge, shared | With marks, `match` goes by whole beats of the reference | A rule made for guessed beats can be wrong for beats that the user gives |

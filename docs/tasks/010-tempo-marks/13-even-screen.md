@@ -38,7 +38,7 @@ Splitting (slice 9).
 
 ## From the review of 010-12
 
-- `EvenSaid.NoRoom(id)` (no place: `at` is on the other two only): **Even out** changed nothing; show the text of `repeatNoRoom`, "No room: a track ends at 31 minutes at the latest."
+- `EvenSaid.NoRoom(id)` (no place: `at` is on the other two only): **Even out** and **As played** changed nothing; show the text of `repeatNoRoom`, "No room: a track ends at 31 minutes at the latest."
 
 ## From the review of 010-11
 

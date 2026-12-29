@@ -14,6 +14,7 @@ import com.muffledduck.app.projects.ProjectWorld
 import com.muffledduck.app.projects.ReadText
 import com.muffledduck.app.projects.SaveOutcome
 import com.muffledduck.app.projects.SaveRequest
+import com.muffledduck.app.projects.SavedPoint
 import com.muffledduck.app.projects.SoundRef
 import com.muffledduck.app.projects.TextKind
 import com.muffledduck.app.record.Recording
@@ -164,6 +165,7 @@ class ProjectWorkTest {
             { alter(1) { it.copy(muted = true) } },
             { alter(1) { it.copy(tempo = 9_700) } },
             { alter(1) { it.copy(marks = listOf(5)) } },
+            { alter(1) { it.copy(evening = listOf(EvenPoint(5, 5))) } },
             { change(tracks.reversed()) },
         )
         for (change in changes) {
@@ -369,6 +371,29 @@ class ProjectWorkTest {
         window.add(recording("guitar"))
         window.alter(0) { it.copy(marks = listOf(5, 9)) }
         assertEquals(listOf(5L, 9L), window.work.unsavedDocument(window.tracks).tracks.single().marks)
+    }
+
+    @Test
+    fun aSoundWrittenHasTheEveningBuiltIn() {
+        val window = Window()
+        window.add(recording("guitar"))
+        window.save("Jam")
+        // The first half lasts a quarter longer, and all at 80%.
+        val points = listOf(EvenPoint(0, -100), EvenPoint(24_000, 29_900), EvenPoint(36_000, 41_900))
+        window.alter(0) { it.copy(tempo = 8_000, marks = listOf(0, 24_000, 36_000), evening = points) }
+        val held = window.work.unsavedDocument(window.tracks).tracks.single().evening
+        assertEquals(points.map { SavedPoint(it.frame, it.evened) }, held)
+        val former = window.tracks
+        window.saveSound(0, replace = true)
+        val track = window.tracks.single()
+        assertEquals(emptyList<EvenPoint>(), track.evening)
+        // 54 000 frames once evened.
+        assertEquals(67_500L, track.recordedFrames)
+        assertEquals(listOf(0L, 37_500L, 52_500L), track.marks)
+        val opened = window.store.open("Jam") as OpenedProject.Read
+        assertTrue(opened.document.tracks.single().evening.isEmpty())
+        window.undo()
+        assertEquals(former, window.tracks)
     }
 
     @Test

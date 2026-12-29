@@ -424,7 +424,7 @@ internal class ProjectSession(
             track.recording.file, track.sampleRate, track.recordedFrames, track.edits, startFrame = 0, levelDb = 0,
             name = track.recording.name,
             tuning = NoteRules.tuning(track.autotune, window.state.pitchMaps.of(track)),
-            tempo = track.tempo,
+            tempo = track.tempo, nodes = track.speedMap.nodes.asList(),
         )
         return Program(listOf(part), track.sampleRate, 0, Long.MAX_VALUE)
     }
@@ -517,13 +517,14 @@ internal class ProjectSession(
     }
 
     /**
-     * [next] after *Save this sound*, whose [step] has the tracks of before. A tempo is now in the sound: its shape
-     * and its selection are those of the frames of the written file. These are whole: the time line may be up to half
+     * [next] after *Save this sound*, whose [step] has the tracks of before. A tempo and an evening are now in the
+     * sound: its shape and its selection are those of the frames of the written file. These are whole: the time line may be up to half
      * a frame shorter or longer, and the view follows it.
      */
     private fun builtIn(next: TracksState, step: Step): TracksState {
         val former = step.tracks.first { it.id == step.trackId }
-        if (former.tempo == SAME_TEMPO) {
+        val map = former.speedMap
+        if (former.tempo == SAME_TEMPO && map.nodes.isEmpty()) {
             return next
         }
         val track = next.tracks.first { it.id == step.trackId }
@@ -536,12 +537,12 @@ internal class ProjectSession(
         }
         val selection = next.selection?.takeIf { next.currentId == track.id }?.let {
             Selections.dragged(
-                TimeLine.heard(it.first, former.tempo), TimeLine.heard(it.end, former.tempo),
+                TimeLine.heard(map.evened(it.first), former.tempo), TimeLine.heard(map.evened(it.end), former.tempo),
                 track.numFrames, track.minFrames,
             )
         }
         return next.copy(
-            shapes = next.shapes + (track.id to stretched(peaks, track.numFrames, former.tempo)),
+            shapes = next.shapes + (track.id to stretched(peaks, track.numFrames, former.tempo, map::unevened)),
             selection = selection ?: next.selection,
             view = view,
         )
@@ -608,17 +609,26 @@ internal class ProjectSession(
 
 /** The bytes of the file that *Save this sound* writes of [track]. */
 internal fun writtenBytes(track: Track): Long =
-    WAV_HEADER_BYTES + TimeLine.heard(track.numFrames, track.tempo) * BYTES_PER_FRAME
+    WAV_HEADER_BYTES + track.heardFrames * BYTES_PER_FRAME
+
+/** The frames of the sound of this track as it is heard, at its tempo and evened: those that are written of it. */
+internal val Track.heardFrames: Long get() = TimeLine.heard(speedMap.evened(numFrames), tempo)
 
 /**
  * The shape of a sound of [numFrames] frames, written at [tempo] from the sound of [peaks]: each group of 64 frames is
- * at least the loudest of the peaks its frames come from. The next reading of the file gives the exact shape.
+ * at least the loudest of the peaks its frames come from. Of an evened sound, [unevened] gives the frame of the sound
+ * that is at a frame once evened. The next reading of the file gives the exact shape.
  */
-internal fun stretched(peaks: FloatArray, numFrames: Long, tempo: Int): FloatArray {
+internal fun stretched(
+    peaks: FloatArray,
+    numFrames: Long,
+    tempo: Int,
+    unevened: (Long) -> Long = { it },
+): FloatArray {
     val last = peaks.size - 1L
     return FloatArray(((numFrames + 63) / 64).toInt()) { group ->
-        val from = TimeLine.recorded(group * 64L, tempo) / 64
-        val to = TimeLine.recorded(minOf(group * 64L + 63, numFrames - 1), tempo) / 64
+        val from = unevened(TimeLine.recorded(group * 64L, tempo)) / 64
+        val to = unevened(TimeLine.recorded(minOf(group * 64L + 63, numFrames - 1), tempo)) / 64
         var loudest = 0f
         for (source in minOf(from, last)..minOf(to, last)) {
             loudest = maxOf(loudest, peaks[source.toInt()])

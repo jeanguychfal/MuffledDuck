@@ -1,5 +1,6 @@
 package com.muffledduck.app.tracks
 
+import com.muffledduck.app.fakes.FakeBeatEngine
 import com.muffledduck.app.fakes.FakeDisk
 import com.muffledduck.app.fakes.FakeRecorderEngine
 import com.muffledduck.app.fakes.FakeTrackEngine
@@ -15,6 +16,7 @@ import com.muffledduck.app.projects.ProjectDocument
 import com.muffledduck.app.projects.ProjectText
 import com.muffledduck.app.projects.ProjectsProblem
 import com.muffledduck.app.projects.ReadText
+import com.muffledduck.app.projects.SavedPoint
 import com.muffledduck.app.projects.SoundRef
 import com.muffledduck.app.projects.SystemDisk
 import com.muffledduck.app.projects.TextKind
@@ -25,6 +27,8 @@ import java.io.File
 import java.io.IOException
 import java.io.RandomAccessFile
 import java.nio.file.Files
+import java.util.Random
+import kotlin.math.roundToLong
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -101,6 +105,9 @@ class ProjectWindowTest private constructor(private val window: TestAppWindow) :
 
     private val disk = Faults()
 
+    /** Null: the engine that finds nothing. */
+    private var beats: BeatEngine? = null
+
     /** The percentages the window showed. */
     private val percentages = mutableListOf<Int?>()
 
@@ -136,7 +143,10 @@ class ProjectWindowTest private constructor(private val window: TestAppWindow) :
 
     /** The start is asked, and nothing of it has happened yet. */
     private fun launchWithoutRunning() {
-        startApp(withProjects = true, disk = disk, afterPost = { percentages.add(state.savingPercent) })
+        startApp(
+            withProjects = true, beatEngine = beats, disk = disk,
+            afterPost = { percentages.add(state.savingPercent) },
+        )
     }
 
     private fun open(recording: Recording = guitar) {
@@ -3304,5 +3314,144 @@ class ProjectWindowTest private constructor(private val window: TestAppWindow) :
         run()
         assertEquals(former, state.whole)
         assertEquals(FrameRange(0, former), state.view)
+    }
+
+    // Even out (ADR 0022)
+
+    /** "Jam" of the guitar and the sax, the guitar's first 4 s lasting a quarter longer, open. */
+    private fun evenedJam() {
+        savedJam()
+        val saved = document()
+        val points = listOf(EvenPoint(0, -9_600), EvenPoint(192_000, 230_400))
+        val held = points.map { SavedPoint(it.frame, it.evened) }
+        val tracks = saved.tracks.mapIndexed { i, track -> if (i == 0) track.copy(evening = held) else track }
+        projectFile().writeBytes(ProjectText.write(saved.copy(tracks = tracks), TextKind.Project))
+        openProject()
+        assertEquals(points, current.evening)
+    }
+
+    @Test
+    fun continueBringsBackTheEvening() {
+        evenedJam()
+        val points = current.evening
+        assertFalse(state.unsaved)
+        change(-6)
+        pass(1_000)
+        start()
+        continueWork()
+        assertEquals(points, current.evening)
+    }
+
+    @Test
+    fun saveThisSoundWritesTheEvenedSound() {
+        evenedJam()
+        assertTrue("an evening alone", state.canSaveSound)
+        val nodes = current.speedMap.nodes.asList()
+        val former = current
+        tracks.select(FrameRange(2 * RATE, 6 * RATE))
+        run()
+        saveSound(replace = true)
+
+        assertEquals(nodes, engine.writes.last().program.parts.single().nodes)
+        assertFalse(state.evened)
+        // 10 s, of which 4 last 5.
+        assertEquals(11 * RATE, current.recordedFrames)
+        assertEquals(11 * RATE, current.numFrames)
+        assertEquals("the same length", former.end, current.end)
+        assertEquals("the same part, where it was heard", FrameRange(120_000, 336_000), state.selection)
+        assertEquals((11 * RATE.toInt() + 63) / 64, state.shapes.getValue(current.id).size)
+        assertTrue(document().tracks[0].evening.isEmpty())
+        assertEquals(11L * RATE, document().tracks[0].recordedFrames)
+    }
+
+    /** The app with the lines of marks of the real library. */
+    private fun startWithRealMarks() {
+        val library = NativeBeatEngine()
+        beats = object : BeatEngine by FakeBeatEngine() {
+            override fun marked(
+                marks: DoubleArray,
+                found: FoundBeats?,
+                likely: Double,
+                soundSeconds: Double,
+                sampleRate: Int,
+                pieces: List<Piece>,
+            ) = library.marked(marks, found, likely, soundSeconds, sampleRate, pieces)
+        }
+        start()
+        open()
+        tracks.openTempo()
+        run()
+    }
+
+    /** Marks at these seconds of the time line, of the current track. */
+    private fun mark(vararg seconds: Double) {
+        for (second in seconds) {
+            tracks.tap((second * SECOND).roundToLong())
+            tracks.markBeat(0)
+            run()
+        }
+    }
+
+    private fun program() = programOf(state.tracks, current, only = false, selection = null)
+
+    private fun evenOut() {
+        tracks.evenBeats()
+        run()
+        assertTrue(state.evened)
+    }
+
+    private fun asPlayed() {
+        tracks.playAsPlayed()
+        run()
+    }
+
+    @Test
+    fun asPlayedIsExactAfterOpeningAgainAlsoWithAPointBeforeTheRecording() {
+        startWithRealMarks()
+        tracks.moveTo(current.id, 2 * SECOND)
+        // The first mark, near 0:00 of the sound, is late for the others: their line has it earlier, before it.
+        mark(2.01, 2.9, 3.9, 4.9, 5.9)
+        saveFirst()
+        // Of the project's copy of the sound.
+        val before = program()
+        evenOut()
+        val points = current.evening
+        assertTrue("before the recording: $points", points.first().evened < 0)
+        val evened = program()
+        save()
+        leave()
+
+        openProject()
+
+        assertEquals(points, current.evening)
+        assertEquals(evened, program())
+        tracks.openTempo()
+        run()
+        asPlayed()
+        assertEquals(before, program())
+    }
+
+    @Test
+    fun asPlayedGivesBackExactlyTheStartAfterTwoEvenOutsAtATempo() {
+        startWithRealMarks()
+        tracks.moveTo(current.id, 3 * SECOND)
+        tracks.setTempo(8_300)
+        run()
+        val random = Random(1)
+        var evened = 0
+        repeat(60) { set ->
+            val start = current.start
+            mark(*DoubleArray(4) { 4.0 + it * 0.9 + random.nextInt(100) / 1_000.0 })
+            evenOut()
+            mark(7.6 + random.nextInt(100) / 1_000.0)
+            val once = current.evening
+            evenOut()
+            evened += if (current.evening != once) 1 else 0
+            asPlayed()
+            assertEquals("set $set", start, current.start)
+            current.marks.forEach { tracks.removeMark(it) }
+            run()
+        }
+        assertTrue(evened.toString(), evened > 50)
     }
 }

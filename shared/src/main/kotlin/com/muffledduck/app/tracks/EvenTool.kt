@@ -181,10 +181,12 @@ internal class EvenTool(private val window: ToolWindow) {
         val even = track.copy(evening = points)
         // From where its line has the first mark to where the evened sound has it.
         val line = ((grid.first + grid.period * counts.first()) * track.sampleRate).roundToLong()
-        val shift = line - even.speedMap.evened(marks.first().frame)
-        val all = track.evening.shift + shift
+        val former = track.evening.shift
+        val all = former + line - even.speedMap.evened(marks.first().frame)
         val next = even.copy(evening = points.map { EvenPoint(it.frame, it.evened + all) })
-        val moved = moved(next, shift)
+        // As far as the whole shift is heard more than the former one: not the step alone, whose rounding would
+        // add up, and **As played** takes back the whole.
+        val moved = moved(next, heard(all, track) - heard(former, track))
         change(moved)
         val most = parts.maxByOrNull { it.percent }?.takeIf { it.percent > LARGE_PERCENT } ?: return
         val at = moved.ticksAt((most.from.frame + most.to.frame) / 2)
@@ -199,7 +201,7 @@ internal class EvenTool(private val window: ToolWindow) {
             return
         }
         val track = checkNotNull(s.current)
-        change(moved(track.copy(evening = emptyList()), -track.evening.shift))
+        change(moved(track.copy(evening = emptyList()), -heard(track.evening.shift, track)))
     }
 
     /** The marks that the grid has counts for, in order: each where it is heard first, none too near the one before. */
@@ -254,11 +256,13 @@ internal class EvenTool(private val window: ToolWindow) {
         }
     }
 
-    /** [track] with what was at [frames] of its sound, at 100%, at its start now, as far as the time line goes. */
-    private fun moved(track: Track, frames: Long): Track {
-        val ticks = TimeLine.heard(TimeLine.ticks(abs(frames), track.sampleRate), track.tempo) * frames.sign
-        return track.copy(start = Placing.placed(track, track.start + ticks))
-    }
+    /** The ticks that [frames] at 100% of [track] last at its tempo; negative too. */
+    private fun heard(frames: Long, track: Track): Long =
+        TimeLine.heard(TimeLine.ticks(abs(frames), track.sampleRate), track.tempo) * frames.sign
+
+    /** [track] with its start [ticks] later, as far as the time line goes. */
+    private fun moved(track: Track, ticks: Long): Track =
+        track.copy(start = Placing.placed(track, track.start + ticks))
 
     /** One step. A whole view stays whole. */
     private fun change(next: Track) {

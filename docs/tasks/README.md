@@ -133,7 +133,7 @@ Kept by the Production Manager. Status: `Waiting` · `Todo` · `Ready` · `In pr
 | [010-14](010-tempo-marks/14-count.md) | 010-tempo-marks | Count double, Count half | 010-13 | Merged | [PR 130](https://github.com/jeanguychfal/MuffledDuck/pull/130) |
 | [010-15](../devlog/010-15.md) | 010-tempo-marks | Marks go onto whole beats of the reference (bug of slice 2, no task file) | 010-05 | Merged | [PR 119](https://github.com/jeanguychfal/MuffledDuck/pull/119) |
 | [010-16](../devlog/010-16.md) | 010-tempo-marks | **Repeat** on an evened track stays within 31 minutes (no task file) | 010-12 | Merged | [PR 127](https://github.com/jeanguychfal/MuffledDuck/pull/127) |
-| [010-17](010-tempo-marks/17-sections-in-the-track.md) | 010-tempo-marks | Sections in the track | slice 7 | Paused | [PR 132](https://github.com/jeanguychfal/MuffledDuck/pull/132), waits for its review |
+| [010-17](010-tempo-marks/17-sections-in-the-track.md) | 010-tempo-marks | Sections in the track | slice 7 | In review | [PR 132](https://github.com/jeanguychfal/MuffledDuck/pull/132) |
 | [010-18](010-tempo-marks/18-count-beside-a-neighbor.md) | 010-tempo-marks | Count the beats of a section by its neighbor | 010-15 | Merged | [PR 128](https://github.com/jeanguychfal/MuffledDuck/pull/128) |
 | [010-19](010-tempo-marks/19-keep-sections.md) | 010-tempo-marks | Sections in the project | 010-17 | Todo | `task/010-tempo-marks-19` |
 | [010-20](010-tempo-marks/20-split-and-join.md) | 010-tempo-marks | Split, join, and a BPM for each section | 010-17, 010-18 | Todo | `task/010-tempo-marks-20` |

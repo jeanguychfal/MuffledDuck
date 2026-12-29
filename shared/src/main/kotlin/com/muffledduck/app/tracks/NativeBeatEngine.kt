@@ -11,8 +11,8 @@ private const val DONE = 1000
 private const val BEFORE_GRID = 5
 
 /**
- * BeatEngine backed by the C++ RisesFinder, findBeats, match and beatsOfMarks, through JNI. The native side logs why it
- * failed.
+ * BeatEngine backed by the C++ RisesFinder, findBeats, match, matchSections and beatsOfMarks, through JNI. The native
+ * side logs why it failed.
  */
 class NativeBeatEngine : BeatEngine {
     override fun open(file: File, sampleRate: Int, recordedFrames: Long): RisesSearch? {
@@ -81,6 +81,37 @@ class NativeBeatEngine : BeatEngine {
             BeatLines(theirs.frames, theirs.linesPerMinute.toFloat()),
             BeatLines(ours.frames, (60 / ours.period * found[5] * halves).toFloat()),
         )
+    }
+
+    override fun matchSections(
+        reference: List<PlacedSection>,
+        referenceStart: Double,
+        track: List<PlacedSection>,
+        startSeconds: Double,
+    ): SectionsMatch? {
+        val found = nativeMatchSections(numbersOf(reference), referenceStart, numbersOf(track), startSeconds)
+        // Null: failed. Empty: not sure.
+        if (found == null || found.isEmpty()) {
+            return null
+        }
+        return SectionsMatch(
+            List(track.size) { found[1 + it].toInt() },
+            found[0],
+            List(track.size) { found[1 + track.size + it].toFloat() },
+        )
+    }
+
+    /** As BeatJni.cpp reads sections. */
+    private fun numbersOf(sections: List<PlacedSection>): DoubleArray {
+        val numbers = ArrayList<Double>()
+        numbers.add(sections.size.toDouble())
+        for (section in sections) {
+            numbers.add(section.seconds)
+            numbers.add(section.tempo.toDouble())
+            numbers.add(if (section.kept) 1.0 else 0.0)
+            section.beats.grids.forEach { numbers.add(it) }
+        }
+        return numbers.toDoubleArray()
     }
 
     /** Once closed, it does nothing. */
@@ -171,6 +202,12 @@ class NativeBeatEngine : BeatEngine {
             trackTempo: Int,
             trackStart: Double,
             trackFromMarks: Boolean,
+        ): DoubleArray?
+        @JvmStatic external fun nativeMatchSections(
+            reference: DoubleArray,
+            referenceStart: Double,
+            track: DoubleArray,
+            trackStart: Double,
         ): DoubleArray?
     }
 }

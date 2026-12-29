@@ -22,6 +22,19 @@ interface BeatEngine {
     fun match(reference: PlacedBeats, track: PlacedBeats, trackFromMarks: Boolean = false): BeatMatch?
 
     /**
+     * [match] for a track with sections (ADR 0023): the tempo of each section of [track] and the start of the first one,
+     * now at [startSeconds], that put their beats on those of [reference], which starts at [referenceStart]. Both lists
+     * are in order and not empty; a reference without a split is one section. Null: not sure, or failed and logged; an
+     * engine without native code is never sure.
+     */
+    fun matchSections(
+        reference: List<PlacedSection>,
+        referenceStart: Double,
+        track: List<PlacedSection>,
+        startSeconds: Double,
+    ): SectionsMatch? = null
+
+    /**
      * The beats that marks made by hand give a track (ADR 0022). [marks], in order and not empty, [likely] and
      * [soundSeconds] are seconds of the edited sound, as are [MarkedLines.unsure] and [MarkedLines.next]; the lines
      * are frames of the recording, through [pieces], as those of [beats]. [found] are the beats of the track, null if
@@ -64,6 +77,19 @@ class FoundBeats(val grids: DoubleArray, val strongest: BeatLines)
 
 /** The beats of a track, and how it is heard now: [tempo] in hundredths of a percent, [startSeconds] on the time line. */
 class PlacedBeats(val beats: FoundBeats, val tempo: Int, val startSeconds: Double)
+
+/**
+ * A section of a track: its beats, of the strongest grid alone, in seconds from its start at 100%, its length in those
+ * [seconds], and its [tempo] now in hundredths of a percent. [kept]: set by hand and not to be matched; of no use in a
+ * reference.
+ */
+class PlacedSection(val beats: FoundBeats, val seconds: Double, val tempo: Int, val kept: Boolean)
+
+/**
+ * What a match gives a track with sections: the [tempos] in hundredths of a percent, the start of the first one, and of
+ * each the largest distance in seconds of a beat from its place, 0 without beats.
+ */
+class SectionsMatch(val tempos: List<Int>, val startSeconds: Double, val apart: List<Float>)
 
 /**
  * The beats of marked beats. [beats] has one grid, what [BeatEngine.match] takes, and its lines; a single mark without

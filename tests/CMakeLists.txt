@@ -69,7 +69,7 @@ md_add_module_tests(tempo
   LINK muffledduck::tempo)
 
 md_add_module_tests(beat
-  SOURCES BeatsTest.cpp MarksTest.cpp MatchTest.cpp RisesTest.cpp
+  SOURCES BeatsTest.cpp MarksTest.cpp MatchTest.cpp RisesTest.cpp SectionsTest.cpp
   LINK muffledduck::beat)
 
 md_add_module_tests(engine

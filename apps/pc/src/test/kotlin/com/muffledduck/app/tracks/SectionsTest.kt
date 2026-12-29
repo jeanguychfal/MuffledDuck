@@ -8,6 +8,7 @@ import com.muffledduck.app.model.TICKS_PER_SECOND
 import com.muffledduck.app.model.TimeLine
 import com.muffledduck.app.record.Recording
 import java.io.File
+import kotlin.math.roundToLong
 import kotlin.random.Random
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -224,6 +225,21 @@ class SectionsTest {
         val even = odd.copy(evening = evening)
         assertNoGap(even)
         assertNoGap(even.cut(2, 3))
+    }
+
+    @Test
+    fun anEvenedTrackIsHeardAtTheTempoOfEachSection() {
+        fun frames(vararg seconds: Double) = LongArray(seconds.size) { (seconds[it] * RATE).roundToLong() }
+        // From the last point on, at 80%.
+        val atAPoint = track(section(5, 8_000)).copy(evening = evening)
+        assertArrayEquals(
+            frames(0.0, 0.0, 1.0, 1.0, 3.0, 3.2, 5.0, 5.0, 10.0, 11.25), atAPoint.speedMap.nodes,
+        )
+        // From halfway through the first evened part: its 1.1 s left last 1.375 s, then 1.8 s 2.25 s and 5 s 6.25 s.
+        val between = track(section(2, 8_000)).copy(evening = evening)
+        assertArrayEquals(
+            frames(0.0, 0.0, 1.0, 1.0, 2.0, 2.1, 3.0, 3.475, 5.0, 5.725, 10.0, 11.975), between.speedMap.nodes,
+        )
     }
 
     @Test

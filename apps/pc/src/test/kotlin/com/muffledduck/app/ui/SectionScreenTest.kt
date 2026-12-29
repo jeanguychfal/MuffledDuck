@@ -217,8 +217,14 @@ class SectionScreenTest {
             // A little short of 6 s, by the slop.
             assertTrue("the flag follows", flagged(held, plain, 5.5, 6.0))
             assertTrue("and has left its place", !flagged(held, plain, 4.0, 4.0))
-            onNodeWithTag("waveform").performTouchInput { cancel() }
+            // A second finger puts it back.
+            onNodeWithTag("waveform").performTouchInput {
+                down(1, Offset(width / 4f, height / 4f))
+                up(1)
+                up(0)
+            }
             waitForIdle()
+            assertEquals(listOf(4 * RATE), current.sections.map { it.start })
 
             // The mark is cut away: the start is at the cut, without a mark.
             tracks.closeTool()
@@ -232,7 +238,6 @@ class SectionScreenTest {
                 up()
             }
             waitForIdle()
-            println("DEBUG cursor=${tracks.cursor.value.toDouble() / SECOND} view=${state.view} starts=${current.sections} marks=${current.marks} tool=${state.tool} n=${current.numFrames} start=${current.start} edits=${current.edits}")
             assertEquals(3 * SECOND, tracks.cursor.value)
             onNodeWithTag("tempo_mark").assertTextEquals("Mark a beat")
             more()

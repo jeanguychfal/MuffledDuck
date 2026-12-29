@@ -16,7 +16,8 @@ constexpr double kTapError = 0.0173;  ///< Seconds: how far a tap is off, as one
 constexpr double kWaver = 0.01;       ///< Of the beats of a gap: how far the player is off.
 constexpr double kHalfBeat = 0.5;
 constexpr std::size_t kLocalMarks = 6;
-constexpr double kLocalSpan = 8.0;  ///< Beats.
+constexpr double kLocalSpan = 8.0;       ///< Beats.
+constexpr double kMostByNeighbor = 4.0;  ///< Beats that the period of a neighbor counts surely.
 
 constexpr double kSpacingSpan = 8.0;  ///< Beats: from here on the marks space a found beat themselves.
 constexpr double kMostAhead = 16.0;   ///< Beats from the marks to the next one.
@@ -97,8 +98,17 @@ struct Counts {
     std::optional<double> unsure;
 };
 
+/// The whole number of beats, at least 1, that brings the period of a gap nearest to `likely`, in octaves.
+[[nodiscard]] double beatsNearest(double gap, double likely) {
+    const double beats = gap / likely;
+    const double below = std::max(1.0, std::floor(beats));
+    const double above = below + 1.0;
+    return std::fabs(std::log2(beats / below)) <= std::fabs(std::log2(beats / above)) ? below : above;
+}
+
 /// Without a found beat: the two nearest marks first, then outwards, one gap at a time, the shorter one first.
-[[nodiscard]] Counts countMarks(std::span<const double> marks, double likely) {
+/// Without a `neighbor`, the two nearest of three or more marks are one beat apart.
+[[nodiscard]] Counts countMarks(std::span<const double> marks, double likely, bool neighbor) {
     Counts result;
     result.counts.assign(marks.size(), 0.0);
     std::size_t low = 0;
@@ -108,16 +118,10 @@ struct Counts {
         }
     }
     std::size_t high = low + 1;
-    if (marks.size() == 2) {
-        // The whole number of beats whose period is nearest to `likely`, in octaves.
-        const double beats = (marks[1] - marks[0]) / likely;
-        const double below = std::max(1.0, std::floor(beats));
-        const double above = below + 1.0;
-        result.counts[high] =
-            std::fabs(std::log2(beats / below)) <= std::fabs(std::log2(beats / above)) ? below : above;
-        return result;
+    result.counts[high] = marks.size() == 2 || neighbor ? beatsNearest(marks[high] - marks[low], likely) : 1.0;
+    if (neighbor && result.counts[high] > kMostByNeighbor) {
+        result.unsure = 0.5 * (marks[low] + marks[high]);
     }
-    result.counts[high] = 1.0;
     std::vector<std::size_t> counted{low, high};
     while (low > 0 || high + 1 < marks.size()) {
         const double before = low > 0 ? marks[low] - marks[low - 1] : std::numeric_limits<double>::infinity();
@@ -187,7 +191,8 @@ struct Counts {
 
 }  // namespace
 
-MarkedBeats beatsOfMarks(std::span<const double> marks, const Grid* found, double likely, double soundSeconds) {
+MarkedBeats beatsOfMarks(std::span<const double> marks, const Grid* found, double likely, double soundSeconds,
+                         bool neighbor) {
     if (marks.empty()) {
         throw std::invalid_argument("no mark");
     }
@@ -219,7 +224,7 @@ MarkedBeats beatsOfMarks(std::span<const double> marks, const Grid* found, doubl
             counted.counts.push_back(std::round(countAt(*found, mark)));
         }
     } else {
-        counted = countMarks(marks, likely);
+        counted = countMarks(marks, likely, neighbor);
     }
     std::vector<double>& counts = counted.counts;
     const double base = counts.front();

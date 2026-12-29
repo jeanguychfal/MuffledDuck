@@ -147,7 +147,8 @@ JNIEXPORT jdoubleArray JNICALL Java_com_muffledduck_app_tracks_NativeBeatEngine_
 
 /// `found`: the beats of the track, or null; its strongest grid is used. Null: failed.
 JNIEXPORT jdoubleArray JNICALL Java_com_muffledduck_app_tracks_NativeBeatEngine_nativeMarked(
-    JNIEnv* env, jclass, jdoubleArray marks, jdoubleArray found, jdouble likely, jdouble soundSeconds) {
+    JNIEnv* env, jclass, jdoubleArray marks, jdoubleArray found, jdouble likely, jdouble soundSeconds,
+    jboolean neighbor) {
     return platform::orFallback("beats not marked", jdoubleArray{nullptr}, [&] {
         if (!std::isfinite(soundSeconds)) {
             throw std::invalid_argument("a length that no sound has");
@@ -155,8 +156,8 @@ JNIEXPORT jdoubleArray JNICALL Java_com_muffledduck_app_tracks_NativeBeatEngine_
         std::vector<double> times(static_cast<std::size_t>(env->GetArrayLength(marks)));
         env->GetDoubleArrayRegion(marks, 0, static_cast<jsize>(times.size()), times.data());
         const beat::Beats theirs = found != nullptr ? Numbers(env, found).beats() : beat::Beats{};
-        const beat::MarkedBeats marked =
-            beat::beatsOfMarks(times, theirs.grids.empty() ? nullptr : &theirs.grids.front(), likely, soundSeconds);
+        const beat::MarkedBeats marked = beat::beatsOfMarks(
+            times, theirs.grids.empty() ? nullptr : &theirs.grids.front(), likely, soundSeconds, neighbor == JNI_TRUE);
         constexpr double kNone = std::numeric_limits<double>::quiet_NaN();
         std::vector<jdouble> numbers{marked.unsure.value_or(kNone), marked.next.value_or(kNone), marked.apart,
                                      marked.slowest, marked.fastest};

@@ -453,6 +453,18 @@ class NativeBeatsTest {
     }
 
     @Test
+    fun aNeighborCountsTheBeatsBetweenTheMarks() {
+        val whole = EditedTime.pieces(30L * RATE, emptyList())
+        fun bpm(neighbor: Boolean) = checkNotNull(
+            engine.marked(doubleArrayOf(1.0, 2.5, 4.0), null, 0.53, 30.0, RATE, whole, neighbor),
+        ).beats.strongest.bpm
+
+        // Alone, one slow beat between two marks, with a line halfway; by the neighbor, three beats.
+        assertEquals(80f, bpm(false), 0.01f)
+        assertEquals(120f, bpm(true), 0.01f)
+    }
+
+    @Test
     fun marksOnAFoundBeatMoveItAndAMatchTakesThem() {
         val whole = EditedTime.pieces(30L * RATE, emptyList())
         val grid = listOf(0.3, 0.5, 1.0, 0.0, 1.0, 120.0, 20.0) +

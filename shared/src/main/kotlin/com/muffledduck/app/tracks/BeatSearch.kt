@@ -21,6 +21,7 @@ internal object NoBeatEngine : BeatEngine {
         soundSeconds: Double,
         sampleRate: Int,
         pieces: List<Piece>,
+        neighbor: Boolean,
     ): MarkedLines? = null
 }
 
@@ -97,7 +98,8 @@ internal class BeatSearch(
         soundSeconds: Double,
         sampleRate: Int,
         pieces: List<Piece>,
-    ): MarkedLines? = engine.marked(marks, found, likely, soundSeconds, sampleRate, pieces)
+        neighbor: Boolean = false,
+    ): MarkedLines? = engine.marked(marks, found, likely, soundSeconds, sampleRate, pieces, neighbor)
 
     /** How far the search of [file] is, per mille: 1000 once it has its rises. */
     fun reached(file: File): Int =

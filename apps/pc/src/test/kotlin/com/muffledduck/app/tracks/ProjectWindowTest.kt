@@ -3366,7 +3366,8 @@ class ProjectWindowTest private constructor(private val window: TestAppWindow) :
     }
 
     /** The app with the lines of marks of the real library. */
-    private fun startWithRealMarks() {
+    /** [linesTo]: the lines go no further than this many seconds, which counts the beats alike and is quicker. */
+    private fun startWithRealMarks(guitarFormat: FakeTrackEngine.Format? = null, linesTo: Double = Double.MAX_VALUE) {
         val library = NativeBeatEngine()
         beats = object : BeatEngine by FakeBeatEngine() {
             override fun marked(
@@ -3376,9 +3377,10 @@ class ProjectWindowTest private constructor(private val window: TestAppWindow) :
                 soundSeconds: Double,
                 sampleRate: Int,
                 pieces: List<Piece>,
-            ) = library.marked(marks, found, likely, soundSeconds, sampleRate, pieces)
+            ) = library.marked(marks, found, likely, minOf(soundSeconds, linesTo), sampleRate, pieces)
         }
         start()
+        guitarFormat?.let { engine.formats[guitar.file] = it }
         open()
         tracks.openTempo()
         run()
@@ -3524,4 +3526,97 @@ class ProjectWindowTest private constructor(private val window: TestAppWindow) :
         run()
         evenOut()
     }
+
+    @Test
+    fun asPlayedThatWouldEndAfter31MinutesChangesNothingAndTheWorkIsStillSaved() {
+        longEvenedJamSlowed()
+        val former = current
+
+        asPlayed()
+
+        assertEquals(former, current)
+        assertEquals(EvenSaid.NoRoom(former.id), state.evenSaid)
+        change(-6)
+        pass(1_000)
+        assertEquals(former.evening.size, copyDocument().tracks[0].evening.size)
+        save()
+        assertNull(state.problem)
+        assertEquals(7_000, document().tracks[0].tempo)
+        // At a higher BPM there is room.
+        tracks.setTempo(9_000)
+        run()
+        asPlayed()
+        assertFalse(state.evened)
+    }
+
+    /** Whatever the commands, what the window holds is read back from the file that would be written of it. */
+    @Test
+    fun aLongEvenedTrackIsReadBackAfterEveryCommand() {
+        // At 70%, a little longer than 31 minutes as recorded: an evening that shortens it gives that tempo.
+        val rate = 8_000
+        startWithRealMarks(FakeTrackEngine.Format(rate, 1_302 * rate + 160L), linesTo = 30.0)
+        add(sax)
+        val id = state.tracks.first().id
+        val work = ProjectWork(projects)
+        // A seed that reaches **As played** at the limit.
+        val random = Random(27)
+        fun part(): FrameRange {
+            val first = random.nextInt(20 * rate).toLong()
+            return FrameRange(first, first + rate / 10 + random.nextInt(rate))
+        }
+        var evened = 0
+        var refused = 0
+        repeat(250) { step ->
+            tracks.choose(if (random.nextInt(8) == 0) state.tracks.last().id else id)
+            run()
+            val start = current.start.toDouble() / SECOND
+            val command = random.nextInt(16)
+            when (command) {
+                0, 1, 2 -> mark(start + 1 + random.nextInt(8) + random.nextInt(100) / 1_000.0)
+                3 -> current.marks.shuffled(random).firstOrNull()?.let { tracks.removeMark(it) }
+                4, 5 -> tracks.evenBeats()
+                6 -> tracks.playAsPlayed()
+                7, 8 -> {
+                    val tempos = listOf(7_000, 10_000, 15_000, 7_000 + random.nextInt(8_000))
+                    tracks.setTempo(tempos[random.nextInt(tempos.size)])
+                }
+                9 -> {
+                    tracks.setReference(state.tracks.last().id)
+                    tracks.match()
+                }
+                10, 11 -> {
+                    tracks.closeTool()
+                    // Small ones: what is left stays long.
+                    if (command == 10) {
+                        tracks.select(part())
+                        tracks.apply(EditKind.Cut)
+                    } else {
+                        val first = random.nextInt(rate).toLong()
+                        tracks.select(FrameRange(first, current.numFrames - random.nextInt(rate)))
+                        tracks.apply(EditKind.Trim)
+                    }
+                }
+                12 -> {
+                    tracks.closeTool()
+                    tracks.select(part())
+                    tracks.openRepeat()
+                    tracks.setCopies(1 + random.nextInt(99))
+                    tracks.closeTool()
+                }
+                13 -> tracks.moveTo(current.id, if (random.nextBoolean()) TimeLine.LONGEST else 0)
+                else -> tracks.undo()
+            }
+            run()
+            tracks.openTempo()
+            run()
+            evened += if (state.tracks.first().evening.isNotEmpty()) 1 else 0
+            refused += if (state.evenSaid is EvenSaid.NoRoom) 1 else 0
+            val document = work.unsavedDocument(state.tracks)
+            val read = ProjectText.read(ProjectText.write(document, TextKind.Unsaved), TextKind.Unsaved)
+            assertTrue("step $step, command $command: ${(read as? ReadText.Damaged)?.why}", read is ReadText.Read)
+            assertEquals("step $step", document, (read as ReadText.Read).document)
+        }
+        assertTrue("$evened $refused", evened > 50)
+    }
 }
+

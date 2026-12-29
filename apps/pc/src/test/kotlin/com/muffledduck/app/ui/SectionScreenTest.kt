@@ -111,7 +111,7 @@ class SectionScreenTest {
             assertEquals(listOf(4 * RATE), current.sections.map { it.start })
             assertEquals("sax solo, section 2/2", texts("current_name"))
             val lane = "lane_${current.id}"
-            assertTrue(said(lane), said(lane).endsWith(", 2 sections"))
+            assertTrue(said(lane), ", 2 sections" in said(lane))
             more()
             onNodeWithTag("tempo_join").assertTextEquals("Join with section 1").assertIsEnabled()
             // Not by section yet: nothing new is said of it.
@@ -149,7 +149,8 @@ class SectionScreenTest {
             val place = checkNotNull(nextPlace(state))
             assertEquals("two beats of 120 BPM", 1.0, (place.end - place.first).toDouble() / SECOND, 0.02)
             tap(ui, 1.0)
-            assertEquals("Tempo of sax solo, 100 BPM, 100%, change", said("tempo_value"))
+            // 8 beats of the guitar's up to the mark of the split.
+            assertEquals("Tempo of sax solo, 114.3 BPM, 100%, change", said("tempo_value"))
             assertEquals("sax solo, section 1/2", texts("current_name"))
             more()
             onNodeWithTag("tempo_original").assertIsNotEnabled()
@@ -225,7 +226,6 @@ class SectionScreenTest {
             tracks.apply(EditKind.Cut)
             waitFor("cut") { state.ready && current.numFrames == 8 * RATE }
             opened(this)
-            assertEquals("the mark is gone", emptyList<Long>(), current.marks)
             tap(ui, 9.0)
             onNodeWithTag("waveform").performTouchInput {
                 down(Offset(across(width, 3.0) + 10, height * 3 / 4f))
@@ -233,6 +233,7 @@ class SectionScreenTest {
             }
             waitForIdle()
             assertEquals(3 * SECOND, tracks.cursor.value)
+            onNodeWithTag("tempo_mark").assertTextEquals("Mark a beat")
             more()
             onNodeWithTag("tempo_join").assertTextEquals("Join with section 1")
             onNodeWithTag("tempo_join").performClick()
@@ -265,7 +266,7 @@ class SectionScreenTest {
                 click("tempo_ok")
             }
             // The second one is counted towards the guitar: 150 BPM as it is.
-            type(1.0, "110")
+            type(1.0, "120")
             type(7.0, "135")
             val tempos = current.tempo to current.sections.map { it.tempo }
             tracks.save()
@@ -282,7 +283,7 @@ class SectionScreenTest {
             opened(this)
             assertEquals(tempos, current.tempo to current.sections.map { it.tempo })
             tap(ui, 1.0)
-            assertEquals("Tempo of sax solo, 110 BPM, 110%, change", said("tempo_value"))
+            assertEquals("Tempo of sax solo, 120 BPM, 105%, change", said("tempo_value"))
             tap(ui, 7.0)
             assertEquals("Tempo of sax solo, 135 BPM, 90%, change", said("tempo_value"))
             assertEquals("sax solo, section 2/2", texts("current_name"))

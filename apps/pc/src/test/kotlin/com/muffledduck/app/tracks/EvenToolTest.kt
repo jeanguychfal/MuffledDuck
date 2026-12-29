@@ -38,7 +38,8 @@ class EvenToolTest private constructor(private val window: TestWindow) : TrackWi
         override fun beats(rises: FloatArray, sampleRate: Int, pieces: List<Piece>) =
             library.beats(FloatArray(0), sampleRate, pieces)
 
-        override fun match(reference: PlacedBeats, track: PlacedBeats) = library.match(reference, track)
+        override fun match(reference: PlacedBeats, track: PlacedBeats, trackFromMarks: Boolean) =
+            library.match(reference, track, trackFromMarks)
 
         override fun marked(
             marks: DoubleArray,

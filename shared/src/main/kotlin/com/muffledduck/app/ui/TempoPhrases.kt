@@ -37,4 +37,18 @@ object TempoPhrases {
     /** A match to under 90% or over 110%: of the current track, then of another one. */
     val largeChange = Phrase("Large change: %1\$.1f%%. Check the marks, or Undo.")
     val largeChangeIn = Phrase("Large change: %1\$s %2\$.0f%%. Check it, or Undo.")
+
+    /** **Even out** and **As played**, in ⋮. */
+    val evenOut = Phrase("Even out")
+    val evenNeedsMarks = Phrase("Even out \u00B7 needs 3 marks")
+    val asPlayed = Phrase("As played")
+
+    /** After the name of an evened track. */
+    val evenInLane = Phrase("even")
+
+    /** The second line: after a **Match**, after marks of an evened track change, and after **Even out**. */
+    val unevenMarks = Phrase("Up to %1\$.2f s apart. Try \u22EE Even out.")
+    val marksChanged = Phrase("Marks changed. Even out again?")
+    val evenedLarge = Phrase("Large change near %1\$s: %2\$d%%. Check that mark, or Undo.")
+    val evenOutOfRange = Phrase("Marks too close or too far near %1\$s. Move one.")
 }

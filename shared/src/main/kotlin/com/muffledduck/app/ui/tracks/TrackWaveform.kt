@@ -188,12 +188,12 @@ internal fun TrackWaveform(
                         drawSelection(state, track, primary.copy(alpha = SELECTION_ALPHA))
                     },
                 )
-                val shown = FrameRange(track.frameAt(state.view.first), track.frameAt(state.view.end))
+                val shown = shownSound(track, state.view.first - track.start, state.view.end - track.start)
                 val peaks = state.shapes[track.id] ?: NO_PEAKS
                 val scale = remember(track.scale, peaks) { Shapes.scale(track, peaks) }
                 WaveShape(
                     peaks, track.numFrames, shown, scale, TIME_MARGIN, onColumns,
-                    Modifier.onlySound(shown, track.numFrames, TIME_MARGIN),
+                    Modifier.onlySound(shown.view, shown.length, TIME_MARGIN),
                 )
                 val beats = remember(state.tracks, state.currentId, state.tool, state.match) { beatsOf(state) }
                 if (beats != null) {
@@ -434,7 +434,8 @@ private fun AwaitPointerEventScope.gripAt(state: TracksState, position: Offset):
 
 /** The sound that a gesture started on is still there, at the same place and on the same time line. */
 internal fun Track.isStill(now: Track?): Boolean =
-    now != null && now.id == id && now.numFrames == numFrames && now.start == start && now.tempo == tempo
+    now != null && now.id == id && now.numFrames == numFrames && now.start == start && now.tempo == tempo &&
+        now.evening == evening
 
 /** What one finger, or the mouse, does from where it went down to where it is released. */
 internal interface FingerDrag {

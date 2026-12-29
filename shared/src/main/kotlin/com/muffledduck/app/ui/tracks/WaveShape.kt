@@ -17,7 +17,10 @@ import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.muffledduck.app.model.FrameRange
+import com.muffledduck.app.tracks.SpeedMap
+import com.muffledduck.app.tracks.Track
 import com.muffledduck.app.tracks.WaveformGeometry
+import com.muffledduck.app.tracks.frames
 import kotlin.math.roundToInt
 
 private val COLUMN_WIDTH = 1.dp
@@ -37,26 +40,56 @@ internal fun AwaitPointerEventScope.slop(type: PointerType): Float =
     if (type == PointerType.Mouse) MOUSE_SLOP.toPx() else viewConfiguration.touchSlop
 
 /**
- * The shape of the sound of [view], mirrored around the middle, filling the size. The columns are computed again only
+ * What of a track a shape shows. [view]: frames of its edited sound, of which it has [length]; where [speed] is given,
+ * as for an evened track, both are ticks from the start of the track, and each column asks [speed] for its frames.
+ */
+internal class ShownSound(val view: FrameRange, val length: Long, val speed: SpeedMap? = null)
+
+/**
+ * The part of [track] from [first] to [end], ticks from its start. A track whose speed varies is shown in that time; any
+ * other in frames, as its columns are then equally long.
+ */
+@Composable
+internal fun shownSound(track: Track, first: Long, end: Long): ShownSound {
+    // Only what the map depends on: a mark or a level that changes leaves the columns alone.
+    val map = remember(track.evening, track.edits, track.recordedFrames, track.sampleRate, track.tempo) {
+        track.speedMap
+    }
+    return if (map.nodes.isEmpty()) {
+        ShownSound(FrameRange(track.frames(first), track.frames(end)), track.numFrames)
+    } else {
+        ShownSound(FrameRange(first, end), map.heard(track.numFrames), map)
+    }
+}
+
+/**
+ * The shape of the sound of [shown], mirrored around the middle, filling the size. The columns are computed again only
  * when the peaks, the view or the size change: what is drawn over it, the cursor first, leaves them alone.
  */
 @Composable
 internal fun WaveShape(
     peaks: FloatArray,
     numFrames: Long,
-    view: FrameRange,
+    shown: ShownSound,
     scale: Float,
     margin: Dp,
     onColumns: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val color = MaterialTheme.colorScheme.secondary
-    val shape = remember(peaks, numFrames, view, scale, margin, color) {
+    val view = shown.view
+    val speed = shown.speed
+    val shape = remember(peaks, numFrames, view, speed, scale, margin, color) {
         Modifier.drawWithCache {
             val left = margin.toPx()
             val drawn = maxOf(0f, size.width - 2 * left)
             val count = if (numFrames > 0) (drawn / COLUMN_WIDTH.toPx()).roundToInt() else 0
-            val columns = WaveformGeometry(view, size.width, left).columns(peaks, numFrames, count)
+            val geometry = WaveformGeometry(view, size.width, left)
+            val columns = if (speed == null) {
+                geometry.columns(peaks, numFrames, count)
+            } else {
+                geometry.columns(peaks, numFrames, count, speed::frame)
+            }
             onColumns()
             val width = drawn / maxOf(1, count)
             val middle = size.height / 2

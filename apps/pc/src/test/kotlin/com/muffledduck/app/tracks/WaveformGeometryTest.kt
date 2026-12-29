@@ -47,6 +47,15 @@ class WaveformGeometryTest {
         }
     }
 
+    /** As for an evened track, whose view is of the time that it is heard: here twice as fast from 200 on. */
+    @Test
+    fun eachColumnAsksForTheFramesOfItsPlace() {
+        val peaks = FloatArray(10) { it / 10f }
+        val geometry = WaveformGeometry(FrameRange(0, 400), width = 100f, margin = 0f)
+        val columns = geometry.columns(peaks, 600, 4) { if (it <= 200) it else 200 + 2 * (it - 200) }
+        assertArrayEquals(floatArrayOf(0.1f, 0.3f, 0.6f, 0.9f), columns, 0f)
+    }
+
     @Test
     fun eachColumnTakesTheLargestOfThePeaksItCovers() {
         val peaks = floatArrayOf(0.1f, 0.5f, 0.2f, 0.3f)

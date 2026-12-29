@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import com.muffledduck.app.model.SAME_TEMPO
 import com.muffledduck.app.model.TICKS_PER_SECOND
 import com.muffledduck.app.tracks.BeatsPerMinute
+import com.muffledduck.app.tracks.EvenSaid
 import com.muffledduck.app.tracks.MatchSaid
 import com.muffledduck.app.tracks.Tool
 import com.muffledduck.app.tracks.Track
@@ -212,7 +213,8 @@ internal fun matchForms(state: TracksState, track: Track): List<String> {
         }
         // A large change is said in place of all that is calm.
         is MatchSaid.Done -> largeChangeForms(state, track, last).ifEmpty {
-            DONE_FORMS.mapNotNull { (names, most) -> doneText(state, last, names, most) }
+            val away = marksAway(state, track, last)
+            DONE_FORMS.mapNotNull { (names, most) -> doneText(state, last, names, most, away) }
         }
     }
     return forms.ifEmpty { beatsForms(state, track) }.distinct()
@@ -233,6 +235,32 @@ private fun largeChangeForms(state: TracksState, current: Track, done: MatchSaid
     }
 }
 
+/**
+ * What **Even out** says, in the place of anything about **Match**, also where it is about another track than the
+ * current one: a match that the limits of an evened track stop says it this way. Null: nothing.
+ */
+internal fun evenText(state: TracksState): String? = when (val said = state.evenSaid) {
+    null -> null
+    is EvenSaid.LargeChange -> phrase(TempoPhrases.evenedLarge, minutes(said.at), said.percent)
+    is EvenSaid.OutOfRange -> phrase(TempoPhrases.evenOutOfRange, minutes(said.at))
+}
+
+/** A mark that stays further than this from its line after a **Match** is said. In seconds, as heard. */
+private const val MARK_AWAY = 0.05
+
+/**
+ * How far the marks of the current track [track] stay from their lines after the **Match** [done] moved it, where
+ * **Even out** can bring them there. Null: not so far, or it cannot.
+ */
+private fun marksAway(state: TracksState, track: Track, done: MatchSaid.Done): Double? {
+    if (track.id !in done.matched || state.evened || !state.canEvenBeats) {
+        return null
+    }
+    // Of the marks and their line, at 100%.
+    val apart = state.match?.marked?.get(track.id)?.apart ?: return null
+    return (apart * SAME_TEMPO / track.tempo).takeIf { it > MARK_AWAY }
+}
+
 /** Under so many beats between the first and the last mark, the next place is all that the line says. */
 private const val FEW_BEATS = 8
 
@@ -243,6 +271,10 @@ private fun beatsForms(state: TracksState, track: Track): List<String> {
     val unsure = marking?.unsure
     if (unsure != null) {
         return listOf(phrase(TempoPhrases.notSure, minutes(unsure)))
+    }
+    // Unless there is nothing to even them with.
+    if (state.marksChanged && state.canEvenBeats) {
+        return listOf(phrase(TempoPhrases.marksChanged))
     }
     val beats = state.beatsPerMinute
     if (beats == null) {
@@ -305,7 +337,7 @@ private fun minutes(ticks: Long): String {
  * The tracks matched and those left as they were, with [names] of each kind at most; 0: counts alone. Null: nothing to
  * add to the beats of the current track, as when it alone was matched.
  */
-private fun doneText(state: TracksState, done: MatchSaid.Done, names: Int, most: Int): String? {
+private fun doneText(state: TracksState, done: MatchSaid.Done, names: Int, most: Int, away: Double?): String? {
     // The names of a kind; that of a kind of one track is [most] letters long at most. Null: the name tells nothing.
     fun named(ids: List<Int>, atMost: Int): String? {
         val one = ids.singleOrNull() ?: return state.named(ids, atMost)
@@ -332,7 +364,10 @@ private fun doneText(state: TracksState, done: MatchSaid.Done, names: Int, most:
             },
         )
     }
-    done.apart?.let { sentences.add(phrase(Phrases.matchOnAverage, it)) }
+    // What Even out can do is said of the current track, in the place of the average where it alone was matched.
+    done.apart?.takeIf { away == null || moved != listOf(state.currentId) }
+        ?.let { sentences.add(phrase(Phrases.matchOnAverage, it)) }
+    away?.let { sentences.add(phrase(TempoPhrases.unevenMarks, it)) }
     if (done.noBeat.isNotEmpty()) {
         val alone = sentences.isEmpty() && done.byHand.isEmpty() && done.noRoom.isEmpty()
         // The current track with a single mark: what it lacks is said in place of this.

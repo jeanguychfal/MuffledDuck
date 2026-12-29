@@ -531,8 +531,11 @@ internal fun SecondLine(state: TracksState, chosen: ChosenNotes? = null, dragged
     } else if (volume != null) {
         volumeText(state, volume)
     } else if (state.tool == Tool.Tempo && track != null) {
-        forms = matchForms(state, track)
-        forms.firstOrNull() ?: tempoText(track)
+        // What Even out says is never cut.
+        evenText(state) ?: run {
+            forms = matchForms(state, track)
+            forms.firstOrNull() ?: tempoText(track)
+        }
     } else if (repeat != null && track != null) {
         repeatText(track, repeat)
     } else if (selection != null && track != null) {
@@ -582,7 +585,7 @@ private fun tempoText(track: Track): String {
     if (track.tempo == SAME_TEMPO) {
         return ""
     }
-    val recorded = track.copy(tempo = SAME_TEMPO)
+    val recorded = track.copy(tempo = SAME_TEMPO, evening = emptyList())
     return phrase(
         Phrases.tempoLong,
         TimeLine.text(track.end - track.start),

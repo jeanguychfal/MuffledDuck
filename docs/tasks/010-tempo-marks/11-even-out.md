@@ -28,6 +28,13 @@ Only these may change, plus the dev log `docs/devlog/010-11.md`. `S/` = `shared/
 5. Marks changed afterwards change no sample; the state says so, for "Marks changed. Even out again?".
 6. (Review of 010-10) Never give the engine a pair of a few frames: one frame off in it counts as the steepest speed and shortens every fade of the sound from 30 to about 11 ms. Join such a pair with its neighbor.
 
+### From the review of pull request 120 (decided by the PM)
+
+7. **Never clamp one part alone.** The limits of the tempo of an evened track (`Placing.tempo`, `bpmLimits`) are those that keep every part within 70 to 150%. A **Match** outside them leaves the track unchanged and names the part, as `EvenSaid.OutOfRange` does. `S/tracks/MatchTool.kt` may change for this. Test the time between the beats as heard, not only "mark on its line": lines and marks go through the same map.
+8. The lines of an evened track: the length of the sound is the evened one, and lines go from evened time to frames (`unevened`) before the pieces. Found beats given to `marked` are in evened time too. Tests: a last mark near the end, a repeated part.
+9. **As played** gives back exactly the start, `==`, for a track away from 0:00: test many sets of marks, not one. At 0:00 the first line stays instead, as the design says.
+10. Missing tests: a BPM after **Even out**, `canSaveSound` and `Placing.tempo` on an evened track.
+
 ## Done when
 
 - [ ] AC21 to AC25, without the screens and the file; `ticks` to `frames` and back through `SpeedMap`, `==`

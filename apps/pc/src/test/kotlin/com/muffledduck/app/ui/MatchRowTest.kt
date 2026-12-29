@@ -208,7 +208,7 @@ class MatchRowTest {
     }
 
     @Test
-    fun aTrackThatCouldNotBePlacedHasTheOrdinaryLineOnceSetByHand() = onTracks(tool = false) { ui ->
+    fun aTrackWithoutABeatIsToldWhatToMarkAlsoOnceSetByHand() = onTracks(tool = false) { ui ->
         with(ui) {
             // Before the search: the lines of the tool have none either.
             beats.noBeat.add(recording(SAX).file)
@@ -218,7 +218,7 @@ class MatchRowTest {
             says("No clear beat in $SAX. Mark two beats.")
             tracks.setTempo(10_010)
             waitForIdle()
-            says("0:09.99 long instead of 0:10.00")
+            says("No clear beat in $SAX. Mark two beats.")
         }
     }
 
@@ -631,14 +631,14 @@ class MatchRowTest {
             with { copy(found = mapOf(1 to found(100f), 2 to found(100f)), unsure = setOf(2)) }.copy(byHand = setOf(2)),
         )
         line(
-            "0:12.50 long instead of 0:10.00",
+            "No clear beat in sax. Mark two beats.",
             with { copy(found = mapOf(1 to found(100f), 2 to noLines), unsure = setOf(2)) }.copy(
                 byHand = setOf(2),
                 tracks = lineTracks.map { if (it.id == 2) it.copy(tempo = 8_000) else it },
             ),
         )
-        // Right after a tap that could not place it, it is said, without the advice that was followed.
-        line("No clear beat in sax.", said(done(noBeat = listOf(2))).copy(byHand = setOf(2)))
+        // Right after a tap that could not place it, too.
+        line("No clear beat in sax. Mark two beats.", said(done(noBeat = listOf(2))).copy(byHand = setOf(2)))
         // Before a tap, or for a track that was not searched: as in part 3.
         line(NOTHING, with { copy(found = emptyMap()) })
         line(NOTHING, base.copy(currentId = 3))
@@ -656,12 +656,22 @@ class MatchRowTest {
         line("Finding the beats… 40%", finding.copy(savedAs = "a"))
         line("Cannot be played now.", finding.copy(problem = TracksProblem.CannotPlay))
 
-        line("No clear beat in guitar. Match to another track.", said(MatchSaid.NoBeatInReference(1)))
-        // No beat anywhere: the current track is told what to mark.
-        line("No clear beat in sax. Mark two beats.", with { copy(found = mapOf(2 to noLines), said = MatchSaid.NoBeat) })
+        line("No clear beat in guitar. Mark two beats in it.", said(MatchSaid.NoBeatInReference(1)))
+        // No beat anywhere.
+        line("No clear beat found. Mark two beats in each track.", with { copy(found = mapOf(2 to noLines), said = MatchSaid.NoBeat) })
         // The current track alone, matched: its beats say it.
         line("96.0 BPM, guitar 100.0", said(done(matched = listOf(2))))
         line("drums matched.", said(done(matched = listOf(3))))
+        // Another track that was only moved.
+        line("drums matched.", said(MatchSaid.Done(emptyList(), null, emptyList(), emptyList(), emptyList(), listOf(3))))
+        line("No clear beat in guitar. Mark two beats in it.", said(done(noBeat = listOf(1))))
+        // A large change is rounded away from 100%, so that the number is one that is told.
+        fun at(id: Int, tempo: Int) = said(done(matched = listOf(id)))
+            .copy(tracks = lineTracks.map { if (it.id == id) it.copy(tempo = tempo) else it })
+        line("Large change: 89.9%. Check the marks, or Undo.", at(2, 8_999))
+        line("Large change: 110.1%. Check the marks, or Undo.", at(2, 11_001))
+        line("Large change: drums 89%. Check it, or Undo.", at(3, 8_999))
+        line("Large change: drums 111%. Check it, or Undo.", at(3, 11_040))
         line("sax, drums, voice matched.", said(done(matched = listOf(2, 3, 4))))
         line("4 tracks matched.", said(done(matched = listOf(2, 3, 4, 6))))
         line("Matched on average: beats up to 0.12 s apart.", said(done(matched = listOf(2), apart = 0.12f)))

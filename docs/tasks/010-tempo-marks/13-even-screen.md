@@ -35,3 +35,8 @@ Only these may change, plus the dev log `docs/devlog/010-13.md`. `S/` = `shared/
 ## Out of scope
 
 Splitting (slice 9).
+
+## From the review of 010-11
+
+- `shared/src/testFixtures/kotlin/com/muffledduck/app/fakes/FakeBeats.kt` may change: `FakeBeatEngine` must write the counts, or **Even out** does nothing in screen tests.
+- `tempoText` (`ui/tracks/TracksScreen.kt`) and `isStill` (`ui/tracks/TrackWaveform.kt`) look only at `tempo`: check them for an evened track.

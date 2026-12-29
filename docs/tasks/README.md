@@ -127,3 +127,4 @@ Kept by the Production Manager. Status: `Waiting` · `Todo` · `Ready` · `In pr
 | [010-08](010-tempo-marks/08-match-help.md) | 010-tempo-marks | One mark, and what Match says | 010-05 | In progress | `task/010-tempo-marks-08` |
 | [010-09](010-tempo-marks/09-move-marks.md) | 010-tempo-marks | Drag a mark, and the spoken actions | 010-07, 010-08 | Todo | `task/010-tempo-marks-09` |
 | [010-10](010-tempo-marks/10-varying-engine.md) | 010-tempo-marks | A tempo that varies, in the engine | none | In review | [PR 114](https://github.com/jeanguychfal/MuffledDuck/pull/114) |
+| [010-15](../devlog/010-15.md) | 010-tempo-marks | Marks go onto whole beats of the reference (bug of slice 2, no task file) | 010-05 | Merged | [PR 119](https://github.com/jeanguychfal/MuffledDuck/pull/119) |

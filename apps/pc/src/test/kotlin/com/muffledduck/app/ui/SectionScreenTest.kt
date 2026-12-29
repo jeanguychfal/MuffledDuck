@@ -28,9 +28,10 @@ import com.muffledduck.app.model.EditKind
 import com.muffledduck.app.model.FrameRange
 import com.muffledduck.app.model.TICKS_PER_SECOND
 import com.muffledduck.app.record.Recording
-import com.muffledduck.app.tracks.Section
 import com.muffledduck.app.tracks.Track
+import com.muffledduck.app.tracks.split
 import com.muffledduck.app.tracks.tempoBpm
+import com.muffledduck.app.tracks.withTempo
 import com.muffledduck.app.ui.tracks.nextPlace
 import com.muffledduck.app.ui.tracks.shownSound
 import java.io.File
@@ -320,8 +321,7 @@ class SectionScreenTest {
     fun theShapeIsMadeAgainWhenOnlyTheTempoOfASectionChanges() = runDesktopComposeUiTest {
         fun sax(second: Int) = Track(
             1, Recording("s", File("s.wav"), 1, 10_000), RATE.toInt(), 10 * RATE, 2_400, 1f,
-            sections = listOf(Section(0, 10_000), Section(5 * RATE, second)),
-        )
+        ).split(5 * RATE).withTempo(1, second)
         var track by mutableStateOf(sax(9_000))
         var heard = 0L
         setContent { heard = shownSound(track, 0, 10 * SECOND).length }

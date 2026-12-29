@@ -14,11 +14,14 @@ private const val RATE = 48_000
 
 /** What the screens say of a track with sections at several tempos (ADR 0023). */
 class SectionShownTest {
-    private fun track(id: Int, vararg tempos: Int) = Track(
-        id, Recording("s", File("s.wav"), 1, 10_000), RATE, 10L * RATE, 2_400, 1f,
-        tempo = tempos.firstOrNull() ?: 10_000,
-        sections = if (tempos.size < 2) emptyList() else tempos.mapIndexed { i, it -> Section(5L * i * RATE, it) },
-    )
+    /** 10 s; with two [tempos], split at 5 s. */
+    private fun track(id: Int, vararg tempos: Int): Track {
+        var track = Track(id, Recording("s", File("s.wav"), 1, 10_000), RATE, 10L * RATE, 2_400, 1f)
+        tempos.forEachIndexed { i, tempo ->
+            track = (if (i == 0) track else track.split(5L * i * RATE)).withTempo(i, tempo)
+        }
+        return track
+    }
 
     @Test
     fun aTrackWithSectionsAtSeveralTemposSticksToNoLineInTheList() {

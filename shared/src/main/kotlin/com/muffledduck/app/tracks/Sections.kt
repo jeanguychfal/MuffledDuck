@@ -65,6 +65,9 @@ internal fun Track.slice(first: Long, end: Long, tempo: Int): Track = copy(
 /**
  * The section [n] as a track of its own, where it is heard first; null: it is cut away. This track, if it has no split.
  * Its last frame is the first one of the section that follows, so that a mark there is in both.
+ *
+ * It is for lines and BPM: only the map of the whole track says where a frame is heard. That of a part starts with it,
+ * and can be some milliseconds off further on, in an evened track or beside a section of a few frames.
  */
 internal fun Track.part(n: Int): Track? {
     if (sections.isEmpty()) {

@@ -8,6 +8,7 @@ import com.muffledduck.app.model.TICKS_PER_SECOND
 import com.muffledduck.app.model.TimeLine
 import com.muffledduck.app.record.Recording
 import java.io.File
+import kotlin.random.Random
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -18,6 +19,7 @@ import org.junit.Test
 private const val RATE = 48_000
 private const val SECOND = RATE.toLong()
 private const val TICKS = TICKS_PER_SECOND.toLong()
+private const val FRAME = (TICKS_PER_SECOND / RATE).toDouble()
 
 /** The sections of a track (ADR 0023). Every sound is 10 s, if not said. */
 class SectionsTest {
@@ -48,7 +50,10 @@ class SectionsTest {
 
     private fun heardAt(track: Track) = programOf(listOf(track), track, only = false, selection = null)
 
-    /** No section has a start of its own: each is heard where the one before has its last frame. */
+    /**
+     * No section has a start of its own: each is where the track has its first frame, and there the part before has its
+     * last one. To a frame, which nodes round to; an evened part has its own speeds.
+     */
     private fun assertNoGap(track: Track) {
         val heard = track.heardSections()
         for ((before, after) in heard.zipWithNext()) {
@@ -58,7 +63,10 @@ class SectionsTest {
         for (n in 1..track.sections.size) {
             val part = track.part(n) ?: continue
             val former = track.part(n - 1) ?: continue
-            assertEquals("section $n", former.ticksAt(former.numFrames - 1), part.start)
+            if (track.evening.isEmpty()) {
+                val end = former.ticksAt(former.numFrames - 1)
+                assertEquals("section $n", end.toDouble(), part.start.toDouble(), FRAME)
+            }
             assertEquals("section $n", track.ticksAt(heard.first { it.n == n }.first), part.start)
         }
     }
@@ -128,6 +136,61 @@ class SectionsTest {
         }
     }
 
+    /** Where the nodes play [frame]: evenly between the two around it, in ticks. */
+    private fun played(track: Track, frame: Long): Double {
+        val nodes = track.speedMap.nodes
+        fun ticks(i: Int) = TimeLine.ticks(nodes[i], RATE).toDouble()
+        var i = 2
+        while (i < nodes.size - 2 && nodes[i] < frame) {
+            i += 2
+        }
+        return ticks(i - 1) + (ticks(i + 1) - ticks(i - 1)) * (frame - nodes[i - 2]) / (nodes[i] - nodes[i - 2])
+    }
+
+    /** At the start of each section and between, what is drawn is what is heard. */
+    private fun assertDrawnAsPlayed(track: Track) {
+        if (track.speedMap.nodes.isEmpty()) {
+            return
+        }
+        val starts = track.heardSections().map { it.first }
+        for (frame in starts + (0..track.numFrames step track.numFrames / 101)) {
+            assertEquals("$track at $frame", played(track, frame), track.ticksAt(frame) - track.start + 0.0, 1.0)
+            assertEquals(frame, track.frameAt(track.ticksAt(frame)))
+        }
+    }
+
+    @Test
+    fun whatIsDrawnIsWhatTheNodesPlay() {
+        // The cut leaves 2,399 frames of the second section, too few for two nodes.
+        val sliver = track(section(4, 7_000), section(6, 15_000)).copy(tempo = 15_000)
+            .with(EditKind.Cut, 4 * SECOND + 2_399, 6 * SECOND)
+        assertDrawnAsPlayed(sliver)
+        val random = Random(17)
+        repeat(200) {
+            var next = track().copy(tempo = random.nextInt(7_000, 15_001))
+            val starts = List(random.nextInt(1, 8)) { random.nextLong(1, 10 * SECOND) }.distinct().sorted()
+            var frame = 0L
+            var evened = 0L
+            val points = List(random.nextInt(0, 8)) {
+                val step = random.nextLong(SECOND / 5, SECOND)
+                frame += step
+                evened += step * random.nextInt(85, 116) / 100
+                EvenPoint(frame, evened)
+            }
+            next = next.copy(evening = points, sections = starts.map { Section(it, random.nextInt(7_000, 15_001)) })
+            repeat(random.nextInt(0, 5)) {
+                val from = random.nextLong(0, next.numFrames - SECOND)
+                val to = from + random.nextLong(1, SECOND)
+                next = if (random.nextBoolean()) {
+                    next.with(EditKind.Cut, from, to)
+                } else {
+                    next.with(EditKind.Repeat, from, to, 1, to - from)
+                }
+            }
+            assertDrawnAsPlayed(next)
+        }
+    }
+
     @Test
     fun aSplitKeepsTheTempoAndTheOrderOfTheStarts() {
         val track = track(section(6, 8_000)).copy(tempo = 9_000)
@@ -192,7 +255,7 @@ class SectionsTest {
         val track = track(section(4, 8_000), section(6, 12_500)).with(EditKind.Cut, 4 * SECOND + 5, 6 * SECOND)
         val sounds = track.speedMap.nodes.filterIndexed { i, _ -> i % 2 == 0 }
         assertEquals(listOf(0L, 4 * SECOND, track.numFrames), sounds)
-        assertNoGap(track)
+        assertDrawnAsPlayed(track)
     }
 
     @Test
@@ -210,7 +273,7 @@ class SectionsTest {
 
     @Test
     fun aSectionIsNoSlowerThanWhatEndsAfter31Minutes() {
-        // 20 minutes, then 5: 31 are full at 45% more... of the last 5, at 100 / 220.
+        // Sections of 20, 5 and 5 minutes. The other two last 25, so that the second one may last 6: 83.34%.
         val minute = 60 * SECOND
         val track = track(Section(20 * minute, 10_000), Section(25 * minute, 10_000), frames = 30 * minute)
             .copy(start = 0)

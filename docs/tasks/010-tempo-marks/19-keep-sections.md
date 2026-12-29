@@ -25,6 +25,7 @@ Only these may change, plus the dev log `docs/devlog/010-19.md`. `S/` = `shared/
 3. A change of a section is an unsaved change.
 4. *Save this sound*: the tempos are in the sound; a section starts where it was heard, at 100%; every mark is where it was heard, within one frame.
 5. Read docs/devlog/010-12.md first: a check that refuses what the app makes loses work without a word. Every state that the app can make reads back, `==`; test the longest and the slowest.
+6. (From 010-17) `heardFrames` and `stretched` in `ProjectSession.kt` assume one tempo.
 
 ## Done when
 

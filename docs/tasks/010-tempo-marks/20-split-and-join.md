@@ -26,8 +26,8 @@ Only these may change, plus the dev log `docs/devlog/010-20.md`. `S/` = `shared/
 4. `MatchState` is keyed by `PartId`: lines, marks, BPM and second line are those of each section, asked with `neighbor`.
 5. The BPM and **Original tempo** do the section at the cursor. `sectionsByHand`, in each `Step`.
 6. Until 9b, a track with sections counts as set by hand: **Match** from another track names it and leaves it; **Match** and **Even out** are disabled on it, and it cannot be the reference.
-
 6. (Review of 010-18) `tests/beat/MarksTest.cpp` may change for one test: with `neighbor`, the nearest two marks are not the first two (marks at 1.0, 4.0, 6.0 and 7.5 s, `likely` 0.53: counts 0, 6, 10, 13).
+7. (From 010-17) Add `sections` wherever `tempo` and `evening` are compared or remembered.
 
 ## Done when
 

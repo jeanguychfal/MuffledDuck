@@ -134,6 +134,60 @@ class MarkToolTest private constructor(private val window: TestWindow) : TrackWi
     }
 
     @Test
+    fun aMovedMarkIsOneStepAndChangesNoSample() {
+        openSax()
+        mark(1.0, 2.0, 3.0)
+        val written = engine.writes.size
+        tracks.moveMark(2 * RATE, RATE * 5 / 2)
+        assertEquals(frames(1.0, 2.5, 3.0), current.marks)
+        assertEquals("no sample", written, engine.writes.size)
+        undo()
+        assertEquals(frames(1.0, 2.0, 3.0), current.marks)
+        tracks.moveMark(RATE * 5 / 2, RATE * 5)
+        assertEquals("no mark there", frames(1.0, 2.0, 3.0), current.marks)
+    }
+
+    @Test
+    fun aMovedMarkPassesNoOtherAndStops150MillisecondsBeforeIt() {
+        openSax()
+        mark(1.0, 2.0, 3.0)
+        tracks.moveMark(2 * RATE, 5 * RATE)
+        assertEquals(frames(1.0, 2.85, 3.0), current.marks)
+        tracks.moveMark(RATE * 285 / 100, 0)
+        assertEquals(listOf(RATE, RATE * 115 / 100, 3 * RATE), current.marks)
+    }
+
+    @Test
+    fun aMarkOfARepeatedPartMovesInEveryCopyAndStaysApartInEach() {
+        openSound(recording(SAX))
+        tracks.select(FrameRange(0, 2 * RATE))
+        tracks.openRepeat()
+        run()
+        tracks.closeTool()
+        openTempo()
+        mark(0.02, 1.0)
+        // The copy of the first mark is at 2.02 s.
+        tracks.moveMark(RATE, RATE * 195 / 100)
+        assertEquals(frames(0.02, 1.87), current.marks)
+        assertEquals(listOf(2, 187, 202, 387).map { it * SECOND / 100 }, current.heardMarks().map { it.ticks })
+    }
+
+    @Test
+    fun aMarkStaysOnSoundThatIsHeard() {
+        openSax()
+        mark(1.5)
+        tracks.closeTool()
+        tracks.select(FrameRange(2 * RATE, 3 * RATE))
+        tracks.apply(EditKind.Cut)
+        run()
+        openTempo()
+        tracks.moveMark(RATE * 3 / 2, RATE * 5 / 2)
+        assertEquals("the last frame before the cut", listOf(2 * RATE - 1), current.marks)
+        assertEquals("2.5 s is heard after the cut", RATE * 7 / 2, current.recordedAt(SECOND * 5 / 2))
+        assertEquals("before the sound, its first frame", 0L, current.recordedAt(-SECOND))
+    }
+
+    @Test
     fun whilePlayingTheMarkIsAtWhatWasHeardAtTheTouchAndNothingIsPreparedAgain() {
         openSax()
         play()

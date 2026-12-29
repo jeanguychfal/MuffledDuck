@@ -100,4 +100,58 @@ internal class MarkTool(private val window: ToolWindow) {
             window.change(listOf(Changed(track.copy(marks = marks), null)), null, window.state.view, null)
         }
     }
+
+    /** Moves the mark at [frame] of the recording towards [to], as far as [movedMark] lets it: one step. */
+    fun move(frame: Long, to: Long) {
+        val track = usable()?.takeIf { frame in it.marks } ?: return
+        set(track, (track.marks - frame + track.movedMark(frame, to)).sorted())
+    }
+}
+
+/**
+ * The frame of the recording where the mark at [frame] gets to on its way to [to]. It stops 0.15 s before the next mark
+ * that is heard, in the recording and in every copy where the two are heard, so it passes none. It stays on sound that
+ * is heard.
+ */
+internal fun Track.movedMark(frame: Long, to: Long): Long {
+    val pieces = EditedTime.pieces(recordedFrames, edits)
+    val gap = (TOO_NEAR * sampleRate + 99) / 100
+    val on = to >= frame
+    var end = to.coerceIn(0, recordedFrames - 1)
+    // The frames of the recording nearer than the gap to [center], but only those of [first] until [last].
+    fun block(center: Long, first: Long, last: Long) {
+        val low = maxOf(first, center - gap + 1)
+        val high = minOf(last - 1, center + gap - 1)
+        if (low > high || (if (on) center <= frame else center >= frame)) {
+            return
+        }
+        end = if (on) minOf(end, maxOf(frame, low - 1)) else maxOf(end, minOf(frame, high + 1))
+    }
+    for (other in marks - frame) {
+        val heard = pieces.filter { other in it }.map { it.first + other - it.recorded }
+        if (heard.isEmpty()) {
+            continue
+        }
+        block(other, 0, recordedFrames)
+        for (piece in pieces) {
+            for (at in heard) {
+                block(piece.recorded + at - piece.first, piece.recorded, piece.recorded + piece.length)
+            }
+        }
+    }
+    val sound = if (on) {
+        pieces.filter { it.recorded <= end }.maxOfOrNull { minOf(end, it.recorded + it.length - 1) }
+    } else {
+        pieces.filter { it.recorded + it.length > end }.minOfOrNull { maxOf(end, it.recorded) }
+    }
+    return sound?.takeIf { if (on) it >= frame else it <= frame } ?: frame
+}
+
+/** The frame of the recording that is heard at [ticks]; where the track has no sound there, the nearest one. */
+internal fun Track.recordedAt(ticks: Long): Long {
+    val frame = frameAt(ticks)
+    val (piece, at) = EditedTime.pieces(recordedFrames, edits)
+        .map { it to frame.coerceIn(it.first, it.first + it.length - 1) }
+        .minBy { (_, at) -> abs(at - frame) }
+    return piece.recorded + at - piece.first
 }

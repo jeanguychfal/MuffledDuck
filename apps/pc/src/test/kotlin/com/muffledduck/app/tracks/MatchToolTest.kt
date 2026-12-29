@@ -1334,6 +1334,7 @@ class MatchToolTest private constructor(private val window: TestWindow) : TrackW
             "setReference" to { tracks.setReference(guitar) },
             "markBeat" to { tracks.markBeat(0) },
             "removeMark" to { tracks.removeMark(RATE) },
+            "moveMark" to { tracks.moveMark(RATE, 2 * RATE) },
             "remove" to { tracks.remove(guitar) },
         )
         // What changes a tempo, when tapped: tested above, and by TempoToolTest and ProjectWindowTest.

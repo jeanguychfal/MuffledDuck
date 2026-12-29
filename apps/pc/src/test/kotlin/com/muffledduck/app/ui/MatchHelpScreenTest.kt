@@ -2,6 +2,7 @@ package com.muffledduck.app.ui
 
 import androidx.compose.ui.test.DesktopComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -90,7 +91,8 @@ class MatchHelpScreenTest {
             }
             waitForIdle()
             match()
-            says("Up to 0.16 s apart. Split near 0:04.")
+            // After the names of the tracks matched, however many there is room for.
+            onNodeWithTag("tracks_info").assertTextContains("Up to 0.16 s apart. Split near 0:04.", substring = true)
         }
     }
 }

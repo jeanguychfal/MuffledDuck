@@ -36,8 +36,8 @@ sealed interface ReadText {
 /**
  * The text of the project file, of the safety copy and of the journal of a save (ADR 0015): lines of "key=value" in
  * UTF-8, in sections, ended by "end". What is read is untrusted. Pure, any thread. A file is of the lowest version
- * that holds what is in it (ADR 0016): 6 with an evened track, else 5 with a tempo, else 4 with a Volume, else 3 with
- * a Repeat, else 2 with an autotune, else 1. Marks change no sample and need no version of their own (ADR 0022).
+ * that holds what is in it (ADR 0016): 7 with a track of several sections, else 6 with an evened track, else 5 with a
+ * tempo, else 4 with a Volume, else 3 with a Repeat, else 2 with an autotune, else 1. Marks change no sample and need no version of their own (ADR 0022).
  *
  * Writing checks nothing: a document past a limit is written, and read as damaged.
  */
@@ -53,6 +53,7 @@ object ProjectText {
     private const val VOLUMES = 4L
     private const val STRETCHED = 5L
     private const val EVENED = 6L
+    private const val SECTIONED = 7L
     private const val PROJECT = "MuffledDuck project"
     private const val UNSAVED = "MuffledDuck unsaved work"
     private const val JOURNAL = "MuffledDuck journal"
@@ -71,6 +72,8 @@ object ProjectText {
     private const val MAX_LEFTOVERS = 1000
     private const val MAX_TEXT = 255
     private const val MAX_MARKS = 1000
+    /** Of one track, after its first one; [MAX_SECTIONS] counts those of the file. */
+    private const val MAX_LATER_SECTIONS = 1000
 
     // What the limits above can ever need. More would only use memory.
     /** The lines before the first section, and each sound, track and leftover. */
@@ -90,6 +93,8 @@ object ProjectText {
     private const val MAX_STRETCHED_LINES = MAX_TUNED_LINES + MAX_TRACKS
     /** With the evening of each track. */
     private const val MAX_EVENED_LINES = MAX_STRETCHED_LINES + MAX_TRACKS
+    /** With the later sections of each track. */
+    private const val MAX_SECTIONED_LINES = MAX_EVENED_LINES + MAX_TRACKS * MAX_LATER_SECTIONS
     private const val ORIGINAL = "original"
     private const val MAJOR = "major"
     private const val MINOR = "minor"
@@ -159,6 +164,9 @@ object ProjectText {
             if (track.tempo != SAME_TEMPO) {
                 text.value("tempo", track.tempo)
             }
+            for (part in track.sections) {
+                text.value("section", "${part.start} ${part.tempo}")
+            }
             if (track.evening.isNotEmpty()) {
                 text.value("even", track.evening.joinToString(" ") { "${it.frame} ${it.evened}" })
             }
@@ -171,7 +179,7 @@ object ProjectText {
 
     fun read(bytes: ByteArray, kind: TextKind): ReadText =
         try {
-            val content = sections(bytes, if (kind == TextKind.Unsaved) UNSAVED else PROJECT, EVENED)
+            val content = sections(bytes, if (kind == TextKind.Unsaved) UNSAVED else PROJECT, SECTIONED)
             if (content == null) {
                 ReadText.Newer
             } else {
@@ -230,6 +238,7 @@ object ProjectText {
     }
 
     private fun version(document: ProjectDocument): Long = when {
+        document.tracks.any { it.sections.isNotEmpty() } -> SECTIONED
         document.tracks.any { it.evening.isNotEmpty() } -> EVENED
         document.tracks.any { it.tempo != SAME_TEMPO } -> STRETCHED
         document.has(EditKind.Volume) -> VOLUMES
@@ -371,6 +380,7 @@ object ProjectText {
         }
         check(version >= VOLUMES || bytes.size <= EARLIER_MAX_BYTES) { "more than $EARLIER_MAX_BYTES bytes" }
         val most = when {
+            version >= SECTIONED -> MAX_SECTIONED_LINES
             version >= EVENED -> MAX_EVENED_LINES
             version >= STRETCHED -> MAX_STRETCHED_LINES
             version >= TUNED -> MAX_TUNED_LINES
@@ -428,7 +438,8 @@ object ProjectText {
             TRACK to setOf("sound", "rate", "frames", "scale", "start", "level", "muted", "edit", "marks", "count") +
                 (if (version >= TUNED) setOf("autotune", "key", "strength", "a4", "fix") else emptySet()) +
                 (if (version >= STRETCHED) setOf("tempo") else emptySet()) +
-                if (version >= EVENED) setOf("even") else emptySet(),
+                (if (version >= EVENED) setOf("even") else emptySet()) +
+                if (version >= SECTIONED) setOf("section") else emptySet(),
             LEFTOVER to setOf("file", "bytes", "modified"),
         )
         return sections.sumOf { section -> known[section.name]?.let { section.others(it) } ?: 1 }
@@ -479,9 +490,12 @@ object ProjectText {
         }
         val tempo = if (version >= STRETCHED) tempo(section) else SAME_TEMPO
         val evening = if (version >= EVENED) evening(section, frames) else emptyList()
-        // How long an evened track is heard, only the tracks package can tell (ADR 0021): the app keeps it within the
-        // limit, and its length at the tempo alone may well be beyond.
-        check(evening.isNotEmpty() || TimeLine.heard(length, tempo) <= LONGEST_SECONDS * rate) {
+        val later = if (version >= SECTIONED) laterSections(section, frames) else emptyList()
+        // How long an evened track is heard, or one of several tempos, only the tracks package can tell (ADR 0021): the
+        // app keeps it within the limit. An evened one may well be beyond it at its tempo alone; one that is not
+        // evened is nowhere shorter than at its fastest tempo.
+        val fastest = maxOf(tempo, later.maxOfOrNull { it.tempo } ?: tempo)
+        check(evening.isNotEmpty() || TimeLine.heard(length, fastest) <= LONGEST_SECONDS * rate) {
             "the tempo makes the sound too long"
         }
         return SavedTrack(
@@ -498,7 +512,24 @@ object ProjectText {
             marks = marks(section, frames),
             evening = evening,
             count = section.optional("count")?.let { number("count", it, counts).toInt() },
+            sections = later,
         )
+    }
+
+    /** "frame tempo" lines, each starting after the one before, in the recording of [frames] frames. */
+    private fun laterSections(section: Section, frames: Long): List<SavedSection> {
+        val lines = section.all("section")
+        check(lines.size <= MAX_LATER_SECTIONS) { "more than $MAX_LATER_SECTIONS sections of a track" }
+        // The first section starts with the sound: a later one does not.
+        var after = 1L
+        return lines.map { line ->
+            // One word more than allowed is enough to tell, as for the marks.
+            val words = line.split(' ', limit = 3)
+            check(words.size == 2) { "a section is not two words" }
+            val start = number("the start of a section", words[0], after..frames - 1)
+            after = start + 1
+            SavedSection(start, number("the tempo of a section", words[1], tempos).toInt())
+        }
     }
 
     /** "frame frame …", each after the one before, in the recording of [frames] frames. */

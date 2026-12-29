@@ -5,6 +5,7 @@ import com.muffledduck.app.model.FrameRange
 import com.muffledduck.app.model.MAX_EDITS
 import com.muffledduck.app.model.MAX_GAINS
 import com.muffledduck.app.model.SAME_TEMPO
+import com.muffledduck.app.model.TimeLine
 import com.muffledduck.app.record.Recording
 import java.io.File
 
@@ -264,6 +265,17 @@ data class TracksState(
             val heardAsRecorded = track.edits.isEmpty() && track.tempo == SAME_TEMPO && track.speedMap.nodes.isEmpty()
             return ready && project != null && picked == null && !(track.autotune?.on == true && map == null) &&
                 (!heardAsRecorded || NoteRules.tuning(track.autotune, map) != null)
+        }
+
+    /**
+     * The current track is heard for more than 31 minutes, the most that a sound of a project has: *Save this sound*
+     * says so and writes nothing. A **Cut** can get one there: the silence between two copies has the tempo of the
+     * section before it, which a cut can make a slower one.
+     */
+    val soundTooLong: Boolean
+        get() {
+            val track = current ?: return false
+            return track.heardFrames > TimeLine.frames(TimeLine.LONGEST, track.sampleRate)
         }
 
     /** The current track is evened: **As played** takes that back. */

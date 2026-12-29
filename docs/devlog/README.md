@@ -131,3 +131,4 @@ line here when the task is merged, so parallel tasks do not conflict.
 | [010-16](010-16.md) | shared | **Repeat** on an evened track stays within 31 minutes | A limit must be worked out from the track as it will be, not as it is |
 | [010-17](010-17.md) | shared | A track has sections, each with its tempo, without a gap | What is drawn must come from the nodes that are played, not from what they were made of |
 | [010-18](010-18.md) | beat, bridge, shared | Marks of a section are counted by the tempo beside | Near 20% no rule on one gap tells 3 beats from 4: say the limit |
+| [010-19](010-19.md) | shared | Sections in the project file and in *Save this sound* | A cut can make a track with sections longer: silence takes the tempo of the section before it |

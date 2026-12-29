@@ -274,11 +274,11 @@ class ProjectTextTest {
 
     @Test
     fun aNewerVersionIsToldApart() {
-        assertEquals(ReadText.Newer, read(with("version=1", "version=7")))
+        assertEquals(ReadText.Newer, read(with("version=1", "version=8")))
         assertEquals(ReadText.Newer, read(with("version=1", "version=99")))
         // What a newer version holds is not judged.
-        assertEquals(ReadText.Newer, read("MuffledDuck project\nversion=7\nsomething\n[new]\nend\n"))
-        assertEquals(ReadText.Newer, read("MuffledDuck unsaved work\nversion=7\nend\n", TextKind.Unsaved))
+        assertEquals(ReadText.Newer, read("MuffledDuck project\nversion=8\nsomething\n[new]\nend\n"))
+        assertEquals(ReadText.Newer, read("MuffledDuck unsaved work\nversion=8\nend\n", TextKind.Unsaved))
         assertDamaged(with("version=1", "version=0"))
         assertDamaged(with("version=1", "version=1.5"))
         assertDamaged(with("version=1", ""))
@@ -714,7 +714,7 @@ class ProjectTextTest {
         assertEquals(evened, document(filled(4, 8_000_000)))
         assertDamaged(filled(4, 8_000_001))
         assertDamaged(filled(5, 8_000_001))
-        assertEquals(ReadText.Newer, read(filled(7, 8_000_000)))
+        assertEquals(ReadText.Newer, read(filled(8, 8_000_000)))
         // An older version stays at 4 MB.
         val old = example.removeSuffix("end\n") + "[filler]\n"
         for (version in 1..3) {
@@ -819,6 +819,92 @@ class ProjectTextTest {
     @Test
     fun manyRandomChangesOfAFileWithATempoAreAnswered() {
         changedAtRandom(ProjectText.write(stretched, TextKind.Project), Random(20261227))
+    }
+
+    // Version 7: a track of several sections (ADR 0023)
+
+    private val split = listOf(SavedSection(1, 10_000), SavedSection(22_050, 7_000), SavedSection(2_015_999, 15_000))
+
+    private val sectioned = document.copy(tracks = listOf(document.tracks[0].copy(sections = split), document.tracks[1]))
+
+    @Test
+    fun aFileWithSectionsIsOfVersion7AndKeepsThem() {
+        val text = written(sectioned)
+        assertEquals(
+            example.replace("version=1", "version=7")
+                .replace("muted=no\n", "muted=no\nsection=1 10000\nsection=22050 7000\nsection=2015999 15000\n"),
+            text,
+        )
+        assertEquals(sectioned, document(text))
+        assertEquals(0, (read(text) as ReadText.Read).ignored)
+        val safety = ProjectText.write(unsaved.copy(tracks = sectioned.tracks), TextKind.Unsaved).decodeToString()
+        assertTrue(safety.startsWith("MuffledDuck unsaved work\nversion=7\n"))
+        assertEquals(sectioned.tracks, document(safety, TextKind.Unsaved).tracks)
+        // Before version 7 they are unknown lines.
+        val old = read(with("version=7", "version=6", text)) as ReadText.Read
+        assertEquals(document.tracks, old.document.tracks)
+        assertEquals(3, old.ignored)
+    }
+
+    @Test
+    fun theSectionsOfATrackAreCheckedAsAnEditIs() {
+        val text = written(sectioned)
+        fun second(value: String) = with("section=22050 7000", "section=$value", text)
+        // A start after the one before and inside the recording, then a tempo from 70 to 150%.
+        for (value in listOf("2 7000", "2015998 15000", "22050 10000")) {
+            assertRead(second(value))
+        }
+        for (value in listOf("", "2", "2 7000 1", "x 7000", "1 7000", "0 7000", "2015999 7000", "2016000 7000")) {
+            assertDamaged(second(value))
+        }
+        for (tempo in listOf("6999", "15001", "0", "-7000", "1.5")) {
+            assertDamaged(second("22050 $tempo"))
+        }
+        // No section starts where the sound does: a split never makes one there.
+        assertDamaged(with("section=1 10000", "section=0 10000", text))
+        fun many(count: Int) = written(
+            document.copy(
+                tracks = listOf(document.tracks[0].copy(sections = List(count) { SavedSection(it + 1L, 10_000) })),
+            ),
+        )
+        assertEquals(1000, document(many(1000)).tracks[0].sections.size)
+        assertDamaged(many(1001))
+    }
+
+    @Test
+    fun aSoundWithSectionsIsAtMost31MinutesAtItsFastestTempo() {
+        fun at(frames: Long, tempo: Int, later: Int) = written(
+            document.copy(
+                tracks = listOf(
+                    document.tracks[0].copy(
+                        recordedFrames = frames, tempo = tempo, edits = emptyList(),
+                        sections = listOf(SavedSection(48_000, later)),
+                    ),
+                ),
+            ),
+        )
+        val longest = 1860L * 48_000
+        // The slowest: all of it at 70%.
+        assertRead(at(longest * 7 / 10, 7_000, 7_000))
+        assertDamaged(at(longest * 7 / 10 + 1, 7_000, 7_000))
+        // The first tempo alone would be too long, and the track is not: all but one second of it is faster.
+        assertRead(at(longest, 7_000, 15_000))
+    }
+
+    @Test
+    fun theFullestDocumentWithSectionsIsRead() {
+        val autotune = Autotune(key = MusicalKey(0, false), fixes = List(MAX_FIXES) { NoteFix(it.toLong(), 60) })
+        val parts = List(1000) { SavedSection(it + 1L, 15_000) }
+        val full = fullest.copy(
+            tracks = fullest.tracks.map {
+                it.copy(autotune = autotune, tempo = 7_000, evening = listOf(SavedPoint(0, 0)), sections = parts)
+            },
+        )
+        val text = written(full)
+        // With the tempo, the evening and the sections of each track, and those of its autotune.
+        assertEquals(17_086 + 8 * (4 + MAX_FIXES + 2 + 1000), text.count { it == '\n' })
+        assertEquals(full, document(text))
+        assertDamaged(with("revision=41", "revision=41\nk=v", text))
     }
 
     private fun written(changed: ProjectDocument): String =
@@ -1022,7 +1108,7 @@ class ProjectTextTest {
         }
         assertDamaged(with("version=1", "version=1\n" + "a=\n".repeat(1_000_000)))
         // A newer version may hold more.
-        assertEquals(ReadText.Newer, read("MuffledDuck project\nversion=7\n" + "a=\n".repeat(100_000) + "end\n"))
+        assertEquals(ReadText.Newer, read("MuffledDuck project\nversion=8\n" + "a=\n".repeat(100_000) + "end\n"))
     }
 
     @Test

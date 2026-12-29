@@ -248,7 +248,7 @@ internal class ProjectSession(
         val s = ready()?.takeIf { it.canSaveSound } ?: return
         val track = s.current ?: return
         val refused = if (replace) s.soundShared else RecordingNames.problem(copyName, soundNames()) != null
-        if (refused) {
+        if (refused || s.soundTooLong) {
             return
         }
         val name = work.name ?: return
@@ -528,6 +528,8 @@ internal class ProjectSession(
             return next
         }
         val track = next.tracks.first { it.id == step.trackId }
+        // Where a frame of the former sound is in the written one.
+        fun written(frame: Long) = TimeLine.frames(map.heard(frame), former.sampleRate)
         val peaks = next.shapes[track.id] ?: return next
         val whole = Placing.whole(next.tracks)
         val view = if (next.view == FrameRange(0, Placing.whole(step.tracks))) {
@@ -536,13 +538,13 @@ internal class ProjectSession(
             Viewport.moveTo(next.view, next.view.first, whole)
         }
         val selection = next.selection?.takeIf { next.currentId == track.id }?.let {
-            Selections.dragged(
-                TimeLine.heard(map.evened(it.first), former.tempo), TimeLine.heard(map.evened(it.end), former.tempo),
-                track.numFrames, track.minFrames,
-            )
+            Selections.dragged(written(it.first), written(it.end), track.numFrames, track.minFrames)
+        }
+        val shape = stretched(peaks, track.numFrames, SAME_TEMPO) {
+            map.frame(TimeLine.ticks(it, former.sampleRate))
         }
         return next.copy(
-            shapes = next.shapes + (track.id to stretched(peaks, track.numFrames, former.tempo, map::unevened)),
+            shapes = next.shapes + (track.id to shape),
             selection = selection ?: next.selection,
             view = view,
         )
@@ -577,7 +579,9 @@ internal class ProjectSession(
             shapes = opened.shapes,
             view = FrameRange(0, Placing.whole(opened.tracks)),
             blocked = window.state.blocked,
-            byHand = opened.tracks.filter { it.tempo != SAME_TEMPO }.map { it.id }.toSet(),
+            byHand = opened.tracks
+                .filter { track -> track.tempo != SAME_TEMPO || track.sections.any { it.tempo != SAME_TEMPO } }
+                .map { it.id }.toSet(),
             cannotOpen = opened.cannotOpen,
             hasProjects = true,
             // What a save before this opening said.
@@ -611,13 +615,17 @@ internal class ProjectSession(
 internal fun writtenBytes(track: Track): Long =
     WAV_HEADER_BYTES + track.heardFrames * BYTES_PER_FRAME
 
-/** The frames of the sound of this track as it is heard, at its tempo and evened: those that are written of it. */
-internal val Track.heardFrames: Long get() = TimeLine.heard(speedMap.evened(numFrames), tempo)
+/**
+ * The frames of the sound of this track as it is heard, at its tempos and evened: those that are written of it. With
+ * nodes, the last one says where the sound ends.
+ */
+internal val Track.heardFrames: Long
+    get() = speedMap.nodes.let { if (it.isEmpty()) TimeLine.heard(numFrames, tempo) else it.last() }
 
 /**
  * The shape of a sound of [numFrames] frames, written at [tempo] from the sound of [peaks]: each group of 64 frames is
- * at least the loudest of the peaks its frames come from. Of an evened sound, [unevened] gives the frame of the sound
- * that is at a frame once evened. The next reading of the file gives the exact shape.
+ * at least the loudest of the peaks its frames come from. Of a sound whose speed varies, [unevened] gives the frame of
+ * that sound that is at a frame at one speed. The next reading of the file gives the exact shape.
  */
 internal fun stretched(
     peaks: FloatArray,

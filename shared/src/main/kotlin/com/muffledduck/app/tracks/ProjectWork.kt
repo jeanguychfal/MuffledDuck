@@ -12,6 +12,7 @@ import com.muffledduck.app.projects.ProjectText
 import com.muffledduck.app.projects.SaveOutcome
 import com.muffledduck.app.projects.SaveRequest
 import com.muffledduck.app.projects.SavedPoint
+import com.muffledduck.app.projects.SavedSection
 import com.muffledduck.app.projects.SavedTrack
 import com.muffledduck.app.projects.SoundRef
 import com.muffledduck.app.record.Recording
@@ -42,6 +43,7 @@ internal class ProjectWork(private val projects: File?) {
         val marks: List<Long>,
         val evening: List<SavedPoint>,
         val count: Int?,
+        val sections: List<SavedSection>,
     )
 
     /** What the last [request] was made of, until [afterSave]. */
@@ -199,12 +201,14 @@ internal class ProjectWork(private val projects: File?) {
             .associate { it.value.recording.file to it.index }
         val saved = tracks.map { track ->
             if (written != null && track.id == of) {
-                val frames = requireNotNull(lengthAfter(track.recordedFrames, track.edits)) { "an edit is out" }
-                val heard = TimeLine.heard(track.speedMap.evened(frames), track.tempo)
-                // Its tempo and evening are written too. What of its autotune is not: see NoteRules.kept.
+                val heard = track.heardFrames
+                // Its tempos and evening are written too. What of its autotune is not: see NoteRules.kept.
                 saved(
                     track.copy(autotune = kept, tempo = SAME_TEMPO, evening = emptyList()), entries.indexOf(written),
-                ).copy(recordedFrames = heard, edits = emptyList(), marks = writtenMarks(track, heard))
+                ).copy(
+                    recordedFrames = heard, edits = emptyList(), marks = writtenMarks(track, heard),
+                    sections = writtenSections(track, heard),
+                )
             } else {
                 saved(track, indexes.getValue(track.recording.file))
             }
@@ -265,6 +269,7 @@ internal class ProjectWork(private val projects: File?) {
                     numFrames = saved.recordedFrames, autotune = saved.autotune, tempo = saved.tempo,
                     levelDb = saved.levelDb, marks = saved.marks, count = saved.count,
                     evening = saved.evening.map { EvenPoint(it.frame, it.evened) },
+                    sections = saved.sections.map { Section(it.start, it.tempo) },
                 )
             } else {
                 files[track.recording.file]?.let { track.copy(recording = it) } ?: track
@@ -277,7 +282,7 @@ internal class ProjectWork(private val projects: File?) {
     private fun written(file: File, track: SavedTrack): Written =
         Written(
             file.path.lowercase(Locale.ROOT), track.edits, track.start, track.levelDb, track.muted, track.autotune,
-            track.tempo, track.marks, track.evening, track.count,
+            track.tempo, track.marks, track.evening, track.count, track.sections,
         )
 
     private fun saved(track: Track, sound: Int): SavedTrack =
@@ -286,6 +291,7 @@ internal class ProjectWork(private val projects: File?) {
             (track.scale * 1000).roundToInt().coerceIn(1, LARGEST_SCALE),
             track.edits, track.start, track.levelDb, track.muted, track.autotune?.let(ProjectText::held),
             track.tempo, track.marks, track.evening.map { SavedPoint(it.frame, it.evened) }, track.count,
+            track.sections.map { SavedSection(it.start, it.tempo) },
         )
 
     /**
@@ -297,6 +303,20 @@ internal class ProjectWork(private val projects: File?) {
             .map { TimeLine.frames(it.ticks - track.start, track.sampleRate).coerceAtMost(length - 1) }
             .distinct()
             .take(MAX_MARKS)
+
+    /**
+     * The sections of the sound of [length] frames that *Save this sound* writes of [track]: one starts where each was
+     * heard, at 100% as the tempos are now in the sound (ADR 0023). So one that was heard twice is two, and one that
+     * was cut away is gone. At most [MAX_SECTIONS], the earliest.
+     */
+    private fun writtenSections(track: Track, length: Long): List<SavedSection> =
+        track.heardSections()
+            .drop(1)
+            .map { TimeLine.frames(track.speedMap.heard(it.first), track.sampleRate) }
+            .filter { it in 1 until length }
+            .distinct()
+            .take(MAX_SECTIONS)
+            .map { SavedSection(it, SAME_TEMPO) }
 
     /** The name of the project whose folder has [file]; null: it is in none. */
     private fun projectOf(file: File): String? =

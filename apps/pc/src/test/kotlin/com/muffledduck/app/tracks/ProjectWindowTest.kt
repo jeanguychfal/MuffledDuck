@@ -5,6 +5,7 @@ import com.muffledduck.app.fakes.FakeDisk
 import com.muffledduck.app.fakes.FakeRecorderEngine
 import com.muffledduck.app.fakes.FakeTrackEngine
 import com.muffledduck.app.model.Autotune
+import com.muffledduck.app.model.Edit
 import com.muffledduck.app.model.EditKind
 import com.muffledduck.app.model.FrameRange
 import com.muffledduck.app.model.MusicalKey
@@ -18,6 +19,7 @@ import com.muffledduck.app.projects.ProjectText
 import com.muffledduck.app.projects.ProjectsProblem
 import com.muffledduck.app.projects.ReadText
 import com.muffledduck.app.projects.SavedPoint
+import com.muffledduck.app.projects.SavedSection
 import com.muffledduck.app.projects.SoundRef
 import com.muffledduck.app.projects.SystemDisk
 import com.muffledduck.app.projects.TextKind
@@ -3315,6 +3317,108 @@ class ProjectWindowTest private constructor(private val window: TestAppWindow) :
         run()
         assertEquals(former, state.whole)
         assertEquals(FrameRange(0, former), state.view)
+    }
+
+    // Sections (ADR 0023)
+
+    /** "Jam" of the guitar and the sax, open, the guitar split after 4 s and its second section at 80%. */
+    private fun jamWithSections(): Track {
+        savedJam()
+        openProject()
+        val wanted = current.split(4 * RATE).withTempo(1, 8_000)
+        val saved = document()
+        val tracks = saved.tracks.mapIndexed { i, track ->
+            val sections = wanted.sections.map { SavedSection(it.start, it.tempo) }
+            if (i == 0) track.copy(sections = sections) else track
+        }
+        leave()
+        projectFile().writeBytes(ProjectText.write(saved.copy(tracks = tracks), TextKind.Project))
+        openProject()
+        assertEquals(wanted.sections, current.sections)
+        return current
+    }
+
+    @Test
+    fun sectionsAreFoundAgainInAProjectAndAfterACrash() {
+        val former = jamWithSections()
+        assertFalse(state.unsaved)
+        assertTrue("set by hand", former.id in state.byHand)
+        change(-6)
+        pass(1_000)
+        assertEquals(1, copyDocument().tracks[0].sections.size)
+        start()
+        continueWork()
+        assertEquals(former.sections, current.sections)
+        save()
+        leave()
+        openProject()
+        assertEquals(former.sections, current.sections)
+    }
+
+    @Test
+    fun saveThisSoundBuildsTheSectionsInAndKeepsThePlaces() {
+        val former = jamWithSections()
+        assertTrue("tempos alone", state.canSaveSound)
+        // 4 s as recorded, then the rest, of 6 s, at 80%.
+        tracks.select(FrameRange(2 * RATE, 6 * RATE))
+        run()
+        saveSound(replace = true)
+        assertEquals(listOf(Section(4 * RATE, SAME_TEMPO)), current.sections)
+        assertEquals("the same length", former.end, current.end)
+        assertEquals("the same part, where it was heard", FrameRange(2 * RATE, 13 * RATE / 2), state.selection)
+        assertEquals(((current.numFrames + 63) / 64).toInt(), state.shapes.getValue(current.id).size)
+        tracks.undo()
+        run()
+        assertEquals(former, current)
+    }
+
+    /**
+     * "Jam", open: the guitar, 20 minutes at 8 kHz, split at 10 minutes, at 70% and then 150%, with the second from
+     * 10:00 heard again 11 minutes later. It lasts 28 minutes.
+     */
+    private fun longJam() {
+        val second = 8_000L
+        val format = FakeTrackEngine.Format(8_000, 1_200 * second)
+        engine.formats[guitar.file] = format
+        open()
+        saveFirst()
+        val saved = document()
+        val repeat = Edit(EditKind.Repeat, FrameRange(600 * second, 601 * second), copies = 1, every = 660 * second)
+        val track = saved.tracks.single().copy(
+            tempo = 7_000, sections = listOf(SavedSection(600 * second, 15_000)), edits = listOf(repeat),
+        )
+        leave()
+        projectFile().writeBytes(ProjectText.write(saved.copy(tracks = listOf(track)), TextKind.Project))
+        engine.formats[sound(GUITAR)] = format
+        openProject()
+    }
+
+    /** The silence between the copies is then of the section before: a cut slows it down, and **Cut** checks no end. */
+    @Test
+    fun saveThisSoundOfATrackOver31MinutesWritesNothing() {
+        longJam()
+        tracks.select(FrameRange(600 * 8_000L, 601 * 8_000L))
+        tracks.apply(EditKind.Cut)
+        run()
+        assertEquals(17_588_571L, current.heardFrames)
+        val former = current
+        val file = projectFile().readText()
+        val writes = engine.writes.size
+        assertTrue("its dialog says so", state.soundTooLong)
+        saveSound(replace = true)
+        saveSound(replace = false)
+        assertNull("never started", state.problem)
+        assertEquals(writes, engine.writes.size)
+        assertEquals(former, current)
+        assertEquals(file, projectFile().readText())
+        // Save works: the project reads back as it is.
+        save()
+        assertFalse(state.unsaved)
+        leave()
+        openProject()
+        assertEquals(former.edits, current.edits)
+        assertEquals(former.sections, current.sections)
+        assertEquals(former.end, current.end)
     }
 
     // Even out (ADR 0022)

@@ -175,8 +175,9 @@ internal fun SoundDialog(tracks: TracksController, state: TracksState, id: Int, 
     val replace = replaceChosen && !state.soundShared
     val names = (state.projectSounds + state.tracks.map { it.recording }).map { it.name }
     val problem = if (replace) null else RecordingNames.problem(typed.text, names)
+    val allowed = problem == null && !state.soundTooLong
     val confirm = {
-        if (problem == null) {
+        if (allowed) {
             tracks.saveSound(replace, typed.text)
             onDismiss()
         }
@@ -222,10 +223,13 @@ internal fun SoundDialog(tracks: TracksController, state: TracksState, id: Int, 
                     modifier = Modifier.padding(top = 8.dp).testTag("sound_note"),
                     style = MaterialTheme.typography.bodySmall,
                 )
+                if (state.soundTooLong) {
+                    Problem(phrase(Phrases.importTooLong), "sound_too_long")
+                }
             }
         },
         confirmButton = {
-            TextButton(onClick = confirm, enabled = problem == null, modifier = Modifier.testTag("sound_confirm")) {
+            TextButton(onClick = confirm, enabled = allowed, modifier = Modifier.testTag("sound_confirm")) {
                 Text(phrase(Phrases.renameSave))
             }
         },

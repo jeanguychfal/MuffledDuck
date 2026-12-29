@@ -31,7 +31,7 @@ import com.muffledduck.app.tracks.RepeatState
 import com.muffledduck.app.tracks.Track
 import com.muffledduck.app.tracks.TracksController
 import com.muffledduck.app.tracks.TracksState
-import com.muffledduck.app.tracks.ticks
+import com.muffledduck.app.tracks.heardEvery
 import com.muffledduck.app.ui.Phrases
 import com.muffledduck.app.ui.phrase
 
@@ -144,10 +144,10 @@ private fun Every(
     fun add(ticks: Long) {
         val now = tracks.state.value
         val current = now.current ?: return
-        val every = now.repeat?.every ?: return
-        tracks.setEvery(current.ticks(every) + ticks)
+        val shown = now.repeat ?: return
+        tracks.setEvery(current.heardEvery(shown, shown.every) + ticks)
     }
-    val time = TimeLine.text(track.ticks(repeat.every))
+    val time = TimeLine.text(track.heardEvery(repeat, repeat.every))
     val label = phrase(Phrases.repeatEveryChange, time)
     Row(verticalAlignment = Alignment.CenterVertically) {
         StepButton(Phrases.repeatEveryShorter, "repeat_every_minus", plus = false, state.ready) { add(-EVERY_STEP) }

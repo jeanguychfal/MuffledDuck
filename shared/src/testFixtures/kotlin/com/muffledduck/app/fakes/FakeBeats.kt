@@ -35,7 +35,7 @@ fun beatLines(bpm: Float = 120f, sampleRate: Int = 48_000, recordedFrames: Long 
  * Marks count from the first: each gap is the whole number of beats (at least 1) of the found BPM, or else of the
  * likely period, nearest to it. The lines are even, from the first mark to both ends. A single mark has the found BPM,
  * or no line and 0. Never unsure; the next place is as the real one. [markedAnswer] can change that, or give null:
- * failed.
+ * failed. Its grid has these counts, as BeatJni.cpp lays one out, for **Even out**.
  */
 class FakeBeatEngine : BeatEngine {
     val lines = mutableMapOf<File, BeatLines>()
@@ -78,7 +78,17 @@ class FakeBeatEngine : BeatEngine {
     private val recorded = mutableListOf<Recorded>()
 
     /** For marked beats without found ones, which belong to no file: File(""). */
-    fun fileOf(beats: FoundBeats): File = recorded.getOrNull(beats.grids[0].toInt())?.file ?: File("")
+    fun fileOf(beats: FoundBeats): File = recorded.getOrNull(placeOf(beats))?.file ?: File("")
+
+    /** The found beats of a sound are its place in [recorded] alone; a marked grid has it as its strength. */
+    private fun placeOf(beats: FoundBeats): Int = beats.grids[if (beats.grids.size == 1) 0 else 3].toInt()
+
+    /** One grid: the first beat, the period, the file, then each mark with its count, and no lines. */
+    private fun grid(marks: DoubleArray, counts: IntArray, period: Double, bpm: Float, file: Int): DoubleArray {
+        val head = listOf(1.0, marks[0], period, file.toDouble(), 0.0, 1.0, bpm.toDouble(), marks.size.toDouble())
+        val beats = marks.indices.flatMap { listOf(marks[it], counts[it].toDouble()) }
+        return (head + beats + 0.0).toDoubleArray()
+    }
 
     override fun open(file: File, sampleRate: Int, recordedFrames: Long): RisesSearch? {
         opens.add(file)
@@ -166,7 +176,7 @@ class FakeBeatEngine : BeatEngine {
         }
         val between = (1 until marks.size).map { 60 * (counts[it] - counts[it - 1]) / (marks[it] - marks[it - 1]) }
         val beats = FoundBeats(
-            found?.grids ?: doubleArrayOf(-1.0),
+            grid(marks, counts, period, bpm, found?.let(::placeOf) ?: -1),
             BeatLines(BeatTime.recordingFrames(lines, sampleRate, pieces), bpm),
         )
         val apart = marks.indices.maxOf { abs(marks[it] - marks[0] - counts[it] * period) }

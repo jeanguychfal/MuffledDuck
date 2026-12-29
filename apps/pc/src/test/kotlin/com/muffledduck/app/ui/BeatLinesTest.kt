@@ -27,6 +27,7 @@ import com.muffledduck.app.model.TICKS_PER_SECOND
 import com.muffledduck.app.record.Recording
 import com.muffledduck.app.settings.ThemeMode
 import com.muffledduck.app.tracks.BeatMatch
+import com.muffledduck.app.tracks.EvenPoint
 import com.muffledduck.app.tracks.MatchState
 import com.muffledduck.app.tracks.Tool
 import com.muffledduck.app.tracks.Track
@@ -42,6 +43,7 @@ import com.muffledduck.app.ui.tracks.beatsOf
 import com.muffledduck.app.ui.tracks.beatsOfLane
 import com.muffledduck.app.ui.tracks.drawBeats
 import com.muffledduck.app.ui.tracks.inView
+import com.muffledduck.app.ui.tracks.isStill
 import com.muffledduck.app.ui.tracks.sameTempo
 import java.io.File
 import kotlin.math.abs
@@ -49,6 +51,7 @@ import kotlin.math.roundToInt
 import kotlin.random.Random
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -73,6 +76,17 @@ class BeatLinesTest {
         1, Recording("s", File("s.wav"), 1, 10_000), RATE, 10L * RATE, 2_400, 1f, start = start, tempo = tempo,
         edits = edits, numFrames = checkNotNull(lengthAfter(10L * RATE, edits)),
     )
+
+    @Test
+    fun anEvenedTrackHasItsUsualDistanceAndEndsTheGestureThatStartedBeforeIt() {
+        // The first second is twice as long once evened: the lines, one each half second once heard, are not in it.
+        val played = track()
+        val evened = played.copy(evening = listOf(EvenPoint(0, 0), EvenPoint(RATE.toLong(), 2L * RATE)))
+        val lines = TrackBeats(evened, frames(0.0, 0.25, 1.0, 1.5, 2.0, 2.5))
+        assertEquals((SECOND / 2).toDouble(), lines.spacing.toDouble(), 1.0)
+        assertTrue(played.isStill(played.copy()))
+        assertFalse(played.isStill(evened.copy(numFrames = played.numFrames)))
+    }
 
     private fun frames(vararg seconds: Double) = LongArray(seconds.size) { (seconds[it] * RATE).toLong() }
 

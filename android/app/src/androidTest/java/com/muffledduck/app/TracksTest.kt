@@ -1161,17 +1161,15 @@ class TracksTest {
                 tap("tracks_tools", "the menu of the tools") { exists("tools_tempo") }
                 tap("tools_tempo", "the tool") { exists("tempo_done") }
 
-                // Plus and two typed numbers.
-                tap("tempo_plus", "0.1 % faster") { current().tempo == 10_010 }
-                for (percent in listOf(90, 125)) {
-                    compose.settle()
-                    tap("tempo_value", "the dialog") { exists("tempo_dialog") }
-                    compose.onNodeWithTag("tempo_field").performTextReplacement("$percent")
-                    tap("tempo_ok", "$percent % typed") { current().tempo == percent * 100 && !exists("tempo_dialog") }
+                // Three tempos in a row. The BPM of the panel, which needs a clear beat, is tapped in the test of Match.
+                for (tempo in listOf(10_010, 9_000, 12_500)) {
+                    onMain { tracks.setTempo(tempo) }
+                    waitUntil("the tempo $tempo") { current().tempo == tempo }
                 }
                 assertNull(state().selection)
 
-                // The open tool survives a rotation.
+                // The open tool survives a rotation. The search for the beats, which goes on by itself, has ended.
+                waitUntil("the beats of both") { state().match?.let { it.finding == null && it.lines.size == 2 } == true }
                 val made = state()
                 rotate(scenario, ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE, "layout_landscape")
                 waitUntil("the tool in landscape") { exists("tempo_done") }
@@ -1287,8 +1285,13 @@ class TracksTest {
 
                 markAndMatch(three.id)
 
-                // Corrected by hand, from the matched value.
-                tap("tempo_plus", "0.1 % faster") { current().tempo == matched[1].tempo + 10 }
+                // Corrected by hand, from the matched value: the next whole BPM, then a typed one.
+                tap("tempo_plus", "one BPM faster") { current().tempo > matched[1].tempo }
+                compose.settle()
+                val faster = current().tempo
+                tap("tempo_value", "the dialog") { exists("tempo_dialog") }
+                compose.onNodeWithTag("tempo_field").performTextReplacement("${(60 / BEAT).roundToInt() - 5}")
+                tap("tempo_ok", "a typed BPM") { current().tempo < faster && !exists("tempo_dialog") }
                 val corrected = state().tracks
                 onMain { tracks.choose(one.id) }
                 waitUntil("the first track chosen") { state().currentId == one.id }

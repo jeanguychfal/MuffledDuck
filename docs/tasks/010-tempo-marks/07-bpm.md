@@ -28,6 +28,8 @@ Only these may change, plus the dev log `docs/devlog/010-07.md`. `S/` = `shared/
 5. No tempo known: "– BPM", disabled.
 6. New texts in `Phrases.kt`, not in `TempoPhrases.kt`: 010-08 changes that one.
 7. Look at each new screenshot before accepting its hash.
+8. (Review of 010-05) A track with a found beat must show its BPM as soon as its lines appear: today `beatsPerMinute` reads `match.found`, which only a tap on **Match** fills.
+9. (Review of 010-05) `Tempos.dragged` has no caller left: remove it with its tests, and correct the comment of `setTempo`, which still names the drag and the slider.
 
 ## Done when
 

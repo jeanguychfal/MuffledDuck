@@ -33,6 +33,9 @@ import com.muffledduck.app.tracks.TracksProblem
 import com.muffledduck.app.tracks.TracksState
 import com.muffledduck.app.tracks.VolumeState
 import com.muffledduck.app.tracks.beatsPerMinute
+import com.muffledduck.app.tracks.changeTempo
+import com.muffledduck.app.tracks.tempoAt
+import com.muffledduck.app.tracks.tempoBpm
 import com.muffledduck.app.ui.waitFor
 import com.muffledduck.app.wiring.AppControllers
 import java.io.File
@@ -1514,6 +1517,36 @@ class PcTracksTest {
             assertEquals(shown.sorted(), shown)
             val still = (end - lastChange).toDouble() / (end - start)
             assertTrue("$still of the wait without a change: $shown", still < 0.3)
+        }
+    }
+
+    // The BPM (design 010, slice 4)
+
+    @Test
+    fun theBpmOfATrackAloneIsShownTypedHeardAndUndone() {
+        val folder = folder()
+        hits(File(folder, "one.wav"), BEAT, FIRST_BEAT, 9)
+        Run(folder, temporary.newFolder("data")).use { app ->
+            app.start()
+            app.open("one")
+            val before = app.recording(app.export()).file.readBytes()
+            app.onMain { app.tracks.openTempo() }
+            app.waitFor("the beats") { app.tracks.state.value.tempoBpm != null }
+            assertEquals("as recorded", 60 / BEAT, app.state().tempoBpm!!.toDouble(), 0.5)
+
+            app.onMain { app.tracks.setTempo(checkNotNull(app.tracks.state.value.tempoAt(9_000))) }
+            assertEquals(90f, app.state().tempoBpm!!, 0.1f)
+            // Heard so: in the written file, the beats and half beats are those of 90 to the minute.
+            val heard = marksOf(samplesOf(app.recording(app.export()).file.readBytes()))
+            assertTrue("too few hits: ${heard.size}", heard.size > 20)
+            val half = 60.0 / 90 / 2
+            for (hit in heard) {
+                val halves = (hit - heard.first()).toDouble() / RATE / half
+                assertEquals("the hit at $hit", round(halves), halves, 0.01 / half)
+            }
+
+            app.undo("the typed BPM") { it.tempo == 10_000 }
+            assertArrayEquals(before, app.recording(app.export()).file.readBytes())
         }
     }
 

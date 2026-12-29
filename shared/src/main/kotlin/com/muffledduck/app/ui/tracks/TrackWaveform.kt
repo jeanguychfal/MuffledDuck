@@ -782,7 +782,7 @@ internal fun Spoken(
     // With the Tempo tool there is no selection, so none is offered.
     val selects = state.tool != Tool.Tempo
     val named = phrase(name, TimeLine.text(track?.let { it.end - it.start } ?: 0))
-    val label = if (marks == null) named else named + phrase(Phrases.mixMutedAfterName, marks)
+    val label = listOfNotNull(named, marks).joinToString(", ")
     val selection = state.selection
     val description = if (track == null || selection == null) {
         phrase(Phrases.waveformPosition, TimeLine.text(ticks))

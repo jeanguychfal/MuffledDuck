@@ -19,7 +19,8 @@ class SpeedMapTest {
     /** From 1 s to 3 s the recording gets 2.2 s, from 3 s to 5 s it gets 1.8 s. */
     private val evening = listOf(point(1.0, 1.0), point(3.0, 3.2), point(5.0, 5.0))
 
-    private fun point(frame: Double, evened: Double) = EvenPoint((frame * RATE).roundToLong(), (evened * RATE).roundToLong())
+    private fun point(frame: Double, evened: Double) =
+        EvenPoint((frame * RATE).roundToLong(), (evened * RATE).roundToLong())
 
     private fun track(
         tempo: Int = 10_000,
@@ -79,10 +80,14 @@ class SpeedMapTest {
     }
 
     @Test
-    fun aTempoTakesNoPairOutOfTheLimits() {
-        // 3 s to 5 s are at 111% when evened: at 140% they stay at 150%.
-        val nodes = track(14_000).speedMap.nodes
-        assertEquals(64_000L, nodes[7] - nodes[5])
+    fun theTemposAreThoseThatKeepEveryPartWithinTheLimits() {
+        // 3 s to 5 s are at 111% when evened, and 1 s to 3 s at 91%.
+        val map = track().speedMap
+        assertEquals(7_700..13_500, map.tempos)
+        assertEquals(null, map.beyond(13_500))
+        assertEquals(4 * SECOND, map.beyond(13_501))
+        assertEquals(2 * SECOND, map.beyond(7_699))
+        assertEquals(7_000..15_000, track(points = emptyList()).speedMap.tempos)
     }
 
     @Test

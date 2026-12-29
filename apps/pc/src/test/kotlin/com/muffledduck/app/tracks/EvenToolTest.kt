@@ -5,6 +5,7 @@ import com.muffledduck.app.model.EditKind
 import com.muffledduck.app.model.FrameRange
 import com.muffledduck.app.model.TICKS_PER_SECOND
 import kotlin.math.abs
+import java.util.Random
 import kotlin.math.roundToLong
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import org.junit.Assert.assertEquals
@@ -93,10 +94,23 @@ class EvenToolTest private constructor(private val window: TestWindow) : TrackWi
     /** The times at which the marks of [track] are heard. */
     private fun heard(track: Track): List<Long> = track.heardMarks().map { it.ticks }
 
+    /** The times at which the lines of [track] are heard: in each copy of the part that one is in. */
     private fun lines(id: Int): List<Long> {
         val track = track(id)
         val frames = checkNotNull(state.linesOf(id)).frames
-        return frames.map { track.ticksAt(it) }
+        return EditedTime.pieces(track.recordedFrames, track.edits).flatMap { piece ->
+            frames.filter { it >= piece.recorded && it < piece.recorded + piece.length }
+                .map { track.ticksAt(piece.first + it - piece.recorded) }
+        }.sorted()
+    }
+
+    /** In seconds. */
+    private fun gaps(times: List<Long>): List<Double> = times.zipWithNext { a, b -> (b - a).toDouble() / SECOND }
+
+    /** The beats between the marks of the current track are equally long, as heard. */
+    private fun assertEven(within: Double = 0.002) {
+        val gaps = gaps(heard(current))
+        assertTrue(gaps.toString(), gaps.max() - gaps.min() < within)
     }
 
     /** The largest distance, in seconds, of a mark of the track [id] from the line nearest to it. */
@@ -156,11 +170,12 @@ class EvenToolTest private constructor(private val window: TestWindow) : TrackWi
     @Test
     fun marksChangedAfterwardsChangeNoSampleUntilEvenOutAgain() {
         val id = openSax()
-        mark(1.0, 2.0, 3.1, 4.0)
+        tracks.moveTo(id, SECOND)
+        mark(2.0, 3.0, 4.1, 5.0)
         even()
         val evened = program()
 
-        mark(6.1)
+        mark(7.1)
         assertTrue(state.marksChanged)
         assertEquals(evened, program())
 
@@ -169,6 +184,10 @@ class EvenToolTest private constructor(private val window: TestWindow) : TrackWi
         assertFalse(state.marksChanged)
         assertEquals(first.toDouble(), firstLine(id).toDouble(), SECOND / 500.0)
         assertTrue(apart(id) < 0.002)
+
+        // As played goes back over both.
+        asPlayed()
+        assertEquals(SECOND, current.start)
     }
 
     @Test
@@ -220,6 +239,130 @@ class EvenToolTest private constructor(private val window: TestWindow) : TrackWi
         val out = state.evenSaid as EvenSaid.OutOfRange
         assertEquals(1.8, out.at.toDouble() / SECOND, 0.01)
         assertEquals(track, current)
+    }
+
+    @Test
+    fun aNewBpmStretchesAllPartsAlikeAndStopsWhereOneReachesItsLimit() {
+        openSax()
+        mark(1.0, 2.0, 3.0, 3.8, 4.8, 5.8)
+        tracks.save()
+        run()
+        tracks.saveNamed("Jam")
+        run()
+        assertFalse("nothing to write", state.canSaveSound)
+        even()
+        assertTrue(state.canSaveSound)
+        val bpm = checkNotNull(state.tempoBpm)
+
+        tracks.setTempo(9_000)
+        run()
+        assertEquals(bpm * 0.9f, checkNotNull(state.tempoBpm), 0.001f)
+        assertEven()
+
+        // The part of 0.8 s is at 70% well before the others.
+        tracks.setTempo(7_000)
+        run()
+        assertTrue(current.tempo.toString(), current.tempo in 8_000..9_000)
+        assertEven()
+        assertEquals(current.tempo, Placing.tempo(current, 7_000))
+        val limits = checkNotNull(state.bpmLimits)
+        assertEquals(checkNotNull(state.tempoBpm), limits.first / 1f, 1f)
+        assertNull(state.tempoAt((limits.first - 2) * 100))
+        // And the fastest: the others reach 150%.
+        assertTrue(Placing.tempo(current, 15_000) < 15_000)
+        tracks.setTempo(15_000)
+        run()
+        assertEven()
+    }
+
+    @Test
+    fun aMatchThatWouldTakeAPartOutOfTheLimitsLeavesTheTrack() {
+        val guitar = openSound(recording(GUITAR))
+        val (sax) = addTracks(recording(SAX))
+        openTempo()
+        tracks.choose(guitar)
+        run()
+        mark(0.5, 1.8, 3.1, 4.4)
+        tracks.choose(sax)
+        run()
+        mark(1.0, 2.0, 3.0, 3.8, 4.8, 5.8)
+        even()
+        val track = current
+        tracks.setReference(guitar)
+
+        tracks.match()
+        run()
+
+        assertEquals(track, current)
+        assertEquals(sax, (state.evenSaid as EvenSaid.OutOfRange).id)
+    }
+
+    @Test
+    fun theLinesOfAnEvenedSoundGoToItsEnd() {
+        val id = openSax()
+        mark(2.06, 3.0, 3.98, 4.96, 5.96, 6.96, 7.96, 8.97, 9.985)
+        even()
+        assertTrue(state.evened)
+        assertTrue(apart(id).toString(), apart(id) < 0.02)
+    }
+
+    @Test
+    fun theLinesOfAnEvenedSoundWithARepeatedPartAreEvenButAtItsJoints() {
+        val id = openSax()
+        mark(1.0, 2.0, 3.25, 4.0)
+        tracks.closeTool()
+        tracks.select(FrameRange(RATE * 3 / 2, RATE * 9 / 2))
+        tracks.openRepeat()
+        tracks.closeTool()
+        openTempo()
+        even()
+        assertTrue(state.evened)
+        val gaps = gaps(lines(id))
+        val usual = gaps.sorted()[gaps.size / 2]
+        assertTrue(gaps.toString(), gaps.count { abs(it - usual) > 0.005 } <= 2)
+    }
+
+    @Test
+    fun asPlayedGivesBackExactlyTheStart() {
+        val id = openSax()
+        tracks.moveTo(id, 3 * SECOND)
+        val random = Random(1)
+        var evened = 0
+        repeat(60) {
+            val at = DoubleArray(5) { 3.5 + it * 0.9 + random.nextInt(100) / 1_000.0 }
+            mark(*at)
+            val before = program()
+            even()
+            if (state.evened) {
+                evened++
+                asPlayed()
+                assertEquals("set $it", before, program())
+            }
+            current.marks.forEach { mark -> tracks.removeMark(mark) }
+            run()
+        }
+        assertTrue(evened.toString(), evened > 50)
+    }
+
+    @Test
+    fun theFoundBeatsOfAnEvenedSoundAreAtTheirEvenedTimes() {
+        openSax()
+        mark(1.0, 2.0, 3.1, 4.0)
+        even()
+        // One steady grid without beats or lines: a beat every second from the start.
+        val grid = doubleArrayOf(1.0, 0.0, 1.0, 1.0, 0.0, 1.0, 60.0, 0.0, 0.0)
+        val found = FoundBeats(grid, BeatLines(LongArray(0), 60f))
+
+        val numbers = found.evened(current).grids
+
+        assertEquals("no longer steady", 0.0, numbers[5], 0.0)
+        val beats = numbers[7].toInt()
+        assertEquals(11, beats)
+        for (i in 0 until beats) {
+            val evened = current.speedMap.evened(i * RATE).toDouble() / RATE
+            assertEquals(evened, numbers[8 + 2 * i], 1e-9)
+        }
+        assertTrue(abs(numbers[8 + 2 * 3] - 3.0) > 0.01)
     }
 
     @Test

@@ -11,8 +11,9 @@ import com.muffledduck.app.record.Recording
 const val MAX_MARKS = 1000
 
 /**
- * A mark as **Even out** left it (ADR 0022): [frame] of the recording comes [evened] - [frame] later than as recorded,
- * both at 100%. From one point to the next the recording is stretched evenly, and outside them it is as recorded.
+ * A mark as **Even out** left it (ADR 0022): [frame] of the recording is at [evened], both at 100%. From one point to
+ * the next the recording gets the frames between their [evened], evenly, and outside them it is as recorded. Only
+ * these differences are heard: what all points have moved by is how far **As played** moves the start back.
  */
 data class EvenPoint(val frame: Long, val evened: Long)
 

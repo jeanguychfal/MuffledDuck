@@ -60,13 +60,26 @@ internal class SpeedMap(private val track: Track) {
             there = null
             back = null
         } else {
-            val heard = heardFrames(knots)
+            val heard = LongArray(knots.at.size) { TimeLine.heard(knots.goesTo[it], track.tempo) }
             nodes = LongArray(knots.at.size * 2) { if (it % 2 == 0) knots.at[it / 2] else heard[it / 2] }
             val from = LongArray(heard.size) { TimeLine.ticks(knots.at[it], rate) }
             val to = LongArray(heard.size) { TimeLine.ticks(heard[it], rate) }
             there = Knots(from, to)
             back = Knots(to, from)
         }
+    }
+
+    /**
+     * The tempos, in hundredths of a percent, at which every part is heard within 70 to 150% of the recording: the
+     * track is kept to them, so that it stays even (design 010).
+     */
+    val tempos: IntRange = temposOf(even)
+
+    /** The frame in the middle of the first part that [tempo] would take out of the limits; null: none. */
+    fun beyond(tempo: Int): Long? {
+        val knots = even ?: return null
+        val i = (1 until knots.at.size).firstOrNull { tempo !in temposOfPair(knots, it) } ?: return null
+        return (knots.at[i - 1] + knots.at[i]) / 2
     }
 
     /** The ticks from the start of the track at which [frame] is heard. */
@@ -149,19 +162,23 @@ internal class SpeedMap(private val track: Track) {
         return Knots(LongArray(kept.size) { at[kept[it]] }, LongArray(kept.size) { goesTo[kept[it]] })
     }
 
-    /**
-     * Where each knot is heard, at the tempo of the track. A pair that the tempo would take out of the limits, as a
-     * **Match** can, stays at the limit.
-     */
-    private fun heardFrames(knots: Knots): LongArray {
-        val heard = LongArray(knots.at.size)
-        for (i in 1 until heard.size) {
-            val sound = knots.at[i] - knots.at[i - 1]
-            val wanted = TimeLine.heard(knots.goesTo[i], track.tempo) - TimeLine.heard(knots.goesTo[i - 1], track.tempo)
-            val least = (sound * SAME_TEMPO + FASTEST_TEMPO - 1) / FASTEST_TEMPO
-            val most = sound * SAME_TEMPO / SLOWEST_TEMPO
-            heard[i] = heard[i - 1] + wanted.coerceIn(least, maxOf(least, most))
+    /** At the speed of the knots before [i], a sound of [sound] frames lasts `evened` at 100%. */
+    private fun temposOfPair(knots: Knots, i: Int): IntRange {
+        val sound = knots.at[i] - knots.at[i - 1]
+        val evened = knots.goesTo[i] - knots.goesTo[i - 1]
+        val slowest = (evened * SLOWEST_TEMPO + sound - 1) / sound
+        return slowest.toInt()..(evened * FASTEST_TEMPO / sound).toInt()
+    }
+
+    private fun temposOf(knots: Knots?): IntRange {
+        var slowest = SLOWEST_TEMPO
+        var fastest = FASTEST_TEMPO
+        for (i in 1 until (knots?.at?.size ?: 0)) {
+            val pair = temposOfPair(checkNotNull(knots), i)
+            slowest = maxOf(slowest, pair.first)
+            fastest = minOf(fastest, pair.last)
         }
-        return heard
+        // Each part was within the limits at 100% when it was evened: a frame of rounding takes that away from none.
+        return minOf(slowest, SAME_TEMPO)..maxOf(fastest, SAME_TEMPO)
     }
 }

@@ -233,7 +233,7 @@ internal class MatchTool(private val window: ToolWindow, private val search: Bea
             val marks = marksOf(track, search.foundOf(track.recording.file, track.edits), reference, theirs)
             val result = marks?.let {
                 val known = markedOf[track.id]?.takeIf { (of, _) -> of == marks }
-                    ?: (marks to marks.ask(search::marked)).also { markedOf[track.id] = it }
+                    ?: (marks to marks.ask(track, search::marked)).also { markedOf[track.id] = it }
                 known.second
             }
             result?.let { marked[track.id] = it }
@@ -319,9 +319,17 @@ internal class MatchTool(private val window: ToolWindow, private val search: Bea
         val soundSeconds: Double,
         val sampleRate: Int,
         val pieces: List<Piece>,
+        val evening: List<EvenPoint>,
     ) {
-        fun ask(marked: (DoubleArray, FoundBeats?, Double, Double, Int, List<Piece>) -> MarkedLines?): MarkedLines? =
-            marked(seconds.toDoubleArray(), found, likely, soundSeconds, sampleRate, pieces)
+        fun ask(
+            track: Track,
+            marked: (DoubleArray, FoundBeats?, Double, Double, Int, List<Piece>) -> MarkedLines?,
+        ): MarkedLines? =
+            if (evening.isEmpty()) {
+                marked(seconds.toDoubleArray(), found, likely, soundSeconds, sampleRate, pieces)
+            } else {
+                track.askEvened(marked, seconds.toDoubleArray(), found, likely)
+            }
     }
 
     /**
@@ -338,9 +346,10 @@ internal class MatchTool(private val window: ToolWindow, private val search: Bea
             seconds.asList(),
             found?.takeIf { it.strongest.bpm > 0 },
             if (bpm == null) LIKELY_PERIOD else 60.0 * track.tempo / (bpm * checkNotNull(reference).tempo),
-            track.numFrames.toDouble() / track.sampleRate,
+            track.speedMap.evened(track.numFrames).toDouble() / track.sampleRate,
             track.sampleRate,
             EditedTime.pieces(track.recordedFrames, track.edits),
+            track.evening,
         )
     }
 
@@ -362,6 +371,8 @@ internal class MatchTool(private val window: ToolWindow, private val search: Bea
         val changed: List<Track>,
         val found: Map<Int, FoundBeats>,
         val matched: Map<Int, BeatMatch>,
+        /** An evened track that the match would have taken out of the limits. */
+        val out: EvenSaid.OutOfRange? = null,
     )
 
     private fun compute() {
@@ -391,12 +402,12 @@ internal class MatchTool(private val window: ToolWindow, private val search: Bea
             )
             track.id to (beats ?: NO_BEATS)
         }
-        // The beats that the match takes: those of the marks of a track that has some.
-        val beats = found.toMutableMap()
+        // The beats that the match takes: those of the marks of a track that has some, in its sound once evened.
+        val beats = asked.usable.associate { it.id to found.getValue(it.id).evened(it) }.toMutableMap()
         fun mark(track: Track, reference: Track?) {
             val theirs = reference?.let { beats[it.id]?.strongest }
             val marks = marksOf(track, found[track.id], reference, theirs) ?: return
-            beats[track.id] = marks.ask(engine::marked)?.beats ?: NO_BEATS
+            beats[track.id] = marks.ask(track, engine::marked)?.beats ?: NO_BEATS
         }
         asked.usable.forEach { mark(it, null) }
         fun clear(id: Int) = beats[id]?.strongest?.frames?.isNotEmpty() == true
@@ -422,6 +433,7 @@ internal class MatchTool(private val window: ToolWindow, private val search: Bea
         val noBeat = mutableListOf<Int>()
         val noRoom = mutableListOf<Int>()
         val onBeat = mutableListOf<Int>()
+        val beyond = mutableListOf<EvenSaid.OutOfRange>()
         for (track in targets) {
             mark(track, theirs)
             val alone = found[track.id]?.strongest?.frames?.isEmpty() == true && keptMarks(track.markSeconds()) == 1
@@ -449,6 +461,12 @@ internal class MatchTool(private val window: ToolWindow, private val search: Bea
                 noBeat.add(track.id)
                 continue
             }
+            // An evened track stays even: it is left as it is, and the part that stops it is named.
+            val part = track.speedMap.beyond(match.tempo)
+            if (part != null) {
+                beyond.add(EvenSaid.OutOfRange(track.id, track.ticksAt(part)))
+                continue
+            }
             val start = (match.startSeconds * TICKS_PER_SECOND).roundToLong().coerceAtLeast(0)
             val next = track.copy(tempo = match.tempo, start = start)
             if (next.end > TimeLine.LONGEST) {
@@ -462,7 +480,8 @@ internal class MatchTool(private val window: ToolWindow, private val search: Bea
         }
         val apart = matched.values.maxOfOrNull { it.apart }?.takeIf { it > ON_AVERAGE }
         val said = MatchSaid.Done(matched.keys.toList(), apart, noBeat, byHand.map { it.id }, noRoom, onBeat)
-        return Worked(reference, said, changed, found, matched)
+        val out = beyond.firstOrNull { it.id == asked.currentId } ?: beyond.firstOrNull()
+        return Worked(reference, said, changed, found, matched, out)
     }
 
     /**
@@ -471,7 +490,8 @@ internal class MatchTool(private val window: ToolWindow, private val search: Bea
      * their ends, as they do for `match`.
      */
     private fun onLine(track: Track, reference: Track, lines: BeatLines): Long {
-        val into = track.ticks((track.markSeconds().first() * track.sampleRate).roundToLong())
+        val place = (track.markSeconds().first() * track.sampleRate).roundToLong()
+        val into = track.ticks(track.speedMap.unevened(place))
         val mark = track.start + into
         // Where the lines are heard: in each copy of the part that one is in.
         val heard = EditedTime.pieces(reference.recordedFrames, reference.edits).flatMap { piece ->
@@ -539,6 +559,7 @@ internal class MatchTool(private val window: ToolWindow, private val search: Bea
             .associate { it.id to asked.rises.getValue(it.recording.file) }
         window.show(
             after.copy(
+                evenSaid = worked.out,
                 byHand = after.byHand - worked.matched.keys,
                 problem = gone.takeIf { it.isNotEmpty() }?.let { TracksProblem.SoundGone(it.joinToString(", ")) },
                 match = checkNotNull(after.match).copy(

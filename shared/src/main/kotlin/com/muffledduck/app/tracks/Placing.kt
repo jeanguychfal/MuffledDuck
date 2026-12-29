@@ -2,9 +2,7 @@ package com.muffledduck.app.tracks
 
 import com.muffledduck.app.model.Edit
 import com.muffledduck.app.model.EditKind
-import com.muffledduck.app.model.FASTEST_TEMPO
 import com.muffledduck.app.model.SAME_TEMPO
-import com.muffledduck.app.model.SLOWEST_TEMPO
 import com.muffledduck.app.model.TICKS_PER_SECOND
 import com.muffledduck.app.model.TimeLine
 import kotlin.math.abs
@@ -45,15 +43,16 @@ internal object Placing {
     }
 
     /**
-     * [wanted] as a tempo of [track]: within the limits, and no slower than that at which it ends at
-     * [TimeLine.LONGEST], with the start that it has.
+     * [wanted] as a tempo of [track]: within the limits, which keep every part of an evened track, and no slower than
+     * that at which it ends at [TimeLine.LONGEST], with the start that it has.
      */
     fun tempo(track: Track, wanted: Int): Int {
         val room = TimeLine.LONGEST - track.start
         val recorded = TimeLine.ticks(track.speedMap.evened(track.numFrames), track.sampleRate)
         // TimeLine.heard(recorded, tempo) <= room exactly from here on; [recorded] is the sound once evened.
         val slowest = recorded * 2 * SAME_TEMPO / (2 * room + 1) + 1
-        return wanted.coerceIn(slowest.coerceIn(SLOWEST_TEMPO.toLong(), FASTEST_TEMPO.toLong()).toInt(), FASTEST_TEMPO)
+        val tempos = track.speedMap.tempos
+        return wanted.coerceIn(slowest.coerceIn(tempos.first.toLong(), tempos.last.toLong()).toInt(), tempos.last)
     }
 
     /**

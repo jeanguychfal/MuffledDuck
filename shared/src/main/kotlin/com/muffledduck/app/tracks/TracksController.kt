@@ -256,7 +256,7 @@ class TracksController(
 
     private val matchTool = MatchTool(toolWindow, beats)
 
-    private val evenTool = EvenTool(toolWindow, beats)
+    private val evenTool = EvenTool(toolWindow)
 
     private val project =
         ProjectSession(projects, window, engine, history, scope, engineDispatcher, postToMain, log)

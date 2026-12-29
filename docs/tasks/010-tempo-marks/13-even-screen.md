@@ -40,3 +40,4 @@ Splitting (slice 9).
 
 - `shared/src/testFixtures/kotlin/com/muffledduck/app/fakes/FakeBeats.kt` may change: `FakeBeatEngine` must write the counts, or **Even out** does nothing in screen tests.
 - `tempoText` (`ui/tracks/TracksScreen.kt`) and `isStill` (`ui/tracks/TrackWaveform.kt`) look only at `tempo`: check them for an evened track.
+- A **Match** stopped by the limits of an evened track gives `MatchSaid.Done` without that track, and `evenSaid`, perhaps for another track than the current one: show `evenSaid`, never a calm "matched" in its place.

@@ -25,6 +25,9 @@ Only these may change, plus the dev log `docs/devlog/010-12.md`. `S/` = `shared/
 3. The length check of `ProjectText`, and the three places of `ProjectSession` that assume one tempo, ask `SpeedMap`.
 4. *Save this sound* writes the evened sound, empties `evening`, and moves the marks to where they are heard.
 
+5. (Review of 010-11) `evened` also carries the shift of the start: it can be under 0 or past the end of the recording. Read a minus sign, check only the frames (inside, in order) and the speeds between two points, and keep both values as they are, or **As played** is no longer exact after opening. Test: a first mark near 0:00 whose line is before it.
+6. (Review of 010-11) `S/tracks/EvenTool.kt`, `even()`, may change for this: after two **Even out** at another tempo than 100%, **As played** ends 1 tick off in 17 of 60 sets. Move the start by heard(new whole shift) minus heard(old whole shift), not by heard(the last step). Test it over many sets, with `==`.
+
 ## Done when
 
 - [ ] AC23 after opening again; a project without evening keeps today's version and the same text, `==`

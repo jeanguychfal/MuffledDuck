@@ -127,8 +127,8 @@ Kept by the Production Manager. Status: `Waiting` · `Todo` · `Ready` · `In pr
 | [010-08](010-tempo-marks/08-match-help.md) | 010-tempo-marks | One mark, and what Match says | 010-05 | Merged | [PR 115](https://github.com/jeanguychfal/MuffledDuck/pull/115) |
 | [010-09](010-tempo-marks/09-move-marks.md) | 010-tempo-marks | Drag a mark, and the spoken actions | 010-07, 010-08 | Todo | `task/010-tempo-marks-09` |
 | [010-10](010-tempo-marks/10-varying-engine.md) | 010-tempo-marks | A tempo that varies, in the engine | none | Merged | [PR 114](https://github.com/jeanguychfal/MuffledDuck/pull/114) |
-| [010-11](010-tempo-marks/11-even-out.md) | 010-tempo-marks | Even out, and where each frame is heard | 010-07, 010-09, 010-10 | In progress | [PR 120](https://github.com/jeanguychfal/MuffledDuck/pull/120) |
-| [010-12](010-tempo-marks/12-keep-even.md) | 010-tempo-marks | Even out in the project | 010-11 | Paused | `task/010-tempo-marks-12` |
+| [010-11](010-tempo-marks/11-even-out.md) | 010-tempo-marks | Even out, and where each frame is heard | 010-07, 010-09, 010-10 | Merged | [PR 120](https://github.com/jeanguychfal/MuffledDuck/pull/120) |
+| [010-12](010-tempo-marks/12-keep-even.md) | 010-tempo-marks | Even out in the project | 010-11 | In progress | `task/010-tempo-marks-12` |
 | [010-13](010-tempo-marks/13-even-screen.md) | 010-tempo-marks | Even out on the screen | 010-11 | Todo | `task/010-tempo-marks-13` |
 | [010-14](010-tempo-marks/14-count.md) | 010-tempo-marks | Count double, Count half | 010-13 | Todo | `task/010-tempo-marks-14` |
 | [010-15](../devlog/010-15.md) | 010-tempo-marks | Marks go onto whole beats of the reference (bug of slice 2, no task file) | 010-05 | Merged | [PR 119](https://github.com/jeanguychfal/MuffledDuck/pull/119) |

@@ -52,7 +52,9 @@ internal class ShownSound(val view: FrameRange, val length: Long, val speed: Spe
 @Composable
 internal fun shownSound(track: Track, first: Long, end: Long): ShownSound {
     // Only what the map depends on: a mark or a level that changes leaves the columns alone.
-    val map = remember(track.evening, track.edits, track.recordedFrames, track.sampleRate, track.tempo) {
+    val map = remember(
+        track.evening, track.edits, track.recordedFrames, track.sampleRate, track.tempo, track.sections,
+    ) {
         track.speedMap
     }
     return if (map.nodes.isEmpty()) {

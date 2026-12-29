@@ -6,6 +6,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -14,12 +15,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.testTag
 import com.muffledduck.app.model.SAME_TEMPO
-import com.muffledduck.app.tracks.Placing
 import com.muffledduck.app.tracks.Tempos
 import com.muffledduck.app.tracks.Track
 import com.muffledduck.app.tracks.TracksController
 import com.muffledduck.app.tracks.TracksState
 import com.muffledduck.app.tracks.countAfter
+import com.muffledduck.app.tracks.joinsWith
+import com.muffledduck.app.tracks.limitedTempo
+import com.muffledduck.app.tracks.sectionTempo
+import com.muffledduck.app.tracks.splitPlace
 import com.muffledduck.app.tracks.tempoBpm
 import com.muffledduck.app.ui.Phrases
 import com.muffledduck.app.ui.TempoPhrases
@@ -47,8 +51,10 @@ internal fun TempoMenu(tracks: TracksController, state: TracksState, track: Trac
         DropdownMenu(expanded = open && usable, onDismissRequest = { open = false }) {
             if (!state.evened || state.marksChanged) {
                 val can = state.canEvenBeats
+                // With sections it is disabled for another reason than marks (ADR 0023, until 9b): no text for it.
+                val named = can || track.sections.isNotEmpty()
                 DropdownMenuItem(
-                    text = { Text(phrase(if (can) TempoPhrases.evenOut else TempoPhrases.evenNeedsMarks)) },
+                    text = { Text(phrase(if (named) TempoPhrases.evenOut else TempoPhrases.evenNeedsMarks)) },
                     onClick = {
                         open = false
                         tracks.evenBeats()
@@ -68,6 +74,7 @@ internal fun TempoMenu(tracks: TracksController, state: TracksState, track: Trac
                     modifier = Modifier.testTag("tempo_as_played"),
                 )
             }
+            SectionItem(tracks, state) { open = false }
             DropdownMenuItem(
                 text = { Text(phrase(Phrases.originalTempo)) },
                 onClick = {
@@ -75,7 +82,7 @@ internal fun TempoMenu(tracks: TracksController, state: TracksState, track: Trac
                     tracks.setTempo(SAME_TEMPO)
                 },
                 // Not at it already, nor where the track would end after 31 minutes at any tempo nearer to it.
-                enabled = Placing.tempo(track, SAME_TEMPO) != track.tempo,
+                enabled = state.limitedTempo(SAME_TEMPO) != state.sectionTempo,
                 modifier = Modifier.testTag("tempo_original"),
             )
             for (double in listOf(true, false)) {
@@ -94,4 +101,29 @@ internal fun TempoMenu(tracks: TracksController, state: TracksState, track: Trac
             }
         }
     }
+}
+
+/**
+ * **Join with section n** with the cursor on the start of a section, **Split here** elsewhere. The menu alone reads the
+ * cursor, while it is open: something that plays moves it.
+ */
+@Composable
+private fun SectionItem(tracks: TracksController, state: TracksState, onDone: () -> Unit) {
+    val cursor by tracks.cursor.collectAsState()
+    val joins = state.joinsWith(cursor)
+    DropdownMenuItem(
+        text = {
+            Text(if (joins == null) phrase(TempoPhrases.splitHere) else phrase(TempoPhrases.joinSection, joins))
+        },
+        onClick = {
+            onDone()
+            if (joins == null) {
+                tracks.splitHere()
+            } else {
+                tracks.joinHere()
+            }
+        },
+        enabled = joins != null || state.splitPlace(cursor) != null,
+        modifier = Modifier.testTag(if (joins == null) "tempo_split" else "tempo_join"),
+    )
 }

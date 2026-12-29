@@ -584,10 +584,10 @@ private fun repeatText(state: TracksState, repeat: RepeatState): String {
 
 /** How long the track has become; empty at the tempo of its recording, where there is nothing to say. */
 private fun tempoText(track: Track): String {
-    if (track.tempo == SAME_TEMPO) {
+    if (track.tempo == SAME_TEMPO && track.sections.all { it.tempo == SAME_TEMPO }) {
         return ""
     }
-    val recorded = track.copy(tempo = SAME_TEMPO, evening = emptyList())
+    val recorded = track.copy(tempo = SAME_TEMPO, sections = emptyList(), evening = emptyList())
     return phrase(
         Phrases.tempoLong,
         TimeLine.text(track.end - track.start),

@@ -14,10 +14,12 @@ import com.muffledduck.app.tracks.Track
 import com.muffledduck.app.tracks.TracksState
 import com.muffledduck.app.tracks.WaveformGeometry
 import com.muffledduck.app.tracks.draggedMark
+import com.muffledduck.app.tracks.frameAt
 import com.muffledduck.app.tracks.frames
 import com.muffledduck.app.tracks.heardMarks
 import com.muffledduck.app.tracks.markAt
 import com.muffledduck.app.tracks.markSeconds
+import com.muffledduck.app.tracks.ticksAt
 import com.muffledduck.app.ui.TempoPhrases
 import com.muffledduck.app.ui.phrase
 import kotlin.math.abs
@@ -43,9 +45,28 @@ internal fun withHeld(state: TracksState, move: MarkMove?): TracksState {
             it
         } else {
             it.copy(marks = (it.marks - move.frame + move.to).sorted())
+                .withStartMoved(move.frame, move.to)
         }
     }
     return state.copy(tracks = tracks)
+}
+
+/** With the section that starts at [frame] of the recording, if one does, starting at [to]. */
+private fun Track.withStartMoved(frame: Long, to: Long): Track =
+    copy(sections = sections.map { if (it.start == frame) it.copy(start = to) else it })
+
+/**
+ * As [draggedMark]; also for the mark of the start of a section (ADR 0023). Up to where that one gets to, the tempo of
+ * the section before goes on, so [to] is found with it, and the mark stays under the finger.
+ */
+internal fun Track.draggedStart(frame: Long, from: Long, to: Long): HeardMark {
+    val i = sections.indexOfFirst { it.start == frame }
+    if (i < 0) {
+        return draggedMark(frame, from, to)
+    }
+    val before = copy(sections = sections.filterIndexed { at, _ -> at != i })
+    val own = draggedMark(frame, from, ticksAt(before.frameAt(to)))
+    return HeardMark(own.mark, withStartMoved(frame, own.mark).ticksAt(frameAt(own.ticks)))
 }
 
 /** Where the mark at [frame] of the recording is heard, the copy nearest to [ticks]; null: it is not heard. */
@@ -109,7 +130,7 @@ internal class MarkDrag(
         val track = state.current?.takeIf { mark.mark in it.marks } ?: return null
         val drawn = maxOf(1f, scope.size.width - 2 * with(scope) { TIME_MARGIN.toPx() })
         val by = ((x - start).toDouble() / drawn * (view.end - view.first)).roundToLong()
-        val to = track.draggedMark(mark.mark, mark.ticks, mark.ticks + by)
+        val to = track.draggedStart(mark.mark, mark.ticks, mark.ticks + by)
         return MarkMove(track.id, mark.mark, to.mark, to.ticks)
     }
 }
@@ -140,7 +161,9 @@ internal fun markActions(
     val earlier = phrase(TempoPhrases.markEarlier)
     val later = phrase(TempoPhrases.markLater)
     val track = state.current?.takeIf { state.tool == Tool.Tempo } ?: return emptyList()
-    val marks = track.heardMarks()
+    // The starts of sections too, which may have no mark: **Join** needs the cursor on one.
+    val starts = track.sectionStarts().map { it.ticks }
+    val marks = (track.heardMarks().map { it.ticks } + starts).sorted()
     if (marks.isEmpty()) {
         return emptyList()
     }
@@ -152,10 +175,10 @@ internal fun markActions(
         bring(state, track, FrameRange(frame, frame), actions.value)
     }
 
-    fun to(name: String, find: (Long) -> HeardMark?) = CustomAccessibilityAction(name) {
+    fun to(name: String, find: (Long) -> Long?) = CustomAccessibilityAction(name) {
         val mark = find(cursor.value)?.takeIf { state.ready }
         if (mark != null) {
-            goTo(mark.ticks)
+            goTo(mark)
         }
         mark != null
     }
@@ -167,7 +190,7 @@ internal fun markActions(
         if (frame == null || heard == null) {
             false
         } else {
-            val to = track.draggedMark(frame, heard, heard + by)
+            val to = track.draggedStart(frame, heard, heard + by)
             actions.value.moveMark(frame, to.mark)
             goTo(to.ticks)
             to.mark != frame
@@ -177,8 +200,8 @@ internal fun markActions(
     // A mark that the cursor is on is neither the next one nor the one before.
     val on = SPOKEN_STEP / 2
     return listOf(
-        to(next) { at -> marks.firstOrNull { it.ticks > at + on } },
-        to(before) { at -> marks.lastOrNull { it.ticks < at - on } },
+        to(next) { at -> marks.firstOrNull { it > at + on } },
+        to(before) { at -> marks.lastOrNull { it < at - on } },
         move(earlier, -SPOKEN_STEP),
         move(later, SPOKEN_STEP),
     )

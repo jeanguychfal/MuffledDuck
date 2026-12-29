@@ -1014,6 +1014,64 @@ class ScreenshotTest {
         controllers.tracks.markBeat(0)
     }
 
+    // Sections (design 010, slice 9). The sax, without a clear beat, split twice; the cursor is in the second section.
+
+    private fun captureSections(
+        file: String,
+        largeText: Boolean = false,
+        dialog: Boolean = false,
+        sax: String = "sax solo",
+        cursor: Double = 11.4,
+        opened: () -> Unit = {},
+    ) = captureTracks(
+        "tracks_sections_$file".also { work = Dispatchers.Unconfined },
+        waveform = if (largeText) null else 120f,
+        largeText = largeText,
+        whole = if (largeText) listOf("tempo_mark", "tempo_done") else {
+            listOf("tracks_back", "tracks_info", "navigator", "current_name") + panelOfTempo
+        },
+        dialog = dialog,
+        opened = opened,
+        names = tracksNames.map { if (it == "sax solo") sax else it },
+    ) { app, controllers ->
+        beats.noBeat.add(File(app.folder, "$sax.wav"))
+        controllers.openTracks(sax)
+        controllers.tracks.openTempo()
+        fun tap(seconds: Double) = controllers.tracks.tap((seconds * TICKS_PER_SECOND).toLong())
+        for (at in listOf(6.6, 7.8, 10.4)) {
+            tap(at)
+            controllers.tracks.markBeat(0)
+        }
+        for (at in listOf(9.2, 12.8)) {
+            tap(at)
+            controllers.tracks.splitHere()
+        }
+        tap(cursor)
+        controllers.tracks.setTempo(11_000)
+        // Faster, the section is shorter: the cursor stays at its sound.
+        if (cursor == 9.2) {
+            tap(cursor)
+        }
+        controllers.tracks.show(FrameRange(5L * TICKS_PER_SECOND, 15L * TICKS_PER_SECOND))
+    }
+
+    @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
+    fun tracksSectionsSmallPortrait() = captureSections("small_portrait")
+    @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
+    fun tracksSectionsLargeTextSmallPortrait() =
+        captureSections("large_text_small_portrait", largeText = true, sax = longName)
+    @Test @Config(qualifiers = RecordToolTest.SMALL_LANDSCAPE)
+    fun tracksSectionsSmallLandscape() = captureSections("small_landscape")
+    /** ⋮ on the start of the second section. */
+    @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
+    fun tracksSectionsMenuLargeTextSmallPortrait() = captureSections(
+        "menu_large_text_small_portrait", largeText = true, dialog = true, cursor = 9.2,
+        opened = {
+            compose.onNodeWithTag("tempo_more").performScrollTo().performClick()
+            compose.waitForIdle()
+        },
+    )
+
     private fun tracksMatchBefore(size: String) = captureMatch("tracks_match_before_$size")
 
     private fun tracksMatchMenu(size: String) = captureMatch(

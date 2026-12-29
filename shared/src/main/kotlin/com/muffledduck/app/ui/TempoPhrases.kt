@@ -13,6 +13,13 @@ object TempoPhrases {
     val markEarlier = Phrase("Move the mark earlier")
     val markLater = Phrase("Move the mark later")
 
+    /** Sections: in ⋮, after the name above the large view, and after the name in the lane. */
+    val splitHere = Phrase("Split here")
+    val joinSection = Phrase("Join with section %1\$d")
+    val sectionOf = Phrase("section %1\$d/%2\$d")
+    val sectionAfterName = Phrase(", %1\$s")
+    val sectionsInLane = Phrase("%1\$d sections")
+
     /** The second line. Times are minutes and seconds. */
     val noBeatIn = Phrase("No clear beat in %1\$s. Mark two beats.")
     val markOneMore = Phrase("Mark one more beat.")

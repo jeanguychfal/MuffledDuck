@@ -1,0 +1,283 @@
+package com.muffledduck.app.ui
+
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.PixelMap
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.DesktopComposeUiTest
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
+import com.muffledduck.app.fakes.beatLines
+import com.muffledduck.app.model.EditKind
+import com.muffledduck.app.model.FrameRange
+import com.muffledduck.app.model.TICKS_PER_SECOND
+import com.muffledduck.app.tracks.tempoBpm
+import com.muffledduck.app.ui.tracks.nextPlace
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+private const val SECOND = TICKS_PER_SECOND.toLong()
+private const val RATE = 48_000L
+
+/** The margin of the large view and of the lanes, in px. */
+private const val SIDE = 24f
+
+/** The sections of a track on the screen (design 010, slice 9). */
+@OptIn(ExperimentalTestApi::class)
+class SectionScreenTest {
+    /**
+     * A guitar at 120 BPM, the reference, and a sax without a clear beat, current, both from 0 s and 10 s long. The view
+     * is all of it, and the Tempo tool is open.
+     */
+    private fun onTheSax(withProjects: Boolean = false, block: TracksApp.(DesktopComposeUiTest) -> Unit) {
+        val window = TracksApp(withProjects)
+        window.run(open = listOf("guitar_E2", "sax solo")) {
+            with(window) {
+                beats.lines[recording("guitar_E2").file] = beatLines(120f)
+                beats.noBeat.add(recording("sax solo").file)
+                state.tracks.forEach { tracks.moveTo(it.id, 0) }
+                tracks.choose(state.tracks[1].id)
+                opened(this@run)
+                block(this@run)
+            }
+        }
+    }
+
+    /** The Tempo tool on the sax, with all of it in view. */
+    private fun TracksApp.opened(ui: DesktopComposeUiTest) = with(ui) {
+        tracks.show(FrameRange(0, 10 * SECOND))
+        tracks.openTempo()
+        waitFor("searched") { state.match?.finding == null }
+        waitForIdle()
+    }
+
+    private fun TracksApp.tap(ui: DesktopComposeUiTest, seconds: Double) {
+        tracks.tap((seconds * SECOND).toLong())
+        ui.waitForIdle()
+    }
+
+    private fun TracksApp.mark(ui: DesktopComposeUiTest, vararg seconds: Double) {
+        for (second in seconds) {
+            tap(ui, second)
+            tracks.markBeat(0)
+            ui.waitForIdle()
+        }
+    }
+
+    private fun DesktopComposeUiTest.more() = click("tempo_more")
+
+    private fun DesktopComposeUiTest.click(tag: String) {
+        onNodeWithTag(tag).performClick()
+        waitForIdle()
+    }
+
+    private fun DesktopComposeUiTest.said(tag: String): String =
+        onNodeWithTag(tag).fetchSemanticsNode().config[SemanticsProperties.ContentDescription].single()
+
+    /** All the texts of the node, as the name above the large view has two. */
+    private fun DesktopComposeUiTest.texts(tag: String): String =
+        onNodeWithTag(tag).fetchSemanticsNode().config[SemanticsProperties.Text].joinToString("") { it.text }
+
+    private fun DesktopComposeUiTest.image(tag: String = "waveform"): PixelMap =
+        onNodeWithTag(tag).captureToImage().toPixelMap()
+
+    private fun across(width: Int, seconds: Double): Float = SIDE + seconds.toFloat() / 10 * (width - 2 * SIDE)
+
+    // AC26, AC29.
+    @Test
+    fun theMenuSplitsAtTheCursorAndJoinsOnAStart() = onTheSax { ui ->
+        with(ui) {
+            tap(ui, 1.0)
+            more()
+            onNodeWithTag("tempo_split").assertTextEquals("Split here").assertIsNotEnabled()
+            click("tempo_original")
+            tap(ui, 4.0)
+            more()
+            onNodeWithTag("tempo_split").assertIsEnabled()
+            click("tempo_split")
+            assertEquals(listOf(4 * RATE), current.sections.map { it.start })
+            assertEquals("sax solo, section 2/2", texts("current_name"))
+            val lane = "lane_${current.id}"
+            assertTrue(said(lane), said(lane).endsWith(", 2 sections"))
+            more()
+            onNodeWithTag("tempo_join").assertTextEquals("Join with section 1").assertIsEnabled()
+            // Not by section yet: nothing new is said of it.
+            onNodeWithTag("tempo_even").assertTextEquals("Even out").assertIsNotEnabled()
+            tracks.play()
+            waitForIdle()
+            onNodeWithTag("tempo_split").assertIsNotEnabled()
+            tracks.pause()
+            tap(ui, 4.0)
+            click("tempo_join")
+            assertEquals(emptyList<Long>(), current.sections.map { it.start })
+            assertEquals("sax solo", texts("current_name"))
+            assertTrue(said(lane), "section" !in said(lane))
+
+            // Nor can a track with sections be the reference.
+            tap(ui, 4.0)
+            more()
+            click("tempo_split")
+            click("tracks_reference")
+            onNodeWithTag("reference_${current.id}").assertIsNotEnabled()
+        }
+    }
+
+    // AC29: the BPM, the percentage, the name, Original tempo and the next place.
+    @Test
+    fun thePanelAndTheMenuAreOfTheSectionAtTheCursor() = onTheSax { ui ->
+        with(ui) {
+            mark(ui, 0.6, 1.2, 5.6, 6.4)
+            tap(ui, 4.8)
+            tracks.splitHere()
+            tap(ui, 7.0)
+            tracks.setTempo(8_000)
+            waitForIdle()
+            assertEquals("Tempo of sax solo, 60 BPM, 80%, change", said("tempo_value"))
+            val place = checkNotNull(nextPlace(state))
+            assertEquals("two beats of 60 BPM", 2.0, (place.end - place.first).toDouble() / SECOND, 0.02)
+            tap(ui, 1.0)
+            assertEquals("Tempo of sax solo, 100 BPM, 100%, change", said("tempo_value"))
+            assertEquals("sax solo, section 1/2", texts("current_name"))
+            more()
+            onNodeWithTag("tempo_original").assertIsNotEnabled()
+            click("tempo_half")
+            tap(ui, 7.0)
+            more()
+            onNodeWithTag("tempo_original").assertIsEnabled()
+            click("tempo_original")
+            assertEquals(listOf(10_000), current.sections.map { it.tempo })
+        }
+    }
+
+    @Test
+    fun aHeldPlusShowsItsSectionAndGoesOnWhereTheCursorHasNoBpm() = onTheSax { ui ->
+        with(ui) {
+            mark(ui, 0.6, 1.2)
+            tap(ui, 4.0)
+            tracks.splitHere()
+            tap(ui, 1.0)
+            mainClock.autoAdvance = false
+            onNodeWithTag("tempo_plus").performTouchInput { down(center) }
+            passes(1000)
+            val before = current.tempo
+            assertTrue("$before", before > 10_000)
+            // As a playback does: into the second section, which has no BPM.
+            tracks.tap(9 * SECOND)
+            passes(1000)
+            assertEquals(1, state.section)
+            assertEquals(null, state.tempoBpm)
+            onNodeWithTag("tempo_plus").assertIsEnabled()
+            onNodeWithTag("tempo_minus").assertIsEnabled()
+            assertTrue("it goes on", current.tempo > before)
+            val shown = said("tempo_value")
+            assertTrue(shown, "BPM" in shown && "\u2013 BPM" !in shown)
+            onNodeWithTag("tempo_plus").performTouchInput { up() }
+            passes(1000)
+            onNodeWithTag("tempo_plus").assertIsNotEnabled()
+        }
+    }
+
+    // The flag at the top of a start, also one whose mark a cut has taken away: it can be tapped, then joined.
+    @Test
+    fun aStartHasAFlagAndATapNearItGoesOntoItAlsoWithoutItsMark() = onTheSax { ui ->
+        with(ui) {
+            tap(ui, 9.0)
+            val plain = image()
+            tap(ui, 4.0)
+            tracks.splitHere()
+            tap(ui, 9.0)
+            fun flagged(now: PixelMap, before: PixelMap, seconds: Double): Boolean {
+                val x = across(now.width, seconds).toInt()
+                return (x + 3..x + 8).any { now[it, 2] != before[it, 2] }
+            }
+            assertTrue("a flag right of the start", flagged(image(), plain, 4.0))
+
+            // The finger takes it along.
+            onNodeWithTag("waveform").performTouchInput {
+                down(Offset(across(width, 4.0), height * 3 / 4f))
+                moveBy(Offset(across(width, 6.0) - across(width, 4.0), 0f))
+            }
+            waitForIdle()
+            val held = image()
+            assertTrue("the flag follows", flagged(held, plain, 6.0))
+            onNodeWithTag("waveform").performTouchInput { cancel() }
+            waitForIdle()
+
+            // The mark is cut away: the start is at the cut, without a mark.
+            tracks.closeTool()
+            tracks.select(FrameRange(3 * RATE, 5 * RATE))
+            tracks.apply(EditKind.Cut)
+            waitFor("cut") { state.ready && current.numFrames == 8 * RATE }
+            opened(this)
+            assertEquals("the mark is gone", emptyList<Long>(), current.marks)
+            tap(ui, 9.0)
+            onNodeWithTag("waveform").performTouchInput {
+                down(Offset(across(width, 3.0) + 10, height * 3 / 4f))
+                up()
+            }
+            waitForIdle()
+            assertEquals(3 * SECOND, tracks.cursor.value)
+            more()
+            onNodeWithTag("tempo_join").assertTextEquals("Join with section 1")
+            onNodeWithTag("tempo_join").performClick()
+            waitForIdle()
+            assertEquals(1, state.section + 1)
+
+            // Spoken: the next mark is also the next start.
+            tracks.undo()
+            tap(ui, 1.0)
+            val next = onNodeWithTag("waveform").fetchSemanticsNode().config[SemanticsActions.CustomActions]
+                .single { it.label == "Next mark" }
+            runOnIdle { next.action() }
+            waitForIdle()
+            assertEquals(3 * SECOND, tracks.cursor.value)
+        }
+    }
+
+    // The whole app: split, two BPM, saved and opened again.
+    @Test
+    fun twoSectionsWithTheirBpmAreThereAfterTheProjectIsOpenedAgain() = onTheSax(withProjects = true) { ui ->
+        with(ui) {
+            mark(ui, 0.6, 1.2, 5.6, 6.4)
+            tap(ui, 4.8)
+            more()
+            click("tempo_split")
+            fun type(seconds: Double, bpm: String) {
+                tap(ui, seconds)
+                click("tempo_value")
+                onNodeWithTag("tempo_field").performTextReplacement(bpm)
+                click("tempo_ok")
+            }
+            type(1.0, "120")
+            type(7.0, "90")
+            val tempos = current.tempo to current.sections.map { it.tempo }
+            tracks.save()
+            waitForIdle()
+            tracks.saveNamed("Jam")
+            waitForIdle()
+            tracks.leave()
+            waitForIdle()
+            assertTrue(state.tracks.isEmpty())
+
+            tracks.openProject("Jam")
+            waitFor("open") { state.tracks.size == 2 && state.ready }
+            tracks.choose(state.tracks[1].id)
+            opened(this)
+            assertEquals(tempos, current.tempo to current.sections.map { it.tempo })
+            tap(ui, 1.0)
+            assertEquals("Tempo of sax solo, 120 BPM, 120%, change", said("tempo_value"))
+            tap(ui, 7.0)
+            assertEquals("Tempo of sax solo, 90 BPM, 90%, change", said("tempo_value"))
+            assertEquals("sax solo, section 2/2", texts("current_name"))
+        }
+    }
+}

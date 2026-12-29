@@ -126,7 +126,12 @@ internal fun Track.movedMark(
     fun block(center: Long, first: Long, last: Long) {
         val low = maxOf(first, center - gap + 1)
         val high = minOf(last - 1, center + gap - 1)
-        if (low > high || (if (on) center <= frame else center >= frame)) {
+        // Nothing of it is ahead of the mark; or the mark is in it already and goes away from its middle. One whose
+        // middle is behind can still be wholly ahead, where the piece starts after it.
+        val behind = if (on) high <= frame || (center <= frame && low <= frame) else {
+            low >= frame || (center >= frame && high >= frame)
+        }
+        if (low > high || behind) {
             return
         }
         end = if (on) minOf(end, maxOf(frame, low - 1)) else maxOf(end, minOf(frame, high + 1))

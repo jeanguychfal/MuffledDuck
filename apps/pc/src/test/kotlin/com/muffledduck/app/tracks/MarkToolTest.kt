@@ -2,9 +2,14 @@ package com.muffledduck.app.tracks
 
 import com.muffledduck.app.fakes.FakeBeatEngine
 import com.muffledduck.app.fakes.beatLines
+import com.muffledduck.app.model.Edit
+import com.muffledduck.app.record.Recording
 import com.muffledduck.app.model.EditKind
 import com.muffledduck.app.model.FrameRange
 import com.muffledduck.app.model.TICKS_PER_SECOND
+import java.io.File
+import kotlin.math.abs
+import kotlin.random.Random
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -192,10 +197,10 @@ class MarkToolTest private constructor(private val window: TestWindow) : TrackWi
         return dragged.ticks
     }
 
-    /** The sax with its first 2 s twice, with the Tempo tool, and marks at [seconds]. */
-    private fun openRepeated(vararg seconds: Double) {
+    /** The sax with 2 s of it, from [part], twice, with the Tempo tool, and marks at [seconds]. */
+    private fun openRepeated(vararg seconds: Double, part: Long = 0) {
         openSound(recording(SAX))
-        tracks.select(FrameRange(0, 2 * RATE))
+        tracks.select(FrameRange(part * RATE, (part + 2) * RATE))
         tracks.openRepeat()
         run()
         tracks.closeTool()
@@ -232,6 +237,76 @@ class MarkToolTest private constructor(private val window: TestWindow) : TrackWi
         openRepeated(0.5, 1.5)
         assertEquals(2 * SECOND, drag(RATE / 2, from = 2.5, to = 1.8))
         assertEquals(frames(0.0, 1.5), current.marks)
+    }
+
+    @Test
+    fun aPlaceTooNearThatIsBehindTheMarkDoesNotHoldIt() {
+        openRepeated(1.95, 3.9, part = 2)
+        drag(RATE * 195 / 100, from = 1.95, to = 1.94)
+        assertEquals(listOf(RATE * 194 / 100, RATE * 39 / 10), current.marks)
+    }
+
+    @Test
+    fun aPlaceTooNearThatIsBeforeTheMarkDoesNotHoldIt() {
+        openRepeated(0.1, 4.05)
+        drag(RATE * 205 / 100, from = 4.05, to = 4.06)
+        assertEquals(listOf(RATE / 10, RATE * 206 / 100), current.marks)
+    }
+
+    @Test
+    fun whateverTheCutsAndRepeatsADragKeepsToItsRules() {
+        val random = Random(9)
+        // 100 frames a second: a mark keeps 15 frames from another.
+        val gap = 15
+        val rate = 100
+        repeat(5_000) { round ->
+            var length = 400L
+            val edits = List(random.nextInt(1, 4)) {
+                val first = random.nextLong(0, length - 40)
+                val end = first + random.nextLong(10, 40)
+                val every = end - first
+                if (random.nextBoolean()) {
+                    length -= every
+                    Edit(EditKind.Cut, FrameRange(first, end))
+                } else {
+                    length += every
+                    Edit(EditKind.Repeat, FrameRange(first, end), copies = 1, every = every)
+                }
+            }
+            val marks = List(4) { random.nextLong(0, 400) }.distinct().sorted()
+            val track = Track(
+                1, Recording("x", File("x"), 0, null), rate, 400, 1, 1f, edits, length, marks = marks,
+            )
+            val pieces = EditedTime.pieces(400, edits)
+            val (frame, from) = track.heardMarks().randomOrNull(random) ?: return@repeat
+            val to = from + track.ticks(random.nextLong(-60, 61))
+            if (to == from) {
+                return@repeat
+            }
+            val result = track.draggedMark(frame, from, to)
+            val free = track.copy(marks = listOf(frame)).draggedMark(frame, from, to).mark
+            val said = "round $round: $edits, $marks, $frame from $from to $to gave ${result.mark}"
+
+            val forward = to > from
+            assertTrue(said, if (forward) result.mark >= frame else result.mark <= frame)
+            assertTrue(said, if (forward) result.ticks >= from else result.ticks <= from)
+            val others = track.copy(marks = marks - frame).heardMarks()
+            val between = minOf(frame, result.mark)..maxOf(frame, result.mark)
+            assertTrue("$said: past a mark", others.none { it.mark in between })
+            val heard = others.map { track.frames(it.ticks) }
+            /** The places of the others that [mark] is too near to: the piece it is heard in there, and the place. */
+            fun near(mark: Long) = pieces.indices.flatMap { i ->
+                val piece = pieces[i]
+                val at = piece.first + mark - piece.recorded
+                heard.filter { mark >= piece.recorded && mark < piece.recorded + piece.length && abs(at - it) < gap }
+                    .map { i to it }
+            }.toSet()
+            assertEquals("$said: newly too near", emptySet<Pair<Int, Long>>(), near(result.mark) - near(frame))
+            val way = minOf(frame, free)..maxOf(frame, free)
+            if (way.all { c -> near(c).isEmpty() && others.none { abs(it.mark - c) < gap } }) {
+                assertEquals("$said: nothing is near", free, result.mark)
+            }
+        }
     }
 
     @Test

@@ -18,10 +18,19 @@ const val MAX_MARKS = 1000
 data class EvenPoint(val frame: Long, val evened: Long)
 
 /**
+ * A part of a track with its own tempo (ADR 0023): it goes from [start], a frame of the recording, to the next one.
+ * [tempo] is in hundredths of a percent.
+ */
+data class Section(val start: Long, val tempo: Int)
+
+/** The most sections that a track can have after its first one. */
+const val MAX_SECTIONS = 1000
+
+/**
  * A recording placed in the window: what project files will save, but the [id] and the [scale]. [recordedFrames] are
  * the file's, [numFrames] the edited sound's; [minFrames] is the shortest selection. [scale] is what the peaks are
- * drawn times. [start] is in ticks. [tempo] and [evening] are applied after the edits: they change how long the sound is
- * heard, and nothing that is counted in frames.
+ * drawn times. [start] is in ticks. [tempo], [sections] and [evening] are applied after the edits: they change how long the
+ * sound is heard, and nothing that is counted in frames.
  */
 data class Track(
     val id: Int,
@@ -50,6 +59,11 @@ data class Track(
      * chosen. It changes the lines and the BPM that are shown, never the sound; see `linesOf`.
      */
     val count: Int? = null,
+    /**
+     * The sections after the first one, whose tempo is [tempo], in order of their starts. A frame of the recording has
+     * the tempo of the last one that starts at or before it, through cuts and copies. See `Sections.kt`.
+     */
+    val sections: List<Section> = emptyList(),
 ) {
     /** Where its frames are heard. */
     internal val speedMap: SpeedMap by lazy { SpeedMap(this) }

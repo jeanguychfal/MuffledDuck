@@ -165,7 +165,7 @@ internal class RepeatTool(private val window: ToolWindow) {
         )
 
     private fun most(open: Opening, track: Track, part: FrameRange, every: Long): Int =
-        if (track.evening.isEmpty()) {
+        if (track.tempoAlone) {
             (room(open, track) / every).coerceIn(0, MAX_COPIES.toLong()).toInt()
         } else {
             val fitting = largest(0, MAX_COPIES.toLong()) {
@@ -176,7 +176,7 @@ internal class RepeatTool(private val window: ToolWindow) {
 
     /** The frames from one copy to the next at which [copies] of [part] still fit, the length of the part or more. */
     private fun longestEvery(open: Opening, track: Track, part: FrameRange, copies: Int): Long {
-        if (track.evening.isEmpty()) {
+        if (track.tempoAlone) {
             return room(open, track) / copies
         }
         val longest = TimeLine.frames(TimeLine.LONGEST, track.sampleRate) / copies
@@ -184,8 +184,8 @@ internal class RepeatTool(private val window: ToolWindow) {
     }
 
     /**
-     * Whether the track with the copies of [edit] ends in time. A copy of an evened part is heard at the speeds of that
-     * part, which only the map of the track with the copies knows.
+     * Whether the track with the copies of [edit] ends in time. A copy of an evened part, or of a section, is heard at
+     * the speeds of that part, which only the map of the track with the copies knows.
      */
     private fun fits(open: Opening, track: Track, edit: Edit): Boolean {
         val next = repeated(open, track, edit)
@@ -207,7 +207,10 @@ internal class RepeatTool(private val window: ToolWindow) {
         return yes
     }
 
-    /** The frames that can be added before the end of the time line, to a track that is not evened. */
+    /** Whether the copies are heard at the tempo of the track alone, as all of it: neither evened nor in sections. */
+    private val Track.tempoAlone: Boolean get() = evening.isEmpty() && speedMap.nodes.isEmpty()
+
+    /** The frames that can be added before the end of the time line, to a track whose copies are [tempoAlone]. */
     private fun room(open: Opening, track: Track): Long {
         var longest = minOf(track.frameAt(TimeLine.LONGEST), TimeLine.frames(TimeLine.LONGEST, track.sampleRate))
         while (track.ticksAt(longest) > TimeLine.LONGEST) {

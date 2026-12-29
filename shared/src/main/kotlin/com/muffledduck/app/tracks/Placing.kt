@@ -47,6 +47,10 @@ internal object Placing {
      * that at which it ends at [TimeLine.LONGEST], with the start that it has.
      */
     fun tempo(track: Track, wanted: Int): Int {
+        // With sections, the tempo of a track is that of its first one.
+        if (track.sections.isNotEmpty()) {
+            return track.withTempo(0, wanted).tempo
+        }
         val room = TimeLine.LONGEST - track.start
         val recorded = TimeLine.ticks(track.speedMap.evened(track.numFrames), track.sampleRate)
         // TimeLine.heard(recorded, tempo) <= room exactly from here on; [recorded] is the sound once evened.

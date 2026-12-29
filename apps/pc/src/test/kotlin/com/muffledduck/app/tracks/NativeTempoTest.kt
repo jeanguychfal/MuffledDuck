@@ -94,6 +94,23 @@ class NativeTempoTest {
         assertEquals(emptyList<String>(), log())
     }
 
+    /** What [SpeedMap] gives for sections at the limits, and for a few frames of one, is taken. */
+    @Test
+    fun theNodesOfATrackWithSectionsAreTakenByTheLibrary() {
+        val sound = recording("sections", RATE, music(10 * RATE))
+        val track = Track(
+            1, sound, RATE, 10L * RATE, RATE / 20L, 1f,
+            edits = listOf(Edit(EditKind.Cut, FrameRange(10_005, 3L * RATE))), numFrames = 10L * RATE - 13_995,
+            tempo = 15_000,
+            sections = listOf(Section(10_001, 7_000), Section(3L * RATE, 15_000), Section(40_003, 7_000)),
+        )
+        val out = File(folder, "out")
+        write(checkNotNull(programOf(listOf(track), track, only = false, selection = null)), out)
+
+        assertEquals(track.speedMap.nodes.last(), (out.length() - 44) / 3)
+        assertEquals(emptyList<String>(), log())
+    }
+
     @Test
     fun wrongNodesAreRefusedAndLoggedWithoutAName() {
         val sound = recording(ODD_NAME, RATE, music(RATE))

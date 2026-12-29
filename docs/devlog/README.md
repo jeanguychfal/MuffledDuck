@@ -136,3 +136,4 @@ line here when the task is merged, so parallel tasks do not conflict.
 | [010-21](010-21.md) | shared, android, apps/pc | Sections on the screen: flags, names, **Split here**, **Join** | A fixture that the app cannot make hides a crash: build tracks with the app's own functions |
 | [010-22](010-22.md) | beat, bridge, shared | The engine that matches a track with sections | Count on from the last beat, not from the nearest line: with eighth notes the nearest line is half a beat away |
 | [010-24](010-24.md) | shared, apps/pc | **Even out** and **As played** for one section | `speedMap.evened` rounds otherwise than the nodes: measure places with `ticks` |
+| [010-23](010-23.md) | shared, apps/pc | **Match** by section, also with such a reference | A section heard twice: check the marks of every run, a test that stops early hid the error |

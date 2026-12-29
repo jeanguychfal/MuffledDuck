@@ -4,6 +4,8 @@ import com.muffledduck.app.fakes.FakeBeatEngine
 import com.muffledduck.app.model.EditKind
 import com.muffledduck.app.model.FrameRange
 import com.muffledduck.app.model.TICKS_PER_SECOND
+import com.muffledduck.app.ui.tracks.evenForms
+import com.muffledduck.app.ui.tracks.marksApart
 import java.util.Random
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -471,6 +473,39 @@ class MatchSectionsTest private constructor(private val window: TestWindow) : Tr
         assertEquals(listOf(sax), said().matched)
         assertEquals(emptySet<PartId>(), state.sectionsByHand)
         assertTrue(sax !in state.byHand)
+    }
+
+    @Test
+    fun howFarTheMarksStayFromTheirLinesIsOfTheSectionAtTheCursor() {
+        // Marks every 0.5 s, the third of the second section 0.15 s late.
+        val times = List(17) { 0.5 + it * 0.5 + if (it == 12) 0.15 else 0.0 }
+        open(SAX, times, listOf(times[8]))
+        openTempo()
+        tap(1.0)
+        assertEquals(0.0, checkNotNull(marksApart(state, current)), 0.002)
+        tap(8.0)
+        assertTrue("${marksApart(state, current)}", checkNotNull(marksApart(state, current)) > 0.1)
+    }
+
+    @Test
+    fun evenOutAgainIsSaidWhereTheSectionAtTheCursorIsEvened() {
+        val times = listOf(0.5, 1.0, 1.57, 2.0, 2.5, 3.0, 3.5, 4.0)
+        val sax = open(SAX, times, emptyList())
+        openTempo()
+        tracks.evenBeats()
+        run()
+        assertTrue(track(sax).evening.isNotEmpty())
+        // After the last mark, the sound is as recorded: the second section has no evening.
+        tap(track(sax).ticksAt(frame(4.0)).toDouble() / SECOND)
+        tracks.splitHere()
+        run()
+        assertEquals(1, track(sax).sections.size)
+        fun line(at: Double): String {
+            tap(at)
+            return evenForms(state.copy(evenSaid = EvenSaid.OutOfRange(sax, 0))).single()
+        }
+        assertTrue(line(1.0), "Even out again" in line(1.0))
+        assertTrue(line(8.0), "Even out again" !in line(8.0))
     }
 
     @Test

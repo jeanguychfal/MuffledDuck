@@ -31,7 +31,9 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
+import com.muffledduck.app.model.FASTEST_TEMPO
 import com.muffledduck.app.model.SAME_TEMPO
+import com.muffledduck.app.model.SLOWEST_TEMPO
 import com.muffledduck.app.model.TICKS_PER_SECOND
 import com.muffledduck.app.tracks.BeatsPerMinute
 import com.muffledduck.app.tracks.EvenSaid
@@ -41,9 +43,11 @@ import com.muffledduck.app.tracks.Tool
 import com.muffledduck.app.tracks.Track
 import com.muffledduck.app.tracks.TracksController
 import com.muffledduck.app.tracks.TracksState
+import com.muffledduck.app.tracks.alone
 import com.muffledduck.app.tracks.apartOf
 import com.muffledduck.app.tracks.beatsPerMinute
 import com.muffledduck.app.tracks.canMatch
+import com.muffledduck.app.tracks.heardSections
 import com.muffledduck.app.tracks.largeChange
 import com.muffledduck.app.tracks.marking
 import com.muffledduck.app.tracks.sectionTempo
@@ -248,9 +252,8 @@ internal fun evenForms(state: TracksState): List<String> {
     val text = when (said) {
         is EvenSaid.LargeChange -> phrase(TempoPhrases.evenedLarge, minutes(said.at), said.percent)
         is EvenSaid.OutOfRange -> {
-            // An evened track keeps its speeds until it is evened again.
-            val evened = state.tracks.any { it.id == said.id && it.evening.isNotEmpty() }
-            val outOfRange = if (evened) TempoPhrases.evenedOutOfRange else TempoPhrases.evenOutOfRange
+            // An evened part keeps its speeds until it is evened again.
+            val outOfRange = if (state.keepsSpeeds(said.id)) TempoPhrases.evenedOutOfRange else TempoPhrases.evenOutOfRange
             phrase(outOfRange, minutes(said.at))
         }
         is EvenSaid.NoRoom -> phrase(Phrases.repeatNoRoom)
@@ -261,6 +264,21 @@ internal fun evenForms(state: TracksState): List<String> {
     return NAME_LENGTHS.mapNotNull { most ->
         state.shorter(said.id, most)?.let { phrase(TempoPhrases.aboutTrack, it, text) }
     }.distinct()
+}
+
+/**
+ * Whether the track [id] has speeds of an evening: of the current track with sections, its section at the cursor, which
+ * the message is then about.
+ */
+private fun TracksState.keepsSpeeds(id: Int): Boolean {
+    val track = tracks.firstOrNull { it.id == id } ?: return false
+    if (track.evening.isEmpty() || track.sections.isEmpty() || id != currentId) {
+        return track.evening.isNotEmpty()
+    }
+    val heard = track.heardSections()
+    // Only an evened part narrows the tempos that a sound can have.
+    return heard.indices.filter { heard[it].n == section }
+        .any { track.alone(heard, it).speedMap.tempos != SLOWEST_TEMPO..FASTEST_TEMPO }
 }
 
 /** A mark that stays further than this from its line after a **Match** is said. In seconds, as heard. */
@@ -275,8 +293,16 @@ private fun marksAway(state: TracksState, track: Track, done: MatchSaid.Done): D
         return null
     }
     // Of the marks and their line, at 100%.
+    return marksApart(state, track)?.takeIf { it > MARK_AWAY }
+}
+
+/**
+ * The largest distance, in seconds as heard, of a mark of the current track [track] from its line, in the section at the
+ * cursor. Null: that section has no mark.
+ */
+internal fun marksApart(state: TracksState, track: Track): Double? {
     val apart = state.match?.marked?.get(PartId(track.id, state.section))?.apart ?: return null
-    return (apart * SAME_TEMPO / state.sectionTempo).takeIf { it > MARK_AWAY }
+    return apart * SAME_TEMPO / state.sectionTempo
 }
 
 /** Under so many beats between the first and the last mark, the next place is all that the line says. */

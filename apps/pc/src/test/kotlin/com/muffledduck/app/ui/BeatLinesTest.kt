@@ -27,6 +27,8 @@ import com.muffledduck.app.model.TICKS_PER_SECOND
 import com.muffledduck.app.record.Recording
 import com.muffledduck.app.settings.ThemeMode
 import com.muffledduck.app.tracks.PartId
+import com.muffledduck.app.tracks.Section
+import com.muffledduck.app.tracks.ticksAt
 import com.muffledduck.app.tracks.BeatMatch
 import com.muffledduck.app.tracks.EvenPoint
 import com.muffledduck.app.tracks.MatchState
@@ -38,6 +40,11 @@ import com.muffledduck.app.tracks.lengthAfter
 import com.muffledduck.app.tracks.shownLines
 import com.muffledduck.app.ui.tracks.Beats
 import com.muffledduck.app.ui.tracks.DrawnBeats
+import com.muffledduck.app.ui.tracks.MarkMove
+import com.muffledduck.app.ui.tracks.SectionStart
+import com.muffledduck.app.ui.tracks.draggedStart
+import com.muffledduck.app.ui.tracks.sectionStarts
+import com.muffledduck.app.ui.tracks.withHeld
 import com.muffledduck.app.ui.tracks.TrackBeats
 import com.muffledduck.app.ui.tracks.beatColors
 import com.muffledduck.app.ui.tracks.beatsOf
@@ -87,6 +94,61 @@ class BeatLinesTest {
         assertEquals((SECOND / 2).toDouble(), lines.spacing.toDouble(), 1.0)
         assertTrue(played.isStill(played.copy()))
         assertFalse(played.isStill(evened.copy(numFrames = played.numFrames)))
+    }
+
+    /** Sections that start at the given seconds of the recording, each with its tempo. */
+    private fun split(track: Track, vararg sections: Pair<Int, Int>) =
+        track.copy(sections = sections.map { (second, tempo) -> Section(second.toLong() * RATE, tempo) })
+
+    // Lines and marks of a section are where the whole track has them: a part of it can be 35 ms off.
+    @Test
+    fun theLinesOfAnEvenedTrackWithSectionsAreOnTheWholeMapAndAsNearAsInTheDensestOne() {
+        val evened = track().copy(
+            evening = listOf(EvenPoint(0, 0), EvenPoint(2L * RATE, 3L * RATE), EvenPoint(8L * RATE, 8L * RATE)),
+        )
+        val track = split(evened, 5 to 7_000)
+        // A line each second in the first section, one each quarter of a second in the second one.
+        val seconds = DoubleArray(5) { it.toDouble() } + DoubleArray(20) { 5 + it / 4.0 }
+        val frames = frames(*seconds)
+        val lines = TrackBeats(track, frames)
+        for ((i, frame) in frames.withIndex()) {
+            assertEquals("line $i", track.ticksAt(frame), lines.at(i))
+        }
+        val dense = track.ticksAt(27L * RATE / 4) - track.ticksAt(26L * RATE / 4)
+        assertEquals(dense.toDouble(), lines.spacing.toDouble(), 2.0)
+    }
+
+    @Test
+    fun aStartIsWhereTheHeardSectionChangesAlsoWithoutAMarkAndInEachCopy() {
+        // The recording: sections from 0, 3 and 6 s.
+        val whole = split(track(), 3 to 10_000, 6 to 5_000)
+        assertEquals(listOf(SectionStart(3 * SECOND, 2), SectionStart(6 * SECOND, 3)), whole.sectionStarts())
+        // A cut over the second one: what is left is "2 of 2", and starts at the cut.
+        val cut = listOf(Edit(EditKind.Cut, FrameRange(2L * RATE, 7L * RATE)))
+        val joint = split(track(edits = cut), 3 to 10_000, 6 to 5_000)
+        assertEquals(listOf(SectionStart(2 * SECOND, 2)), joint.sectionStarts())
+        // 2 to 4 s once more: the split at 3 s is in both, and the copy starts in the section before again.
+        val again = listOf(Edit(EditKind.Repeat, FrameRange(2L * RATE, 4L * RATE), copies = 1, every = 2L * RATE))
+        val copied = split(track(edits = again), 3 to 10_000)
+        assertEquals(listOf(2, 1, 2), copied.sectionStarts().map { it.number })
+        assertEquals(emptyList<SectionStart>(), track().sectionStarts())
+    }
+
+    @Test
+    fun aDraggedStartTakesItsFlagWithItAndStaysUnderTheFinger() {
+        // At 150 % before the start and at 75 % after it: the two maps differ by half past it.
+        val track = split(track(tempo = 15_000).copy(marks = listOf(3L * RATE)), 3 to 7_500)
+        val from = track.ticksAt(3L * RATE)
+        for (to in listOf(from + SECOND, from - SECOND)) {
+            val drag = track.draggedStart(3L * RATE, from, to)
+            val state = TracksState(listOf(track), currentId = 1, tool = Tool.Tempo)
+            val held = withHeld(state, MarkMove(1, 3L * RATE, drag.mark, drag.ticks)).tracks.single()
+            assertEquals(listOf(Section(drag.mark, 7_500)), held.sections)
+            assertEquals("the flag", held.ticksAt(drag.mark), held.sectionStarts().single().ticks)
+            assertEquals("the dotted line", held.ticksAt(drag.mark), drag.ticks)
+            assertEquals("the finger", to.toDouble(), drag.ticks.toDouble(), SECOND / 1000.0)
+        }
+        assertFalse(track.isStill(track.copy(sections = emptyList())))
     }
 
     private fun frames(vararg seconds: Double) = LongArray(seconds.size) { (seconds[it] * RATE).toLong() }

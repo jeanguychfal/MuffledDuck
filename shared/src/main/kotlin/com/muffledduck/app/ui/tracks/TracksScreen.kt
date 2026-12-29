@@ -127,6 +127,9 @@ internal fun TracksScreen(context: ToolContext, landscape: Boolean) {
     var keyAsked by rememberSaveable(key = "tracks_key") { mutableStateOf<Long?>(null) }
     var everyAsked by rememberSaveable(key = "tracks_every") { mutableStateOf(false) }
     var tempoAsked by rememberSaveable(key = "tracks_tempo") { mutableStateOf(false) }
+    // While − or + is held, the panel, the name and the second line are of the section where it began.
+    val hold = remember(state.currentId) { Hold() }
+    val told = hold.section?.let { state.copy(section = it) } ?: state
     val settings by context.settings.settings.collectAsState()
     // The dialog of the key closes with the controls it was asked from.
     if (state.tool != Tool.Autotune) {
@@ -176,12 +179,13 @@ internal fun TracksScreen(context: ToolContext, landscape: Boolean) {
                     chosen = chosen,
                     onTypeEvery = { everyAsked = true },
                     onTypeTempo = { tempoAsked = true },
+                    hold = hold,
                 )
             }
             if (state.tracks.isEmpty()) {
                 Column(Modifier.fillMaxSize()) {
                     bar {}
-                    SecondLine(state, chosen = chosen, draggedBy = { draggedBy })
+                    SecondLine(told, chosen = chosen, draggedBy = { draggedBy })
                 }
             } else if (landscape) {
                 Column(Modifier.fillMaxSize()) {
@@ -190,14 +194,14 @@ internal fun TracksScreen(context: ToolContext, landscape: Boolean) {
                         Shares(
                             Modifier.weight(1f),
                             most = { height -> (height * TRACKS_SHARE).toInt() },
-                            top = { SecondLine(state, chosen = chosen, draggedBy = { draggedBy }) },
+                            top = { SecondLine(told, chosen = chosen, draggedBy = { draggedBy }) },
                             lanes = { Lanes(tracks, marked, controlled, heldMark?.ticks) { dragged = it } },
                             navigator = { NavigatorRow(tracks, state) },
                             large = {
                                 LargeView(
                                     tracks, marked, controlled, bars,
                                     onDragged = { draggedBy = it }, onVolume = { draggedDb = it },
-                                    held = heldMark?.ticks, onMarkDrag = { heldMark = it },
+                                    held = heldMark?.ticks, onMarkDrag = { heldMark = it }, heldSection = hold.section,
                                 )
                             },
                             navigatorLast = true,
@@ -217,7 +221,7 @@ internal fun TracksScreen(context: ToolContext, landscape: Boolean) {
                     top = {
                         Column {
                             bar {}
-                            SecondLine(state, chosen = chosen, draggedBy = { draggedBy })
+                            SecondLine(told, chosen = chosen, draggedBy = { draggedBy })
                         }
                     },
                     lanes = { Lanes(tracks, marked, controlled, heldMark?.ticks) { dragged = it } },
@@ -226,7 +230,7 @@ internal fun TracksScreen(context: ToolContext, landscape: Boolean) {
                         LargeView(
                             tracks, marked, controlled, bars,
                             onDragged = { draggedBy = it }, onVolume = { draggedDb = it },
-                            held = heldMark?.ticks, onMarkDrag = { heldMark = it },
+                            held = heldMark?.ticks, onMarkDrag = { heldMark = it }, heldSection = hold.section,
                         )
                     },
                     play = { PlayRow(tracks, state) },
@@ -583,11 +587,11 @@ private fun repeatText(state: TracksState, repeat: RepeatState): String {
 }
 
 /** How long the track has become; empty at the tempo of its recording, where there is nothing to say. */
-private fun tempoText(track: Track): String {
-    if (track.tempo == SAME_TEMPO) {
+internal fun tempoText(track: Track): String {
+    if (track.tempo == SAME_TEMPO && track.sections.all { it.tempo == SAME_TEMPO }) {
         return ""
     }
-    val recorded = track.copy(tempo = SAME_TEMPO, evening = emptyList())
+    val recorded = track.copy(tempo = SAME_TEMPO, sections = emptyList(), evening = emptyList())
     return phrase(
         Phrases.tempoLong,
         TimeLine.text(track.end - track.start),
@@ -683,6 +687,7 @@ private fun LargeView(
     onVolume: (Int?) -> Unit,
     held: Long?,
     onMarkDrag: (MarkMove?) -> Unit,
+    heldSection: Int?,
 ) {
     // The state of the controller as it is: a drag gives up when a selection is not one of its own.
     if (state.notesShown) {
@@ -701,6 +706,7 @@ private fun LargeView(
             held = held,
             onMarkDrag = onMarkDrag,
             onMoveMark = tracks::moveMark,
+            heldSection = heldSection,
         )
     }
 }

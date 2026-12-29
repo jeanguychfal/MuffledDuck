@@ -16,6 +16,7 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
@@ -36,6 +37,7 @@ import com.muffledduck.app.ui.tracks.nextPlace
 import com.muffledduck.app.ui.tracks.shownSound
 import java.io.File
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -171,6 +173,36 @@ class SectionScreenTest {
             onNodeWithTag("tempo_original").assertIsEnabled()
             click("tempo_original")
             assertEquals(listOf(10_000), current.sections.map { it.tempo })
+        }
+    }
+
+    @Test
+    fun evenOutAndAsPlayedAreOfTheSectionAtTheCursor() = onTheSax { ui ->
+        with(ui) {
+            mark(ui, 1.0, 2.1, 3.0, 4.0)
+            tap(ui, 5.0)
+            tracks.splitHere()
+            waitForIdle()
+            mark(ui, 6.0, 7.0)
+            more()
+            // Two marks, and the one at its start: three.
+            onNodeWithTag("tempo_even").assertTextEquals("Even out").assertIsEnabled()
+            onNodeWithTag("tempo_even").performKeyInput { pressKey(Key.Escape) }
+            waitForIdle()
+            tap(ui, 1.0)
+            more()
+            click("tempo_even")
+            assertTrue(state.evened)
+            tap(ui, 7.0)
+            more()
+            onNodeWithTag("tempo_even").assertIsEnabled()
+            assertTrue("not of this section", onAllNodes(hasTestTag("tempo_as_played")).fetchSemanticsNodes().isEmpty())
+            onNodeWithTag("tempo_even").performKeyInput { pressKey(Key.Escape) }
+            waitForIdle()
+            tap(ui, 1.0)
+            more()
+            click("tempo_as_played")
+            assertFalse(state.evened)
         }
     }
 

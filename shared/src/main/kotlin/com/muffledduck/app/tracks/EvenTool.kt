@@ -15,11 +15,98 @@ import kotlin.math.sign
 /** A part stretched by more than this is told. */
 private const val LARGE_PERCENT = 10
 
+/** So many times at most what rounding leaves is taken out. */
+private const val ROUNDINGS = 8
+
 /**
  * How far the points have moved as a whole, which no speed depends on: the frames at 100% that the starts given by
  * **Even out** have added up to, for **As played** to take back.
  */
 private val List<EvenPoint>.shift: Long get() = firstOrNull()?.let { it.evened - it.frame } ?: 0
+
+/** The frames of the recording of the section [n]: from its start to that of the next one, or to the end. */
+private fun Track.recordedRange(n: Int): LongRange =
+    (if (n == 0) 0 else sections[n - 1].start)..(sections.getOrNull(n)?.start ?: recordedFrames)
+
+/** Where [frame] of the recording goes, as [EvenPoint] has it: as recorded before the first point and after the last. */
+private fun List<EvenPoint>.at(frame: Long): Long {
+    val after = indexOfFirst { it.frame >= frame }
+    return when {
+        isEmpty() -> frame
+        after == 0 -> first().evened + frame - first().frame
+        after < 0 -> last().evened + frame - last().frame
+        else -> {
+            val from = this[after - 1]
+            val to = this[after]
+            val share = (frame - from.frame).toDouble() / (to.frame - from.frame)
+            from.evened + (share * (to.evened - from.evened)).roundToLong()
+        }
+    }
+}
+
+/**
+ * Whether the section [n] is evened: it has a point of its own, or a split has left it a stretch of one. Without a
+ * split, whether the track has points at all.
+ */
+internal fun Track.evenedAt(n: Int): Boolean {
+    if (sections.isEmpty()) {
+        return evening.isNotEmpty()
+    }
+    val range = recordedRange(n)
+    // The first section has no neighbor before it, which a point at its first frame could be of.
+    val over = if (n == 0) -1 else range.first
+    return evening.any { it.frame > over && it.frame < range.last } || evening.zipWithNext().any { (from, to) ->
+        from.frame < range.last && to.frame > range.first && to.evened - from.evened != to.frame - from.frame
+    }
+}
+
+/** Whether the section [n] is evened, and its marks, with the ones at its two ends, are not those it has points of. */
+internal fun Track.marksChangedAt(n: Int): Boolean {
+    if (!evenedAt(n)) {
+        return false
+    }
+    val points = evening.map { it.frame }
+    if (sections.isEmpty()) {
+        return points != marks
+    }
+    val range = recordedRange(n)
+    return points.filter { it in range } != marks.filter { it in range }
+}
+
+/**
+ * The points of this track with [own] for the section [n], in order; where they are does not matter, only how far apart.
+ * Before the first of [own] and after the last, the section is as recorded. The other sections keep their speeds: what
+ * follows is moved by as much as this one gets longer.
+ */
+private fun Track.eveningWith(n: Int, own: List<EvenPoint>): List<EvenPoint> {
+    val range = recordedRange(n)
+    val before = evening.filter { it.frame < range.first }
+    val after = evening.filter { it.frame > range.last }
+    val start = evening.at(range.first)
+    val placed = own.map {
+        val from = own.first()
+        EvenPoint(it.frame, start + (from.frame - range.first) + it.evened - from.evened)
+    }
+    val end = placed.lastOrNull()?.let { it.evened + range.last - it.frame } ?: (start + range.last - range.first)
+    val longer = end - evening.at(range.last)
+    // A point at an end that has none, so that nothing on the other side of it changes.
+    val first = EvenPoint(range.first, start).takeIf {
+        before.isNotEmpty() && placed.firstOrNull()?.frame != range.first
+    }
+    val last = EvenPoint(range.last, end).takeIf { after.isNotEmpty() && placed.lastOrNull()?.frame != range.last }
+    return before + listOfNotNull(first) + placed + listOfNotNull(last) +
+        after.map { EvenPoint(it.frame, it.evened + longer) }
+}
+
+/** Only one section of this track is heard, as without a split: its start can move without moving another one. */
+private val Track.oneHeard: Boolean get() = sectionCount == 1
+
+/**
+ * How long [run] is heard, in frames at 100% at the tempo of its section. As the sound is heard, not as
+ * [SpeedMap.evened] has it, which rounds in its own way: what follows is where this says.
+ */
+private fun Track.lengthAtFullTempo(run: HeardSection): Long =
+    TimeLine.frames(TimeLine.recorded(ticks(run.end) - ticks(run.first), tempoOf(run.n)), sampleRate)
 
 /**
  * What [marked] gives for the marks at [seconds] of this evened track, whose sound has other lengths: it is asked
@@ -143,15 +230,20 @@ private class Part(val from: Placed, val to: Placed, val frames: Long, val evene
 }
 
 /**
- * **Even out** and **As played** (ADR 0022), for the current track, with the Tempo tool: each is one step. The start
- * moves so that the line of the first mark stays, to 0:00 at the least. **As played** moves it back as far. Neither
- * changes anything where the track would end after 31 minutes. Marks changed afterwards change no sample. Main thread.
+ * **Even out** and **As played** (ADR 0022 and 0023), for the section at the cursor of the current track, with the Tempo
+ * tool: each is one step, and no other section changes its speeds.
+ *
+ * Where another section is heard after it, the first and the last mark stay where they are and the beats between become
+ * equal, so what follows stays in place. Else the beats get the length that the line of the marks has. Where it is the
+ * only section heard, the start moves so that the line of the first mark stays, to 0:00 at the least, and **As played**
+ * moves it back as far; else the start of the track stays. Neither changes anything where the track would end after 31
+ * minutes. Marks changed afterwards change no sample. Main thread.
  */
 internal class EvenTool(private val window: ToolWindow) {
     /**
-     * From one mark to the next, the sound gets the length that their line gives the beats between. Over the joint of a
-     * repeated part, it stays as it is. Nothing is changed if a part would leave 70 to 150%, or if the track would end
-     * after 31 minutes: that is said.
+     * From one mark to the next, the sound gets the length of the beats between. Over the joint of a repeated part, it
+     * stays as it is. Nothing is changed if a part would leave 70 to 150%, or if the track would end after 31 minutes:
+     * that is said.
      */
     fun even() {
         val s = window.state
@@ -159,46 +251,122 @@ internal class EvenTool(private val window: ToolWindow) {
             return
         }
         val track = checkNotNull(s.current)
+        val part = checkNotNull(s.partAtCursor())
+        val n = part.id.section
+        val sound = part.track
         // The line of the marks: a beat every period from first on, and the count of each.
-        val grid = s.match?.marked?.get(PartId(track.id))?.let { Grid.read(it.beats.grids) }?.first() ?: return
+        val grid = s.match?.marked?.get(part.id)?.let { Grid.read(it.beats.grids) }?.first() ?: return
         val counts = grid.beats.map { it.count }
-        val pieces = EditedTime.pieces(track.recordedFrames, track.edits)
-        val marks = placed(track, pieces)
+        val pieces = EditedTime.pieces(sound.recordedFrames, sound.edits)
+        val marks = placed(sound, pieces)
         if (counts.isEmpty() || marks.size != counts.size) {
             return
         }
-        val lengths = counts.map { (grid.period * track.sampleRate * (it - counts.first())).roundToLong() }
-        val parts = (1 until marks.size)
-            .filter { runsOn(pieces, marks[it - 1], marks[it]) }
-            .map {
-                Part(marks[it - 1], marks[it], marks[it].frame - marks[it - 1].frame, lengths[it] - lengths[it - 1])
+        fun lengths(period: Double) =
+            LongArray(counts.size) { (period * track.sampleRate * (counts[it] - counts.first())).roundToLong() }
+        val joined = (1 until marks.size).filter { runsOn(pieces, marks[it - 1], marks[it]) }
+        fun parts(lengths: LongArray) = joined.map {
+            Part(marks[it - 1], marks[it], marks[it].frame - marks[it - 1].frame, lengths[it] - lengths[it - 1])
+        }
+        val range = if (track.sections.isEmpty()) null else track.recordedRange(n)
+        val own = if (range == null) track.marks else track.marks.filter { it in range }
+        fun evened(lengths: LongArray): Track {
+            val points = points(own, marks.map { it.recorded }, parts(lengths))
+            val former = track.evening.shift
+            return track.copy(
+                evening = if (range == null) {
+                    points.map { EvenPoint(it.frame, it.evened + former) }
+                } else {
+                    track.eveningWith(n, points)
+                },
+            )
+        }
+        val heard = track.heardSections()
+        val lengths = if (heard.indexOfFirst { it.n == n } < heard.lastIndex) {
+            // Of a section that is heard in several runs, the longest one is kept as long as it is.
+            val run = heard.filter { it.n == n }.maxBy { it.end - it.first }
+            val beats = counts.last() - counts.first()
+            val now = sound.speedMap.evened(marks.last().frame) - sound.speedMap.evened(marks.first().frame)
+            keeping(now.toDouble() / track.sampleRate / beats, joined.lastOrNull(), ::lengths) {
+                evened(it).lengthAtFullTempo(run) - track.lengthAtFullTempo(run)
             }
-        val out = parts.firstOrNull { !it.fits(track.tempo) }
+        } else {
+            lengths(grid.period)
+        }
+        val parts = parts(lengths)
+        val out = parts.firstOrNull { !it.fits(sound.tempo) }
         if (out != null) {
-            val at = track.ticksAt((out.from.frame + out.to.frame) / 2)
+            val at = track.ticksAt(part.frameOf((out.from.frame + out.to.frame) / 2))
             window.show(window.state.copy(evenSaid = EvenSaid.OutOfRange(track.id, at)))
             return
         }
-        val points = points(track.marks, marks.map { it.recorded }, parts)
-        val even = track.copy(evening = points)
-        // From where its line has the first mark to where the evened sound has it.
-        val line = ((grid.first + grid.period * counts.first()) * track.sampleRate).roundToLong()
-        val former = track.evening.shift
-        val all = former + line - even.speedMap.evened(marks.first().frame)
-        val next = even.copy(evening = points.map { EvenPoint(it.frame, it.evened + all) })
-        // As far as the whole shift is heard more than the former one: not the step alone, whose rounding would
-        // add up, and **As played** takes back the whole.
-        val moved = moved(track, next, heard(all, track) - heard(former, track)) ?: return
+        var next = evened(lengths)
+        var later = 0L
+        if (track.oneHeard) {
+            // From where the line has the first mark to where the evened sound has it.
+            val line = ((grid.first + grid.period * counts.first()) * track.sampleRate).roundToLong()
+            val former = track.evening.shift
+            val off = line - next.speedMap.evened(marks.first().frame)
+            next = next.copy(evening = next.evening.map { EvenPoint(it.frame, it.evened + off) })
+            // As far as the whole shift is heard more than the former one: not the step alone, whose rounding would
+            // add up, and **As played** takes back the whole.
+            later = heard(former + off, sound) - heard(former, sound)
+        }
+        // More than a project file takes: only with points of marks that are gone, beside those of another section.
+        if (next.evening.size > MAX_MARKS) {
+            return
+        }
+        val moved = moved(track, next, later) ?: return
         change(moved)
         val most = parts.maxByOrNull { it.percent }?.takeIf { it.percent > LARGE_PERCENT } ?: return
-        val at = moved.ticksAt((most.from.frame + most.to.frame) / 2)
+        val at = moved.ticksAt(part.frameOf((most.from.frame + most.to.frame) / 2))
         val said = EvenSaid.LargeChange(track.id, at, most.percent.roundToInt())
         window.show(window.state.copy(evenSaid = said))
     }
 
     /**
-     * The sound as recorded again, and the start as far back as **Even out** moved it. Nothing is changed if the track
-     * would then end after 31 minutes: that is said.
+     * The lengths of the period at which [off], which grows evenly with it, is 0. What rounding leaves goes into the
+     * part that ends at the mark [last]. [guess] is near the period.
+     */
+    private fun keeping(
+        guess: Double,
+        last: Int?,
+        lengths: (Double) -> LongArray,
+        off: (LongArray) -> Long,
+    ): LongArray {
+        val other = guess * 1.001
+        val atGuess = off(lengths(guess))
+        val atOther = off(lengths(other))
+        val period = if (atGuess == atOther) guess else guess - atGuess * (other - guess) / (atOther - atGuess)
+        val solved = lengths(period)
+        if (last == null) {
+            return solved
+        }
+        fun moved(by: Long) = LongArray(solved.size) { if (it >= last) solved[it] + by else solved[it] }
+        // A frame more in that part is heard once, or once in each copy, and as the nodes round it.
+        var by = 0L
+        var rest = off(solved)
+        var best = by to abs(rest)
+        var next = -rest
+        repeat(ROUNDINGS) {
+            if (rest == 0L || next == by) {
+                return moved(best.first)
+            }
+            val there = off(moved(next))
+            val step = if (there == rest) -there else -(there.toDouble() * (next - by) / (there - rest)).roundToLong()
+            by = next
+            rest = there
+            next += step
+            if (abs(there) < best.second) {
+                best = by to abs(there)
+            }
+        }
+        return moved(best.first)
+    }
+
+    /**
+     * The section as recorded again. Where it is the only one heard, the start goes as far back as **Even out** moved it.
+     * Nothing is changed if the track would then end after 31 minutes: that is said.
      */
     fun asPlayed() {
         val s = window.state
@@ -206,7 +374,18 @@ internal class EvenTool(private val window: ToolWindow) {
             return
         }
         val track = checkNotNull(s.current)
-        change(moved(track, track.copy(evening = emptyList()), -heard(track.evening.shift, track)) ?: return)
+        val sound = checkNotNull(s.partAtCursor()).track
+        if (track.oneHeard) {
+            val later = -heard(track.evening.shift, sound)
+            change(moved(track, track.copy(evening = emptyList()), later) ?: return)
+            return
+        }
+        var next = track.copy(evening = track.eveningWith(s.section, emptyList()))
+        // Points that even nothing are not kept: the track is then not evened.
+        if ((0..next.sections.size).none { next.evenedAt(it) }) {
+            next = next.copy(evening = emptyList())
+        }
+        change(moved(track, next, 0) ?: return)
     }
 
     /** The marks that the grid has counts for, in order: each where it is heard first, none too near the one before. */

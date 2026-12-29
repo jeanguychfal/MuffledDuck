@@ -43,6 +43,8 @@ data class SavedTrack(
     val marks: List<Long> = emptyList(),
     /** Empty: not evened. In order of the recording. */
     val evening: List<SavedPoint> = emptyList(),
+    /** As the user counts its beats, from -3 to 3; null: not chosen. */
+    val count: Int? = null,
 )
 
 /** A file that the app made, with what it was: only then may it be deleted. */

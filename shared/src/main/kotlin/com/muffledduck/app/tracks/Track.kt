@@ -45,6 +45,11 @@ data class Track(
     val marks: List<Long> = emptyList(),
     /** Empty: not evened. One point for each mark that there was, in order of the recording. */
     val evening: List<EvenPoint> = emptyList(),
+    /**
+     * As the user counts its beats: 2 to this as many as its marks or its found beat give, from -3 to 3. Null: not
+     * chosen. It changes the lines and the BPM that are shown, never the sound; see `linesOf`.
+     */
+    val count: Int? = null,
 ) {
     /** Where its frames are heard. */
     internal val speedMap: SpeedMap by lazy { SpeedMap(this) }

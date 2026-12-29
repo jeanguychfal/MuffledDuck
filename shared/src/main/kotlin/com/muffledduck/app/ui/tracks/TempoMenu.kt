@@ -15,16 +15,20 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.testTag
 import com.muffledduck.app.model.SAME_TEMPO
 import com.muffledduck.app.tracks.Placing
+import com.muffledduck.app.tracks.Tempos
 import com.muffledduck.app.tracks.Track
 import com.muffledduck.app.tracks.TracksController
 import com.muffledduck.app.tracks.TracksState
+import com.muffledduck.app.tracks.countAfter
+import com.muffledduck.app.tracks.tempoBpm
 import com.muffledduck.app.ui.Phrases
 import com.muffledduck.app.ui.TempoPhrases
 import com.muffledduck.app.ui.phrase
 
 /**
  * ⋮ of the Tempo tool (design 010), for what is used once: **Even out**, or **As played** once evened, both once marks
- * changed since; and **Original tempo**, back to 100%, as a tempo set by hand.
+ * changed since; **Original tempo**, back to 100%, as a tempo set by hand; and **Count double** and **Count half**,
+ * each with the BPM that it would give, which change no sound.
  */
 @Composable
 internal fun TempoMenu(tracks: TracksController, state: TracksState, track: Track) {
@@ -74,6 +78,20 @@ internal fun TempoMenu(tracks: TracksController, state: TracksState, track: Trac
                 enabled = Placing.tempo(track, SAME_TEMPO) != track.tempo,
                 modifier = Modifier.testTag("tempo_original"),
             )
+            for (double in listOf(true, false)) {
+                val bpm = state.tempoBpm?.takeIf { state.countAfter(if (double) 1 else -1) != null }
+                val name = phrase(if (double) TempoPhrases.countDouble else TempoPhrases.countHalf)
+                val gives = bpm?.let { Tempos.shown(if (double) it * 2 else it / 2) }
+                DropdownMenuItem(
+                    text = { Text(if (gives == null) name else phrase(TempoPhrases.countGives, name, gives)) },
+                    onClick = {
+                        open = false
+                        tracks.countBeats(double)
+                    },
+                    enabled = gives != null,
+                    modifier = Modifier.testTag(if (double) "tempo_double" else "tempo_half"),
+                )
+            }
         }
     }
 }

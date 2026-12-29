@@ -838,6 +838,15 @@ class TracksController(
     }
 
     /**
+     * **Count double** or, without [double], **Count half**, with the Tempo tool: the lines and the BPM of the current
+     * track, never its sound. One step. See [TempoTool.count].
+     */
+    fun countBeats(double: Boolean) {
+        ready() ?: return
+        tempoTool.count(if (double) 1 else -1)
+    }
+
+    /**
      * With the Tempo tool: a mark in the current track, on a beat (ADR 0022). At the cursor, or while playing at what
      * was heard [touchedMsAgo], when the finger went down; nothing while what plays is not heard yet. One step, which
      * changes no sound. See [MarkTool.add].

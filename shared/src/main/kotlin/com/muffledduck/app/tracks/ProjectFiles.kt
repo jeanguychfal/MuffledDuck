@@ -300,6 +300,7 @@ class ProjectFiles internal constructor(
                 saved.scale / 1000f, saved.edits, numFrames = frames, start = saved.start, levelDb = saved.levelDb,
                 muted = saved.muted, autotune = saved.autotune, tempo = saved.tempo, marks = saved.marks,
                 evening = saved.evening.map { EvenPoint(it.frame, it.evened) },
+                count = saved.count,
             )
         }
         return Shown(tracks, shapes, unopened, cannotOpen.distinct())

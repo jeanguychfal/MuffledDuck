@@ -43,6 +43,11 @@ object TempoPhrases {
     val evenNeedsMarks = Phrase("Even out \u00B7 needs 3 marks")
     val asPlayed = Phrase("As played")
 
+    /** **Count double** and **Count half**, in ⋮, and each with the BPM that it would give. */
+    val countDouble = Phrase("Count double")
+    val countHalf = Phrase("Count half")
+    val countGives = Phrase("%1\$s \u00B7 %2\$s BPM")
+
     /** After the name of an evened track. */
     val evenInLane = Phrase("even")
 

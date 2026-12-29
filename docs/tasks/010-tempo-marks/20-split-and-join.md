@@ -29,6 +29,7 @@ Only these may change, plus the dev log `docs/devlog/010-20.md`. `S/` = `shared/
 6. (Review of 010-18) `tests/beat/MarksTest.cpp` may change for one test: with `neighbor`, the nearest two marks are not the first two (marks at 1.0, 4.0, 6.0 and 7.5 s, `likely` 0.53: counts 0, 6, 10, 13).
 7. (From 010-17) Add `sections` wherever `tempo` and `evening` are compared or remembered.
 8. (Review of 010-17) `speedMap.tempos`, `beyond`, `evened` and `unevened` are of the whole track, not of a section. `part(n)` is only where a section is heard first. `joined` can give the track back unchanged, at 31 minutes: **Remove mark** on a start then still removes the mark, or says why not.
+9. (Second review of 010-17) Lines and marks of a section are placed with `ticksAt(first + x)` of the whole track, not with `part(n).ticks(x)`: this one is up to 35 ms off on an evened track, and AC2 allows 30. Test it on an evened track.
 
 ## Done when
 

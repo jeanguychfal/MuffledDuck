@@ -27,6 +27,7 @@ Only these may change, plus the dev log `docs/devlog/010-21.md`. `S/` = `shared/
 5. Look at each new screenshot before accepting its hash.
 6. (Review of 010-14) `TrackLanes.kt` asks for the lines of a counted track several times at each drawing, also during a drag: 9 ms a call with 1,000 lines and 200 cuts on a PC. Keep the result while the track is the same (`remember`).
 7. (From 010-17) `WaveShape.kt` remembers a drawing by `tempo` and `evening`: add `sections`, or the drawing goes stale. The same in the other files of the screen.
+8. (Second review of 010-17) Lines and marks of a section are placed with `ticksAt(first + x)` of the whole track, not with `part(n).ticks(x)`: this one is up to 35 ms off on an evened track, and AC2 allows 30. Test it on an evened track.
 
 ## Done when
 

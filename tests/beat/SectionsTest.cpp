@@ -55,6 +55,16 @@ struct Track {
     return played;
 }
 
+/// A section of `length` seconds, marked at `marks`, its beats counted `period` apart.
+[[nodiscard]] Section sectionOf(const std::vector<double>& marks, double period, double length) {
+    Grid beats;
+    beats.period = period;
+    Section section;
+    section.length = length;
+    section.beats = Beats{{beatsOfMarks(marks, &beats, period, length).grid}};
+    return section;
+}
+
 [[nodiscard]] Track trackOf(const std::vector<Played>& played, double tap = 0.0, std::uint32_t seed = 1) {
     std::mt19937 random(seed);
     std::uniform_real_distribution<double> off(-tap, tap);
@@ -64,8 +74,6 @@ struct Track {
         const Played& part = played[i];
         const double endOff = i + 1 < played.size() ? off(random) : 0.0;
         const double length = part.period * part.beats;
-        Section section;
-        section.length = length + endOff - startOff;
         std::vector<double> marks;
         for (const int beat : part.marks) {
             const bool split = (beat == 0 && i > 0) || (beat == part.beats && i + 1 < played.size());
@@ -73,10 +81,7 @@ struct Track {
             marks.push_back(part.period * beat + error - startOff);
         }
         // Counted by the beats of the player, as a found beat would: this is about matching, not counting.
-        Grid beats;
-        beats.first = -startOff;
-        beats.period = part.period;
-        section.beats = Beats{{beatsOfMarks(marks, &beats, part.period, section.length).grid}};
+        Section section = sectionOf(marks, part.period, length + endOff - startOff);
         track.sections.push_back(section);
         track.marks.push_back(marks);
         startOff = endOff;
@@ -182,30 +187,128 @@ TEST(SectionsTest, TheLastSectionWithoutBeatsKeepsItsTempoAndSoDoThoseBeforeTheF
     EXPECT_LT(largest(distances(track, *result)), 0.005);
 }
 
-TEST(SectionsTest, WithTappedMarksTheSectionsDoNotDrift) {
+TEST(SectionsTest, WithTappedMarksTheSectionsDoNotDriftHoweverTheyAreCounted) {
+    constexpr double kTap = 0.03;
     double last = 0.0;
     double any = 0.0;
     std::mt19937 random(7);
-    std::uniform_int_distribution<int> length(4, 8);
-    std::uniform_int_distribution<int> faster(0, 1);
+    std::uniform_real_distribution<double> off(-kTap, kTap);
+    std::uniform_int_distribution<int> half(4, 12);
+    std::uniform_int_distribution<int> coin(0, 1);
+    std::uniform_int_distribution<int> octave(-1, 1);
     for (std::uint32_t seed = 1; seed <= 100; ++seed) {
-        std::vector<double> periods;
-        std::vector<int> beats;
-        double period = kBeat;
-        for (std::uint32_t i = 0; i < 2 + seed % 3; ++i) {
-            periods.push_back(period);
-            beats.push_back(4 * length(random));
-            period *= faster(random) == 1 ? 1.06 : 1.0 / 1.06;
+        const std::size_t count = 2 + seed % 3;
+        Track track;
+        std::vector<std::vector<double>> places;  ///< Of each mark, the line that the count gives it.
+        double period = kBeat;                    ///< Of the player.
+        double done = 10.0;                       ///< Beats of the reference up to this section.
+        double startOff = 0.0;
+        for (std::size_t i = 0; i < count; ++i) {
+            const double counted = std::exp2(octave(random));  // of the beats of the player in one of the section
+            const int beats = 2 * half(random) + 1;
+            const double own = period * counted;
+            const bool followed = i + 1 < count;
+            const double endOff = followed ? off(random) : 0.0;
+            std::vector<double> marks;
+            std::vector<double> lines;
+            for (const int beat : {i == 0 ? 4 : 0, i == 0 ? 8 : 4, beats}) {
+                const bool split = (beat == 0) || (beat == beats && followed);
+                const double error = split ? (beat == 0 ? startOff : endOff) : off(random);
+                marks.push_back(own * beat + error - startOff);
+                lines.push_back(kFirst + kBeat * (done + counted * beat));
+            }
+            std::sort(marks.begin(), marks.end());
+            std::sort(lines.begin(), lines.end());
+            track.sections.push_back(sectionOf(marks, own, own * beats + endOff - startOff));
+            track.marks.push_back(marks);
+            places.push_back(lines);
+            done += counted * beats;
+            startOff = endOff;
+            period *= coin(random) == 1 ? 1.06 : 1.0 / 1.06;
         }
-        const Track track = trackOf(plan(periods, beats), 0.03, seed);
+
         const std::optional<MatchedSections> result = matched(track);
+
         ASSERT_TRUE(result.has_value()) << seed;
-        const std::vector<double> off = distances(track, *result);
-        last = std::max(last, off.back());
-        any = std::max(any, largest(off));
+        double at = result->start;
+        for (std::size_t i = 0; i < count; ++i) {
+            const double slope = 10000.0 / result->tempos[i];
+            for (std::size_t k = 0; k < track.marks[i].size(); ++k) {
+                const double distance = std::fabs(at + track.marks[i][k] * slope - places[i][k]);
+                any = std::max(any, distance);
+                if (i + 1 == count && k + 1 == track.marks[i].size()) {
+                    last = std::max(last, distance);
+                }
+            }
+            at += track.sections[i].length * slope;
+        }
     }
     EXPECT_LT(last, 0.03);
     EXPECT_LT(any, 0.07);
+}
+
+constexpr double kSlowBeat = 0.9;  ///< Of a reference that the player is counted twice as fast as.
+
+/// 9 beats of 0.45 s, then 20 of 0.477 s.
+[[nodiscard]] std::vector<Section> twiceAsFast() {
+    return {sectionOf({0.0, 1.8, 4.05}, 0.45, 4.05), sectionOf({0.0, 1.908, 9.54}, 0.477, 9.54)};
+}
+
+/// The same, the second section counted by every second beat, then 16 beats of 0.45 s.
+[[nodiscard]] std::vector<Section> twiceThenOnce() {
+    return {twiceAsFast()[0], sectionOf({0.0, 1.908, 9.54}, 0.954, 9.54), sectionOf({0.0, 1.8, 7.2}, 0.45, 7.2)};
+}
+
+/// Against the slow reference, from near its tenth line.
+[[nodiscard]] std::optional<MatchedSections> matchedSlow(const std::vector<Section>& sections,
+                                                         double start = kFirst + 10 * kSlowBeat + 0.05) {
+    Beats theirs = reference();
+    theirs.grids[0].period = kSlowBeat;
+    for (Beat& beat : theirs.grids[0].beats) {
+        beat.time = kFirst + kSlowBeat * beat.count;
+    }
+    return matchSections({theirs, 10000, 0.0}, sections, start);
+}
+
+/// The tempos are `tempos`, each mark of a free section is within 5 ms of its place, and a second match changes
+/// nothing.
+void expectCountGoesOn(std::vector<Section> sections, const std::vector<std::uint32_t>& tempos) {
+    const std::optional<MatchedSections> once = matchedSlow(sections);
+    ASSERT_TRUE(once.has_value());
+    EXPECT_EQ(once->tempos, tempos);
+    EXPECT_LT(largest(once->apart), 0.005);
+
+    for (std::size_t i = 0; i < sections.size(); ++i) {
+        sections[i].tempo = once->tempos[i];
+    }
+    const std::optional<MatchedSections> twice = matchedSlow(sections, once->start);
+    ASSERT_TRUE(twice.has_value());
+    EXPECT_EQ(twice->tempos, once->tempos);
+    EXPECT_EQ(twice->start, once->start);
+}
+
+TEST(SectionsTest, TheCountGoesOnAfterAnOddNumberOfBeatsCountedTwiceAsFast) {
+    expectCountGoesOn(twiceAsFast(), {10000, 10600});
+    expectCountGoesOn(twiceThenOnce(), {10000, 10600, 10000});
+
+    std::vector<Section> kept = twiceThenOnce();
+    kept[1].kept = true;
+    kept[1].tempo = 10650;
+    expectCountGoesOn(kept, {10000, 10600, 10000});
+
+    // And after the last section with beats.
+    std::vector<Section> ends = twiceThenOnce();
+    ends[1].beats = {};
+    ends[1].tempo = 10650;
+    ends[2].beats = {};
+    expectCountGoesOn(ends, {10000, 10600, 10000});
+}
+
+TEST(SectionsTest, AMarkHalfABeatOfItsSectionFromItsPlaceIsNotSure) {
+    std::vector<Section> sections = twiceAsFast();
+    sections[0].beats.grids[0].beats[1].time += 0.25;  // over half of its 0.45 s, under 0.3 s
+
+    EXPECT_FALSE(matchedSlow(sections).has_value());
 }
 
 TEST(SectionsTest, AReferenceWithSectionsIsOneGridAsHeard) {

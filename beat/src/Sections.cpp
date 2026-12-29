@@ -1,6 +1,7 @@
 #include "muffledduck/beat/Sections.hpp"
 
 #include "LeastSquares.hpp"
+#include "ReferenceBeats.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -11,14 +12,14 @@
 namespace muffledduck::beat {
 namespace {
 
-constexpr double kAsRecorded = 10000.0;  ///< 100%.
 constexpr double kSlowest = 7000.0;
 constexpr double kFastest = 15000.0;
-constexpr double kHold = 1e-3;        ///< Of a knot to where it was before the fit, against 1 for a beat.
-constexpr double kFarthest = 0.3;     ///< Seconds: a beat that stays farther from its place means "not sure".
-constexpr long long kSameTempo = 2;   ///< 0.02%.
-constexpr double kSamePlace = 0.005;  ///< Seconds.
-constexpr double kNoSpread = 1e-12;   ///< Squared seconds: the beats are all at one place.
+constexpr double kHold = 1e-3;          ///< Of a knot to where it was before the fit, against 1 for a beat.
+constexpr double kFarthest = 0.3;       ///< Seconds: a mark that stays farther from its place means "not sure",
+constexpr double kFarthestShare = 0.5;  ///< as does one over this share of a beat from it.
+constexpr long long kSameTempo = 2;     ///< 0.02%.
+constexpr double kSamePlace = 0.005;    ///< Seconds.
+constexpr double kNoSpread = 1e-12;     ///< Squared seconds: the beats are all at one place.
 
 void check(std::span<const Section> sections) {
     if (sections.empty()) {
@@ -46,41 +47,6 @@ void check(std::span<const Section> sections) {
 /// Seconds on the time line for each second of a section.
 [[nodiscard]] double slopeOf(std::uint32_t tempo) { return kAsRecorded / tempo; }
 
-/// The beats of the reference as heard: the count at a time and the time of a count, along its line outside them.
-class ReferenceTime {
-public:
-    ReferenceTime(const Grid& grid, const Placed& placed) : m_period(grid.period * slopeOf(placed.tempo)) {
-        for (const Beat& beat : grid.beats) {
-            m_times.push_back(placed.start + beat.time * slopeOf(placed.tempo));
-            m_counts.push_back(beat.count);
-        }
-    }
-
-    [[nodiscard]] double period() const noexcept { return m_period; }
-    [[nodiscard]] double countAt(double time) const { return between(m_times, m_counts, time, 1.0 / m_period); }
-    [[nodiscard]] double timeOf(double count) const { return between(m_counts, m_times, count, m_period); }
-    /// The time of the beat nearest to `time`.
-    [[nodiscard]] double nearestBeat(double time) const { return timeOf(std::round(countAt(time))); }
-
-private:
-    [[nodiscard]] static double between(const std::vector<double>& from, const std::vector<double>& to, double x,
-                                        double outside) {
-        if (x <= from.front()) {
-            return to.front() + (x - from.front()) * outside;
-        }
-        if (x >= from.back()) {
-            return to.back() + (x - from.back()) * outside;
-        }
-        const std::size_t next = static_cast<std::size_t>(std::upper_bound(from.begin(), from.end(), x) - from.begin());
-        const double share = (x - from[next - 1]) / (from[next] - from[next - 1]);
-        return to[next - 1] + share * (to[next] - to[next - 1]);
-    }
-
-    double m_period;
-    std::vector<double> m_times;
-    std::vector<double> m_counts;
-};
-
 /// A beat of a section and where the reference has it.
 struct Point {
     double fitted = 0;  ///< Seconds of the section: on its line if steady.
@@ -94,7 +60,7 @@ struct Point {
 }
 
 /// The beats of `grid`, `ratio` beats of the reference for one, the first one on the count `first`.
-[[nodiscard]] std::vector<Point> pointsOf(const Grid& grid, const ReferenceTime& reference, double first,
+[[nodiscard]] std::vector<Point> pointsOf(const Grid& grid, const ReferenceBeats& reference, double first,
                                           double ratio) {
     std::vector<Point> points;
     for (const Beat& beat : grid.beats) {
@@ -124,18 +90,36 @@ struct Point {
     return i;
 }
 
+/// Where a section may begin after one with beats: whole steps from the last beat of that one. A step is one beat of
+/// the reference, or one beat of that section if it is counted faster.
+struct Steps {
+    double from = 0;  ///< Its last count.
+    double step = 1;  ///< In beats of the reference.
+
+    /// The count on a step that is nearest to the time `time`.
+    [[nodiscard]] double nearest(const ReferenceBeats& reference, double time) const {
+        return from + std::round((reference.countAt(time) - from) / step) * step;
+    }
+};
+
+/// The steps after a section of `grid` that starts on the count `first`, `ratio` beats of the reference for one.
+[[nodiscard]] Steps stepsAfter(const Grid& grid, double first, double ratio) {
+    return {first + (grid.beats.back().count - grid.beats.front().count) * ratio, std::min(1.0, ratio)};
+}
+
 /// The beats of every section, counted on the reference, and the places where the sections start and end. A "knot" is
 /// the time on the time line of the start of a section, which is the end of the one before.
 struct Counted {
     std::size_t first = 0;  ///< The anchor.
     std::size_t last = 0;   ///< The last section with beats to match.
     std::vector<std::vector<Point>> points;
+    Steps steps;                ///< After `last`.
     std::vector<double> knots;  ///< From that of `first` to the end of `last`.
 };
 
 /// The anchor where `match` puts it, then forward, one section after the other (ADR 0023, Match).
 /// `later`: whole beats of the reference to add to every count.
-[[nodiscard]] Counted countFrom(const ReferenceTime& reference, std::span<const Section> sections, std::size_t first,
+[[nodiscard]] Counted countFrom(const ReferenceBeats& reference, std::span<const Section> sections, std::size_t first,
                                 const Matched& anchor, double later) {
     Counted counted;
     counted.first = first;
@@ -147,6 +131,7 @@ struct Counted {
     double slope = slopeOf(anchor.tempo);
     const double count = std::round(reference.countAt(anchor.start + onLine(grid, grid.beats.front()) * slope)) + later;
     counted.points[first] = pointsOf(grid, reference, count, anchor.count);
+    counted.steps = stepsAfter(grid, count, anchor.count);
     std::vector<double> x;
     std::vector<double> y;
     for (const Point& point : counted.points[first]) {
@@ -172,8 +157,9 @@ struct Counted {
         const Grid* own = section.kept ? nullptr : gridOf(section);
         if (own == nullptr) {
             const double end = at + section.length * slopeOf(section.tempo);
-            // The last one keeps its tempo; another one ends on a beat.
-            counted.knots.push_back(i + 1 < sections.size() ? reference.nearestBeat(end) : end);
+            // The last one keeps its tempo; another one ends on a step.
+            counted.knots.push_back(i + 1 < sections.size() ? reference.timeOf(counted.steps.nearest(reference, end))
+                                                            : end);
             continue;
         }
         // The power of two that keeps the tempo nearest to that of the section before, else nearest to 100%.
@@ -184,8 +170,10 @@ struct Counted {
             ratio = std::exp2(std::round(std::log2(own->period / beat)));
             guess = ratio * beat / own->period;
         }
-        const double onBeat = std::round(reference.countAt(at + onLine(*own, own->beats.front()) * guess));
-        counted.points[i] = pointsOf(*own, reference, onBeat, ratio);
+        // The count goes on.
+        const double onStep = counted.steps.nearest(reference, at + onLine(*own, own->beats.front()) * guess);
+        counted.points[i] = pointsOf(*own, reference, onStep, ratio);
+        counted.steps = stepsAfter(*own, onStep, ratio);
         previous = slopeFrom(at, counted.points[i], guess);
         counted.knots.push_back(at + previous * section.length);
         counted.last = i;
@@ -227,7 +215,7 @@ void fit(std::span<const Section> sections, Counted& counted) {
 }
 
 /// The tempos, rounded one after the other, each from where the last one really ends. Empty: one is out of range.
-[[nodiscard]] std::optional<std::vector<std::uint32_t>> temposOf(const ReferenceTime& reference,
+[[nodiscard]] std::optional<std::vector<std::uint32_t>> temposOf(const ReferenceBeats& reference,
                                                                  std::span<const Section> sections,
                                                                  const Counted& counted, double start) {
     std::vector<std::uint32_t> tempos;
@@ -238,8 +226,10 @@ void fit(std::span<const Section> sections, Counted& counted) {
         const bool followed = i + 1 < sections.size();
         const bool ownBeats = !section.kept && gridOf(section) != nullptr;
         if (i >= counted.first && (ownBeats || followed)) {
-            const double end = i <= counted.last ? counted.knots[i - counted.first + 1]
-                                                 : reference.nearestBeat(at + section.length * slopeOf(section.tempo));
+            const double end =
+                i <= counted.last
+                    ? counted.knots[i - counted.first + 1]
+                    : reference.timeOf(counted.steps.nearest(reference, at + section.length * slopeOf(section.tempo)));
             const double hundredths = std::round(kAsRecorded * section.length / (end - at));
             if (!(end > at) || hundredths < kSlowest || hundredths > kFastest) {
                 return std::nullopt;
@@ -263,6 +253,23 @@ void fit(std::span<const Section> sections, Counted& counted) {
         at += sections[i].length * slopeOf(tempos[i]);
     }
     return apart;
+}
+
+/// Whether a mark stays too far from its place: over half a beat, of the reference or of its own section, whichever is
+/// shorter as heard, or over 0.3 s.
+[[nodiscard]] bool tooFar(const ReferenceBeats& reference, std::span<const Section> sections,
+                          const MatchedSections& matched) {
+    for (std::size_t i = 0; i < sections.size(); ++i) {
+        const Grid* grid = gridOf(sections[i]);
+        if (grid == nullptr) {
+            continue;
+        }
+        const double beat = std::min(reference.period(), grid->period * slopeOf(matched.tempos[i]));
+        if (matched.apart[i] > std::min(kFarthest, kFarthestShare * beat)) {
+            return true;
+        }
+    }
+    return false;
 }
 
 /// Whether `tempos` and `start` leave every section about where it is heard now.
@@ -301,7 +308,7 @@ std::optional<MatchedSections> matchSections(const Placed& reference, std::span<
     if (!anchor.has_value()) {
         return std::nullopt;
     }
-    const ReferenceTime theirs(reference.beats.grids[anchor->referenceGrid], reference);
+    const ReferenceBeats theirs(reference.beats.grids[anchor->referenceGrid], reference);
 
     double later = 0.0;
     Counted counted = countFrom(theirs, sections, first, *anchor, later);
@@ -321,7 +328,7 @@ std::optional<MatchedSections> matchSections(const Placed& reference, std::span<
     }
     result.tempos = std::move(*tempos);
     result.apart = apartOf(sections, counted, result.tempos, result.start);
-    if (*std::max_element(result.apart.begin(), result.apart.end()) > kFarthest) {
+    if (tooFar(theirs, sections, result)) {
         return std::nullopt;
     }
     // What the track has already is kept, so that a second match changes nothing.

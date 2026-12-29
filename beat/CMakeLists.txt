@@ -14,6 +14,7 @@ add_library(md_beat
   src/LeastSquares.hpp
   src/Marks.cpp
   src/Match.cpp
+  src/ReferenceBeats.hpp
   src/Repetition.cpp
   src/Repetition.hpp
   src/Rises.cpp

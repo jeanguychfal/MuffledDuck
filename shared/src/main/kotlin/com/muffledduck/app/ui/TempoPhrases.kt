@@ -5,6 +5,14 @@ object TempoPhrases {
     val markBeat = Phrase("Mark a beat")
     val removeMark = Phrase("Remove mark")
 
+    /** What a screen reader is told of the marks of the current track, and what it can do with them. */
+    val oneMark = Phrase("1 mark")
+    val marks = Phrase("%1\$d marks")
+    val nextMark = Phrase("Next mark")
+    val markBefore = Phrase("Mark before")
+    val markEarlier = Phrase("Move the mark earlier")
+    val markLater = Phrase("Move the mark later")
+
     /** The second line. Times are minutes and seconds. */
     val noBeatIn = Phrase("No clear beat in %1\$s. Mark two beats.")
     val markOneMore = Phrase("Mark one more beat.")

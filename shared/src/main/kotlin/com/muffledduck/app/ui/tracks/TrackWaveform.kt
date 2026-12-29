@@ -81,7 +81,7 @@ private val GRIP_REACH = 24.dp
 private val SNAP = 8.dp
 
 /** How near a tap must be to a mark, or to a line, to go to it. */
-private val MARK_REACH = 16.dp
+internal val MARK_REACH = 16.dp
 private val LINE_REACH = 8.dp
 private val BORDER = 2.dp
 private const val NOTCH_ZOOM = 1.25
@@ -98,6 +98,7 @@ internal class Actions(
     val select: (FrameRange) -> Unit,
     val removeSelection: () -> Unit,
     val show: (FrameRange) -> Unit,
+    val moveMark: (Long, Long) -> Unit = { _, _ -> },
 )
 
 /** Whether touches do anything. */
@@ -108,7 +109,8 @@ private val TracksState.touchable: Boolean get() = ready && current != null
  * the cursor. The view and [onTap] are in ticks, the selection and [onSelect] in frames of the track. [onColumns] is
  * called each time the columns of the shape are computed. [state] is what is drawn, the preview of a drag included;
  * gestures go by [real], which is the window as it is. With the Tempo tool one finger scrolls the time, and a tap near
- * a mark or a line goes to it.
+ * a mark or a line goes to it. A drag that starts near a mark holds it: [onMarkDrag] says where it is, [onMoveMark]
+ * moves it at the end, and the dotted line is at [held].
  */
 @Composable
 internal fun TrackWaveform(
@@ -124,12 +126,16 @@ internal fun TrackWaveform(
     onVolumeChange: (Int) -> Unit = {},
     real: TracksState = state,
     onHoldView: (Boolean) -> Unit = {},
+    held: Long? = null,
+    onMarkDrag: (MarkMove?) -> Unit = {},
+    onMoveMark: (Long, Long) -> Unit = { _, _ -> },
 ) {
     val current = rememberUpdatedState(real)
     val holdView = rememberUpdatedState(onHoldView)
     val previewVolume = rememberUpdatedState(onVolumeDrag)
     val changeVolume = rememberUpdatedState(onVolumeChange)
-    val actions = rememberUpdatedState(Actions(onTap, onSelect, onRemoveSelection, onShow))
+    val actions = rememberUpdatedState(Actions(onTap, onSelect, onRemoveSelection, onShow, onMoveMark))
+    val dragMark = rememberUpdatedState(onMarkDrag)
     val primary = MaterialTheme.colorScheme.primary
     val cursorColor = MaterialTheme.colorScheme.onSurface
     val beatColors = beatColors()
@@ -156,7 +162,13 @@ internal fun TrackWaveform(
                 .gestures(current, cursor, actions) { down, start, track, at ->
                     val hold: (Boolean) -> Unit = { holdView.value(it) }
                     if (start.tool == Tool.Tempo) {
-                        return@gestures HoldingView(ScrollDrag(start, down), hold)
+                        val mark = markNear(start, down.position.x)
+                        val drag = if (mark == null) {
+                            ScrollDrag(start, down)
+                        } else {
+                            MarkDrag(start.view, mark, down) { dragMark.value(it) }
+                        }
+                        return@gestures HoldingView(drag, hold)
                     }
                     val grip = gripAt(start, down.position)
                     val drag = Drag(start, track, at, down, grip)
@@ -203,6 +215,7 @@ internal fun TrackWaveform(
                         // Over the lines, under the cursor.
                         next?.let { drawNextPlace(state.view, it, beatColors) }
                         drawMarks(state.view, marks, beatColors)
+                        held?.let { drawHeld(state.view, it, beatColors) }
                         drawVolumes(state, track, scale, cursorColor)
                         drawJoints(state, track, cursorColor)
                         drawCursor(state.view, at.value, cursorColor)
@@ -210,7 +223,11 @@ internal fun TrackWaveform(
                     },
                 )
             }
-            Spoken(state, cursor, actions, first = soundActions(state, cursor, actions))
+            Spoken(
+                state, cursor, actions,
+                first = soundActions(state, cursor, actions) + markActions(state, cursor, actions),
+                marks = spokenMarks(state),
+            )
         }
     }
 }
@@ -340,7 +357,7 @@ private fun soundActions(
 }
 
 /** Moves the view so that [sound] is in it: in the middle, or from its start if it is longer than the view. */
-private fun bring(state: TracksState, track: Track, sound: FrameRange, actions: Actions) {
+internal fun bring(state: TracksState, track: Track, sound: FrameRange, actions: Actions) {
     val first = track.ticksAt(sound.first)
     val end = track.ticksAt(sound.end)
     if (first < state.view.first || end > state.view.end) {
@@ -473,7 +490,7 @@ private class ScrollDrag(private val start: TracksState, private val down: Point
  * The time that a tap at [x] means with the Tempo tool: that of a mark of the current track within 16 dp, or of one of
  * its drawn lines within 8 dp, or else where the finger is.
  */
-private fun AwaitPointerEventScope.tappedAt(state: TracksState, x: Float): Long {
+internal fun AwaitPointerEventScope.tappedAt(state: TracksState, x: Float): Long {
     val geometry = WaveformGeometry(state.view, size.width.toFloat(), TIME_MARGIN.toPx())
     fun near(ticks: List<Long>, reach: Dp): Long? =
         ticks.minByOrNull { abs(geometry.xOf(it) - x) }?.takeIf { abs(geometry.xOf(it) - x) <= reach.toPx() }
@@ -757,13 +774,15 @@ internal fun Spoken(
     tag: String = "waveform",
     name: Phrase = Phrases.waveformLabel,
     first: List<CustomAccessibilityAction> = emptyList(),
+    marks: String? = null,
 ) {
     val ticks by cursor.collectAsState()
     val track = state.current
     val touchable = state.touchable
     // With the Tempo tool there is no selection, so none is offered.
     val selects = state.tool != Tool.Tempo
-    val label = phrase(name, TimeLine.text(track?.let { it.end - it.start } ?: 0))
+    val named = phrase(name, TimeLine.text(track?.let { it.end - it.start } ?: 0))
+    val label = listOfNotNull(named, marks).joinToString(", ")
     val selection = state.selection
     val description = if (track == null || selection == null) {
         phrase(Phrases.waveformPosition, TimeLine.text(ticks))

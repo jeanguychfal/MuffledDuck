@@ -128,3 +128,4 @@ line here when the task is merged, so parallel tasks do not conflict.
 | [010-13](010-13.md) | shared, android, apps/pc | **Even out** and **As played** in ⋮, the evened waveform, Repeat times as heard | A warning in the place of a result must say which track it is about |
 | [010-15](010-15.md) | beat, bridge, shared | With marks, `match` goes by whole beats of the reference | A rule made for guessed beats can be wrong for beats that the user gives |
 | [010-16](010-16.md) | shared | **Repeat** on an evened track stays within 31 minutes | A limit must be worked out from the track as it will be, not as it is |
+| [010-14](010-14.md) | shared | **Count double** and **Count half**, kept in the project | A cut makes a gap that is not a whole number of beats: count in the edited sound |

@@ -277,35 +277,44 @@ class SplitTest private constructor(private val window: TestWindow) : TrackWindo
     }
 
     @Test
-    fun aTrackWithSectionsIsLeftAloneByMatchUntilItIsByPart() {
+    fun aTrackWithSectionsIsMatchedByPartAndCanBeTheReference() {
         val (guitar, sax) = openBoth()
         mark(0.5, 1.0, 1.5)
         splitAt(5.0)
-        assertTrue(!state.canMatch && !state.canEvenBeats)
+        assertTrue(state.canMatch && !state.canEvenBeats)
         tracks.match()
         tracks.evenBeats()
         run()
-        assertNull(checkNotNull(state.match).said)
+        assertEquals(listOf(sax), (checkNotNull(state.match).said as MatchSaid.Done).matched)
+        assertEquals("by section", 1, beats.sectionMatches.size)
+        assertEquals(2, beats.sectionMatches.single().second.size)
         assertTrue(current.evening.isEmpty())
 
-        assertEquals("at 100% it is not set by hand", emptySet<Int>(), state.byHand)
+        // Not sure: nothing changes, and neither section is placed.
+        beats.sectionsAnswer = { null }
+        val before = current
+        tracks.match()
+        run()
+        assertEquals(before, current)
+        assertEquals(listOf(sax), (checkNotNull(state.match).said as MatchSaid.Done).noBeat)
+        assertEquals(setOf(PartId(sax), PartId(sax, 1)), checkNotNull(state.match).unsure)
+        beats.sectionsAnswer = { it }
+
         tracks.closeTool()
         tracks.choose(guitar)
         openTempo()
-        assertNull("it cannot be the reference", checkNotNull(state.match).reference)
         tracks.setReference(sax)
         run()
-        assertNull(checkNotNull(state.match).reference)
-        val before = track(sax)
-        assertTrue(state.canMatch)
+        assertEquals("it can be the reference", sax, checkNotNull(state.match).reference)
         tracks.match()
         run()
-        assertEquals(listOf(sax), (checkNotNull(state.match).said as MatchSaid.Done).byHand)
-        assertEquals(before, track(sax))
+        assertEquals(listOf(guitar), (checkNotNull(state.match).said as MatchSaid.Done).matched)
+        assertEquals("the reference goes by section", 2, beats.sectionMatches.last().first.size)
+        assertEquals(1, beats.sectionMatches.last().second.size)
     }
 
     @Test
-    fun aReferenceChosenBeforeItWasSplitIsNotMatchedTo() {
+    fun aReferenceChosenBeforeItWasSplitStaysTheReference() {
         val (guitar, sax) = openBoth()
         mark(0.5, 1.0, 1.5)
         tracks.closeTool()
@@ -319,11 +328,10 @@ class SplitTest private constructor(private val window: TestWindow) : TrackWindo
         tracks.closeTool()
         tracks.choose(guitar)
         openTempo()
+        assertEquals(sax, checkNotNull(state.match).reference)
         tracks.match()
         run()
-        assertNull(checkNotNull(state.match).reference)
-        assertEquals(listOf(sax), (checkNotNull(state.match).said as MatchSaid.Done).byHand)
-        assertEquals(10_000, track(guitar).tempo)
+        assertEquals(listOf(guitar), (checkNotNull(state.match).said as MatchSaid.Done).matched)
     }
 
     @Test

@@ -27,7 +27,7 @@ private const val ON_START = TICKS_PER_SECOND / 200L
 internal class SectionPart(val id: PartId, val first: Long, val track: Track, val frameOf: (Long) -> Long)
 
 /**
- * Every section that is heard, in order of its number, each as a track of its own: as [Track.part] has it, or, where it
+ * Every section that is heard, in order of its number, each as a track of its own: as [alone] has it, or, where it
  * is heard in several runs, as by a repeat across a split, with what all of them have. A track without a split is its
  * one section.
  */
@@ -42,10 +42,7 @@ internal fun Track.parts(): List<SectionPart> {
         if (heard.count { it.n == n } > 1) {
             joinedRuns(n, section.first)
         } else {
-            val next = heard.getOrNull(i + 1)
-            val end = section.end + if (next != null && next.n > n) 1 else 0
-            val part = slice(section.first, end, tempoOf(n)).copy(start = ticksAt(section.first))
-            SectionPart(PartId(id, n), section.first, part) { section.first + it }
+            SectionPart(PartId(id, n), section.first, alone(heard, i)) { section.first + it }
         }
     }
 }

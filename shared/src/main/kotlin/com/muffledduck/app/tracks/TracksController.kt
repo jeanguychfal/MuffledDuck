@@ -1231,6 +1231,12 @@ class TracksController(
             shapeEdits[change.track.id] = change.track.edits
         }
         val next = if (tracks == s.tracks) cleared(s) else step(s, tracks, trackId, use)
+        // A Match moves what is under the cursor: it stays in its section, as with a BPM.
+        val former = s.current
+        if (use is MatchUse && former != null && former.sections.isNotEmpty()) {
+            val matched = tracks.first { it.id == former.id }
+            _cursor.value = cursorAfter(former, matched, _cursor.value) ?: _cursor.value
+        }
         publish(next.copy(shapes = shapes, selection = selection, view = view))
     }
 

@@ -41,10 +41,12 @@ import com.muffledduck.app.tracks.Tool
 import com.muffledduck.app.tracks.Track
 import com.muffledduck.app.tracks.TracksController
 import com.muffledduck.app.tracks.TracksState
+import com.muffledduck.app.tracks.apartOf
 import com.muffledduck.app.tracks.beatsPerMinute
 import com.muffledduck.app.tracks.canMatch
 import com.muffledduck.app.tracks.largeChange
 import com.muffledduck.app.tracks.marking
+import com.muffledduck.app.tracks.sectionTempo
 import com.muffledduck.app.ui.Phrases
 import com.muffledduck.app.ui.TempoPhrases
 import com.muffledduck.app.ui.phrase
@@ -120,8 +122,7 @@ internal fun ReferenceChoice(tracks: TracksController, state: TracksState, modif
                         tracks.setReference(track.id)
                     },
                     modifier = Modifier.testTag("reference_${track.id}").semantics { selected = present },
-                    // Not one with sections (ADR 0023, until 9b).
-                    enabled = track.recording.file !in state.unopened && track.sections.isEmpty(),
+                    enabled = track.recording.file !in state.unopened,
                     trailingIcon = if (present) {
                         { Check() }
                     } else {
@@ -274,8 +275,8 @@ private fun marksAway(state: TracksState, track: Track, done: MatchSaid.Done): D
         return null
     }
     // Of the marks and their line, at 100%.
-    val apart = state.match?.marked?.get(PartId(track.id))?.apart ?: return null
-    return (apart * SAME_TEMPO / track.tempo).takeIf { it > MARK_AWAY }
+    val apart = state.match?.marked?.get(PartId(track.id, state.section))?.apart ?: return null
+    return (apart * SAME_TEMPO / state.sectionTempo).takeIf { it > MARK_AWAY }
 }
 
 /** Under so many beats between the first and the last mark, the next place is all that the line says. */
@@ -383,7 +384,7 @@ private fun doneText(state: TracksState, done: MatchSaid.Done, names: Int, most:
         )
     }
     // What Even out can do is said of the current track, in the place of the average where it alone was matched.
-    done.apart?.takeIf { away == null || moved != listOf(state.currentId) }
+    state.apartOf(done)?.takeIf { away == null || moved != listOf(state.currentId) }
         ?.let { sentences.add(phrase(Phrases.matchOnAverage, it)) }
     away?.let { sentences.add(phrase(TempoPhrases.unevenMarks, it)) }
     if (done.noBeat.isNotEmpty()) {

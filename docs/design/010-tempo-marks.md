@@ -160,7 +160,7 @@ Landscape and a wide PC window: the drawings are the same. The column of 208 dp 
 
 **For music that changes tempo.** For a player who only wavers, **Even out** is enough.
 
-- **A section starts on a mark**, so that the count of the beats goes on. **Split here** splits at the cursor, and first puts a mark there if there is none: one step. Disabled while playing, and less than 2 seconds from an end of the track or of a section. **To move the start of a section, drag its mark. To remove it, tap it, then Join with section *n***, or **Remove mark**.
+- **A section starts on a mark**, so that the count of the beats goes on. **Split here** splits at the cursor, and first puts a mark there if there is none: one step. Disabled while playing, and less than 2 seconds from an end of the track or of a section. **To move the start of a section, drag its mark.** It goes the finger's way at the tempo before it. In a later copy of a repeated part its line is drawn where it lands, not always under the finger. **To remove it, tap it, then Join with section *n***, or **Remove mark**.
 - **The section is the one where the cursor is:** tap in it. The name above the large view says "sax, section 2/3"; the BPM, the second line and the menu are its own. The lane says "sax · 3 sections".
 - **A section heard twice**, by a repeat across a split: **Match** does the sections up to it. ***Save this sound*** first to do the rest.
 - **No gap and no overlap, ever.** A section starts exactly where the one before ends, so a new tempo moves what follows. The other tracks never move. Splitting changes no sound. Joining two tempos, or moving a start between them, does: the first tempo goes on until the next **Match**.

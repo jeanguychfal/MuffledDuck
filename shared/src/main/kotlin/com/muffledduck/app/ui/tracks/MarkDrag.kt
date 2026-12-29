@@ -8,7 +8,6 @@ import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import com.muffledduck.app.model.FrameRange
 import com.muffledduck.app.model.TICKS_PER_SECOND
-import com.muffledduck.app.model.TimeLine
 import com.muffledduck.app.tracks.HeardMark
 import com.muffledduck.app.tracks.Tool
 import com.muffledduck.app.tracks.Track
@@ -60,16 +59,10 @@ private fun Track.withStartMoved(frame: Long, to: Long): Track =
     copy(sections = sections.map { if (it.start == frame) it.copy(start = to) else it })
 
 /**
- * A held start is followed by the finger only if its place in the copy that is held goes on by at least one part in this
- * many of what the recording gains: below that, a short way of the finger would take the start seconds away.
- */
-private const val LEAST_GAIN = 4
-
-/**
- * As [draggedMark]; also for the mark of the start of a section (ADR 0023). The frame looked for is the one whose place
- * in the copy that is held, with the start moved there, is [to]: the mark stays under the finger. In a later copy of a
- * repeated part, what the start gains can be lost in the copies before it, so that no frame, or only one far away, is
- * heard there. Then the start goes the way of the finger at the tempo before it, as in the first copy.
+ * As [draggedMark]; also for the mark of the start of a section (ADR 0023), which goes the way of the finger at the
+ * tempo before it: the one that goes on up to where the start gets to. So the mark stays under the finger. In a later
+ * copy of a repeated part, a moved start also changes what is heard before that copy: there the line is drawn where it
+ * lands, which need not be under the finger.
  */
 internal fun Track.draggedStart(frame: Long, from: Long, to: Long): HeardMark {
     val i = sections.indexOfFirst { it.start == frame }
@@ -80,57 +73,15 @@ internal fun Track.draggedStart(frame: Long, from: Long, to: Long): HeardMark {
     if (held == null || to == from) {
         return HeardMark(frame, from)
     }
-    val run = held.run
     fun sound(mark: Long): Long {
-        val piece = run.first { mark >= it.recorded && mark < it.recorded + it.length }
+        val piece = held.run.first { mark >= it.recorded && mark < it.recorded + it.length }
         return piece.first + mark - piece.recorded
     }
-
-    // The mark as movedMark lets it get to [target], and where it is then heard in the copy that is held.
-    fun landed(target: Long) = movedMark(frame, target, run)
-    fun heard(mark: Long) = withStartMoved(frame, mark).ticksAt(sound(mark))
-    fun at(mark: Long) = HeardMark(mark, heard(mark))
-
     // The track without this start: the tempo of the section before goes on.
     val before = copy(sections = sections.filterIndexed { at, _ -> at != i })
-    val origin = before.ticksAt(sound(frame))
-    val atTempoBefore = at(landed(recordedIn(run, before.frameAt(origin + to - from))))
-    // Within two frames: no copy before it takes anything back.
-    if (abs(atTempoBefore.ticks - to) * sampleRate <= 2L * TICKS_PER_SECOND) {
-        return atTempoBefore
-    }
-    val way = if (to > from) 1 else -1
-    val end = if (way > 0) run.last().let { it.recorded + it.length - 1 } else run.first().recorded
-    fun short(target: Long) = way * (to - heard(landed(target))) > 0
-    // A step of 0.15 s of the sound, or up to the limit, tells how far the place goes with the start.
-    val probe = landed(recordedIn(run, sound(frame) + way * sampleRate * 15L / 100))
-    if (probe == frame) {
-        return atTempoBefore
-    }
-    // Of the way of the probe: a silence between two copies, which both tracks have, is nothing that was gained.
-    val from1 = minOf(sound(frame), sound(probe))
-    val to1 = maxOf(sound(frame), sound(probe))
-    val silence = run.zipWithNext { a, b -> maxOf(0, minOf(b.first, to1) - maxOf(a.first + a.length, from1)) }.sum()
-    val went = way * (before.ticksAt(sound(probe)) - origin)
-    val gained = went - TimeLine.heard(TimeLine.ticks(silence, sampleRate), sections[i - 1].tempo)
-    val lost = went - way * (heard(probe) - heard(frame))
-    if (lost * LEAST_GAIN > gained * (LEAST_GAIN - 1)) {
-        return atTempoBefore
-    }
-    var near = frame
-    var far = end
-    if (short(far)) {
-        return at(landed(far))
-    }
-    while (abs(far - near) > 1) {
-        val middle = (near + far) / 2
-        if (short(middle)) {
-            near = middle
-        } else {
-            far = middle
-        }
-    }
-    return listOf(at(landed(near)), at(landed(far))).minBy { abs(it.ticks - to) }
+    val target = before.frameAt(before.ticksAt(sound(frame)) + to - from)
+    val mark = movedMark(frame, recordedIn(held.run, target), held.run)
+    return HeardMark(mark, withStartMoved(frame, mark).ticksAt(sound(mark)))
 }
 
 /** Where the mark at [frame] of the recording is heard, the copy nearest to [ticks]; null: it is not heard. */

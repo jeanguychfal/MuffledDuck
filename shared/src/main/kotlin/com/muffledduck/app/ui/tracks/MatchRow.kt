@@ -233,10 +233,31 @@ internal fun matchForms(state: TracksState, track: Track): List<String> {
                     phrase(TempoPhrases.splitNear, apart, minutes(split))
                 }
             }
-            DONE_FORMS.mapNotNull { (names, most) -> doneText(state, done, names, most, away) }
+            val forms = DONE_FORMS.mapNotNull { (names, most) -> doneText(state, done, names, most, away) }
+            withRest(state, done, forms.distinct(), warns = away != null || done.noBeat.isNotEmpty())
         }
     }
     return forms.ifEmpty { beatsForms(state, track) }.distinct()
+}
+
+/**
+ * [forms], what was done, with what to do where **Match** left a part of a track out: of the current track, else of
+ * another one, which is then named. A warning, in [forms] if [warns] or of the beats at the cursor, goes first.
+ */
+private fun withRest(state: TracksState, done: MatchSaid.Done, forms: List<String>, warns: Boolean): List<String> {
+    val id = done.partly.firstOrNull { it == state.currentId } ?: done.partly.firstOrNull() ?: return forms
+    val asks = state.marksChanged && state.canEvenBeats || state.beatsPerMinute == null
+    if (forms.isEmpty() && asks) {
+        return forms
+    }
+    val text = phrase(TempoPhrases.saveForRest)
+    val rest = if (id == state.currentId) {
+        listOf(text)
+    } else {
+        NAME_LENGTHS.mapNotNull { most -> state.shorter(id, most)?.let { phrase(TempoPhrases.aboutTrack, it, text) } }
+    }
+    // Where the line has no room for both: the warning alone, else this before all that is calm.
+    return forms.map { "$it ${rest.first()}" } + if (warns) forms else rest
 }
 
 /** The warning of a tempo far from that of the recording; empty: there is none to give. */

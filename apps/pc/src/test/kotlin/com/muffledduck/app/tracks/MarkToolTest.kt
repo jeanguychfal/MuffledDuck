@@ -2,9 +2,14 @@ package com.muffledduck.app.tracks
 
 import com.muffledduck.app.fakes.FakeBeatEngine
 import com.muffledduck.app.fakes.beatLines
+import com.muffledduck.app.model.Edit
+import com.muffledduck.app.record.Recording
 import com.muffledduck.app.model.EditKind
 import com.muffledduck.app.model.FrameRange
 import com.muffledduck.app.model.TICKS_PER_SECOND
+import java.io.File
+import kotlin.math.abs
+import kotlin.random.Random
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -131,6 +136,192 @@ class MarkToolTest private constructor(private val window: TestWindow) : TrackWi
         }
         assertEquals(MAX_MARKS, current.marks.size)
         assertEquals((MAX_MARKS - 1) * RATE * 16 / 100, current.marks.last())
+    }
+
+    @Test
+    fun aMovedMarkIsOneStepAndChangesNoSample() {
+        openSax()
+        mark(1.0, 2.0, 3.0)
+        val written = engine.writes.size
+        tracks.moveMark(2 * RATE, RATE * 5 / 2)
+        assertEquals(frames(1.0, 2.5, 3.0), current.marks)
+        assertEquals("no sample", written, engine.writes.size)
+        undo()
+        assertEquals(frames(1.0, 2.0, 3.0), current.marks)
+        tracks.moveMark(RATE * 5 / 2, RATE * 5)
+        assertEquals("no mark there", frames(1.0, 2.0, 3.0), current.marks)
+    }
+
+    @Test
+    fun aMovedMarkPassesNoOtherAndStops150MillisecondsBeforeIt() {
+        openSax()
+        mark(1.0, 2.0, 3.0)
+        tracks.moveMark(2 * RATE, 5 * RATE)
+        assertEquals(frames(1.0, 2.85, 3.0), current.marks)
+        tracks.moveMark(RATE * 285 / 100, 0)
+        assertEquals(listOf(RATE, RATE * 115 / 100, 3 * RATE), current.marks)
+    }
+
+    @Test
+    fun aMarkOfARepeatedPartMovesInEveryCopyAndStaysApartInEach() {
+        openSound(recording(SAX))
+        tracks.select(FrameRange(0, 2 * RATE))
+        tracks.openRepeat()
+        run()
+        tracks.closeTool()
+        openTempo()
+        mark(0.02, 1.0)
+        // The copy of the first mark is at 2.02 s.
+        tracks.moveMark(RATE, RATE * 195 / 100)
+        assertEquals(frames(0.02, 1.87), current.marks)
+        assertEquals(listOf(2, 187, 202, 387).map { it * SECOND / 100 }, current.heardMarks().map { it.ticks })
+    }
+
+    @Test
+    fun aMarkStaysOnSoundThatIsHeard() {
+        openSax()
+        mark(1.5)
+        tracks.closeTool()
+        tracks.select(FrameRange(2 * RATE, 3 * RATE))
+        tracks.apply(EditKind.Cut)
+        run()
+        openTempo()
+        tracks.moveMark(RATE * 3 / 2, RATE * 5 / 2)
+        assertEquals("the last frame before the cut", listOf(2 * RATE - 1), current.marks)
+    }
+
+    /** A drag, or a spoken step, of the mark at [frame] from where it is heard at [from] seconds to [to]. */
+    private fun drag(frame: Long, from: Double, to: Double): Long {
+        val dragged = current.draggedMark(frame, (from * SECOND).toLong(), (to * SECOND).toLong())
+        tracks.moveMark(frame, dragged.mark)
+        return dragged.ticks
+    }
+
+    /** The sax with 2 s of it, from [part], twice, with the Tempo tool, and marks at [seconds]. */
+    private fun openRepeated(vararg seconds: Double, part: Long = 0) {
+        openSound(recording(SAX))
+        tracks.select(FrameRange(part * RATE, (part + 2) * RATE))
+        tracks.openRepeat()
+        run()
+        tracks.closeTool()
+        openTempo()
+        mark(*seconds)
+    }
+
+    @Test
+    fun aMarkStopsAtTheEndOfTheCopyThatItIsHeldInAndAStepThereIsNone() {
+        openRepeated(1.995)
+        val edge = 2 * RATE - 1
+        drag(RATE * 1995 / 1000, from = 1.995, to = 2.005)
+        assertEquals(listOf(edge), current.marks)
+        drag(edge, from = 2.0 - 1.0 / RATE, to = 2.01)
+        assertEquals(listOf(edge), current.marks)
+        undo()
+        assertEquals("the step at the edge was none", listOf(RATE * 1995 / 1000), current.marks)
+    }
+
+    @Test
+    fun aMarkStopsAtTheStartOfTheCopyThatItIsHeldIn() {
+        openRepeated(0.0)
+        drag(0, from = 2.0, to = 1.99)
+        assertEquals(listOf(0L), current.marks)
+        undo()
+        assertTrue("no step but the mark's own", current.marks.isEmpty())
+        mark(0.5)
+        assertEquals(2 * SECOND, drag(RATE / 2, from = 2.5, to = 1.8))
+        assertEquals(listOf(0L), current.marks)
+    }
+
+    @Test
+    fun aMarkOfAnotherCopyDoesNotStopItBeforeTheEdge() {
+        openRepeated(0.5, 1.5)
+        assertEquals(2 * SECOND, drag(RATE / 2, from = 2.5, to = 1.8))
+        assertEquals(frames(0.0, 1.5), current.marks)
+    }
+
+    @Test
+    fun aPlaceTooNearThatIsBehindTheMarkDoesNotHoldIt() {
+        openRepeated(1.95, 3.9, part = 2)
+        drag(RATE * 195 / 100, from = 1.95, to = 1.94)
+        assertEquals(listOf(RATE * 194 / 100, RATE * 39 / 10), current.marks)
+    }
+
+    @Test
+    fun aPlaceTooNearThatIsBeforeTheMarkDoesNotHoldIt() {
+        openRepeated(0.1, 4.05)
+        drag(RATE * 205 / 100, from = 4.05, to = 4.06)
+        assertEquals(listOf(RATE / 10, RATE * 206 / 100), current.marks)
+    }
+
+    @Test
+    fun whateverTheCutsAndRepeatsADragKeepsToItsRules() {
+        val random = Random(9)
+        // 100 frames a second: a mark keeps 15 frames from another.
+        val gap = 15
+        val rate = 100
+        repeat(5_000) { round ->
+            var length = 400L
+            val edits = List(random.nextInt(1, 4)) {
+                val first = random.nextLong(0, length - 40)
+                val end = first + random.nextLong(10, 40)
+                val every = end - first
+                if (random.nextBoolean()) {
+                    length -= every
+                    Edit(EditKind.Cut, FrameRange(first, end))
+                } else {
+                    length += every
+                    Edit(EditKind.Repeat, FrameRange(first, end), copies = 1, every = every)
+                }
+            }
+            val marks = List(4) { random.nextLong(0, 400) }.distinct().sorted()
+            val track = Track(
+                1, Recording("x", File("x"), 0, null), rate, 400, 1, 1f, edits, length, marks = marks,
+            )
+            val pieces = EditedTime.pieces(400, edits)
+            val (frame, from) = track.heardMarks().randomOrNull(random) ?: return@repeat
+            val to = from + track.ticks(random.nextLong(-60, 61))
+            if (to == from) {
+                return@repeat
+            }
+            val result = track.draggedMark(frame, from, to)
+            val free = track.copy(marks = listOf(frame)).draggedMark(frame, from, to).mark
+            val said = "round $round: $edits, $marks, $frame from $from to $to gave ${result.mark}"
+
+            val forward = to > from
+            assertTrue(said, if (forward) result.mark >= frame else result.mark <= frame)
+            assertTrue(said, if (forward) result.ticks >= from else result.ticks <= from)
+            val others = track.copy(marks = marks - frame).heardMarks()
+            val between = minOf(frame, result.mark)..maxOf(frame, result.mark)
+            assertTrue("$said: past a mark", others.none { it.mark in between })
+            val heard = others.map { track.frames(it.ticks) }
+            /** The places of the others that [mark] is too near to: the piece it is heard in there, and the place. */
+            fun near(mark: Long) = pieces.indices.flatMap { i ->
+                val piece = pieces[i]
+                val at = piece.first + mark - piece.recorded
+                heard.filter { mark >= piece.recorded && mark < piece.recorded + piece.length && abs(at - it) < gap }
+                    .map { i to it }
+            }.toSet()
+            assertEquals("$said: newly too near", emptySet<Pair<Int, Long>>(), near(result.mark) - near(frame))
+            val way = minOf(frame, free)..maxOf(frame, free)
+            if (way.all { c -> near(c).isEmpty() && others.none { abs(it.mark - c) < gap } }) {
+                assertEquals("$said: nothing is near", free, result.mark)
+            }
+        }
+    }
+
+    @Test
+    fun aDragCrossesACutBothWays() {
+        openSax()
+        mark(1.5)
+        tracks.closeTool()
+        tracks.select(FrameRange(2 * RATE, 3 * RATE))
+        tracks.apply(EditKind.Cut)
+        run()
+        openTempo()
+        assertEquals(SECOND * 5 / 2, drag(RATE * 3 / 2, from = 1.5, to = 2.5))
+        assertEquals(frames(3.5), current.marks)
+        assertEquals(SECOND * 3 / 2, drag(RATE * 7 / 2, from = 2.5, to = 1.5))
+        assertEquals(frames(1.5), current.marks)
     }
 
     @Test

@@ -236,7 +236,7 @@ Each is one small pull request that the PO can use alone. The criteria keep thei
 - **AC12:** (Its first sentence with slice 6.) A drag within 16 dp of a mark moves that mark only. Elsewhere it scrolls. Adding, moving and removing change no sample, and are one step of **Undo** each. A tap on a mark, then **Remove mark**, removes that one.
 - **AC13:** Marks and lines can be told apart without color, in both themes, in a lane too.
 - **AC14:** Without a found beat, two marks fill the track with evenly spaced lines and give a BPM that can be changed. More marks give the even spacing nearest to all.
-- **AC15:** After **Match** with two marks and no found beat, both are within 0.02 s of a line of the reference, the first on the nearest one. (Slice 5) With one mark on a found beat, that mark is, at the found tempo. Two tracks without a found beat, with two marks each, are matched.
+- **AC15:** After **Match** with two marks and no found beat, both are within 0.02 s of a line of the reference, the first on the nearest one. (Marks twice as fast as the reference, as on eighth notes: every second one is halfway between two lines.) (Slice 5) With one mark on a found beat, that mark is, at the found tempo. Two tracks without a found beat, with two marks each, are matched.
 - **AC16:** With four marks in a row, then one at each place that the app names, 0.03 s off at most, for 110 s and a player who wavers by 2%: no count that the app is sure of is wrong. One mark 70 beats further gives the right count or "Not sure…". The place is named in the second line and shown by the band.
 **Slice 3**
 - **AC18:** Marks follow cuts, copies, ***Save this sound*** and the project. A project with marks opens in the version of before with the same sound, without them.

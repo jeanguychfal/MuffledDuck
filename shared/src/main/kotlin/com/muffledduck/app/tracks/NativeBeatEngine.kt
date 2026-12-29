@@ -54,7 +54,7 @@ class NativeBeatEngine : BeatEngine {
         return FoundBeats(grids.numbers, strongest ?: BeatLines(LongArray(0), 0f))
     }
 
-    override fun match(reference: PlacedBeats, track: PlacedBeats): BeatMatch? {
+    override fun match(reference: PlacedBeats, track: PlacedBeats, trackFromMarks: Boolean): BeatMatch? {
         val found = nativeMatch(
             reference.beats.grids,
             reference.tempo,
@@ -62,6 +62,7 @@ class NativeBeatEngine : BeatEngine {
             track.beats.grids,
             track.tempo,
             track.startSeconds,
+            trackFromMarks,
         )
         // Null: failed. Empty: not sure.
         if (found == null || found.isEmpty()) {
@@ -167,6 +168,7 @@ class NativeBeatEngine : BeatEngine {
             track: DoubleArray,
             trackTempo: Int,
             trackStart: Double,
+            trackFromMarks: Boolean,
         ): DoubleArray?
     }
 }

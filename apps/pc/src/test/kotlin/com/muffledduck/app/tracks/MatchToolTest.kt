@@ -161,6 +161,23 @@ class MatchToolTest private constructor(private val window: TestWindow) : TrackW
         assertEquals(10_000, track(sax).tempo)
     }
 
+    @Test
+    fun theBeatsOfATrackWithMarksAreMatchedAsMarks() {
+        val (guitar, sax, drums) = open(GUITAR, SAX, DRUMS)
+        openTempo()
+        // Marks in the reference do not count: only those of the track that moves.
+        for ((id, at) in listOf(guitar to SECOND, guitar to 2 * SECOND, sax to SECOND, sax to 2 * SECOND)) {
+            tracks.choose(id)
+            tracks.tap(at)
+            tracks.markBeat(0)
+            run()
+        }
+        tracks.choose(drums)
+        tap()
+        val from = beats.matches.map { it.second }.zip(beats.matchedFromMarks).toMap()
+        assertEquals(mapOf(recording(SAX).file to true, recording(DRUMS).file to false), from)
+    }
+
     // ---- The reference (AC41) ----
 
     @Test

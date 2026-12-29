@@ -476,6 +476,19 @@ class NativeBeatsTest {
     }
 
     @Test
+    fun aTrackFromMarksMovesByWholeBeatsOfASlowReference() {
+        val whole = EditedTime.pieces(30L * RATE, emptyList())
+        fun marked(vararg seconds: Double) =
+            checkNotNull(engine.marked(seconds, null, 1.0, 30.0, RATE, whole)).beats
+        val reference = PlacedBeats(marked(1.0, 2.0, 3.0), 10_000, 0.0)
+        // A third of a second late: halfway between two lines is as near in the halved step of 0.5 s.
+        val track = PlacedBeats(marked(1.0, 2.0, 3.0), 10_000, 0.33)
+
+        assertEquals(0.0, checkNotNull(engine.match(reference, track, trackFromMarks = true)).startSeconds, 0.005)
+        assertEquals(0.5, checkNotNull(engine.match(reference, track)).startSeconds, 0.005)
+    }
+
+    @Test
     fun marksOutOfOrderAreRefusedWithALogLine() {
         assertNull(engine.marked(doubleArrayOf(2.0, 1.0), null, 0.6, 30.0, RATE, emptyList()))
         assertEquals(listOf("error: beats not marked: marks out of order"), log())

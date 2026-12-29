@@ -51,10 +51,8 @@ internal fun TempoMenu(tracks: TracksController, state: TracksState, track: Trac
         DropdownMenu(expanded = open && usable, onDismissRequest = { open = false }) {
             if (!state.evened || state.marksChanged) {
                 val can = state.canEvenBeats
-                // With sections it is disabled for another reason than marks (ADR 0023, until 9b): no text for it.
-                val named = can || track.sections.isNotEmpty()
                 DropdownMenuItem(
-                    text = { Text(phrase(if (named) TempoPhrases.evenOut else TempoPhrases.evenNeedsMarks)) },
+                    text = { Text(phrase(if (can) TempoPhrases.evenOut else TempoPhrases.evenNeedsMarks)) },
                     onClick = {
                         open = false
                         tracks.evenBeats()

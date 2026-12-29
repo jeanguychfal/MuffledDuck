@@ -236,13 +236,14 @@ private fun largeChangeForms(state: TracksState, current: Track, done: MatchSaid
 }
 
 /**
- * What **Even out** says, in the place of anything about **Match**, also where it is about another track than the
+ * What **Even out** or **As played** says, in the place of anything about **Match**, also where it is about another track than the
  * current one: a match that the limits of an evened track stop says it this way. Null: nothing.
  */
 internal fun evenText(state: TracksState): String? = when (val said = state.evenSaid) {
     null -> null
     is EvenSaid.LargeChange -> phrase(TempoPhrases.evenedLarge, minutes(said.at), said.percent)
     is EvenSaid.OutOfRange -> phrase(TempoPhrases.evenOutOfRange, minutes(said.at))
+    is EvenSaid.NoRoom -> phrase(Phrases.repeatNoRoom)
 }
 
 /** A mark that stays further than this from its line after a **Match** is said. In seconds, as heard. */

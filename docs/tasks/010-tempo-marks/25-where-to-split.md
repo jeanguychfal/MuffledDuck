@@ -23,7 +23,7 @@ Only these may change, plus the dev log `docs/devlog/010-25.md`. `S/` = `shared/
 
 1. Tests first.
 2. `whereToSplit`: each mark with three on each side, itself included; named if the largest distance comes down to **a third** or less.
-3. The sentence replaces "Try ⋮ Even out" only where that one is shown today, and only if **Split here** works at that place. Otherwise nothing changes.
+3. The sentence replaces "Try ⋮ Even out" where that one is shown, and "No clear beat in *name*" where **Match** refuses the current track, not the reference, with marks over 0.05 s apart; both only if **Split here** works at that place. Otherwise nothing changes.
 4. With sections: the marks of the section at the cursor alone. The time is where the mark is heard now, as the ruler writes it; a mark heard twice: its first place in the section.
 5. It never splits by itself.
 

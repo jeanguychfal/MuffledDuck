@@ -222,7 +222,10 @@ internal fun matchForms(state: TracksState, track: Track): List<String> {
         }
         // A large change is said in place of all that is calm.
         is MatchSaid.Done -> largeChangeForms(state, track, last).ifEmpty {
-            val away = marksAway(state, track, last)?.let { apart ->
+            // In place of "No clear beat", where Match refused the track for its change of tempo.
+            val refused = refusedAdvice(state, track, last)
+            val done = if (refused == null) last else last.copy(noBeat = last.noBeat - track.id)
+            val away = refused ?: marksAway(state, track, last)?.let { apart ->
                 val split = splitNear(state, track)
                 if (split == null) {
                     phrase(TempoPhrases.unevenMarks, apart)
@@ -230,7 +233,7 @@ internal fun matchForms(state: TracksState, track: Track): List<String> {
                     phrase(TempoPhrases.splitNear, apart, minutes(split))
                 }
             }
-            DONE_FORMS.mapNotNull { (names, most) -> doneText(state, last, names, most, away) }
+            DONE_FORMS.mapNotNull { (names, most) -> doneText(state, done, names, most, away) }
         }
     }
     return forms.ifEmpty { beatsForms(state, track) }.distinct()
@@ -323,6 +326,18 @@ private fun splitNear(state: TracksState, track: Track): Long? {
         }
         .minByOrNull { (_, at) -> abs(at - named) } ?: return null
     return track.ticksAt(frame).takeIf { track.canSplitAt(mark, frame) }
+}
+
+/**
+ * Where to split the current track [track], which the **Match** [done] left as it was, with how far its marks stay from
+ * their line. Null: it was not left so, it is the reference, its marks are near their line, or no place is named.
+ */
+private fun refusedAdvice(state: TracksState, track: Track, done: MatchSaid.Done): String? {
+    if (track.id !in done.noBeat || track.id == state.match?.reference) {
+        return null
+    }
+    val apart = marksApart(state, track)?.takeIf { it > MARK_AWAY } ?: return null
+    return splitNear(state, track)?.let { phrase(TempoPhrases.splitNear, apart, minutes(it)) }
 }
 
 /** Under so many beats between the first and the last mark, the next place is all that the line says. */

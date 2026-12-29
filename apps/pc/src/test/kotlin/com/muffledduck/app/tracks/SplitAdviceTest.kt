@@ -119,10 +119,11 @@ class SplitAdviceTest private constructor(private val window: TestWindow) : Trac
         }.takeWhile { it < to }.toList()
 
     /** A steady guitar, and the sax with [marks], current, both with the Tempo tool. */
-    private fun open(marks: List<Double>): Int {
+    private fun open(marks: List<Double>, seconds: Long = 40): Int {
+        engine.numFrames = seconds * RATE
         openSound(recording(GUITAR))
         openTempo()
-        mark(played(0.0))
+        mark(played(0.0, to = seconds - 1.0))
         tracks.closeTool()
         val sax = addTracks(recording(SAX)).single()
         tracks.choose(sax)
@@ -166,20 +167,46 @@ class SplitAdviceTest private constructor(private val window: TestWindow) : Trac
 
     @Test
     fun aChangeOfTwoPercentOrMoreIsNamedAndSplittingThereMatchesBothSections() {
-        // Over 20 s on both sides of a change of 6%, Match finds no tempo at all: a shorter sound there.
-        for ((percent, change) in listOf(2.0 to CHANGE, 4.0 to CHANGE, 6.0 to 11.0)) {
+        // At 6%, Match finds no tempo for the unsplit track: the place is named all the same.
+        for (percent in listOf(2.0, 4.0, 6.0)) {
             setUp()
-            val sax = open(played(percent, change = change, to = 2 * change - 3))
+            val sax = open(played(percent))
             match()
-            assertNamed(change)
+            assertNamed(CHANGE)
             assertTrue("nothing is split without a tap", track(sax).sections.isEmpty())
-            splitThereAndMatch(change)
+            splitThereAndMatch(CHANGE)
             val done = checkNotNull(state.match).said as MatchSaid.Done
             assertEquals(setOf(PartId(sax), PartId(sax, 1)), done.sections.keys)
             assertTrue("$percent: ${done.sections}", done.sections.values.all { it < 0.01f })
             assertTrue(said(), "apart" !in said())
             assertEquals(percent, 100.0 * (track(sax).sections.single().tempo.toDouble() / track(sax).tempo - 1), 0.3)
         }
+    }
+
+    @Test
+    fun thePlaceIsNamedWhereMatchRefusesATakeOfTwoMinutes() {
+        val change = 61.0
+        val sax = open(played(4.0, change = change, to = 119.0), seconds = 120)
+        match()
+        val done = checkNotNull(state.match).said as MatchSaid.Done
+        assertEquals("refused", listOf(sax), done.noBeat)
+        assertNamed(change)
+        splitThereAndMatch(change)
+        val both = checkNotNull(state.match).said as MatchSaid.Done
+        assertEquals(setOf(PartId(sax), PartId(sax, 1)), both.sections.keys)
+        assertTrue("${both.sections}", both.sections.values.all { it < 0.01f })
+        assertTrue(said(), "apart" !in said())
+    }
+
+    @Test
+    fun theTimeNamedIsWhereTheMarkIsHeardAtTheTempoOfTheTrack() {
+        val sax = open(played(6.0))
+        tracks.setTempo(11_000)
+        run()
+        match()
+        assertEquals("refused, so as it was", 11_000, track(sax).tempo)
+        assertNamed(CHANGE)
+        assertTrue(said(), "Split near 0:19." in said())
     }
 
     @Test

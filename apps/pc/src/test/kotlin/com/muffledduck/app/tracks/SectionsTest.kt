@@ -72,6 +72,13 @@ class SectionsTest {
         }
     }
 
+    /** The section [n] as a track of its own, where it is heard first; null: it is cut away. */
+    private fun Track.part(n: Int): Track? {
+        val heard = heardSections()
+        val i = heard.indexOfFirst { it.n == n }
+        return if (i < 0) null else alone(heard, i)
+    }
+
     @Test
     fun aCutOrACopyMovesTheSectionsWithTheirSound() {
         val track = track(section(3), section(6))

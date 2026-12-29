@@ -139,12 +139,13 @@ class SectionScreenTest {
             assertEquals("sax solo", texts("current_name"))
             assertTrue(said(lane), "section" !in said(lane))
 
-            // Nor can a track with sections be the reference.
+            // A track with sections can be matched, and be the reference.
+            onNodeWithTag("tempo_match").assertIsEnabled()
             tap(ui, 4.0)
             more()
             click("tempo_split")
             click("tracks_reference")
-            onNodeWithTag("reference_${current.id}").assertIsNotEnabled()
+            onNodeWithTag("reference_${current.id}").assertIsEnabled()
         }
     }
 

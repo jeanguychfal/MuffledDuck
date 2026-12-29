@@ -95,7 +95,10 @@ internal fun TracksState.linesOf(part: SectionPart): BeatLines? {
 private fun TracksState.lineOfTheReference(track: Track, id: PartId, lines: BeatLines): Long? {
     val match = match ?: return null
     val reference = tracks.firstOrNull { it.id == match.reference && it.id != track.id } ?: return null
-    if (id !in match.matched) {
+    // With sections on either side, a match leaves no lines of its own: the line on the reference is taken as it is,
+    // also before any match, when the track has not been put on the reference.
+    val split = reference.sections.isNotEmpty() || tracks.first { it.id == id.track }.sections.isNotEmpty()
+    if (id !in match.matched && !split) {
         return null
     }
     val theirs = linesOf(reference.id) ?: return null
@@ -144,7 +147,10 @@ private fun TracksState.doublings(track: Track, id: PartId, lines: BeatLines): I
 private fun TracksState.automatic(track: Track, id: PartId, lines: BeatLines): Int {
     val match = match ?: return 0
     val reference = tracks.firstOrNull { it.id == match.reference && it.id != track.id } ?: return 0
-    val theirs = uncounted(PartId(reference.id))?.takeIf { it.frames.isNotEmpty() && it.bpm > 0f }
+    // Of a reference with sections, the first one that has beats.
+    val beside = reference.parts().firstNotNullOfOrNull { part ->
+        uncounted(part.id)?.takeIf { it.frames.isNotEmpty() && it.bpm > 0f }?.let { part to it }
+    }
     val pair = match.matched[id]
     return when {
         // A match has chosen the count. It follows what the user chose for the reference.
@@ -155,9 +161,10 @@ private fun TracksState.automatic(track: Track, id: PartId, lines: BeatLines): I
             octaves(pair.track.bpm, lines.bpm) + (shift ?: 0)
         }
         // Taken at the tempo of the recording of the track, or a step of its tempo could halve the number.
-        theirs != null -> {
-            val doubled = theirs.bpm * 2f.pow(doublings(reference, PartId(reference.id), theirs))
-            octaves(doubled * reference.tempo / SAME_TEMPO, lines.bpm)
+        beside != null -> {
+            val (part, theirs) = beside
+            val doubled = theirs.bpm * 2f.pow(doublings(part.track, part.id, theirs))
+            octaves(doubled * part.track.tempo / SAME_TEMPO, lines.bpm)
         }
         else -> 0
     }
@@ -376,6 +383,19 @@ internal val TracksState.bpmLimits: IntRange?
         return ceil(least - 0.005).toInt()..floor(each * limitedTempo(FASTEST_TEMPO) + 0.005).toInt()
     }
 
+/**
+ * The BPM of [reference] as it is heard: with sections, that of the one heard in the middle of the section [part] of
+ * [current], or of the first with lines if that one has none. Null: it has no known beat.
+ */
+private fun TracksState.heardBpm(reference: Track, current: Track, part: SectionPart): Float? {
+    val parts = reference.parts()
+    val end = current.heardSections().first { part.first < it.end }.end
+    val there = reference.sectionAt(current.ticksAt((part.first + end) / 2))
+    return parts.sortedBy { it.id.section != there }.firstNotNullOfOrNull { its ->
+        linesOf(its)?.takeIf { it.frames.isNotEmpty() }?.let { it.bpm * its.track.tempo / SAME_TEMPO }
+    }
+}
+
 /** The BPM of the section at the cursor, and of the reference. Null: it has no known beat. */
 private fun TracksState.heardBeats(): BeatsPerMinute? {
     val match = match?.takeIf { tool == Tool.Tempo } ?: return null
@@ -383,8 +403,7 @@ private fun TracksState.heardBeats(): BeatsPerMinute? {
     val current = part.track
     val reference = tracks.firstOrNull { it.id == match.reference }?.takeIf { it.id != current.id }
     val own = linesOf(part)?.takeIf { it.frames.isNotEmpty() } ?: return null
-    val theirs = reference?.let { linesOf(it.id) }?.takeIf { it.frames.isNotEmpty() }
-    val referenceBpm = theirs?.let { it.bpm * checkNotNull(reference).tempo / SAME_TEMPO }
+    val referenceBpm = reference?.let { heardBpm(it, checkNotNull(this.current), part) }
     val bpm = own.bpm * current.tempo / SAME_TEMPO
     val marks = match.ofMarks(part.id)
     val uneven = match.marked[part.id]?.takeIf {

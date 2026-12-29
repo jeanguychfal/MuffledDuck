@@ -63,24 +63,21 @@ internal fun Track.slice(first: Long, end: Long, tempo: Int): Track = copy(
 )
 
 /**
- * The section [n] as a track of its own, where it is heard first; null: it is cut away. This track, if it has no split.
- * Its last frame is the first one of the section that follows, so that a mark there is in both.
+ * What is heard as `heard[i]`, of [heardSections], as a track of its own: the sound of that stretch, at the tempo of
+ * its section, from where it is heard. Its last frame is the first one of a section that follows, so that a mark there is
+ * in both. This track, if it has no split.
  *
- * It is for lines and BPM: only the map of the whole track says where a frame is heard. That of a part starts with it,
- * and can be some milliseconds off further on, in an evened track or beside a section of a few frames.
+ * Its map starts with it, and can be some milliseconds off further on, in an evened track or beside a section of a few
+ * frames: a place on the time line is asked of the whole track.
  */
-internal fun Track.part(n: Int): Track? {
+internal fun Track.alone(heard: List<HeardSection>, i: Int): Track {
     if (sections.isEmpty()) {
-        return takeIf { n == 0 }
+        return this
     }
-    val heard = heardSections()
-    val i = heard.indexOfFirst { it.n == n }
-    if (i < 0) {
-        return null
-    }
+    val section = heard[i]
     val next = heard.getOrNull(i + 1)
-    val end = heard[i].end + if (next != null && next.n > n) 1 else 0
-    return slice(heard[i].first, end, tempoOf(n)).copy(start = ticksAt(heard[i].first))
+    val end = section.end + if (next != null && next.n > section.n) 1 else 0
+    return slice(section.first, end, tempoOf(section.n)).copy(start = ticksAt(section.first))
 }
 
 /** The tempo of each section that is heard, in the order of the sections; without sections, that of the track. */

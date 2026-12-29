@@ -41,10 +41,12 @@ import com.muffledduck.app.tracks.Tool
 import com.muffledduck.app.tracks.Track
 import com.muffledduck.app.tracks.TracksController
 import com.muffledduck.app.tracks.TracksState
+import com.muffledduck.app.tracks.apartOf
 import com.muffledduck.app.tracks.beatsPerMinute
 import com.muffledduck.app.tracks.canMatch
 import com.muffledduck.app.tracks.largeChange
 import com.muffledduck.app.tracks.marking
+import com.muffledduck.app.tracks.sectionTempo
 import com.muffledduck.app.ui.Phrases
 import com.muffledduck.app.ui.TempoPhrases
 import com.muffledduck.app.ui.phrase
@@ -120,8 +122,7 @@ internal fun ReferenceChoice(tracks: TracksController, state: TracksState, modif
                         tracks.setReference(track.id)
                     },
                     modifier = Modifier.testTag("reference_${track.id}").semantics { selected = present },
-                    // Not one with sections (ADR 0023, until 9b).
-                    enabled = track.recording.file !in state.unopened && track.sections.isEmpty(),
+                    enabled = track.recording.file !in state.unopened,
                     trailingIcon = if (present) {
                         { Check() }
                     } else {
@@ -247,9 +248,8 @@ internal fun evenForms(state: TracksState): List<String> {
     val text = when (said) {
         is EvenSaid.LargeChange -> phrase(TempoPhrases.evenedLarge, minutes(said.at), said.percent)
         is EvenSaid.OutOfRange -> {
-            // An evened track keeps its speeds until it is evened again.
-            val evened = state.tracks.any { it.id == said.id && it.evening.isNotEmpty() }
-            val outOfRange = if (evened) TempoPhrases.evenedOutOfRange else TempoPhrases.evenOutOfRange
+            // An evened part keeps its speeds until it is evened again.
+            val outOfRange = if (state.keepsSpeeds(said.id)) TempoPhrases.evenedOutOfRange else TempoPhrases.evenOutOfRange
             phrase(outOfRange, minutes(said.at))
         }
         is EvenSaid.NoRoom -> phrase(Phrases.repeatNoRoom)
@@ -261,6 +261,13 @@ internal fun evenForms(state: TracksState): List<String> {
         state.shorter(said.id, most)?.let { phrase(TempoPhrases.aboutTrack, it, text) }
     }.distinct()
 }
+
+/**
+ * Whether the track [id] has speeds of an evening: of the current track, those of its section at the cursor, which the
+ * message is then about.
+ */
+private fun TracksState.keepsSpeeds(id: Int): Boolean =
+    if (id == currentId) evened else tracks.firstOrNull { it.id == id }?.evening?.isNotEmpty() == true
 
 /** A mark that stays further than this from its line after a **Match** is said. In seconds, as heard. */
 private const val MARK_AWAY = 0.05
@@ -274,8 +281,16 @@ private fun marksAway(state: TracksState, track: Track, done: MatchSaid.Done): D
         return null
     }
     // Of the marks and their line, at 100%.
-    val apart = state.match?.marked?.get(PartId(track.id))?.apart ?: return null
-    return (apart * SAME_TEMPO / track.tempo).takeIf { it > MARK_AWAY }
+    return marksApart(state, track)?.takeIf { it > MARK_AWAY }
+}
+
+/**
+ * The largest distance, in seconds as heard, of a mark of the current track [track] from its line, in the section at the
+ * cursor. Null: that section has no mark.
+ */
+internal fun marksApart(state: TracksState, track: Track): Double? {
+    val apart = state.match?.marked?.get(PartId(track.id, state.section))?.apart ?: return null
+    return apart * SAME_TEMPO / state.sectionTempo
 }
 
 /** Under so many beats between the first and the last mark, the next place is all that the line says. */
@@ -383,7 +398,7 @@ private fun doneText(state: TracksState, done: MatchSaid.Done, names: Int, most:
         )
     }
     // What Even out can do is said of the current track, in the place of the average where it alone was matched.
-    done.apart?.takeIf { away == null || moved != listOf(state.currentId) }
+    state.apartOf(done)?.takeIf { away == null || moved != listOf(state.currentId) }
         ?.let { sentences.add(phrase(Phrases.matchOnAverage, it)) }
     away?.let { sentences.add(phrase(TempoPhrases.unevenMarks, it)) }
     if (done.noBeat.isNotEmpty()) {

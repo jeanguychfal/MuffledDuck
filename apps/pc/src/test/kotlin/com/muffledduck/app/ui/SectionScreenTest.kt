@@ -161,6 +161,8 @@ class SectionScreenTest {
                 tracks.splitHere()
                 waitForIdle()
             }
+            tracks.closeTool()
+            waitForIdle()
             tracks.select(FrameRange(5 * RATE / 2, 9 * RATE / 2))
             tracks.openRepeat()
             waitForIdle()

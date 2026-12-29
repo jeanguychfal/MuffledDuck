@@ -860,7 +860,8 @@ class TracksScreenTest {
                     .config[SemanticsProperties.ContentDescription].single().contains("no clear beat")
                 text("tracks_info", "Finding the beats\u2026 0%")
                 assertFalse(sax.saysNone())
-                enabled("tempo_plus", "tempo_match", "tempo_done")
+                disabled("tempo_plus")
+                enabled("tempo_match", "tempo_done")
                 assertTrue(state.canPlay)
 
                 importThread.release()

@@ -1,7 +1,11 @@
 package com.muffledduck.app.tracks
 
+import com.muffledduck.app.model.FASTEST_TEMPO
 import com.muffledduck.app.model.SAME_TEMPO
+import com.muffledduck.app.model.SLOWEST_TEMPO
 import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.floor
 import kotlin.math.log2
 import kotlin.math.pow
 import kotlin.math.roundToInt
@@ -75,50 +79,92 @@ data class BeatsPerMinute(
 )
 
 /**
- * What the second line can say of the current track; null: nothing, as without a clear beat or two marks, or before a
- * match for a track without marks. A track that the last match could not place has its beats said again once its tempo
- * is set by hand.
+ * What the second line can say of the current track; null: nothing, as without a found beat or two marks. A track that
+ * the last match could not place has its beats said again once its tempo is set by hand.
  */
 val TracksState.beatsPerMinute: BeatsPerMinute?
     get() {
-        val match = match?.takeIf { tool == Tool.Tempo } ?: return null
-        val current = current ?: return null
-        val reference = tracks.firstOrNull { it.id == match.reference }?.takeIf { it.id != current.id }
-        val pair = match.matched[current.id].takeIf { reference != null }
-        val marks = match.ofMarks(current.id)
-        val own = marks ?: pair?.track ?: match.found[current.id]?.strongest
-        if (own == null || own.frames.isEmpty() ||
-            (marks == null && pair == null && current.id in match.unsure && current.id !in byHand)
-        ) {
-            return null
-        }
-        var bpm = own.bpm * current.tempo / SAME_TEMPO
-        val theirMarks = reference?.let { match.ofMarks(it.id) }
-        val theirs = reference?.let {
-            theirMarks ?: pair?.reference ?: match.found[it.id]?.strongest
-                ?: match.lines[it.id].takeIf { marks != null }
-        }?.takeIf { it.frames.isNotEmpty() }
-        val referenceBpm = theirs?.let { it.bpm * checkNotNull(reference).tempo / SAME_TEMPO }
-        var count = 1f
-        // Not matched, or marked since: the two may be counted differently. The count of the reference is the nearest.
-        if (referenceBpm != null && (pair == null || marks != null || theirMarks != null)) {
-            count = 2f.pow(log2(referenceBpm / bpm).roundToInt())
-            bpm *= count
-        }
-        val uneven = match.marked[current.id]?.takeIf {
-            marks != null && keptMarks(current.markSeconds()) >= UNEVEN_MARKS &&
-                it.apart * SAME_TEMPO / current.tempo > UNEVEN
-        }
-        val heard = current.tempo * count / SAME_TEMPO
-        return BeatsPerMinute(
-            bpm,
-            reference?.id?.takeIf { referenceBpm != null },
-            referenceBpm,
-            referenceBpm != null && abs(bpm - referenceBpm) <= AS_NEAR,
-            uneven?.let { it.slowest.toFloat() * heard },
-            uneven?.let { it.fastest.toFloat() * heard },
-        )
+        val match = match ?: return null
+        val id = currentId ?: return null
+        val notPlaced = match.ofMarks(id) == null && id in match.unsure && id !in byHand &&
+            (id == match.reference || id !in match.matched)
+        return heardBeats().takeUnless { notPlaced }
     }
+
+/**
+ * The BPM of the current track as it is heard, which the panel shows and sets; null: not known, as without a found beat
+ * or two marks, or without the Tempo tool. Also for a track that a match could not place.
+ */
+val TracksState.tempoBpm: Float?
+    get() = heardBeats()?.bpm
+
+/**
+ * The tempo, in hundredths of a percent, at which the current track has [bpm], in hundredths of a BPM. Null: no BPM is
+ * known, or the tempo would be outside the limits (see [Placing.tempo]).
+ */
+internal fun TracksState.tempoAt(bpm: Int): Int? {
+    val track = current ?: return null
+    val heard = tempoBpm ?: return null
+    return Tempos.at(track.tempo, heard, bpm / 100.0).takeIf { it in Placing.tempo(track, SLOWEST_TEMPO)..FASTEST_TEMPO }
+}
+
+/** What − or + gives the current track: the next whole BPM, within the limits. Null: no BPM is known. */
+internal fun TracksState.steppedTempo(faster: Boolean): Int? {
+    val track = current ?: return null
+    val heard = tempoBpm ?: return null
+    return Placing.tempo(track, Tempos.at(track.tempo, heard, Tempos.next(heard, faster).toDouble()))
+}
+
+/** The least and the most whole BPM that [tempoAt] takes. Null: no BPM is known. */
+internal val TracksState.bpmLimits: IntRange?
+    get() {
+        val track = current ?: return null
+        // The BPM of a hundredth of a percent.
+        val each = (tempoBpm ?: return null).toDouble() / track.tempo
+        val least = each * Placing.tempo(track, SLOWEST_TEMPO)
+        // As near as a typed number can be.
+        return ceil(least - 0.005).toInt()..floor(each * FASTEST_TEMPO + 0.005).toInt()
+    }
+
+/** A power of 2: the count that brings [bpm] nearest to [to]. */
+private fun countOf(to: Float, bpm: Float): Float = 2f.pow(log2(to / bpm).roundToInt())
+
+/** The BPM of the current track, and of the reference. Null: the current track has no known beat. */
+private fun TracksState.heardBeats(): BeatsPerMinute? {
+    val match = match?.takeIf { tool == Tool.Tempo } ?: return null
+    val current = current ?: return null
+    val reference = tracks.firstOrNull { it.id == match.reference }?.takeIf { it.id != current.id }
+    val pair = match.matched[current.id].takeIf { reference != null }
+    val marks = match.ofMarks(current.id)
+    val own = marks ?: pair?.track ?: match.own(current.id)
+    if (own == null || own.frames.isEmpty()) {
+        return null
+    }
+    val theirs = reference?.let { match.ofMarks(it.id) ?: pair?.reference ?: match.own(it.id) }
+        ?.takeIf { it.frames.isNotEmpty() }
+    val referenceBpm = theirs?.let { it.bpm * checkNotNull(reference).tempo / SAME_TEMPO }
+    // A match has chosen the count. Without one, that nearest to the reference: taken at the tempo of the recording,
+    // or a step of the tempo could halve the number.
+    val count = when {
+        pair != null -> countOf(pair.track.bpm, own.bpm)
+        referenceBpm != null -> countOf(referenceBpm, own.bpm)
+        else -> 1f
+    }
+    val bpm = own.bpm * count * current.tempo / SAME_TEMPO
+    val uneven = match.marked[current.id]?.takeIf {
+        marks != null && keptMarks(current.markSeconds()) >= UNEVEN_MARKS &&
+            it.apart * SAME_TEMPO / current.tempo > UNEVEN
+    }
+    val heard = current.tempo * count / SAME_TEMPO
+    return BeatsPerMinute(
+        bpm,
+        reference?.id?.takeIf { referenceBpm != null },
+        referenceBpm,
+        referenceBpm != null && abs(bpm - referenceBpm) <= AS_NEAR,
+        uneven?.let { it.slowest.toFloat() * heard },
+        uneven?.let { it.fastest.toFloat() * heard },
+    )
+}
 
 /**
  * What the marks of the current track ask for. Places are ticks of the time line. [next]: where a mark helps most;

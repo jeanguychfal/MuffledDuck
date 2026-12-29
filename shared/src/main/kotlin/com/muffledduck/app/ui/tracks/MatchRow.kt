@@ -236,7 +236,7 @@ private fun largeChangeForms(state: TracksState, current: Track, done: MatchSaid
 /** Under so many beats between the first and the last mark, the next place is all that the line says. */
 private const val FEW_BEATS = 8
 
-/** The beats of [track], the current one, and what to mark. */
+/** The beats of [track], the current one, and what to mark: said whenever it has no tempo, also one set by hand. */
 private fun beatsForms(state: TracksState, track: Track): List<String> {
     val match = state.match ?: return emptyList()
     val marking = state.marking
@@ -246,10 +246,8 @@ private fun beatsForms(state: TracksState, track: Track): List<String> {
     }
     val beats = state.beatsPerMinute
     if (beats == null) {
-        // Set by hand, as was asked: the line of any track at its tempo.
-        val none = track.id !in state.byHand &&
-            (track.id in match.unsure ||
-            (match.lines[track.id] ?: match.found[track.id]?.strongest)?.frames?.isEmpty() == true)
+        val none = track.id in match.unsure ||
+            (match.lines[track.id] ?: match.found[track.id]?.strongest)?.frames?.isEmpty() == true
         return when {
             marking != null -> listOf(phrase(TempoPhrases.markOneMore))
             !none -> emptyList()
@@ -336,8 +334,7 @@ private fun doneText(state: TracksState, done: MatchSaid.Done, names: Int, most:
     }
     done.apart?.let { sentences.add(phrase(Phrases.matchOnAverage, it)) }
     if (done.noBeat.isNotEmpty()) {
-        val alone = sentences.isEmpty() && done.byHand.isEmpty() && done.noRoom.isEmpty() &&
-            done.noBeat.none { it in state.byHand }
+        val alone = sentences.isEmpty() && done.byHand.isEmpty() && done.noRoom.isEmpty()
         // The current track with a single mark: what it lacks is said in place of this.
         if (alone && done.noBeat == listOf(state.currentId) && state.marking != null) {
             return null

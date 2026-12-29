@@ -18,4 +18,15 @@ object TempoPhrases {
 
     /** Where a narrow line has no room for the name. */
     val markTwo = Phrase("Mark two beats.")
+
+    /** What **Match** says: the current track, with one mark and no found beat, was only moved. */
+    val onBeat = Phrase("On the beat. Mark one more to set the tempo.")
+
+    /** What **Match** says where there is no beat to match to. */
+    val noBeatInReference = Phrase("No clear beat in %1\$s. Mark two beats in it.")
+    val noBeatAnywhere = Phrase("No clear beat found. Mark two beats in each track.")
+
+    /** A match to under 90% or over 110%: of the current track, then of another one. */
+    val largeChange = Phrase("Large change: %1\$.1f%%. Check the marks, or Undo.")
+    val largeChangeIn = Phrase("Large change: %1\$s %2\$.0f%%. Check it, or Undo.")
 }

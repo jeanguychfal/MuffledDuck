@@ -3,7 +3,6 @@ package com.muffledduck.app.tracks
 import com.muffledduck.app.model.Autotune
 import com.muffledduck.app.model.Edit
 import com.muffledduck.app.model.EditKind
-import com.muffledduck.app.model.FASTEST_TEMPO
 import com.muffledduck.app.model.FrameRange
 import com.muffledduck.app.model.MAX_FIXES
 import com.muffledduck.app.model.MusicalKey
@@ -817,8 +816,9 @@ class TracksController(
     }
 
     /**
-     * The tempo of the current track, with the Tempo tool: a typed value, the end of a drag, the slider. [goesOn]: the
-     * slider is still held, and this joins the step of its first value. See [TempoTool.set].
+     * The tempo of the current track, with the Tempo tool, in hundredths of a percent: a typed BPM, − and +, or
+     * **Original tempo**. [goesOn]: a button is still held, and this joins the step of its first value. See
+     * [TempoTool.set].
      */
     fun setTempo(tempo: Int, goesOn: Boolean = false) {
         val s = ready() ?: return
@@ -829,11 +829,10 @@ class TracksController(
         tempoTool.set(tempo, TempoUse(id, press))
     }
 
-    /** Minus and plus, with the Tempo tool: [by] hundredths of a percent more. [goesOn]: as in [nudge]. */
-    fun changeTempo(by: Int, goesOn: Boolean) {
-        val tempo = ready()?.current?.tempo ?: return
-        // Bounded before it is added: any number can be asked.
-        setTempo(tempo + by.coerceIn(-FASTEST_TEMPO, FASTEST_TEMPO), goesOn)
+    /** Minus and plus, with the Tempo tool: the next whole BPM. [goesOn]: as in [nudge]. */
+    fun stepTempo(faster: Boolean, goesOn: Boolean) {
+        val tempo = ready()?.steppedTempo(faster) ?: return
+        setTempo(tempo, goesOn)
     }
 
     /**

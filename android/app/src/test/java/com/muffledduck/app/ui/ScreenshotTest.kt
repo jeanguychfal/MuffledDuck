@@ -823,7 +823,8 @@ class ScreenshotTest {
     // Tempo (008, AC35).
 
     private val panelOfTempo = listOf(
-        "tempo_mark", "tempo_minus", "tempo_value", "tempo_plus", "tempo_match", "tracks_reference", "tempo_done",
+        "tempo_mark", "tempo_minus", "tempo_value", "tempo_plus", "tempo_match", "tempo_more", "tracks_reference",
+        "tempo_done",
     )
 
     /** A name that a lane cannot hold with what follows it. */
@@ -949,7 +950,7 @@ class ScreenshotTest {
 
     private fun tracksMatchCorrected(size: String) = captureMatch("tracks_match_corrected_$size") {
         it.tracks.match()
-        it.tracks.changeTempo(30, goesOn = false)
+        it.tracks.setTempo(it.tracks.state.value.current!!.tempo + 30)
     }
 
     private fun tracksMatchAverage(size: String) = captureMatch(
@@ -959,6 +960,23 @@ class ScreenshotTest {
 
     private fun tracksMatchNoBeat(size: String) =
         captureMatch("tracks_match_no_beat_$size", said = { beats.noBeat.add(it) }) { it.tracks.match() }
+
+    // What Match says of a large change, and of a single mark without a clear beat (design 010).
+
+    @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
+    fun tracksMatchLargeChangeSmallPortrait() = captureMatch(
+        "tracks_match_large_change_small_portrait",
+        said = { beats.answer = { _, _, match -> match.copy(tempo = 7_530) } },
+    ) { it.tracks.match() }
+
+    @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
+    fun tracksMatchOnBeatSmallPortrait() = captureMatch(
+        "tracks_match_on_beat_small_portrait", said = { beats.noBeat.add(it) },
+    ) { controllers ->
+        controllers.tracks.tap(6L * TICKS_PER_SECOND)
+        controllers.tracks.markBeat(0)
+        controllers.tracks.match()
+    }
 
     /**
      * Zoomed in on 6 s: the beat lines of both tracks, far enough apart to be held (AC49). The sax starts seven beats of

@@ -33,8 +33,9 @@ class NativeBeatEngine : BeatEngine {
         soundSeconds: Double,
         sampleRate: Int,
         pieces: List<Piece>,
+        neighbor: Boolean,
     ): MarkedLines? {
-        val numbers = nativeMarked(marks, found?.grids, likely, soundSeconds) ?: return null
+        val numbers = nativeMarked(marks, found?.grids, likely, soundSeconds, neighbor) ?: return null
         val beats = found(numbers.copyOfRange(BEFORE_GRID, numbers.size), sampleRate, pieces)
         val (unsure, next, apart, slowest, fastest) = numbers
         return MarkedLines(
@@ -160,6 +161,7 @@ class NativeBeatEngine : BeatEngine {
             found: DoubleArray?,
             likely: Double,
             soundSeconds: Double,
+            neighbor: Boolean,
         ): DoubleArray?
         @JvmStatic external fun nativeMatch(
             reference: DoubleArray,

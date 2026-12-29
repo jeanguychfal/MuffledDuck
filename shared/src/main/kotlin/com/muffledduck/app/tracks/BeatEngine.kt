@@ -25,8 +25,9 @@ interface BeatEngine {
      * The beats that marks made by hand give a track (ADR 0022). [marks], in order and not empty, [likely] and
      * [soundSeconds] are seconds of the edited sound, as are [MarkedLines.unsure] and [MarkedLines.next]; the lines
      * are frames of the recording, through [pieces], as those of [beats]. [found] are the beats of the track, null if
-     * not known. [likely] is the period that two marks alone should come near to. Pure: any thread, the main one too.
-     * Null: failed, and the reason is logged.
+     * not known. [likely] is the period that two marks alone should come near to. [neighbor]: it is the period of the
+     * section beside, which also counts the beats between the two nearest of more marks. Pure: any thread, the main one
+     * too. Null: failed, and the reason is logged.
      */
     fun marked(
         marks: DoubleArray,
@@ -35,6 +36,7 @@ interface BeatEngine {
         soundSeconds: Double,
         sampleRate: Int,
         pieces: List<Piece>,
+        neighbor: Boolean = false,
     ): MarkedLines?
 }
 

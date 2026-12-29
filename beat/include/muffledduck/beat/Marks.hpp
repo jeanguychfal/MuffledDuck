@@ -25,9 +25,11 @@ struct MarkedBeats {
 /// `marks` increase and are not empty; one that comes less than 0.15 s after the last one kept, as a cut can leave
 /// them, is left out of everything. `found`: null without a clear beat. `likely`: the period that two marks alone
 /// should come near to: that of the reference at the tempo of the track, or 0.6.
+/// `neighbor`: `likely` is the period of the section beside. The nearest two marks are then the number of beats that
+/// brings the period nearest to it, in octaves, instead of one; sure only up to 4 beats.
 /// Throws std::invalid_argument: no mark, marks out of order, likely <= 0.
 [[nodiscard]] MarkedBeats beatsOfMarks(std::span<const double> marks, const Grid* found, double likely,
-                                       double soundSeconds);
+                                       double soundSeconds, bool neighbor = false);
 
 /// The lines from the start of the sound to its end, with a line halfway as linesOf has them: even for a steady grid,
 /// otherwise those of linesOf, even before the first and after the last. None for a period of 0.

@@ -134,6 +134,7 @@ class FakeBeatEngine : BeatEngine {
         soundSeconds: Double,
         sampleRate: Int,
         pieces: List<Piece>,
+        neighbor: Boolean,
     ): MarkedLines? {
         markedCalls.add(marks.toList() to likely)
         val foundBpm = found?.strongest?.bpm ?: 0f

@@ -3376,7 +3376,8 @@ class ProjectWindowTest private constructor(private val window: TestAppWindow) :
                 soundSeconds: Double,
                 sampleRate: Int,
                 pieces: List<Piece>,
-            ) = library.marked(marks, found, likely, soundSeconds, sampleRate, pieces)
+                neighbor: Boolean,
+            ) = library.marked(marks, found, likely, soundSeconds, sampleRate, pieces, neighbor)
         }
         start()
         open()

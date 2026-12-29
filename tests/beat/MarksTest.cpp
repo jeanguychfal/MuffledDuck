@@ -212,6 +212,38 @@ TEST(MarksTest, TwoMarksAloneTakeTheCountNearestToTheLikelyPeriod) {
     EXPECT_EQ(countsOf(beatsOfMarks(marks, nullptr, 10.0, 30.0).grid), (std::vector<double>{0, 1}));
 }
 
+TEST(MarksTest, WithANeighborTheNearestTwoMarksAreSeveralBeats) {
+    // 3, 5, 4 and 6 beats apart. The section beside is 6% slower or faster.
+    const std::vector<double> marks = marksAt(1.0, 0.5, {0, 3, 8, 12, 18});
+
+    for (const double likely : {0.53, 0.47}) {
+        const MarkedBeats marked = beatsOfMarks(marks, nullptr, likely, 60.0, true);
+
+        EXPECT_EQ(countsOf(marked.grid), (std::vector<double>{0, 3, 8, 12, 18})) << likely;
+        EXPECT_FALSE(marked.unsure.has_value()) << likely;
+    }
+}
+
+TEST(MarksTest, TheCountByANeighborIsSureOnlyUpToFourBeats) {
+    for (const double likely : {0.53, 0.47}) {
+        for (const int apart : {4, 5, 16}) {
+            const std::vector<double> marks = marksAt(1.0, 0.5, {0, apart});
+
+            const MarkedBeats marked = beatsOfMarks(marks, nullptr, likely, 60.0, true);
+
+            EXPECT_EQ(marked.unsure.has_value(), apart > 4) << apart << " " << likely;
+            if (apart < 16) {
+                EXPECT_EQ(countsOf(marked.grid), (std::vector<double>{0, static_cast<double>(apart)})) << likely;
+            }
+        }
+    }
+    // The doubt stays when more marks are counted from there.
+    const std::vector<double> marks = marksAt(1.0, 0.5, {0, 16, 32});
+    const MarkedBeats marked = beatsOfMarks(marks, nullptr, 0.5, 60.0, true);
+    ASSERT_TRUE(marked.unsure.has_value());
+    EXPECT_NEAR(*marked.unsure, 0.5 * (marks[0] + marks[1]), 1e-9);
+}
+
 TEST(MarksTest, ASlowBeatHasALineHalfwayAndTwiceTheBpm) {
     const std::vector<double> marks{1.0, 2.5, 4.0};
 

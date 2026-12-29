@@ -304,6 +304,7 @@ class SplitTest private constructor(private val window: TestWindow) : TrackWindo
         assertNull(checkNotNull(state.match).said)
         assertTrue(current.evening.isEmpty())
 
+        assertEquals("at 100% it is not set by hand", emptySet<Int>(), state.byHand)
         tracks.closeTool()
         tracks.choose(guitar)
         openTempo()
@@ -317,6 +318,28 @@ class SplitTest private constructor(private val window: TestWindow) : TrackWindo
         run()
         assertEquals(listOf(sax), (checkNotNull(state.match).said as MatchSaid.Done).byHand)
         assertEquals(before, track(sax))
+    }
+
+    @Test
+    fun aReferenceChosenBeforeItWasSplitIsNotMatchedTo() {
+        val (guitar, sax) = openBoth()
+        mark(0.5, 1.0, 1.5)
+        tracks.closeTool()
+        tracks.choose(guitar)
+        openTempo()
+        tracks.setReference(sax)
+        tracks.closeTool()
+        tracks.choose(sax)
+        openTempo()
+        splitAt(5.0)
+        tracks.closeTool()
+        tracks.choose(guitar)
+        openTempo()
+        tracks.match()
+        run()
+        assertNull(checkNotNull(state.match).reference)
+        assertEquals(listOf(sax), (checkNotNull(state.match).said as MatchSaid.Done).byHand)
+        assertEquals(10_000, track(guitar).tempo)
     }
 
     @Test

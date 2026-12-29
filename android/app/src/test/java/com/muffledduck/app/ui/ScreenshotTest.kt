@@ -57,6 +57,7 @@ import com.muffledduck.app.tracks.FoundBeats
 import com.muffledduck.app.tracks.FoundNote
 import com.muffledduck.app.tracks.MatchSaid
 import com.muffledduck.app.tracks.MatchState
+import com.muffledduck.app.tracks.PartId
 import com.muffledduck.app.tracks.PitchMap
 import com.muffledduck.app.tracks.SoundShape
 import com.muffledduck.app.tracks.Tool
@@ -1110,7 +1111,7 @@ class ScreenshotTest {
             Track(index + 1, Recording(name, File("$name.wav"), 1, 4_000), 48_000, 480_000, 0, 1f)
         }
         fun found(bpm: Float) = FoundBeats(DoubleArray(0), beatLines(bpm))
-        val match = MatchState(reference = 1, found = mapOf(1 to found(100.4f), 2 to found(96.35f)))
+        val match = MatchState(reference = 1, found = mapOf(PartId(1) to found(100.4f), PartId(2) to found(96.35f)))
         val base = TracksState(tracks = tracks, currentId = 2, tool = Tool.Tempo, match = match)
         fun said(said: MatchSaid) = base.copy(match = match.copy(said = said))
         fun done(

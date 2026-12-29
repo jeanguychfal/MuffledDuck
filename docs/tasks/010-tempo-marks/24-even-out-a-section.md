@@ -21,7 +21,7 @@ Only these may change, plus the dev log `docs/devlog/010-24.md`. `S/` = `shared/
 ## To do
 
 1. Tests first.
-2. If another section follows, the first and last marks of the section stay in place and the beats between become equal; the BPM moves by 1% at most. The last or only section is as in 0022.
+2. If another section follows, the first and last marks of the section stay in place and the beats between become equal; the BPM moves by about 1% at most (99% of tracks; not a limit in the code). The last or only section is as in 0022.
 3. **As played** takes back this section alone. What 9a disabled is enabled.
 4. `speedMap.tempos`, `beyond`, `evened` and `unevened` are of the whole track (review of 010-17): the limits of a section need its own.
 

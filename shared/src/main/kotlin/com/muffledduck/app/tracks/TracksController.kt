@@ -866,11 +866,21 @@ class TracksController(
         }
         val use = TempoUse(former.id, press, s.section)
         tempoUse = use
+        keepingTheCursor { tempoTool.set(tempo, use, s.section) }
+    }
+
+    /**
+     * After [change], which changes how long parts of the current track last, the cursor of a track with sections is at
+     * the same place of the sound, unless something played: it then stays in time.
+     */
+    private fun keepingTheCursor(change: () -> Unit) {
+        val playing = _state.value.playing
+        val former = _state.value.current
         // Read before the step, which keeps it within the new time line.
         val cursor = _cursor.value
-        tempoTool.set(tempo, use, s.section)
-        val next = _state.value.current ?: return
-        if (!s.playing && former.sections.isNotEmpty() && next != former) {
+        change()
+        val next = _state.value.current
+        if (!playing && former != null && next != null && former.sections.isNotEmpty() && next != former) {
             _cursor.value = cursorAfter(former, next, cursor) ?: _cursor.value
         }
     }
@@ -923,16 +933,19 @@ class TracksController(
     }
 
     /**
-     * **Even out**, with the Tempo tool: every mark of the current track goes onto its line, in one step. See
+     * **Even out**, with the Tempo tool: every mark of the section at the cursor goes onto its line, in one step. See
      * [TracksState.canEvenBeats] and [EvenTool].
      */
     fun evenBeats() {
-        evenTool.even()
+        keepingTheCursor { evenTool.even() }
     }
 
-    /** **As played**: takes the evening of the current track back, in one step. The first line stays. */
+    /**
+     * **As played**: takes the evening of the section at the cursor back, in one step. The first line of a track with one
+     * section stays.
+     */
     fun playAsPlayed() {
-        evenTool.asPlayed()
+        keepingTheCursor { evenTool.asPlayed() }
     }
 
     /**

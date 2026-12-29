@@ -135,3 +135,4 @@ line here when the task is merged, so parallel tasks do not conflict.
 | [010-20](010-20.md) | shared | Split, join, and a BPM for each section | Changing a tempo moves what is under the cursor: a held button must keep the section where it began |
 | [010-21](010-21.md) | shared, android, apps/pc | Sections on the screen: flags, names, **Split here**, **Join** | A fixture that the app cannot make hides a crash: build tracks with the app's own functions |
 | [010-22](010-22.md) | beat, bridge, shared | The engine that matches a track with sections | Count on from the last beat, not from the nearest line: with eighth notes the nearest line is half a beat away |
+| [010-24](010-24.md) | shared, apps/pc | **Even out** and **As played** for one section | `speedMap.evened` rounds otherwise than the nodes: measure places with `ticks` |

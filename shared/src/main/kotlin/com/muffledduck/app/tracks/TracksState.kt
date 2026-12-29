@@ -278,23 +278,21 @@ data class TracksState(
             return track.heardFrames > TimeLine.frames(TimeLine.LONGEST, track.sampleRate)
         }
 
-    /** The current track is evened: **As played** takes that back. */
-    val evened: Boolean get() = current?.evening?.isNotEmpty() == true
+    /** The section at the cursor of the current track is evened: **As played** takes that back. */
+    val evened: Boolean get() = current?.evenedAt(section) == true
 
-    /** The marks are not those that the current track was evened on: "Marks changed. Even out again?". */
-    val marksChanged: Boolean
-        get() {
-            val track = current ?: return false
-            return evened && track.evening.map { it.frame } != track.marks
-        }
+    /** The marks are not those that the section at the cursor was evened on: "Marks changed. Even out again?". */
+    val marksChanged: Boolean get() = current?.marksChangedAt(section) == true
 
-    /** **Even out** can be tapped: with the Tempo tool, and three marks in the sound. */
+    /** **Even out** can be tapped: with the Tempo tool, and three marks in the section at the cursor. */
     val canEvenBeats: Boolean
         get() {
             val track = current ?: return false
-            // Not by section yet (ADR 0023, until 9b).
-            return tool == Tool.Tempo && ready && track.recording.file !in unopened && track.sections.isEmpty() &&
-                match?.marked?.containsKey(PartId(track.id)) == true && keptMarks(track.markSeconds()) >= 3
+            if (tool != Tool.Tempo || !ready || track.recording.file in unopened) {
+                return false
+            }
+            val part = partAtCursor() ?: return false
+            return match?.marked?.containsKey(part.id) == true && keptMarks(part.track.markSeconds()) >= 3
         }
 
     /** **As played** can be tapped. */

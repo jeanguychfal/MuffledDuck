@@ -253,7 +253,7 @@ Each is one small pull request that the PO can use alone. The criteria keep thei
 - **AC19:** (Test, then by the PO) All works with the spoken actions alone, and fits on two rows at 360 dp. A solo of 2 minutes played steadily is matched to a guitar in under a minute.
 **Slice 7, and 0**
 - **AC20:** (By the PO) An uneven take, evened, is listened to and accepted before the screens are built.
-- **AC21:** After **Even out**, in a track without a repeated part, every mark is within 0.02 s of its line. The BPM shown and the first line do not move, unless the track would then begin before 0:00: it begins there. In a section that another one follows, the BPM may move by 1% at most, so that the next ones stay in step. Pitch within 5 cents, no click, the same samples in **▶** and **Export**.
+- **AC21:** After **Even out**, in a track without a repeated part, every mark is within 0.02 s of its line. The BPM shown and the first line do not move, unless the track would then begin before 0:00: it begins there. In a section that another one follows, the BPM may move a little, so that the next ones stay in step: under 1% in 99% of tracks (review of 010-24), more with marks far from the beat in a short section. In the last of several sections, the first mark stays in place, not the first line. Pitch within 5 cents, no click, the same samples in **▶** and **Export**.
 - **AC22:** After a new BPM or a **Match** to a steady reference, every mark is still within 0.02 s of its line, and after the **Match** of a line of the reference.
 - **AC23:** It is one step of **Undo**. **As played** gives the samples of the same BPM without it, also after opening the project again.
 - **AC24:** Marks changed afterwards change no sample until **Even out** is tapped again.

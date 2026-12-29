@@ -56,6 +56,9 @@ class FakeBeatEngine : BeatEngine {
     /** The marks of each call of [marked], with its likely period. */
     val markedCalls = mutableListOf<Pair<List<Double>, Double>>()
 
+    /** Of each call of [marked]: the likely period was that of the section beside. */
+    val neighbors = mutableListOf<Boolean>()
+
     /** The files asked for, also those refused. */
     val opens = mutableListOf<File>()
     var stepsTaken = 0
@@ -147,6 +150,7 @@ class FakeBeatEngine : BeatEngine {
         neighbor: Boolean,
     ): MarkedLines? {
         markedCalls.add(marks.toList() to likely)
+        neighbors.add(neighbor)
         val foundBpm = found?.strongest?.bpm ?: 0f
         val unit = if (foundBpm > 0f) 60.0 / foundBpm else likely
         val counts = IntArray(marks.size)

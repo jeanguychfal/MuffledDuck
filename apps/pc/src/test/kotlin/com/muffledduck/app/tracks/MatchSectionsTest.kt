@@ -370,6 +370,80 @@ class MatchSectionsTest private constructor(private val window: TestWindow) : Tr
         }
     }
 
+    /** A guitar, and a sax of three sections, current, with the beats around its first split heard twice. */
+    private fun repeatedBeforeTheLastSection(): Int {
+        guitar()
+        val played = played(0.5, listOf(0.52, 0.48, 0.5), listOf(6, 6, 6))
+        val sax = open(SAX, played.times, played.splits.map { played.times[it] })
+        tracks.select(FrameRange(frame(played.times[4]), frame(played.times[8])))
+        tracks.openRepeat()
+        run()
+        tracks.setCopies(1)
+        run()
+        tracks.closeTool()
+        openTempo()
+        return sax
+    }
+
+    private fun line() = matchForms(state, checkNotNull(state.current)).firstOrNull().orEmpty()
+
+    @Test
+    fun aSectionLeftOutOfAMatchIsSaidAndSaveThisSoundThenMatchDoesAll() {
+        val sax = repeatedBeforeTheLastSection()
+        tap(1.0)
+        match()
+        assertEquals(listOf(sax), said().partly)
+        assertEquals("Not all sections matched. Try Save this sound, then Match.", line())
+        tracks.closeTool()
+        tracks.save()
+        run()
+        tracks.saveNamed("jam")
+        run()
+        tracks.saveSound(false, "copy")
+        run()
+        openTempo()
+        match()
+        assertEquals(listOf(sax), said().matched)
+        assertEquals(emptyList<Int>(), said().partly)
+        assertEquals((0..track(sax).sections.size).map { PartId(sax, it) }.toSet(), said().sections.keys)
+        assertTrue(line(), "Not all" !in line())
+    }
+
+    @Test
+    fun aSectionKeptAsItWasSetByHandIsNotSaidToBeLeftOut() {
+        val sax = repeatedBeforeTheLastSection()
+        tap(track(sax).end.toDouble() / SECOND - 0.5)
+        tracks.setTempo(10_100)
+        run()
+        tap(1.0)
+        match()
+        assertEquals(listOf(sax), said().matched)
+        assertEquals(emptyList<Int>(), said().partly)
+    }
+
+    @Test
+    fun whatIsLeftOutIsSaidInShorterFormsAfterAWarningAndByNameOfAnotherTrack() {
+        val sax = repeatedBeforeTheLastSection()
+        tap(1.0)
+        match()
+        val done = said()
+        fun forms(changed: MatchSaid.Done): List<String> {
+            val shown = state.copy(match = checkNotNull(state.match).copy(said = changed))
+            return matchForms(shown, checkNotNull(shown.current))
+        }
+        val short = "Not all sections matched."
+        val long = "$short Try Save this sound, then Match."
+        assertEquals(listOf(long, short), forms(done))
+        val guitar = state.tracks.first { it.id != sax }.id
+        val warned = forms(done.copy(noBeat = listOf(guitar)))
+        assertTrue("$warned", "No clear beat" in warned.first() && warned.first().endsWith(" $short"))
+        assertTrue("$warned", short !in warned.last())
+        val name = track(guitar).recording.name
+        val other = forms(done.copy(matched = listOf(guitar, sax), partly = listOf(guitar)))
+        assertTrue("$other", other.any { it.endsWith(" $name: $long") })
+        assertTrue("$other", other.containsAll(listOf("$name: $long", "$name: $short")))
+    }
+
     /**
      * A sax of two sections of 8 beats, of 0.52 s and 0.48 s, with a mark on every beat, the one on the beat 9 [late]
      * seconds late, split on the beat 8, with the beats 6 up to [to] heard twice; matched to the guitar.

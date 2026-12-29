@@ -52,7 +52,8 @@ object TempoPhrases {
     val asPlayed = Phrase("As played")
 
     /** After a **Match** that left a section out, as another one is heard twice. */
-    val saveForRest = Phrase("Save this sound to match the rest.")
+    val notAllMatched = Phrase("Not all sections matched.")
+    val saveThenMatch = Phrase("Not all sections matched. Try Save this sound, then Match.")
 
     /** **Count double** and **Count half**, in ⋮, and each with the BPM that it would give. */
     val countDouble = Phrase("Count double")

@@ -138,3 +138,4 @@ line here when the task is merged, so parallel tasks do not conflict.
 | [010-24](010-24.md) | shared, apps/pc | **Even out** and **As played** for one section | `speedMap.evened` rounds otherwise than the nodes: measure places with `ticks` |
 | [010-23](010-23.md) | shared, apps/pc | **Match** by section, also with such a reference | A section heard twice: check the marks of every run, a test that stops early hid the error |
 | [010-25](010-25.md) | beat, bridge, shared | **Match** names where to split | Try a rule on takes as long as real songs: it failed only after one minute |
+| [010-26](010-26.md) | shared, apps/pc | The line says that **Match** left sections out | Check what a text promises with the real engine, with cuts off the beat |

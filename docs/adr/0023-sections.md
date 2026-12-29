@@ -84,7 +84,7 @@ Measured, whole algorithm, median / 99% / most:
 
 Counted half or the same, the three give the same results. The bound of 0.3 s alone caught none of the wrong counts, half a beat all of them; it refuses 0.5% of right results of a player who wavers by 4%. **Accepted limit:** a kept section set by hand 2% off is miscounted in about 11% of tracks, up to 1% off in 0.2%. A middle section without marks, or kept, can also end on the wrong half beat when the track is counted twice as fast: 16 of 24,000 tracks. What follows is then half a beat of the reference off, and it is not refused. A mark or two in that section settles it. Near 70 and 150%, two sections side by side can come out in different octaves (40% of such tracks in the review of 010-22): the beats are in step, one is heard twice as fast as the other.
 
-**Limits.** A cut off the beat across a split leaves about 0.08 s, as the music itself is then off. If a part repeated across a split makes a section be heard twice, **Match** stops before the second time: later sections keep their tempo until ***Save this sound***.
+**Limits.** A cut off the beat across a split leaves about 0.08 s, as the music itself is then off. If a part repeated across a split makes a section be heard twice, **Match** stops before the second time: later sections keep their tempo, and the second line says that not all sections matched. ***Save this sound***, then **Match**, does them, but not always: a repeat cut off the beat can make that second **Match** refuse the track (38 of 190 with cuts anywhere, in 3 or 4 sections; 0 of 190 cut on the beat, also 0.08 s off). Nothing moves then, and it says so.
 
 ### Even out
 

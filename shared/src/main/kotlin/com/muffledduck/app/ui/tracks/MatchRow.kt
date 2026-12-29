@@ -51,6 +51,7 @@ import com.muffledduck.app.tracks.marking
 import com.muffledduck.app.tracks.partAtCursor
 import com.muffledduck.app.tracks.ticksAt
 import com.muffledduck.app.tracks.sectionTempo
+import com.muffledduck.app.ui.Phrase
 import com.muffledduck.app.ui.Phrases
 import com.muffledduck.app.ui.TempoPhrases
 import com.muffledduck.app.ui.phrase
@@ -241,8 +242,9 @@ internal fun matchForms(state: TracksState, track: Track): List<String> {
 }
 
 /**
- * [forms], what was done, with what to do where **Match** left a part of a track out: of the current track, else of
- * another one, which is then named. A warning, in [forms] if [warns] or of the beats at the cursor, goes first.
+ * [forms], what was done, and where **Match** left a section of a track out, that it did and what to try: of the current
+ * track, else of another one, which is then named. A warning, in [forms] if [warns] or of the beats at the cursor, goes
+ * first.
  */
 private fun withRest(state: TracksState, done: MatchSaid.Done, forms: List<String>, warns: Boolean): List<String> {
     val id = done.partly.firstOrNull { it == state.currentId } ?: done.partly.firstOrNull() ?: return forms
@@ -250,14 +252,24 @@ private fun withRest(state: TracksState, done: MatchSaid.Done, forms: List<Strin
     if (forms.isEmpty() && asks) {
         return forms
     }
-    val text = phrase(TempoPhrases.saveForRest)
-    val rest = if (id == state.currentId) {
-        listOf(text)
-    } else {
-        NAME_LENGTHS.mapNotNull { most -> state.shorter(id, most)?.let { phrase(TempoPhrases.aboutTrack, it, text) } }
+    fun about(sentence: Phrase): List<String> {
+        val text = phrase(sentence)
+        return if (id == state.currentId) {
+            listOf(text)
+        } else {
+            NAME_LENGTHS.mapNotNull { most ->
+                state.shorter(id, most)?.let { phrase(TempoPhrases.aboutTrack, it, text) }
+            }
+        }
     }
+    val short = about(TempoPhrases.notAllMatched)
     // Where the line has no room for both: the warning alone, else this before all that is calm.
-    return forms.map { "$it ${rest.first()}" } + if (warns) forms else rest
+    return if (warns) {
+        forms.map { "$it ${short.first()}" } + forms
+    } else {
+        val long = about(TempoPhrases.saveThenMatch)
+        forms.map { "$it ${long.first()}" } + long + short
+    }
 }
 
 /** The warning of a tempo far from that of the recording; empty: there is none to give. */

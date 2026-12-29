@@ -67,13 +67,15 @@ data class Naming(
  */
 sealed interface EvenSaid {
     val id: Int
-    val at: Long
 
     /** Evened, with a part that is [percent] longer or shorter than the rest, more than 10. */
-    data class LargeChange(override val id: Int, override val at: Long, val percent: Int) : EvenSaid
+    data class LargeChange(override val id: Int, val at: Long, val percent: Int) : EvenSaid
 
     /** Nothing is changed: a part would leave 70 to 150% of the recording. */
-    data class OutOfRange(override val id: Int, override val at: Long) : EvenSaid
+    data class OutOfRange(override val id: Int, val at: Long) : EvenSaid
+
+    /** Nothing is changed: the track would end after 31 minutes. */
+    data class NoRoom(override val id: Int) : EvenSaid
 }
 
 /** What is open under the large view, one at a time (ADR 0016). */

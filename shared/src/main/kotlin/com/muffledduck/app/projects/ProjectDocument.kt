@@ -19,6 +19,9 @@ sealed interface Place {
  */
 data class SoundRef(val name: String, val file: String, val place: Place = Place.Own, val made: OwnedFile? = null)
 
+/** A point of an evened track as saved: see `EvenPoint` of the tracks, which this package cannot use (ADR 0021). */
+data class SavedPoint(val frame: Long, val evened: Long)
+
 /**
  * A track as saved. [sound] is an index into [ProjectDocument.sounds], from 0. [sampleRate] and [recordedFrames] are
  * of the sound's file, unedited. [scale] is what the waveform is drawn times, in thousandths. [start] is in ticks.
@@ -38,6 +41,8 @@ data class SavedTrack(
     val tempo: Int = SAME_TEMPO,
     /** The beats marked by hand: frames of the recording, in order (ADR 0022). */
     val marks: List<Long> = emptyList(),
+    /** Empty: not evened. In order of the recording. */
+    val evening: List<SavedPoint> = emptyList(),
 )
 
 /** A file that the app made, with what it was: only then may it be deleted. */

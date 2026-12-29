@@ -36,6 +36,10 @@ Only these may change, plus the dev log `docs/devlog/010-13.md`. `S/` = `shared/
 
 Splitting (slice 9).
 
+## From the review of 010-12
+
+- `EvenSaid.NoRoom(id)` (no place: `at` is on the other two only): **Even out** changed nothing; show the text of `repeatNoRoom`, "No room: a track ends at 31 minutes at the latest."
+
 ## From the review of 010-11
 
 - `shared/src/testFixtures/kotlin/com/muffledduck/app/fakes/FakeBeats.kt` may change: `FakeBeatEngine` must write the counts, or **Even out** does nothing in screen tests.

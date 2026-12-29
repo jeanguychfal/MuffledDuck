@@ -143,13 +143,14 @@ private class Part(val from: Placed, val to: Placed, val frames: Long, val evene
 
 /**
  * **Even out** and **As played** (ADR 0022), for the current track, with the Tempo tool: each is one step. The start
- * moves so that the line of the first mark stays, to 0:00 at the least. **As played** moves it back as far. Marks
- * changed afterwards change no sample. Main thread.
+ * moves so that the line of the first mark stays, to 0:00 at the least. **As played** moves it back as far. A track
+ * that would end after 31 minutes is not evened. Marks changed afterwards change no sample. Main thread.
  */
 internal class EvenTool(private val window: ToolWindow) {
     /**
      * From one mark to the next, the sound gets the length that their line gives the beats between. Over the joint of a
-     * repeated part, it stays as it is. Nothing is changed if a part would leave 70 to 150%: that is said.
+     * repeated part, it stays as it is. Nothing is changed if a part would leave 70 to 150%, or if the track would end
+     * after 31 minutes: that is said.
      */
     fun even() {
         val s = window.state
@@ -186,7 +187,13 @@ internal class EvenTool(private val window: ToolWindow) {
         val next = even.copy(evening = points.map { EvenPoint(it.frame, it.evened + all) })
         // As far as the whole shift is heard more than the former one: not the step alone, whose rounding would
         // add up, and **As played** takes back the whole.
-        val moved = moved(next, heard(all, track) - heard(former, track))
+        val later = heard(all, track) - heard(former, track)
+        // From where its start would be: to move it earlier, as for a tempo, would move its line.
+        if (maxOf(0, track.start + later) + next.ticks(next.numFrames) > TimeLine.LONGEST) {
+            window.show(window.state.copy(evenSaid = EvenSaid.NoRoom(track.id)))
+            return
+        }
+        val moved = moved(next, later)
         change(moved)
         val most = parts.maxByOrNull { it.percent }?.takeIf { it.percent > LARGE_PERCENT } ?: return
         val at = moved.ticksAt((most.from.frame + most.to.frame) / 2)

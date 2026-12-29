@@ -10,6 +10,7 @@ import com.muffledduck.app.model.FrameRange
 import com.muffledduck.app.model.MusicalKey
 import com.muffledduck.app.model.SAME_TEMPO
 import com.muffledduck.app.model.TICKS_PER_SECOND
+import com.muffledduck.app.model.TimeLine
 import com.muffledduck.app.projects.Disk
 import com.muffledduck.app.projects.OwnedFile
 import com.muffledduck.app.projects.ProjectDocument
@@ -3453,5 +3454,74 @@ class ProjectWindowTest private constructor(private val window: TestAppWindow) :
             run()
         }
         assertTrue(evened.toString(), evened > 50)
+    }
+
+    /**
+     * "Jam" with 25 minutes of guitar evened to 80%, then slowed to 70%: it ends after 28.6 minutes, and would after
+     * 35.7 as recorded.
+     */
+    private fun longEvenedJamSlowed() {
+        savedJam()
+        val saved = document()
+        val frames = 25 * 60L * RATE
+        val points = listOf(SavedPoint(0, 0), SavedPoint(frames - 5, (frames - 5) * 4 / 5))
+        val long = saved.tracks.mapIndexed { i, track ->
+            if (i == 0) track.copy(recordedFrames = frames, evening = points) else track
+        }
+        projectFile().writeBytes(ProjectText.write(saved.copy(tracks = long), TextKind.Project))
+        engine.formats[sound(GUITAR)] = FakeTrackEngine.Format(RATE.toInt(), frames)
+        openProject()
+        tracks.openTempo()
+        run()
+        tracks.setTempo(7_000)
+        run()
+        assertEquals(7_000, current.tempo)
+    }
+
+    @Test
+    fun anEvenedTrackSlowedPastItsRecordedLengthIsSavedAndOpensAgain() {
+        longEvenedJamSlowed()
+        val points = current.evening
+        save()
+        assertNull(state.problem)
+        leave()
+        openProject()
+        assertEquals(7_000, current.tempo)
+        assertEquals(points, current.evening)
+    }
+
+    @Test
+    fun continueBringsBackAnEvenedTrackSlowedPastItsRecordedLength() {
+        longEvenedJamSlowed()
+        val points = current.evening
+        pass(1_000)
+        start()
+        continueWork()
+        assertEquals(2, state.tracks.size)
+        assertEquals(7_000, current.tempo)
+        assertEquals(points, current.evening)
+    }
+
+    @Test
+    fun evenOutThatWouldEndAfter31MinutesChangesNothingAndSaysSo() {
+        startWithRealMarks()
+        val id = current.id
+        // The 10 s end at the limit. The last beat is short: their line is longer than they are, and starts later.
+        val start = TimeLine.LONGEST - 10 * SECOND
+        tracks.moveTo(id, start)
+        run()
+        val at = start.toDouble() / SECOND
+        mark(at + 1, at + 2, at + 3, at + 4, at + 4.8)
+        val former = current
+
+        tracks.evenBeats()
+        run()
+
+        assertEquals(former, current)
+        assertEquals(EvenSaid.NoRoom(id), state.evenSaid)
+        // With a second before the limit, it is evened.
+        tracks.moveTo(id, start - SECOND)
+        run()
+        evenOut()
     }
 }

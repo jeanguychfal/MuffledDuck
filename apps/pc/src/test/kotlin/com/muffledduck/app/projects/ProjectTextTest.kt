@@ -1173,4 +1173,14 @@ class ProjectTextTest {
         assertEquals(1000, document(points(1000)).tracks[0].evening.size)
         assertDamaged(points(1001))
     }
+
+    @Test
+    fun theLengthOfAnEvenedTrackAtItsTempoIsNotChecked() {
+        // Only the tracks package knows how long it is heard: the app keeps it within 31 minutes.
+        val frames = 1860L * 48_000
+        val long = document.tracks[0].copy(recordedFrames = frames, tempo = 7_000)
+        assertDamaged(written(document.copy(tracks = listOf(long))))
+        val evening = listOf(SavedPoint(0, 0), SavedPoint(frames - 5, (frames - 5) * 4 / 5))
+        assertRead(written(document.copy(tracks = listOf(long.copy(evening = evening)))))
+    }
 }

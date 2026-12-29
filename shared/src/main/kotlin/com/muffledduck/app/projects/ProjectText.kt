@@ -476,7 +476,12 @@ object ProjectText {
             edit
         }
         val tempo = if (version >= STRETCHED) tempo(section) else SAME_TEMPO
-        check(TimeLine.heard(length, tempo) <= LONGEST_SECONDS * rate) { "the tempo makes the sound too long" }
+        val evening = if (version >= EVENED) evening(section, frames) else emptyList()
+        // How long an evened track is heard, only the tracks package can tell (ADR 0021): the app keeps it within the
+        // limit, and its length at the tempo alone may well be beyond.
+        check(evening.isNotEmpty() || TimeLine.heard(length, tempo) <= LONGEST_SECONDS * rate) {
+            "the tempo makes the sound too long"
+        }
         return SavedTrack(
             sound = section.number("sound", 1L..sounds).toInt() - 1,
             sampleRate = rate.toInt(),
@@ -489,7 +494,7 @@ object ProjectText {
             autotune = if (version >= TUNED) autotune(section, frames) else null,
             tempo = tempo,
             marks = marks(section, frames),
-            evening = if (version >= EVENED) evening(section, frames) else emptyList(),
+            evening = evening,
         )
     }
 

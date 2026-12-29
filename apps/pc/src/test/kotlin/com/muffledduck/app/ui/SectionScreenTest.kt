@@ -1,15 +1,19 @@
 package com.muffledduck.app.ui
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.graphics.PixelMap
 import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.DesktopComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.onNodeWithTag
@@ -18,12 +22,18 @@ import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.runDesktopComposeUiTest
 import com.muffledduck.app.fakes.beatLines
 import com.muffledduck.app.model.EditKind
 import com.muffledduck.app.model.FrameRange
 import com.muffledduck.app.model.TICKS_PER_SECOND
+import com.muffledduck.app.record.Recording
+import com.muffledduck.app.tracks.Section
+import com.muffledduck.app.tracks.Track
 import com.muffledduck.app.tracks.tempoBpm
 import com.muffledduck.app.ui.tracks.nextPlace
+import com.muffledduck.app.ui.tracks.shownSound
+import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -185,8 +195,10 @@ class SectionScreenTest {
             assertTrue("it goes on", current.tempo > before)
             val shown = said("tempo_value")
             assertTrue(shown, "BPM" in shown && "\u2013 BPM" !in shown)
+            assertEquals("the name too", "sax solo, section 1/2", texts("current_name"))
             onNodeWithTag("tempo_plus").performTouchInput { up() }
             passes(1000)
+            assertEquals("sax solo, section 2/2", texts("current_name"))
             onNodeWithTag("tempo_plus").assertIsNotEnabled()
         }
     }
@@ -293,6 +305,30 @@ class SectionScreenTest {
             tap(ui, 7.0)
             assertEquals("Tempo of sax solo, 135 BPM, 90%, change", said("tempo_value"))
             assertEquals("sax solo, section 2/2", texts("current_name"))
+
+            // Tools says of the whole track what the lane does.
+            tracks.closeTool()
+            waitForIdle()
+            onNodeWithTag("tracks_tools").assertIsOn()
+            click("tracks_tools")
+            onNodeWithTag("tools_tempo").assertTextEquals("Tempo \u00b7 2 sections")
         }
+    }
+
+    // The map of the shape is remembered: a section's tempo is part of what it was made for.
+    @Test
+    fun theShapeIsMadeAgainWhenOnlyTheTempoOfASectionChanges() = runDesktopComposeUiTest {
+        fun sax(second: Int) = Track(
+            1, Recording("s", File("s.wav"), 1, 10_000), RATE.toInt(), 10 * RATE, 2_400, 1f,
+            sections = listOf(Section(0, 10_000), Section(5 * RATE, second)),
+        )
+        var track by mutableStateOf(sax(9_000))
+        var heard = 0L
+        setContent { heard = shownSound(track, 0, 10 * SECOND).length }
+        waitForIdle()
+        val before = heard
+        track = sax(8_000)
+        waitForIdle()
+        assertTrue("$before, then $heard", heard > before)
     }
 }

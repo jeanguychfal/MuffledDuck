@@ -239,11 +239,11 @@ class MatchRowTest {
                 for (name in names) {
                     beats.lines[recording(name).file] = beatLines(100f)
                 }
+                // Before the search, so that the lanes and the tap hear the same beats.
+                leftOut(names)
                 tracks.choose(state.tracks[1].id)
                 tracks.openTempo()
                 waitForIdle()
-                leftOut(names)
-                tracks.choose(state.tracks[1].id)
                 waitForIdle()
                 fun heights() = listOf("waveform", "navigator").map { onNodeWithTag(it).getBoundsInRoot() }
                     .let { (waveform, navigator) -> (waveform.bottom - waveform.top) to navigator.top }
@@ -261,9 +261,6 @@ class MatchRowTest {
         for (name in names.drop(2)) {
             beats.noBeat.add(recording(name).file)
         }
-        // What was searched before is searched again.
-        tracks.closeTool()
-        tracks.openTempo()
     }
 
     @Test
@@ -519,10 +516,12 @@ class MatchRowTest {
 
     // The same, with tracks that are counted at 60 and at 120.
     @Test
-    fun theSecondLineCountsAsTheReference() = onTracks { ui ->
+    fun theSecondLineCountsAsTheReference() = onTracks(tool = false) { ui ->
         with(ui) {
             beats.lines[recording(GUITAR).file] = beatLines(120f)
             beats.lines[recording(SAX).file] = beatLines(60f)
+            tracks.openTempo()
+            waitForIdle()
             tap("tempo_match")
             assertEquals(10_000, sax.tempo)
             says("All together with $GUITAR.")

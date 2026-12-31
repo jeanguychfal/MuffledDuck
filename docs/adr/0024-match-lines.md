@@ -76,7 +76,7 @@ Beats are `Aim`s: `at`, and `by`, how much later the line is. All seconds are as
 
 It takes about 150 lines (estimate) and replaces about 110 (`oddOfOne`, `oddOf`, `isRough`, the first loop of `dropWrong`). The prices were tuned on the cases below: they are to be looked at again on real takes.
 
-**Measured on the same cases and seeds**, the reviewer's probes and mine, taps 5 ms off unless said:
+**Measured on the same cases and seeds**, the reviewer's probes and mine, beats 5 ms off, 10 to 15 ms in the random tracks:
 
 | Case | 56990e7 | 5614a9c | **This rule** |
 |---|---|---|---|
@@ -87,10 +87,10 @@ It takes about 150 lines (estimate) and replaces about 110 (`oddOfOne`, `oddOf`,
 | Leader: the same, 12 cases of 600 each: results with a good beat over 0.05 s off | 980 | 1,649 | **0** |
 | Track, 4% wrong, waver 2%: wrong beats not named | 14 of 3,197 | 157 | **1** |
 | Leader, 4% wrong: results with a good beat over 0.05 s off, of 400 | 1 | 58 | **0** |
-| 5% wrong in the track, 3% in the leader, and a gap of 30 beats: wrong beats not named | 27 of 3,399 | 224 | **20**, nearly all wrong alike in both |
+| 5% wrong in the track, 3% in the leader, and a gap of 30 beats: wrong beats not named | 27 of 3,399 | 224 | **20** (3 without step 6: probably beats wrong by chance the same way in both, which bend nothing) |
 | The same: results with a good beat over 0.05 s off, of 400 | 1 | 23 | **0** |
 | Good beats left out: 3% waver / with a gap / 4% wrong / steady, 25 ms off | 0.001 / 0.004 / 0.065 / 0% | 0 / 0 / 0.059 / 0.013% | **0.015 / 0.175 / 0.001 / 0%** |
-| Refused, 90 to 180 BPM, waver 0 to 6%, up to 35 ms off, 5400 tracks | 0 | 0 | **0** |
+| Refused, 90 to 180 BPM, waver 0 to 6%, up to 35 ms off, 5,400 tracks | 0 | 0 | **0** |
 
 **Groups moved together** by 0.12 or 0.15 s, 90 to 180 BPM: bent, of 200 (leader / track the worse of the two)
 

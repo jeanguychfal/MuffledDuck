@@ -144,4 +144,4 @@ Kept by the Production Manager. Status: `Waiting` · `Todo` · `Ready` · `In pr
 | [010-25](010-tempo-marks/25-where-to-split.md) | 010-tempo-marks | Where to split | 010-23, 010-24 | Merged | [PR 140](https://github.com/jeanguychfal/MuffledDuck/pull/140) |
 | [011-01](011-match-lines/01-engine.md) | 011-match-lines | The engine that matches line by line |  | Merged | [PR 145](https://github.com/jeanguychfal/MuffledDuck/pull/145) |
 | [011-02](011-match-lines/02-one-leader.md) | 011-match-lines | One leader, and all the tracks follow |  | Merged | [PR 144](https://github.com/jeanguychfal/MuffledDuck/pull/144) |
-| [011-03](011-match-lines/03-line-by-line.md) | 011-match-lines | Match all, line by line | 011-01, 011-02 | In progress | `task/011-match-lines-03` |
+| [011-03](011-match-lines/03-line-by-line.md) | 011-match-lines | Match all, line by line | 011-01, 011-02 | Paused | `task/011-match-lines-03` |

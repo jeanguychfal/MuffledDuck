@@ -837,5 +837,26 @@ TEST(MatchTest, Ac39PairsOfDrumsGuitarAndBass) {
     EXPECT_LE(plain.tempoWrong + withBass.tempoWrong, 1);
 }
 
+TEST(MatchTest, AlongTheLinesNothingIsFarFromOneLineAndThePlaceMovesByWholeBeats) {
+    // 0.8 s a beat: without bending, the place can move by half of it.
+    const Beats reference = of(regular(0.3, 0.8, 80));
+    std::vector<double> times;
+    for (int i = 0; i < 80; ++i) {
+        times.push_back(0.3 + 0.8 * i + (i >= 25 && i < 65 ? 0.35 : 0.0));
+    }
+    const Beats track = of(gridAt(times, 0.8, false));
+
+    EXPECT_FALSE(match({reference, 10000, 0.0}, {track, 10000, 0.05}).has_value());
+    const std::optional<Matched> along = match({reference, 10000, 0.0}, {track, 10000, 0.05}, false, true);
+    ASSERT_TRUE(along.has_value());
+    EXPECT_NEAR(along->shift, std::round(along->shift), 1e-9);
+    // And a start before 0:00 is left to the caller.
+    const Beats late = of(regular(0.5, 0.8, 80));
+    const std::optional<Matched> early = match({reference, 10000, 0.0}, {late, 10000, 0.0}, false, true);
+    ASSERT_TRUE(early.has_value());
+    EXPECT_LT(early->start, 0.0);
+    EXPECT_GE(match({reference, 10000, 0.0}, {late, 10000, 0.0})->start, 0.0);
+}
+
 }  // namespace
 }  // namespace muffledduck::beat

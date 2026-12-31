@@ -47,17 +47,83 @@ The 96 tests of `beat` pass with both. The 39 sounds with even lines keep them. 
 - **Known beats.** *Steady found beat:* its even lines, from the first clear beat to the last. *Not steady:* its clear beats. *Marks without a found beat:* the marks. *Both:* the found beats, where a mark replaces the one of its count.
   - The mark is compared with the found beats beside it, not with the one it replaces: that one may be the wrong one. If the marks are over 0.08 s off in the median, all found beats move by that (the user counts the offbeat). If marks disagree with each other by over a quarter of a beat, only the marks count.
   - `MarkedBeats.grid` stays as in 010, for the BPM, **Even out** and the advice to split. `MarkedBeats.known` is new, and **the lines are drawn from it**, so they go through the marks. The BPM and the count of 010 do not change.
-- **The leader** is cleaned first of its own wrong beats, by the same rule against its own average line. Before its first line and after its last, its lines go on evenly.
+- **The leader** is cleaned first of its own wrong beats, by the same rule, against its average line by count. Its marks are trusted. **A beat that the track plays too comes back** (step 6 of [Wrong beats](#wrong-beats)). Before its first line and after its last, its lines go on evenly. `apartFrom` counts a beat as together on a cleaned line or on the leader's beat as found.
 - **Pairs.** Beat `c` of the track goes with beat `shift + c * count` of the leader. Where that is not a whole number (a track counted twice as fast), the beat is not pulled: it moves with its neighbors.
-- **`match` with `alongLines`** differs in three ways: no refusal for being far from one line; the place moves by whole beats only (half beats put 88 of the 1,152 half a beat off, whole ones none); a start before 0:00 is left to `matchLines`.
+- **`match` with `alongLines`** differs in three ways: no refusal for being far from one line; the place moves by whole beats of the finer count only (half beats put 88 of the 1,152 half a beat off, whole ones none); a start before 0:00 is left to `matchLines`.
 - **The string.** `d` = how far each beat is from its line at the matched speed. Flat before the first beat and after the last, inside `d ± 0.02` between. From a point, keep the range of slopes that passes all beats so far; when it is empty, the next point is at the beat that closed it. If 0 is always inside, there are no points: the result of 010.
-- **Wrong beats.** While a point at a *found* beat changes the speed by over 10%, the worst such beat is left out and the string is made again. Then marks beside a part outside 70 to 150%, in the same way. Over a quarter left out: not sure, nothing is changed.
+- **Wrong beats** are left out before the string is made: [below](#wrong-beats).
 - **0:00.** If the start would be before it, the sound before the first beat is shortened, within 150%. If that is not enough, all goes one beat later.
 - **A count that is not sure** (`unsure`): one speed for the whole section.
 - **Over 1,000 points:** 0.02 grows by 0.005 until they fit.
 - **A track that is "✓ together" already is left as it is.** So a second tap changes nothing, by construction, and there is no step.
 - **Otherwise it starts from the recording:** the track without `evening`, its start moved back by the shift of its points, as **As played** does.
 - **A repeated part** (a frame of the recording heard twice): the string is skipped, one speed. As a leader, such a track needs nothing: its lines are those heard.
+
+### Wrong beats
+
+Third version, after two refusals of task 1. The first judged beats by the string and dropped real ones at a slowing end; the second compared each with its nearest neighbors, and two wrong beats explained each other. **Now all beats are judged together: the cheapest way through them is kept.** Leaving a beat out has a price, and so has each sudden change of speed between the beats kept. A wrong beat makes two or three such changes, a real change of tempo only one, a gradual one none.
+
+Beats are `Aim`s: `at`, and `by`, how much later the line is. All seconds are as heard.
+
+1. **Who is judged:** found beats only, among themselves, as if marks were not there. Marks are never left out here. A beat whose line is a mark of the leader is taken at `by - bump` where that is nearer to the line between the two beside it. Under 4 found beats: nothing is left out.
+2. **Prices.** A beat left out: 1, but 0.7 for the first three and the last three. A kept beat with kept neighbors at distances `g1` before and `g2` after, and slopes `s1`, `s2` of `by` on each side: `e = |s2 - s1| * min(max(g1, g2) / 2, 1.5 * min(g1, g2))`, price `min((e / 0.045)², 1.9)`. With even beats, `e` is how far the beat is from the line between the two beside it. The first and the last kept beat have no such price.
+3. **The cheapest choice**, by dynamic programming: at most 8 beats left out in a row, also at each end. State: the last kept beat and how many were skipped before it. That is 9 states and 81 steps for each beat, exact, in one pass.
+4. **A hard change that stays** (price 1 or more after step 3) at a kept beat that has at most `min(8, kept / 4)` kept beats before it, or at most that many after it: all beats beyond it, on the side of the end, are left out. What is past it could be real or not, so nothing is bent toward it. Elsewhere, that one beat is left out.
+5. **What does no harm comes back:** the string is made through the kept beats, marks included. Beats left out that are within 0.05 s of it are kept after all. Once, not repeated.
+6. **For the leader, in `matchLines`: a beat that the track plays too is real.** For each leader beat left out that has a track beat, take `by` of that pair with the leader's beat as found. If it is within 0.03 s of the line between the nearest pairs on each side whose leader beat was kept (or of the only one, at an end), the leader's beat comes back. So a sudden ending that both play is not touched.
+7. Then beats beside a part outside 70 to 150% are left out one by one, marks too, the one farthest from the line between its neighbors first.
+8. **Not sure**, nothing changes: over a quarter left out after all this, or, with 8 found beats or more, a total price in step 3 over half their number. (This replaces the "rough" beats.)
+
+It takes about 150 lines (estimate) and replaces about 110 (`oddOfOne`, `oddOf`, `isRough`, the first loop of `dropWrong`). The prices were tuned on the cases below: they are to be looked at again on real takes.
+
+**Measured on the same cases and seeds**, the reviewer's probes and mine, beats 5 ms off, 10 to 15 ms in the random tracks:
+
+| Case | 56990e7 | 5614a9c | **This rule** |
+|---|---|---|---|
+| Identical copies, slowing by 0 to 50% or speeding up by 21 to 30%: most that a beat moves | 0.257 s | 0 | **0** |
+| 300 identical copies, sudden and gradual changes up to 30% anywhere: beats left out | not run | the last one, sometimes | **none** |
+| One beat 0.1 s off at an end, left out, 60 / 90 / 120 / 180 BPM, of 300 | 0 / 110 / 224 / 300 | 214 / 299 / 300 / 300 | **300 / 300 / 300 / 300** |
+| Track: two wrong beats side by side, one apart, three apart, at the ends, one beside a gap; 100 to 160 BPM: largest stretch | 13.1% | 29.9% | **0** |
+| Leader: the same, 12 cases of 600 each: results with a good beat over 0.05 s off | 980 | 1,649 | **0** |
+| Track, 4% wrong, waver 2%: wrong beats not named | 14 of 3,197 | 157 | **1** |
+| Leader, 4% wrong: results with a good beat over 0.05 s off, of 400 | 1 | 58 | **0** |
+| 5% wrong in the track, 3% in the leader, and a gap of 30 beats: wrong beats not named | 27 of 3,399 | 224 | **20** (3 without step 6: probably beats wrong by chance the same way in both, which bend nothing) |
+| The same: results with a good beat over 0.05 s off, of 400 | 1 | 23 | **0** |
+| Good beats left out: 3% waver / with a gap / 4% wrong / steady, 25 ms off | 0.001 / 0.004 / 0.065 / 0% | 0 / 0 / 0.059 / 0.013% | **0.015 / 0.175 / 0.001 / 0%** |
+| Refused, 90 to 180 BPM, waver 0 to 6%, up to 35 ms off, 5,400 tracks | 0 | 0 | **0** |
+
+**Groups moved together** by 0.12 or 0.15 s, 90 to 180 BPM: bent, of 200 (leader / track the worse of the two)
+
+| Beats in the group | 56990e7, middle / end | 5614a9c, middle / end | **This rule, middle / end** |
+|---|---|---|---|
+| 2 | 16 / 155 | 50 / 0 | **0 / 0** |
+| 3 | 81 / 200 | 200 / 200 | **0 / 5** |
+| 4 | 145 / 200 | 200 / 200 | **0 / 26** |
+| 5 | 181 / 200 | 200 / 200 | **0 / 17** |
+| 6 | 194 / 200 | 200 / 200 | **1 / 7** |
+| 7 | not run | not run | **42 / 10** |
+| 8 | not run | not run | **200 / 10** |
+| 9 and more | not run | not run | **200 / 200** |
+
+**What is given up:**
+- **More good beats are left out around a gap:** 0.175%, about one in 600. It costs a "mark near", and no wrong bend was seen.
+- **A group of 4 or 5 at the very end** is still followed in up to about 1 case of 8, without being named. From one or two tracks it cannot be told from a player who comes in late.
+- **In the middle, a group of 7 is bent in about 1 case of 5, and 8 or more beats moved together (two bars of 4) always; at an end, 9 or more**, without being named: leaving them out costs more than two changes of speed. They are taken as the player's. Raising the limit would drop real playing.
+- **With beats 20 to 30 ms off, or slow and wavering playing,** 5 to 16% of good beats can be left out: to be looked at on real takes.
+- **A real sudden change in the last 8 beats of one track only** is named, and not followed.
+- `LinesTest` stays as it is and passes in the prototype. The exception in `ACopyOnItsLeaderIsTogetherAndKeptWhateverItsTempoDoes` for the last beat must go: `leftOut` is always empty.
+
+**Tests to add**, each in the track and in the leader, 20 fixed seeds, 5 ms off, 100 beats, under 1 s in all in debug:
+
+| Test | Limit |
+|---|---|
+| Two wrong beats: +0.1 +0.1 side by side; +0.12, good, -0.12; +0.15 +0.15 at each end. At 100, 120 and 160 BPM | In the track: `leftOut` is these two. In both: no bend, good beats within 0.03 s |
+| One +0.15 before and after a gap of 8 beats, same tempos | The same |
+| 3 to 5 beats +0.15 in the middle | The same |
+| One 0.1 s off at each place, the ends too, at 60, 90, 120, 180 BPM | `leftOut` is that beat |
+| 40 random tracks, waver 2%, 4% wrong by 0.1 to 0.2 s, in the track, then in the leader | At most 1 wrong beat not named; no good beat over 0.05 s off |
+| Steady, 25 ms off, no wrong beat | `leftOut` empty |
+
 
 ### What it gives
 
@@ -66,12 +132,12 @@ The 96 tests of `beat` pass with both. The 39 sounds with even lines keep them. 
 | AC1, one wavers by 3%, beats 0.015 s off | Stretch 4.9% (median of tracks), 7.3% at most; no beat left out |
 | AC2, both waver by 3% | 7.7%, 12.2% at most |
 | AC6, steady, a mark on each beat up to 0.03 s off | At most **4.8% at 120 BPM**, 6.4% at 150, **9.3% at 200** |
-| AC7, one beat 0.1 s off | Left out in 300 of 300 from 90 BPM up, 271 of 300 at 60. No good beat is left out. If kept, it costs about 6% |
-| The same, 0.05 s off | Mostly kept, for a stretch of about 4% |
+| AC7, one beat 0.1 s off, 60 to 180 BPM | Left out in 300 of 300 at each tempo, the first and the last beat too. No good beat is left out, also beside a mark 0.1 s off |
+| The same, 0.05 s off | About half are left out, the others are kept for a stretch of about 3%. At an end, 0.07 s off: a third to a half are left out |
 | Sounds: distance of true beats | 90% within 0.035 s, 98% within 0.048. With one speed: 90% within 0.09 to 0.12. Stretch 14% at most |
 | On another beat than played, whole beats | 40 of 1,152 |
 | Points, 31 minutes at 200 BPM, 3% | 1,270 at 0.02; 1,000 at 0.03. A song of 5 minutes: under 250 |
-| Time for 6,200 beats | Under 0.4 ms here |
+| Time for 6,200 beats, 8% of them wrong | `apartFrom` 4 ms here, `matchLines` 34 ms in the probe. Step 6 is 23 of them, with a plain search for each beat; a sorted list should avoid most (assumption) |
 
 The sound adds 12.5 ms at most (0022), so 0.04 s of AC1 holds.
 
@@ -100,17 +166,20 @@ struct LineMatch {
     std::vector<double> leftOut;  ///< Times of the known beats that were left out.
     double most = 0;              ///< Largest change of speed, 0.04 is 4%.
     std::size_t leaderGrid = 0, trackGrid = 0;
+    double count = 1;             ///< Beats of the leader for one of the track.
 };
 /// `marks`: times of the beats that are marks. `bend` false: one speed (a repeated part, a count that is not sure).
 /// Empty: not sure. Throws std::invalid_argument: a tempo of 0, marks out of order.
-[[nodiscard]] std::optional<LineMatch> matchLines(const Placed& leader, const Placed& track, std::span<const double> marks, bool bend);
+[[nodiscard]] std::optional<LineMatch> matchLines(const Placed& leader, const Placed& track, std::span<const double> marks, bool bend,
+                                                  std::span<const double> leaderMarks = {});
 
 struct Apart { double most = 0; std::vector<double> far; std::size_t known = 0; bool few = false; };
 /// How the track is heard now. far: times of the known beats over 0.03 s from their line. few: "mark near". Empty: no beats in one of them.
-[[nodiscard]] std::optional<Apart> apartFrom(const Placed& leader, const Placed& track);
+[[nodiscard]] std::optional<Apart> apartFrom(const Placed& leader, const Placed& track, std::span<const double> leaderMarks = {});
 ```
 
 ```kotlin
+// PlacedSection gets `marks`, the leader's marks in seconds from the section's start: both functions trust them.
 // BeatEngine. The leader as matchSections takes it: with sections, `asOne` joins them. Null: not sure, or failed and logged
 fun matchLines(leader: List<PlacedSection>, leaderStart: Double, track: PlacedBeats, marks: DoubleArray, bend: Boolean): LineMatch?
 fun apartFrom(leader: List<PlacedSection>, leaderStart: Double, track: PlacedBeats): Apart?
@@ -132,6 +201,7 @@ val lanes: Map<Int, LaneState>                            // empty without the T
 | Where | What | Limit |
 |---|---|---|
 | `LinesTest` (C++) | AC1, AC2, AC6, AC7, AC8 on made beats, 20 fixed seeds each; no points where one speed is enough; 0:00; 6,200 beats | 0.02 s; the stretches above; 1,000 points; 1 s in all, debug |
+| `LinesTest`, wrong beats | The cases [below](#wrong-beats) | Its own table |
 | `MarksTest`, `MatchTest`, `BeatsTest` | `known` in the four cases; `alongLines`; one wavering sound whose count slips at 400 | 1 ms; exact count |
 | `LineMatchTest` (Kotlin) | `bent`, then `ticksAt` of each beat, also with a cut; **As played** after it | 0.021 s; one tick |
 | `MatchToolTest` | One leader for any current track; all are targets; one step; a second tap; a repeated part | `==` |
@@ -166,7 +236,7 @@ val lanes: Map<Int, LaneState>                            // empty without the T
 ## Objections to the design
 
 1. **AC6 cannot hold at any tempo:** the shorter the beat, the more 0.03 s weighs. *Proposed:* "no part is over 5% from the speed of its section **at 120 BPM or slower, 10% at 200**."
-2. **AC7, slow songs.** *Proposed:* "One found beat moved by 0.1 s among good ones, **at 90 BPM or faster**, is left out…". Slower, the stretch stays under 10% and nothing limps by the rule.
+2. **AC7, slow songs.** Withdrawn: with the rule of [Wrong beats](#wrong-beats) it holds from 60 BPM up. The design can drop "at 90 BPM or faster".
 3. **"After a count that is not sure, the section keeps one speed."** Beats before that place could be bent, those after not: the two halves would not fit. *Proposed:* "**With** a count that is not sure, the **whole** section keeps one speed, and that place is named."
 4. **"Never heard at the same time as the leader: it gets its BPM."** Two such tracks that play together would not be together. *Proposed:* delete this row and "same BPM": the lines of the leader go on past its ends, and all tracks use them. One rule less.
 5. **AC6, "the samples are those of the Match of 010":** not where 010 chose a half beat, or moved a track a beat later for a few ms before 0:00. *Proposed:* add "**if it was on the same beats**".

@@ -1,10 +1,12 @@
 package com.muffledduck.app.fakes
 
+import com.muffledduck.app.tracks.Apart
 import com.muffledduck.app.tracks.BeatEngine
 import com.muffledduck.app.tracks.BeatLines
 import com.muffledduck.app.tracks.BeatMatch
 import com.muffledduck.app.tracks.BeatTime
 import com.muffledduck.app.tracks.FoundBeats
+import com.muffledduck.app.tracks.LineMatch
 import com.muffledduck.app.tracks.MarkedLines
 import com.muffledduck.app.tracks.Piece
 import com.muffledduck.app.tracks.PlacedBeats
@@ -15,6 +17,7 @@ import java.io.File
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
+import kotlin.math.IEEErem
 import kotlin.math.log2
 import kotlin.math.pow
 import kotlin.math.roundToInt
@@ -41,6 +44,10 @@ fun beatLines(bpm: Float = 120f, sampleRate: Int = 48_000, recordedFrames: Long 
  *
  * [matchSections] does to each section what a match does, but leaves one that is kept or without beats; [sectionsAnswer]
  * can change that, or give null: not sure, as it is without a section to match.
+ *
+ * [matchLines] is a match without a bend; [linesAnswer] can change that, or give null: not sure. [apartFrom] takes each
+ * line of the track to the nearest line of a leader whose lines go on evenly, at the BPM of its first section; a line
+ * over 0.03 s off is far. Null: no line in one of them.
  */
 class FakeBeatEngine : BeatEngine {
     val lines = mutableMapOf<File, BeatLines>()
@@ -220,6 +227,58 @@ class FakeBeatEngine : BeatEngine {
             }
         }
         return sectionsAnswer(SectionsMatch(tempos, startSeconds, List(track.size) { 0f }))
+    }
+
+    /** The calls of [matchLines]: the leader, the track, its marks and whether to bend. */
+    val lineMatches = mutableListOf<LineMatchCall>()
+
+    var linesAnswer: (track: File, match: LineMatch) -> LineMatch? = { _, match -> match }
+
+    class LineMatchCall(val leader: File, val track: File, val marks: List<Double>, val bend: Boolean)
+
+    override fun matchLines(
+        leader: List<PlacedSection>,
+        leaderStart: Double,
+        track: PlacedBeats,
+        marks: DoubleArray,
+        bend: Boolean,
+    ): LineMatch? {
+        val ours = fileOf(track.beats)
+        val first = firstWithBeats(leader)
+        lineMatches.add(LineMatchCall(fileOf(first.beats), ours, marks.toList(), bend))
+        val heard = first.beats.strongest.bpm * first.tempo / 10_000f
+        val own = track.beats.strongest
+        if (heard == 0f || own.bpm == 0f) {
+            return null
+        }
+        val count = 2f.pow(-log2(heard / own.bpm).roundToInt())
+        val tempo = (10_000 * heard / own.bpm * count).roundToInt()
+        val lines = BeatLines(own.frames, own.bpm / count)
+        return linesAnswer(ours, LineMatch(tempo, track.startSeconds, emptyList(), DoubleArray(0), 0.0, lines))
+    }
+
+    override fun apartFrom(leader: List<PlacedSection>, leaderStart: Double, track: PlacedBeats): Apart? {
+        val first = firstWithBeats(leader)
+        val theirs = heardLines(first.beats, first.tempo, leaderStart)
+        val ours = heardLines(track.beats, track.tempo, track.startSeconds)
+        val bpm = first.beats.strongest.bpm * first.tempo / 10_000.0
+        if (theirs.isEmpty() || ours.isEmpty() || bpm <= 0) {
+            return null
+        }
+        val period = 60 / bpm
+        val offs = ours.map { abs((it - theirs.first()).IEEErem(period)) }
+        val far = ours.indices.filter { offs[it] > 0.03 }
+        val few = far.isNotEmpty() && far.size * 10 <= ours.size
+        val seconds = DoubleArray(far.size) { (ours[far[it]] - track.startSeconds) * track.tempo / 10_000 }
+        return Apart(offs.max(), seconds, ours.size, few)
+    }
+
+    private fun firstWithBeats(leader: List<PlacedSection>): PlacedSection =
+        leader.firstOrNull { it.beats.strongest.bpm > 0f } ?: leader.first()
+
+    private fun heardLines(beats: FoundBeats, tempo: Int, startSeconds: Double): List<Double> {
+        val rate = recorded.getOrNull(placeOf(beats))?.sampleRate ?: 48_000
+        return beats.strongest.frames.map { startSeconds + it.toDouble() / rate * 10_000 / tempo }
     }
 
     private inner class Search(private val file: File, private val place: Int) : RisesSearch {

@@ -9,6 +9,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <numbers>
 #include <random>
 #include <utility>
 #include <vector>
@@ -342,6 +343,26 @@ TEST(BeatsTest, ASlowBeatGetsALineHalfwayToo) {
 TEST(BeatsTest, AGridWithoutBeatsHasNoLines) {
     EXPECT_TRUE(linesOf(Grid{}).empty());
     EXPECT_EQ(linesPerMinute(Grid{}), 0.0);
+}
+
+// At the tightness of 400 that there was, the count of this player slips (ADR 0024).
+TEST(BeatsTest, TheCountOfAPlayerWhoWaversDoesNotSlip) {
+    std::vector<double> times;
+    double at = 0.5;
+    for (int i = 0; i < 100; ++i) {
+        times.push_back(at);
+        at += 0.5 * (1.0 + 0.06 * std::sin(2.0 * std::numbers::pi * i / 32.0));
+    }
+
+    const Beats beats = findBeats(pulses(at + 1.0, times));
+
+    ASSERT_FALSE(beats.grids.empty());
+    const Grid& grid = beats.grids.front();
+    ASSERT_EQ(grid.beats.size(), times.size());
+    for (std::size_t i = 0; i < times.size(); ++i) {
+        EXPECT_EQ(grid.beats[i].count, static_cast<double>(i)) << i;
+        EXPECT_NEAR(grid.beats[i].time, times[i], 0.012) << i;
+    }
 }
 
 }  // namespace

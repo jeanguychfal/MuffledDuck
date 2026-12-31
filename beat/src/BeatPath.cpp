@@ -10,7 +10,7 @@ namespace {
 
 constexpr double kShortestStep = 0.7;  ///< Of the period.
 constexpr double kLongestStep = 1.4;
-constexpr double kTightness = 400.0;
+constexpr double kTightness = 100.0;  ///< Low enough to follow a player who wavers (ADR 0024).
 constexpr double kSmoothing = 1.0 / 32.0;  ///< Sigma, of the period.
 
 constexpr std::size_t kNear = 7;     ///< 35 ms.

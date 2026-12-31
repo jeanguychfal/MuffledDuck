@@ -291,8 +291,7 @@ class SplitTest private constructor(private val window: TestWindow) : TrackWindo
         tracks.match()
         run()
         assertEquals(listOf(guitar), (checkNotNull(state.match).said as MatchSaid.Done).matched)
-        assertEquals("the reference goes by section", 2, beats.sectionMatches.last().first.size)
-        assertEquals(1, beats.sectionMatches.last().second.size)
+        assertEquals("the reference goes with its sections", 2, beats.lineMatches.last().sections)
     }
 
     /** A sax of two sections that a match could not place, the cursor in its first one, which has no mark. */

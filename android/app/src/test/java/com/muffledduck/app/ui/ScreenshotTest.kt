@@ -1095,11 +1095,6 @@ class ScreenshotTest {
         it.tracks.setTempo(it.tracks.state.value.current!!.tempo + 30)
     }
 
-    private fun tracksMatchAverage(size: String) = captureMatch(
-        "tracks_match_average_$size",
-        said = { beats.answer = { _, _, match -> match.copy(apart = 0.12f) } },
-    ) { it.tracks.match() }
-
     private fun tracksMatchNoBeat(size: String) =
         captureMatch("tracks_match_no_beat_$size", said = { beats.noBeat.add(it) }) { it.tracks.match() }
 
@@ -1155,10 +1150,6 @@ class ScreenshotTest {
     fun tracksMatchCorrectedSmallPortrait() = tracksMatchCorrected("small_portrait")
     @Test @Config(qualifiers = RecordToolTest.SMALL_LANDSCAPE)
     fun tracksMatchCorrectedSmallLandscape() = tracksMatchCorrected("small_landscape")
-    @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
-    fun tracksMatchAverageSmallPortrait() = tracksMatchAverage("small_portrait")
-    @Test @Config(qualifiers = RecordToolTest.SMALL_LANDSCAPE)
-    fun tracksMatchAverageSmallLandscape() = tracksMatchAverage("small_landscape")
     @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
     fun tracksMatchNoBeatSmallPortrait() = tracksMatchNoBeat("small_portrait")
     @Test @Config(qualifiers = RecordToolTest.SMALL_LANDSCAPE)

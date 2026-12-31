@@ -274,9 +274,6 @@ data class TracksState(
     /** The section at the cursor of the current track is evened: **As played** takes that back. */
     val evened: Boolean get() = current?.evenedAt(section) == true
 
-    /** The marks are not those that the section at the cursor was evened on: "Marks changed. Even out again?". */
-    val marksChanged: Boolean get() = current?.marksChangedAt(section) == true
-
     /** **Even out** can be tapped: with the Tempo tool, and three marks in the section at the cursor. */
     val canEvenBeats: Boolean
         get() {

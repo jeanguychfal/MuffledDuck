@@ -9,7 +9,7 @@
 // The beats of marks are unsure and next (NaN: none), apart, slowest, fastest, split (NaN: none), the length of the
 // first of the two arrays that follow, then the array above with one grid, that of the marks, and again with one grid,
 // the known beats, each with its own lines.
-// Sections are their number, then for each: seconds, tempo, kept (0 or 1) and the array above.
+// Sections are their number, then for each: seconds, tempo and the array above.
 //
 // The message of a failure can hold a path, so only the class of an exception is logged.
 
@@ -113,7 +113,6 @@ public:
                 throw std::invalid_argument("a tempo that no section has");
             }
             section.tempo = static_cast<std::uint32_t>(tempo);
-            section.kept = next() != 0.0;
             section.beats = beats();
         }
         return sections;

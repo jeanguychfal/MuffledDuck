@@ -30,9 +30,9 @@ import com.muffledduck.app.ui.TempoPhrases
 import com.muffledduck.app.ui.phrase
 
 /**
- * ⋮ of the Tempo tool (design 010), for what is used once: **Even out**, or **As played** once evened, both once marks
- * changed since; **Original tempo**, back to 100%; and **Count double** and **Count half**,
- * each with the BPM that it would give, which change no sound.
+ * ⋮ of the Tempo tool (design 010), for what is used once: **Even out**; **As played** once evened, beside which **Even
+ * out** stays with three marks, so that the last one wins (ADR 0024); **Original tempo**, back to 100%; and **Count
+ * double** and **Count half**, each with the BPM that it would give, which change no sound.
  */
 @Composable
 internal fun TempoMenu(tracks: TracksController, state: TracksState, track: Track) {
@@ -49,7 +49,7 @@ internal fun TempoMenu(tracks: TracksController, state: TracksState, track: Trac
             }
         }
         DropdownMenu(expanded = open && usable, onDismissRequest = { open = false }) {
-            if (!state.evened || state.marksChanged) {
+            if (!state.evened || state.canEvenBeats) {
                 val can = state.canEvenBeats
                 DropdownMenuItem(
                     text = { Text(phrase(if (can) TempoPhrases.evenOut else TempoPhrases.evenNeedsMarks)) },

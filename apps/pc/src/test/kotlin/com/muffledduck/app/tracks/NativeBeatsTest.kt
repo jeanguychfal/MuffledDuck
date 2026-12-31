@@ -513,14 +513,13 @@ class NativeBeatsTest {
     fun theSectionsOfATrackAreMatchedToThoseOfTheReference() {
         val whole = EditedTime.pieces(30L * RATE, emptyList())
         // A section marked every beat from `first` seconds on, three times.
-        fun section(seconds: Double, first: Double, period: Double, tempo: Int = 10_000, kept: Boolean = false) =
+        fun section(seconds: Double, first: Double, period: Double, tempo: Int = 10_000) =
             PlacedSection(
                 checkNotNull(
                     engine.marked(DoubleArray(3) { first + it * period }, null, period, seconds, RATE, whole),
                 ).beats,
                 seconds,
                 tempo,
-                kept,
             )
         // The reference: 0.5 s a beat from 1 s on, and 0.53 s from 10 s on.
         val reference = listOf(section(10.0, 1.0, 0.5), section(10.0, 0.0, 0.53))
@@ -533,10 +532,11 @@ class NativeBeatsTest {
         assertEquals(2, match.apart.size)
         assertTrue(match.apart.all { it in 0f..0.002f })
 
-        // The last one, set by hand, keeps its tempo; with both, nothing is left to match.
-        val kept = listOf(track[0], section(11.0, 0.0, 0.55, 9_000, kept = true))
-        assertEquals(listOf(10_200, 9_000), checkNotNull(engine.matchSections(reference, 0.0, kept, 1.1)).tempos)
-        assertNull(engine.matchSections(reference, 0.0, listOf(section(11.0, 0.0, 0.55, kept = true)), 1.1))
+        // The last one without beats keeps its tempo; with none at all, nothing is left to match.
+        val none = PlacedSection(FoundBeats(DoubleArray(0), BeatLines(LongArray(0), 0f)), 11.0, 9_000)
+        val some = listOf(track[0], none)
+        assertEquals(listOf(10_200, 9_000), checkNotNull(engine.matchSections(reference, 0.0, some, 1.1)).tempos)
+        assertNull(engine.matchSections(reference, 0.0, listOf(none), 1.1))
         assertEquals("not sure is no error", emptyList<String>(), log())
 
         assertNull(engine.matchSections(reference, 0.0, listOf(section(11.0, 0.0, 0.55, tempo = 0)), 1.1))
@@ -550,7 +550,7 @@ class NativeBeatsTest {
     fun theKnownBeatsOfATrackArePutOnTheLinesOfTheLeader() {
         val whole = EditedTime.pieces(30L * RATE, emptyList())
         fun marked(vararg seconds: Double) = checkNotNull(engine.marked(seconds, null, 0.5, 30.0, RATE, whole))
-        val leader = listOf(PlacedSection(marked(*DoubleArray(20) { 1.0 + it * 0.5 }).known, 30.0, 10_000, false))
+        val leader = listOf(PlacedSection(marked(*DoubleArray(20) { 1.0 + it * 0.5 }).known, 30.0, 10_000))
         // The mark at 5 s is 0.06 s late: the lines of the known beats go through it, the grid beside it.
         val times = DoubleArray(20) { 1.0 + it * 0.5 + if (it == 8) 0.06 else 0.0 }
         val track = marked(*times)
@@ -590,8 +590,8 @@ class NativeBeatsTest {
         // The first section has no beat; the second one has a beat marked 0.1 s late, 14 s into the leader.
         val times = DoubleArray(20) { 0.5 + it * 0.5 + if (it == 8) 0.1 else 0.0 }
         fun leader(marks: DoubleArray) = listOf(
-            PlacedSection(none, 9.5, 10_000, false),
-            PlacedSection(marked(*times), 11.0, 10_000, false, marks),
+            PlacedSection(none, 9.5, 10_000),
+            PlacedSection(marked(*times), 11.0, 10_000, marks),
         )
         val track = PlacedBeats(marked(*DoubleArray(20) { 1.0 + it * 0.5 }), 10_000, 9.0)
 

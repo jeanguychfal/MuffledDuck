@@ -25,6 +25,10 @@ import java.nio.ByteOrder
 import java.util.Random
 import kotlin.math.exp
 import kotlin.math.roundToInt
+import kotlin.math.sin
+import kotlin.math.roundToLong
+import kotlin.math.abs
+import kotlin.math.PI
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -371,21 +375,6 @@ class MatchToolTest private constructor(private val window: TestWindow) : TrackW
         tap()
         assertEquals(10_000, track(sax).tempo)
         assertEquals(listOf(guitar), done().noBeat)
-    }
-
-    @Test
-    fun aMatchOnAverageSaysHowFarApart() {
-        open(GUITAR, SAX, DRUMS)
-        var apart = 0.04f
-        beats.answer = { _, _, found ->
-            BeatMatch(found.tempo, found.startSeconds, apart, found.reference, found.track)
-        }
-        openTempo()
-        tap()
-        assertNull(done().apart)
-        apart = 0.12f
-        tap()
-        assertEquals(0.12f, done().apart)
     }
 
     @Test
@@ -825,9 +814,8 @@ class MatchToolTest private constructor(private val window: TestWindow) : TrackW
     fun theLinesAreThoseThatTheMatchUsed() {
         val (guitar, sax, drums) = open(GUITAR, SAX, DRUMS)
         val used = beatLines(50f)
-        val theirs = beatLines(100f)
         beats.answer = { _, track, found ->
-            BeatMatch(found.tempo, found.startSeconds, 0f, theirs, used)
+            BeatMatch(found.tempo, found.startSeconds, 0f, found.reference, used)
                 .takeIf { track == recording(SAX).file }
         }
         openTempo()
@@ -836,7 +824,7 @@ class MatchToolTest private constructor(private val window: TestWindow) : TrackW
         tap()
         val shown = checkNotNull(state.shownLines)
         assertEquals(guitar, shown.referenceId)
-        assertTrue(shown.reference === theirs)
+        assertTrue("the leader has its own", shown.reference === beats.lines[recording(GUITAR).file])
         assertTrue(shown.track === used)
         // Not matched: the strongest of each.
         tracks.choose(drums)
@@ -1218,8 +1206,10 @@ class MatchToolTest private constructor(private val window: TestWindow) : TrackW
         val (guitar, sax, drums) = open(GUITAR, SAX, DRUMS)
         openTempo()
         tap()
-        val first = state.tracks
         tracks.setReference(sax)
+        // Together with any leader of the first match: the new one gets another tempo, which they are to take.
+        setTempo(sax, 9_000)
+        val first = state.tracks
         tap()
         assertEquals(listOf(guitar, drums), done().matched)
         assertEquals(track(sax), first[1])
@@ -1551,6 +1541,191 @@ class NativeMatchTest {
         tracks.match()
         run()
         assertEquals(matched, state.tracks)
+    }
+
+    /** The times of [count] beats from 0.7 s on, [period] apart but for a speed that wanders by 4% both ways. */
+    private fun wavering(count: Int, period: Double, waver: Double, phase: Double) =
+        generateSequence(0 to 0.7) { (n, at) -> n + 1 to at + period * (1 + waver * sin(2 * PI * n / 24 + phase)) }
+            .take(count).map { it.second }.toList()
+
+    /** Where the beats at [times] seconds of the recording of [track] are heard. */
+    private fun heard(track: Track, times: List<Double>): List<Double> =
+        times.map { track.ticksAt((it * LOW).roundToLong()).toDouble() / TICKS_PER_SECOND }
+
+    /** The largest distance of [beats] from the nearest of [lines], which go on evenly past both ends. */
+    private fun apart(beats: List<Double>, lines: List<Double>): Double {
+        val before = lines[1] - lines[0]
+        val after = lines.last() - lines[lines.size - 2]
+        val all = List(40) { lines.first() - (it + 1) * before } + lines +
+            List(40) { lines.last() + (it + 1) * after }
+        return beats.maxOf { beat -> all.minOf { abs(it - beat) } }
+    }
+
+    @Test
+    fun oneTapPutsWaveringPlayersOnTheLinesOfAWaveringLeaderAndTheProjectReadsBack() {
+        val played = listOf(
+            "leader" to wavering(36, 0.5, 0.03, 0.0),
+            "second" to wavering(36, 0.5, 0.04, 2.0),
+            "third" to wavering(36, 0.51, 0.04, 4.0),
+            "double" to wavering(71, 0.25, 0.02, 1.0),
+        )
+        played.forEach { (name, times) -> write(name, times, times.last() + 0.6) }
+        start()
+        open(*played.map { it.first }.toTypedArray())
+        state.tracks.forEach { tracks.moveTo(it.id, 2L * TICKS_PER_SECOND) }
+        val before = state.tracks
+
+        match()
+
+        val matched = state.tracks
+        assertEquals("the leader never moves", before[0], matched[0])
+        val lines = heard(matched[0], played[0].second)
+        for (i in 1..2) {
+            assertTrue("$i is bent", matched[i].evening.isNotEmpty())
+            val far = apart(heard(matched[i], played[i].second), lines)
+            assertTrue("$i: $far", far < 0.04)
+        }
+        // Counted twice as fast: every second beat is on a line, as near as beats are found in a sound (ADR 0024).
+        val halves = listOf(0, 1).map { half ->
+            apart(heard(matched[3], played[3].second.filterIndexed { n, _ -> n % 2 == half }), lines)
+        }
+        assertTrue("$halves", halves.min() < 0.048 && halves.max() > 0.2)
+
+        tracks.match()
+        run()
+        assertEquals("a second tap changes nothing", matched, state.tracks)
+        tracks.undo()
+        run()
+        assertEquals("one step", before, state.tracks)
+        match()
+        assertEquals(matched.map { it.evening }, state.tracks.map { it.evening })
+
+        tracks.save()
+        run()
+        tracks.saveNamed("Jam")
+        run()
+        tracks.export("before", false)
+        run()
+        tracks.leave()
+        run()
+        tracks.openProject("Jam")
+        run()
+        tracks.export("after", false)
+        run()
+        assertArrayEquals(File(folder, "before.wav").readBytes(), File(folder, "after.wav").readBytes())
+        fun placed(tracks: List<Track>) = tracks.map { Triple(it.tempo, it.start, it.evening) }
+        assertEquals(placed(matched), placed(state.tracks))
+        match()
+        assertEquals("still together", placed(matched), placed(state.tracks))
+    }
+
+    /** Beats with a random lilt: a step of [period] each, [wider] times as long at [at]. */
+    private fun uneven(period: Double, waver: Double, seed: Int, at: Int, wider: Double): List<Double> {
+        val noise = Random(seed.toLong())
+        return generateSequence(0 to 0.5) { (n, time) ->
+            n + 1 to time + period * (if (n == at) wider else 1.0) * (1 + waver * sin(n * 0.35 + seed))
+        }.take(60).map { it.second + noise.nextFloat() * 0.01 - 0.005 }.toList()
+    }
+
+    @Test
+    fun manyTapsOnTracksThatStayApartAddNoStep() {
+        // A beat left out: each of these is still apart after the first tap.
+        val played = listOf(uneven(0.5, 0.0, 0, -1, 1.0)) +
+            (1..5).map { uneven(0.5, 0.01 * (1 + it % 3), it, 20 + 2 * it, 1.4) }
+        val names = played.indices.map { "take$it" }
+        names.zip(played).forEach { (name, times) -> write(name, times, times.last() + 0.6) }
+        start()
+        open(*names.toTypedArray())
+        state.tracks.forEach { tracks.moveTo(it.id, 2L * TICKS_PER_SECOND) }
+        val before = state.tracks
+        match()
+        val matched = state.tracks
+        repeat(6) {
+            tracks.match()
+            run()
+            assertEquals("tap ${it + 2}", matched, state.tracks)
+        }
+        tracks.undo()
+        run()
+        assertEquals("one step", before, state.tracks)
+    }
+
+    /** The times at which the lines of [track] are heard, in seconds. */
+    private fun linesHeard(track: Track): List<Double> =
+        checkNotNull(state.linesOf(track.id)).frames.map { track.ticksAt(it).toDouble() / TICKS_PER_SECOND }
+
+    /** A steady leader and a wavering player, matched. Gives where the lines of the player are then drawn. */
+    private fun matchedWavering(): List<Double> {
+        val steady = wavering(36, 0.5, 0.0, 0.0)
+        val played = wavering(36, 0.5, 0.04, 2.0)
+        write("leader", steady, steady.last() + 0.6)
+        write("player", played, played.last() + 0.6)
+        start()
+        open("leader", "player")
+        state.tracks.forEach { tracks.moveTo(it.id, 2L * TICKS_PER_SECOND) }
+        match()
+        assertTrue(state.tracks[1].evening.isNotEmpty())
+        return linesHeard(state.tracks[1])
+    }
+
+    /**
+     * Every one of [beats] has a line of [track] by it. The lines of a sound that is nearly steady are one steady grid,
+     * which is up to 23 ms from the lines that were drawn on the bent track.
+     */
+    private fun assertLinesAt(beats: List<Double>, track: Track) {
+        val found = linesHeard(track)
+        assertEquals(beats.size, found.size)
+        val far = beats.maxOf { beat -> found.minOf { abs(it - beat) } }
+        assertTrue("$far", far < 0.025)
+    }
+
+    @Test
+    fun saveThisSoundWritesABentTrackAsItIsHeardAndTheNextMatchLeavesIt() {
+        val drawn = matchedWavering()
+        save("Jam")
+        tracks.choose(state.tracks[1].id)
+        run()
+        tracks.saveSound(replace = true, copyName = "")
+        run()
+        assertNull(state.problem)
+        val written = state.tracks[1]
+        assertTrue(written.evening.isEmpty())
+        assertEquals(10_000, written.tempo)
+        tracks.openTempo()
+        run()
+
+        assertLinesAt(drawn, written)
+        val before = state.tracks
+        tracks.match()
+        run()
+        assertEquals("a second match changes nothing", before, state.tracks)
+    }
+
+    @Test
+    fun theExportOfABentTrackHasItsBeatsWhereTheyAreHeard() {
+        val drawn = matchedWavering()
+        // The export of the player alone starts where its track does.
+        val from = state.tracks[1].start.toDouble() / TICKS_PER_SECOND
+        save("Jam")
+        tracks.setMuted(state.tracks[0].id, true)
+        tracks.export("mix", false)
+        run()
+        save("Jam")
+        tracks.leave()
+        run()
+        tracks.open(record.recordings.value!!.single { it.name == "mix" })
+        run()
+        tracks.openTempo()
+        run()
+
+        assertLinesAt(drawn.map { it - from }, state.tracks.single())
+    }
+
+    private fun save(name: String) {
+        tracks.save()
+        run()
+        tracks.saveNamed(name)
+        run()
     }
 
     /** One bar, repeated 4 times: its copies count as beats, so a single short take can be matched. */

@@ -152,22 +152,13 @@ TEST(SectionsTest, TwoAndFourSectionsGetTheirTemposAndStayInStep) {
     }
 }
 
-TEST(SectionsTest, ASectionWithoutMarksOrSetByHandKeepsTheNextInStep) {
+TEST(SectionsTest, ASectionWithoutMarksKeepsTheNextInStep) {
     Track unmarked = trackOf(plan(kPeriods, kBeats));
     unmarked.sections[1].beats = {};
     unmarked.marks[1] = {};
     expectInStep(unmarked);
     ASSERT_TRUE(matched(unmarked).has_value());
     EXPECT_EQ(matched(unmarked)->apart[1], 0.0);
-
-    // Set by hand, 0.5% off: the other sections do not move for it.
-    Track kept = trackOf(plan(kPeriods, kBeats));
-    kept.sections[1].kept = true;
-    kept.sections[1].tempo = 10650;
-    kept.marks[1] = {};
-    expectInStep(kept);
-    ASSERT_TRUE(matched(kept).has_value());
-    EXPECT_NEAR(matched(kept)->tempos[1], 10600, 2);
 }
 
 TEST(SectionsTest, TheLastSectionWithoutBeatsKeepsItsTempoAndSoDoThoseBeforeTheFirstWithBeats) {
@@ -175,7 +166,7 @@ TEST(SectionsTest, TheLastSectionWithoutBeatsKeepsItsTempoAndSoDoThoseBeforeTheF
     track.sections[0].beats = {};
     track.sections[0].tempo = 9000;
     track.marks[0] = {};
-    track.sections[3].kept = true;
+    track.sections[3].beats = {};
     track.sections[3].tempo = 12345;
     track.marks[3] = {};
 
@@ -324,11 +315,6 @@ TEST(SectionsTest, TheCountGoesOnAfterAnOddNumberOfBeatsCountedTwiceAsFast) {
     expectCountGoesOn(twiceAsFast(), {10000, 10600});
     expectCountGoesOn(twiceThenOnce(), {10000, 10600, 10000});
 
-    std::vector<Section> kept = twiceThenOnce();
-    kept[1].kept = true;
-    kept[1].tempo = 10650;
-    expectCountGoesOn(kept, {10000, 10600, 10000});
-
     // And after the last section with beats.
     std::vector<Section> ends = twiceThenOnce();
     ends[1].beats = {};
@@ -337,10 +323,10 @@ TEST(SectionsTest, TheCountGoesOnAfterAnOddNumberOfBeatsCountedTwiceAsFast) {
     expectCountGoesOn(ends, {10000, 10600, 10000});
 }
 
-TEST(SectionsTest, ASectionSetByHandEndsOnAHalfBeatAfterOneCountedTwiceAsFast) {
+TEST(SectionsTest, ASectionWithoutBeatsEndsOnAHalfBeatAfterOneCountedTwiceAsFast) {
     // 9 beats of 0.45 s three times: each is four and a half beats of the reference.
     std::vector<Section> sections{twiceAsFast()[0], twiceAsFast()[0], twiceAsFast()[0]};
-    sections[1].kept = true;
+    sections[1].beats = {};
 
     expectCountGoesOn(sections, {10000, 10000, 10000});
 }

@@ -55,6 +55,17 @@ class EvenSectionTest private constructor(private val window: TestWindow) : Trac
         override fun beats(rises: FloatArray, sampleRate: Int, pieces: List<Piece>) =
             library.beats(FloatArray(0), sampleRate, pieces)
 
+        override fun matchLines(
+            leader: List<PlacedSection>,
+            leaderStart: Double,
+            track: PlacedBeats,
+            marks: DoubleArray,
+            bend: Boolean,
+        ) = library.matchLines(leader, leaderStart, track, marks, bend)
+
+        override fun apartFrom(leader: List<PlacedSection>, leaderStart: Double, track: PlacedBeats) =
+            library.apartFrom(leader, leaderStart, track)
+
         override fun marked(
             marks: DoubleArray,
             found: FoundBeats?,
@@ -158,7 +169,6 @@ class EvenSectionTest private constructor(private val window: TestWindow) : Trac
         even()
 
         assertTrue(state.evened)
-        assertFalse(state.marksChanged)
         assertNull(state.evenSaid)
         assertEquals(track.sections, current.sections)
         assertEquals(track.marks, current.marks)
@@ -266,7 +276,6 @@ class EvenSectionTest private constructor(private val window: TestWindow) : Trac
         tracks.joinHere()
         run()
         assertTrue(state.evened)
-        assertTrue(state.marksChanged)
     }
 
     @Test

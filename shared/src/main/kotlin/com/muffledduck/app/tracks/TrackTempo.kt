@@ -37,8 +37,13 @@ private const val MAX_COUNT = 3
 private fun MatchState.own(id: PartId): BeatLines? =
     lines[id] ?: found[id]?.strongest?.takeIf { it.frames.isNotEmpty() }
 
-/** The lines that the marks of the section [id] give; null: none, as without a mark, or with one and no found beat. */
-private fun MatchState.ofMarks(id: PartId): BeatLines? = marked[id]?.beats?.strongest?.takeIf { it.frames.isNotEmpty() }
+/**
+ * The lines that the marks of the section [id] give; null: none, as without a mark, or with one and no found beat. They
+ * are those of the known beats, so they go through the marks (ADR 0024); the BPM is the average of the marks.
+ */
+private fun MatchState.ofMarks(id: PartId): BeatLines? = marked[id]?.let { marked ->
+    BeatLines(marked.known.strongest.frames, marked.beats.strongest.bpm).takeIf { it.frames.isNotEmpty() }
+}
 
 /**
  * The lines of the track [id], in frames of its recording (ADR 0022): those of its marks, else those that a match used,

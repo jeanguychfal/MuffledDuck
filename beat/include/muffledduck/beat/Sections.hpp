@@ -16,7 +16,6 @@ struct Section {
     Beats beats;                  ///< Seconds from the start of the section, at 100%. Its strongest grid is used.
     double length = 0;            ///< Seconds, at 100%.
     std::uint32_t tempo = 10000;  ///< As heard now, hundredths of a percent.
-    bool kept = false;            ///< Set by hand, and the cursor is elsewhere.
 };
 
 struct MatchedSections {

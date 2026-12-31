@@ -49,8 +49,16 @@ class MatchSectionsTest private constructor(private val window: TestWindow) : Tr
         override fun beats(rises: FloatArray, sampleRate: Int, pieces: List<Piece>) =
             library.beats(FloatArray(0), sampleRate, pieces)
 
-        override fun match(reference: PlacedBeats, track: PlacedBeats, trackFromMarks: Boolean) =
-            library.match(reference, track, trackFromMarks)
+        override fun matchLines(
+            leader: List<PlacedSection>,
+            leaderStart: Double,
+            track: PlacedBeats,
+            marks: DoubleArray,
+            bend: Boolean,
+        ) = library.matchLines(leader, leaderStart, track, marks, bend)
+
+        override fun apartFrom(leader: List<PlacedSection>, leaderStart: Double, track: PlacedBeats) =
+            library.apartFrom(leader, leaderStart, track)
 
         override fun matchSections(
             reference: List<PlacedSection>,

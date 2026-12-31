@@ -45,12 +45,27 @@ class SplitAdviceTest private constructor(private val window: TestWindow) : Trac
     /** The calls that work out the lines of marks, and with them the place. */
     private var worked = 0
 
+    /** **Match all** is not sure of the track, and leaves it. */
+    private var refuses = false
+
+    /**
+     * The real library, but a match bends nothing, as with a count that is not sure or a repeated part: the advice is
+     * for a track that is left at one speed, or left out. One that a match has bent is evened, which has none.
+     */
     private val beats = object : BeatEngine by files {
         override fun beats(rises: FloatArray, sampleRate: Int, pieces: List<Piece>) =
             library.beats(FloatArray(0), sampleRate, pieces)
 
-        override fun match(reference: PlacedBeats, track: PlacedBeats, trackFromMarks: Boolean) =
-            library.match(reference, track, trackFromMarks)
+        override fun matchLines(
+            leader: List<PlacedSection>,
+            leaderStart: Double,
+            track: PlacedBeats,
+            marks: DoubleArray,
+            bend: Boolean,
+        ) = if (refuses) null else library.matchLines(leader, leaderStart, track, marks, bend = false)
+
+        override fun apartFrom(leader: List<PlacedSection>, leaderStart: Double, track: PlacedBeats) =
+            library.apartFrom(leader, leaderStart, track)
 
         override fun matchSections(
             reference: List<PlacedSection>,
@@ -167,11 +182,13 @@ class SplitAdviceTest private constructor(private val window: TestWindow) : Trac
 
     @Test
     fun aChangeOfTwoPercentOrMoreIsNamedAndSplittingThereMatchesBothSections() {
-        // At 6%, Match finds no tempo for the unsplit track: the place is named all the same.
+        // Where Match leaves the unsplit track, the place is named all the same.
         for (percent in listOf(2.0, 4.0, 6.0)) {
             setUp()
+            refuses = percent == 6.0
             val sax = open(played(percent))
             match()
+            refuses = false
             assertNamed(CHANGE)
             assertTrue("nothing is split without a tap", track(sax).sections.isEmpty())
             splitThereAndMatch(CHANGE)
@@ -187,7 +204,9 @@ class SplitAdviceTest private constructor(private val window: TestWindow) : Trac
     fun thePlaceIsNamedWhereMatchRefusesATakeOfTwoMinutes() {
         val change = 61.0
         val sax = open(played(4.0, change = change, to = 119.0), seconds = 120)
+        refuses = true
         match()
+        refuses = false
         val done = checkNotNull(state.match).said as MatchSaid.Done
         assertEquals("refused", listOf(sax), done.noBeat)
         assertNamed(change)
@@ -203,6 +222,7 @@ class SplitAdviceTest private constructor(private val window: TestWindow) : Trac
         val sax = open(played(6.0))
         tracks.setTempo(11_000)
         run()
+        refuses = true
         match()
         assertEquals("refused, so as it was", 11_000, track(sax).tempo)
         assertNamed(CHANGE)

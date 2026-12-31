@@ -30,10 +30,10 @@ sealed interface MatchSaid {
     /**
      * [matched]: the tracks that are now at the beats of the reference. [apart]: null, as a match that goes line by
      * line is none "on average". Left as they were: [noBeat], without a clear beat or not sure; [noRoom], which would
-     * end after 31 minutes. [onBeat]: without a found beat and with one mark, only moved so that the mark is on a line of
-     * the reference; they are not in [matched]. [sections]: of each section that was matched in a track with sections,
-     * the largest distance of a beat from its place. [partly]: those of [matched] with a section that was left as it
-     * was, because another one is heard again before it: *Save this sound* first.
+     * end after 31 minutes. [onBeat]: without a found beat and with one mark, only moved so that the mark is on a line
+     * of the reference; they are not in [matched]. [sections]: of each section that was matched in a track with
+     * sections, the largest distance of a beat from its place. [partly]: those of [matched] with a section that was
+     * left as it was, because another one is heard again before it: *Save this sound* first.
      */
     data class Done(
         val matched: List<Int>,

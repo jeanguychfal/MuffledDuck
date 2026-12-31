@@ -390,7 +390,7 @@ class MatchSectionsTest private constructor(private val window: TestWindow) : Tr
         tap(1.0)
         match()
         assertEquals(listOf(sax), said().partly)
-        assertEquals("Not all matched. Save this sound, then Match all.", line())
+        assertTrue(line(), line().endsWith("Not all matched. Save this sound, then Match all."))
         tracks.closeTool()
         tracks.save()
         run()
@@ -418,11 +418,10 @@ class MatchSectionsTest private constructor(private val window: TestWindow) : Tr
         }
         val short = "Not all sections matched."
         val long = "Not all matched. Save this sound, then Match all."
-        assertEquals(listOf(long, short), forms(done))
+        // After what is said of all the tracks, and alone where the line has no room for both.
+        val calm = forms(done)
+        assertTrue("$calm", calm.first().endsWith(" $long") && calm.takeLast(2) == listOf(long, short))
         val guitar = state.tracks.first { it.id != sax }.id
-        val warned = forms(done.copy(noBeat = listOf(guitar)))
-        assertTrue("$warned", "No clear beat" in warned.first() && warned.first().endsWith(" $short"))
-        assertTrue("$warned", short !in warned.last())
         val full = forms(done.copy(noRoom = listOf(guitar)))
         assertTrue("$full", full.first().endsWith(" $short") && "No room" in full.last() && short !in full.last())
         val name = track(guitar).recording.name
@@ -606,28 +605,6 @@ class MatchSectionsTest private constructor(private val window: TestWindow) : Tr
         assertEquals(0.0, checkNotNull(marksApart(state, current)), 0.002)
         tap(8.0)
         assertTrue("${marksApart(state, current)}", checkNotNull(marksApart(state, current)) > 0.1)
-    }
-
-    @Test
-    fun upToSoManySecondsApartIsSaidOfTheSectionAtTheCursorWhereThatOneIsNotEvened() {
-        guitar()
-        // Marks every 0.5 s, the third of the second section 0.12 s late, that of the first one only 0.02 s.
-        val late = mapOf(3 to 0.02, 11 to 0.12)
-        val times = List(17) { 0.5 + it * 0.5 + (late[it] ?: 0.0) }
-        val sax = open(SAX, times, listOf(times[8]))
-        openTempo()
-        tap(1.0)
-        tracks.evenBeats()
-        run()
-        assertTrue(state.evened)
-        match()
-        assertEquals(listOf(sax), said().matched)
-        fun line(at: Double): String {
-            tap(at)
-            return matchForms(state, current).first()
-        }
-        assertTrue(line(1.0), "Up to " !in line(1.0))
-        assertTrue(line(8.0), "Up to " in line(8.0))
     }
 
     @Test

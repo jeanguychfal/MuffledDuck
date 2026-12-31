@@ -1638,7 +1638,6 @@ class PcTracksTest {
             val done = app.state().match!!.said as MatchSaid.Done
             assertEquals(listOf(two.id), done.matched)
             assertEquals(listOf(three.id), done.noBeat)
-            assertNull(done.apart)
             assertTrue(app.state().beatsPerMinute!!.asReference)
 
             // In the written files, each beat and half beat of the track is on one of the reference.

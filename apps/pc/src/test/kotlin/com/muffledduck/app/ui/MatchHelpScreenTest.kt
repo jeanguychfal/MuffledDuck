@@ -2,7 +2,6 @@ package com.muffledduck.app.ui
 
 import androidx.compose.ui.test.DesktopComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
-import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -52,7 +51,7 @@ class MatchHelpScreenTest {
             waitForIdle()
             says("Mark one more beat.")
             match()
-            says("On the beat. Mark one more to set the tempo. drums matched.")
+            says("On the beat. Mark one more to set the tempo.")
         }
     }
 
@@ -80,6 +79,8 @@ class MatchHelpScreenTest {
     fun thePlaceWhereTheTempoChangesIsNamedInPlaceOfEvenOut() = onTheSax(
         before = {
             beats.noBeat.add(recording("sax solo").file)
+            // Refused: only then is a place named.
+            beats.linesAnswer = { _, _ -> null }
             // The mark at 4 s is named.
             beats.markedAnswer = { MarkedLines(it.beats, null, it.next, 0.16, it.slowest, it.fastest, 4.0) }
         },
@@ -91,8 +92,7 @@ class MatchHelpScreenTest {
             }
             waitForIdle()
             match()
-            // After the names of the tracks matched, however many there is room for.
-            onNodeWithTag("tracks_info").assertTextContains("Up to 0.16 s apart. Split near 0:04.", substring = true)
+            says("Up to 0.16 s apart. Split near 0:04.")
         }
     }
 }

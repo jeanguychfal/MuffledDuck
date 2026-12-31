@@ -1272,7 +1272,7 @@ class TracksTest {
                 assertEquals("without a beat", three, matched[2])
                 assertEquals(BEAT, FASTER_BEAT * 10_000 / matched[1].tempo, 0.000_6)
                 assertTrue("not moved", two.start != matched[1].start)
-                secondLine("two matched. No clear beat in three.")
+                secondLine("1 of 2 together with one.")
 
                 // In the written files, each beat and half beat of the track is on one of the reference.
                 heardAndExported()
@@ -1296,7 +1296,7 @@ class TracksTest {
                 waitUntil("the first track chosen") { state().currentId == one.id }
                 tapMatch()
                 assertEquals("the corrected track is matched too", matched, state().tracks)
-                secondLine("two matched. No clear beat in three.")
+                secondLine("1 of 2 together with one.")
 
                 onMain { tracks.save() }
                 waitUntil("the dialog of the name") { state().naming != null }

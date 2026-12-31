@@ -101,6 +101,10 @@ internal class BeatSearch(
         neighbor: Boolean = false,
     ): MarkedLines? = engine.marked(marks, found, likely, soundSeconds, sampleRate, pieces, neighbor)
 
+    /** [BeatEngine.apartFrom]: on the thread that asks, as [marked]. */
+    fun apartFrom(leader: List<PlacedSection>, leaderStart: Double, track: PlacedBeats): Apart? =
+        engine.apartFrom(leader, leaderStart, track)
+
     /** How far the search of [file] is, per mille: 1000 once it has its rises. */
     fun reached(file: File): Int =
         when {

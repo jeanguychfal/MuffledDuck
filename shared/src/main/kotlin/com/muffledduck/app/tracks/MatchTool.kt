@@ -9,7 +9,7 @@ import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.roundToLong
 
-/** A largest distance above this is said: the match is one "on average" (ADR 0019). In seconds. */
+/** A largest distance of a section above this is said: the match is one "on average" (ADR 0019). In seconds. */
 private const val ON_AVERAGE = 0.05f
 
 /** The period that two marks alone should come near to, without a reference: that of 100 BPM. In seconds. */
@@ -28,8 +28,7 @@ sealed interface MatchSaid {
     data object NoBeat : MatchSaid
 
     /**
-     * [matched]: the tracks that are now at the beats of the reference. [apart]: null, as a match that goes line by
-     * line is none "on average". Left as they were: [noBeat], without a clear beat or not sure; [noRoom], which would
+     * [matched]: the tracks that are now at the beats of the reference. Left as they were: [noBeat], without a clear beat or not sure; [noRoom], which would
      * end after 31 minutes. [onBeat]: without a found beat and with one mark, only moved so that the mark is on a line
      * of the reference; they are not in [matched]. [sections]: of each section that was matched in a track with
      * sections, the largest distance of a beat from its place. [partly]: those of [matched] with a section that was
@@ -37,7 +36,6 @@ sealed interface MatchSaid {
      */
     data class Done(
         val matched: List<Int>,
-        val apart: Float?,
         val noBeat: List<Int>,
         val noRoom: List<Int>,
         val onBeat: List<Int> = emptyList(),
@@ -65,10 +63,10 @@ internal fun TracksState.largeChange(done: MatchSaid.Done): LargeChange? {
     return changes.firstOrNull { it.id == currentId } ?: changes.maxByOrNull { abs(it.tempo - SAME_TEMPO) }
 }
 
-/** The largest distance that [done] says: of the current track, that of its section at the cursor. */
+/** The largest distance of a section that [done] says: of the current track, that of its section at the cursor. */
 internal fun TracksState.apartOf(done: MatchSaid.Done): Float? {
     val told = done.sections.filterKeys { it.track != currentId || it.section == section }.values
-    return (told.filter { it > ON_AVERAGE } + listOfNotNull(done.apart)).maxOrNull()
+    return told.filter { it > ON_AVERAGE }.maxOrNull()
 }
 
 /**
@@ -85,7 +83,7 @@ internal fun TracksState.apartOf(done: MatchSaid.Done): Float? {
  *
  * Also with the Tempo tool only: [marked], what the marks of each track that has some give. [told]: the marks of each
  * track as the last tap that matched it, or another one to it, had them: no place for the next one is named until they
- * change (see [marking]).
+ * change (see [marking]). [lanes]: see [LaneState].
  */
 data class MatchState(
     val reference: Int? = null,
@@ -99,6 +97,8 @@ data class MatchState(
     val finding: Int? = null,
     val marked: Map<PartId, MarkedLines> = emptyMap(),
     val told: Map<PartId, List<Long>> = emptyMap(),
+    /** With the Tempo tool, what the lane of each track says; none while the beats are searched. */
+    val lanes: Map<Int, LaneState> = emptyMap(),
 )
 
 /** **Match** can be tapped. */
@@ -138,6 +138,9 @@ internal class MatchTool(private val window: ToolWindow, private val search: Bea
 
     /** What [BeatSearch.marked] gave each track, and out of what: it is asked again only when that changes. */
     private val markedOf = mutableMapOf<PartId, Pair<Marks, MarkedLines?>>()
+
+    /** What each lane says, and out of what: it is worked out again only when that changes. */
+    private val laneOf = mutableMapOf<Int, Pair<List<Any?>, LaneState>>()
 
     /** The Tempo tool has opened. */
     fun opened() {
@@ -202,6 +205,7 @@ internal class MatchTool(private val window: ToolWindow, private val search: Bea
         chosen = false
         foundIn = emptyMap()
         markedOf.clear()
+        laneOf.clear()
         search.clear()
     }
 
@@ -243,7 +247,7 @@ internal class MatchTool(private val window: ToolWindow, private val search: Bea
     /** [match] with the lines that the search has for the tracks of [s] as they are, and how far it is. */
     private fun searched(s: TracksState, match: MatchState): MatchState {
         if (s.tool != Tool.Tempo) {
-            return match.copy(lines = emptyMap(), finding = null, marked = emptyMap())
+            return match.copy(lines = emptyMap(), finding = null, marked = emptyMap(), lanes = emptyMap())
         }
         val usable = s.tracks.filter { it.recording.file !in s.unopened }
         val parts = usable.associate { it.id to it.parts() }
@@ -256,7 +260,103 @@ internal class MatchTool(private val window: ToolWindow, private val search: Bea
         val files = usable.map { it.recording.file }.distinct().filterNot(search::failed)
         val waiting = sounds.any { it.id !in lines && !search.failed(it.track.recording.file) }
         val percent = if (waiting) minOf(99, files.sumOf(search::reached) / maxOf(1, files.size) / 10) else null
-        return match.copy(lines = lines, finding = percent, marked = markedIn(s, match, parts, lines))
+        val marked = markedIn(s, match, parts, lines)
+        val lanes = if (percent != null) emptyMap() else lanesIn(s, match, lines, marked)
+        return match.copy(lines = lines, finding = percent, marked = marked, lanes = lanes)
+    }
+
+    /** A stretch of a track that is heard as one section, as a track of its own, with its found beats. */
+    private class Run(val heard: HeardSection, val track: Track, val found: FoundBeats)
+
+    /** The runs of [track]; null: the beats of one are not found. */
+    private fun runsOf(track: Track): List<Run>? {
+        val heard = if (track.sections.isEmpty()) listOf(HeardSection(0, 0, track.numFrames)) else track.heardSections()
+        return heard.indices.map { i ->
+            val alone = track.alone(heard, i)
+            Run(heard[i], alone, search.foundOf(alone.recording.file, alone.edits) ?: return null)
+        }
+    }
+
+    /** The lane of each track of [s], see [LaneState]. It needs no tap: an opened project has them too. */
+    private fun lanesIn(
+        s: TracksState,
+        match: MatchState,
+        lines: Map<PartId, BeatLines>,
+        marked: Map<PartId, MarkedLines>,
+    ): Map<Int, LaneState> {
+        val leader = s.tracks.firstOrNull { it.id == match.reference } ?: return emptyMap()
+        val theirs = runsOf(leader) ?: return emptyMap()
+        val pulse = leader.parts().firstNotNullOfOrNull { part ->
+            val own = marked[part.id]?.beats?.strongest?.takeIf { it.frames.isNotEmpty() }
+            pulseOf(part, own ?: lines[part.id])
+        }
+
+        /** The known beats of [run] of [track] as they are heard, and the place whose count is not sure. */
+        fun known(track: Track, run: Run, all: List<Run>): Pair<FoundBeats, Double?> {
+            val marks = marksOf(run.track, run.found, pulse)
+                ?: return run.found.evened(run.track, known = true) to null
+            // A section that is heard once has been asked already, with the period of the one beside it.
+            val once = all.count { it.heard.n == run.heard.n } == 1
+            val asked = marked[PartId(track.id, run.heard.n)]?.takeIf { once } ?: marks.ask(run.track, search::marked)
+            return (asked?.known ?: NO_BEATS) to asked?.unsure
+        }
+
+        /** What [track], in [runs], is heard as; a change of it is one of its lane. */
+        fun heardAs(track: Track, runs: List<Run>): List<Any?> = listOf(
+            track.recording.file, track.recordedFrames, track.edits, track.marks, track.sections, track.tempo,
+            track.start, track.evening,
+        ) + runs.map { it.found }
+
+        val led = heardAs(leader, theirs)
+        val their by lazy { theirs.map { it to known(leader, it, theirs) } }
+        val sections by lazy {
+            their.map { (run, known) ->
+                val frames = leader.speedMap.evened(run.heard.end) - leader.speedMap.evened(run.heard.first)
+                val long = maxOf(frames.toDouble(), 1.0) / leader.sampleRate
+                PlacedSection(known.first, long, run.track.tempo, run.track.markSeconds())
+            }
+        }
+
+        fun state(track: Track, runs: List<Run>, refused: Boolean): LaneState {
+            val compared = runs.map { run ->
+                val (known, unsure) = known(track, run, runs)
+                val lined = known.strongest.frames.isNotEmpty()
+                // Without a line, there is nothing to ask of.
+                val apart = if (!lined) {
+                    null
+                } else {
+                    search.apartFrom(sections, seconds(leader), PlacedBeats(known, run.track.tempo, seconds(run.track)))
+                }
+                fun ticks(place: Double): Long = track.ticksAt(
+                    run.heard.first + run.track.speedMap.unevened((place * track.sampleRate).roundToLong()),
+                )
+                Compared(
+                    lined,
+                    apart,
+                    apart?.far?.firstOrNull()?.let(::ticks),
+                    unsure?.let(::ticks),
+                )
+            }
+            return laneState(compared, !track.playsInOrder, refused)
+        }
+
+        val lanes = mutableMapOf<Int, LaneState>()
+        for (track in s.tracks.filter { it.recording.file !in s.unopened }) {
+            val runs = if (track.id == leader.id) theirs else runsOf(track) ?: continue
+            val refused = track.marks.size < 2 && match.unsure.any { it.track == track.id }
+            val of = listOf(led, heardAs(track, runs), track.id == leader.id, refused)
+            val kept = laneOf[track.id]?.takeIf { it.first == of }
+            val lane = kept?.second ?: if (track.id != leader.id) {
+                state(track, runs, refused)
+            } else if (their.any { it.second.first.strongest.frames.isNotEmpty() }) {
+                LaneState.Leads
+            } else {
+                LaneState.MarkTwoBeats
+            }
+            laneOf[track.id] = of to lane
+            lanes[track.id] = lane
+        }
+        return lanes
     }
 
     /** What the marks give, of each section of [s] that has some: the reference first, whose beat the others take. */
@@ -363,8 +463,11 @@ internal class MatchTool(private val window: ToolWindow, private val search: Bea
         return s.tracks
             .filter { it.recording.file !in s.unopened }
             .sortedBy { track -> first.indexOf(track.id).let { if (it < 0) first.size else it } }
-            .flatMap { it.parts() }
-            .map { it.track }
+            .flatMap { track ->
+                // And each run of a section that is heard several times, which its lane is told by.
+                val heard = if (track.sections.isEmpty()) emptyList() else track.heardSections()
+                track.parts().map { it.track } + heard.indices.map { track.alone(heard, it) }
+            }
             .map { Recorded(it.recording.file, it.sampleRate, it.recordedFrames, it.edits) }
             .distinct()
     }
@@ -666,7 +769,7 @@ internal class MatchTool(private val window: ToolWindow, private val search: Bea
         fun unchanged(reference: Int?, said: MatchSaid) = Worked(reference, said, emptyList(), found, emptyMap())
         // A kept reference that cannot be read is not replaced.
         if (asked.kept != null && asked.kept !in sounds) {
-            return unchanged(asked.kept, MatchSaid.Done(emptyList(), null, emptyList(), emptyList()))
+            return unchanged(asked.kept, MatchSaid.Done(emptyList(), emptyList(), emptyList()))
         }
         val reference = asked.kept ?: asked.usable.firstOrNull { clear(it.id) }?.id
             ?: return unchanged(null, MatchSaid.NoBeat)
@@ -775,7 +878,7 @@ internal class MatchTool(private val window: ToolWindow, private val search: Bea
                 changed.add(next)
             }
         }
-        val said = MatchSaid.Done(did, null, noBeat, noRoom, onBeat, apartOfSections, partly)
+        val said = MatchSaid.Done(did, noBeat, noRoom, onBeat, apartOfSections, partly)
         val out = beyond.firstOrNull { it.id == asked.currentId } ?: beyond.firstOrNull()
         return Worked(reference, said, changed, found, matched, out)
     }

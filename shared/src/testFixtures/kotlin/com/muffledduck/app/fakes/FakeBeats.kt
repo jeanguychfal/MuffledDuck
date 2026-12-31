@@ -97,7 +97,8 @@ class FakeBeatEngine : BeatEngine {
     fun fileOf(beats: FoundBeats): File = recorded.getOrNull(placeOf(beats))?.file ?: File("")
 
     /** The found beats of a sound are its place in [recorded] alone; a marked grid has it as its strength. */
-    private fun placeOf(beats: FoundBeats): Int = beats.grids[if (beats.grids.size == 1) 0 else 3].toInt()
+    private fun placeOf(beats: FoundBeats): Int =
+        if (beats.grids.isEmpty()) -1 else beats.grids[if (beats.grids.size == 1) 0 else 3].toInt()
 
     /** One grid: the first beat, the period, the file, then each mark with its count, and no lines. */
     private fun grid(marks: DoubleArray, counts: IntArray, period: Double, bpm: Float, file: Int): DoubleArray {
@@ -260,7 +261,12 @@ class FakeBeatEngine : BeatEngine {
         return linesAnswer(ours, match)
     }
 
+    /** How often [apartFrom] was asked. */
+    var apartCalls = 0
+        private set
+
     override fun apartFrom(leader: List<PlacedSection>, leaderStart: Double, track: PlacedBeats): Apart? {
+        apartCalls++
         val first = firstWithBeats(leader)
         val theirs = heardLines(first.beats, first.tempo, leaderStart)
         val ours = heardLines(track.beats, track.tempo, track.startSeconds)

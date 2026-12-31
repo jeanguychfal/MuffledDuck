@@ -6,6 +6,7 @@ import androidx.compose.ui.test.DesktopComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -73,11 +74,6 @@ class EvenScreenTest {
         onNodeWithTag("tracks_info").assertTextEquals(text)
     }
 
-    private fun TracksApp.lane(ui: DesktopComposeUiTest): String = with(ui) {
-        onNodeWithTag("lane_${current.id}").fetchSemanticsNode()
-            .config[SemanticsProperties.ContentDescription].single()
-    }
-
     private fun DesktopComposeUiTest.has(tag: String): Boolean =
         onAllNodes(hasTestTag(tag)).fetchSemanticsNodes().isNotEmpty()
 
@@ -95,21 +91,19 @@ class EvenScreenTest {
             onNodeWithTag("tempo_even").assertTextEquals("Even out").assertIsEnabled()
             click("tempo_even")
             assertTrue(state.evened)
-            assertTrue(lane(ui), ", even" in lane(ui))
+            onNodeWithTag("tempo_value").assertTextContains("\u00B1", substring = true)
             more()
             assertTrue("both ways are offered", has("tempo_even") && has("tempo_as_played"))
             click("tempo_as_played")
             assertFalse(state.evened)
-            assertFalse(lane(ui), ", even" in lane(ui))
         }
     }
 
     @Test
-    fun unevenMarksAreSaidAfterMatchThenALargeChange() = onTheSax { ui ->
+    fun aLargeChangeOfAnEvenOutIsSaidAfterAMatch() = onTheSax { ui ->
         with(ui) {
             mark(ui, 1.0, 2.1, 3.0, 4.0)
             match()
-            says("Up to 0.10 s apart. Try \u22EE Even out.")
             more()
             click("tempo_even")
             says("Large change near 0:03: 11%. Check that mark, or Undo.")

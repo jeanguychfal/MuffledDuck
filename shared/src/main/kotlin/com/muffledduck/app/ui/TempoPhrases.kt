@@ -60,8 +60,23 @@ object TempoPhrases {
     val countHalf = Phrase("Count half")
     val countGives = Phrase("%1\$s \u00B7 %2\$s BPM")
 
-    /** After the name of an evened track. */
-    val evenInLane = Phrase("even")
+    /** After the name in a lane: how the track is next to the leader. A screen reader is told [spokenTogether]. */
+    val laneLeads = Phrase("leads")
+    val laneApart = Phrase("apart")
+    val laneTogether = Phrase("\u2713 together")
+    val spokenTogether = Phrase("together")
+    val laneMarkTwo = Phrase("mark two beats")
+    val laneMarkNear = Phrase("mark near %1\$s")
+    val laneRepeats = Phrase("a part repeats")
+
+    /** The second line, of all the tracks. */
+    val matchOntoOne = Phrase("Match all: 1 track goes onto %1\$s.")
+    val matchOnto = Phrase("Match all: %1\$d tracks go onto %2\$s.")
+    val allTogether = Phrase("All together with %1\$s.")
+    val someTogether = Phrase("%1\$d of %2\$d together with %3\$s.")
+
+    /** Under the BPM, after the tempo: the most that the sound is stretched. */
+    val stretchedBy = Phrase("%1\$s \u00B1 %2\$d%%")
 
     /** The second line: after a **Match**, after marks of an evened track change, and after **Even out**. */
     val unevenMarks = Phrase("Up to %1\$.2f s apart. Try \u22EE Even out.")

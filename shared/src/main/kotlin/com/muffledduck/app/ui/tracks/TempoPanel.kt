@@ -51,6 +51,7 @@ import com.muffledduck.app.tracks.TracksState
 import com.muffledduck.app.tracks.markAt
 import com.muffledduck.app.tracks.sectionTempo
 import com.muffledduck.app.tracks.steppedTempo
+import com.muffledduck.app.tracks.mostStretched
 import com.muffledduck.app.tracks.tempoBpm
 import com.muffledduck.app.ui.Phrases
 import com.muffledduck.app.ui.TempoPhrases
@@ -222,6 +223,9 @@ private fun Value(
     val bpm = shown.tempoBpm
     val number = bpm?.let(Tempos::shown)
     val percent = Tempos.text(shown.sectionTempo)
+    val most = shown.tracks.firstOrNull { it.id == track.id }?.mostStretched(shown.section) ?: 0
+    val alone = phrase(Phrases.tempoValue, percent)
+    val under = if (most == 0) alone else phrase(TempoPhrases.stretchedBy, alone, most)
     val label = phrase(Phrases.tempoChange, track.recording.name, number ?: "\u2013", percent)
     val usable = shown.ready && shown.stretches(track) && bpm != null
     fun stepBy(faster: Boolean): (Boolean) -> Unit = { goesOn ->
@@ -252,7 +256,7 @@ private fun Value(
                     if (number == null) phrase(Phrases.bpmUnknown) else phrase(Phrases.bpmValue, number),
                     textAlign = TextAlign.Center,
                 )
-                Text(phrase(Phrases.tempoValue, percent), style = MaterialTheme.typography.labelSmall)
+                Text(under, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center)
             }
         }
         val faster = usable && shown.steppedTempo(true) != shown.sectionTempo

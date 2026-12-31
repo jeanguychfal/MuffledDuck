@@ -55,6 +55,7 @@ import com.muffledduck.app.settings.Settings
 import com.muffledduck.app.settings.ThemeMode
 import com.muffledduck.app.tracks.FoundBeats
 import com.muffledduck.app.tracks.FoundNote
+import com.muffledduck.app.tracks.LaneState
 import com.muffledduck.app.tracks.MatchSaid
 import com.muffledduck.app.tracks.MatchState
 import com.muffledduck.app.tracks.PartId
@@ -1170,23 +1171,27 @@ class ScreenshotTest {
         fun said(said: MatchSaid) = base.copy(match = match.copy(said = said))
         fun done(
             matched: List<Int> = emptyList(),
-            apart: Float? = null,
             noBeat: List<Int> = emptyList(),
             noRoom: List<Int> = emptyList(),
-        ) = said(MatchSaid.Done(matched, apart, noBeat, noRoom))
+        ) = said(MatchSaid.Done(matched, noBeat, noRoom))
+        // The guitar leads; [lanes] are those of the tracks after it, the last one for all that follow.
+        fun lanes(vararg lanes: LaneState) = base.copy(
+            match = match.copy(
+                lanes = (2..tracks.size).associateWith { lanes[minOf(it - 2, lanes.lastIndex)] } + (1 to LaneState.Leads),
+            ),
+        )
         val states = listOf(
             base.copy(match = MatchState()),
             base,
             base.copy(match = match.copy(percent = 40)),
             said(MatchSaid.NoBeat),
             said(MatchSaid.NoBeatInReference(1)),
-            done(noBeat = listOf(2)),
-            done(matched = listOf(2), apart = 0.12f),
-            done(matched = listOf(2, 3, 4)),
-            done(matched = listOf(2, 3, 4, 5)),
             done(noRoom = listOf(3)),
-            done(matched = listOf(2), noBeat = listOf(3, 4, 5, 6)),
-            done(matched = listOf(2, 3, 4), apart = 0.3f, noBeat = listOf(5)),
+            lanes(LaneState.Apart),
+            lanes(LaneState.Apart, LaneState.MarkTwoBeats),
+            lanes(LaneState.Together, LaneState.Apart),
+            lanes(LaneState.Together),
+            lanes(LaneState.MarkTwoBeats),
         )
         compose.setContent {
             MuffledDuckTheme(ThemeMode.Dark) {

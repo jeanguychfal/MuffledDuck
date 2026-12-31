@@ -65,6 +65,7 @@ import com.muffledduck.app.model.FrameRange
 import com.muffledduck.app.model.SAME_TEMPO
 import com.muffledduck.app.model.TICKS_PER_SECOND
 import com.muffledduck.app.model.TimeLine
+import com.muffledduck.app.tracks.LaneState
 import com.muffledduck.app.tracks.Placing
 import com.muffledduck.app.tracks.Shapes
 import com.muffledduck.app.tracks.Tempos
@@ -246,6 +247,7 @@ internal fun TrackLanes(
                                 nextPlace(state, start - track.start, lines.own)
                             },
                             noBeat = lines.own?.frames?.isEmpty() == true,
+                            state = state.match?.lanes?.get(track.id),
                             lineColors = lineColors,
                             selected = track.id == state.currentId,
                             enabled = state.ready,
@@ -285,6 +287,16 @@ internal fun TrackLanes(
     }
 }
 
+/** What a lane says after its name (design 011): in words, not by color. */
+private fun laneWord(state: LaneState): String = when (state) {
+    LaneState.Leads -> phrase(TempoPhrases.laneLeads)
+    LaneState.Together -> phrase(TempoPhrases.laneTogether)
+    LaneState.Apart -> phrase(TempoPhrases.laneApart)
+    LaneState.MarkTwoBeats -> phrase(TempoPhrases.laneMarkTwo)
+    LaneState.PartRepeats -> phrase(TempoPhrases.laneRepeats)
+    is LaneState.MarkNear -> phrase(TempoPhrases.laneMarkNear, minutes(state.at))
+}
+
 /** The name above the shape, which is at its place in time. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -299,6 +311,7 @@ private fun Lane(
     starts: LongArray,
     next: FrameRange?,
     noBeat: Boolean,
+    state: LaneState?,
     lineColors: BeatColors,
     selected: Boolean,
     enabled: Boolean,
@@ -325,13 +338,14 @@ private fun Lane(
     } else {
         null
     }
-    val evened = if (track.evening.isNotEmpty()) phrase(TempoPhrases.evenInLane) else null
+    // How the track is next to the leader: "mark two beats" also says that there is no beat.
+    val none = noBeat && state != LaneState.MarkTwoBeats
     val label = listOfNotNull(
         spoken,
+        state?.let { if (it == LaneState.Together) phrase(TempoPhrases.spokenTogether) else laneWord(it) },
         if (tuned) phrase(Phrases.autotuneInLane) else null,
         tempo,
-        evened,
-        if (noBeat) phrase(Phrases.beatNoneInLane) else null,
+        if (none) phrase(Phrases.beatNoneInLane) else null,
         if (track.muted) phrase(Phrases.mixMuted) else null,
     ).joinToString(", ")
     val latest = Placing.placed(track, TimeLine.LONGEST)
@@ -434,15 +448,15 @@ private fun Lane(
         // The label says it all.
         val inside = Modifier.fillMaxWidth().padding(top = TOP_PADDING, bottom = BOTTOM_PADDING)
         Column(inside.clearAndSetSemantics {}) {
-            val none = if (noBeat) phrase(Phrases.beatNoneInLane) else null
+            val unclear = if (none) phrase(Phrases.beatNoneInLane) else null
             // With large text the end is cut off: that there is no beat comes first, as the panel has the tempo.
             val large = LocalDensity.current.fontScale > LARGE_TEXT
             val extras = listOfNotNull(
-                none.takeIf { large },
+                state?.let { laneWord(it) },
+                unclear.takeIf { large },
                 if (tuned) phrase(Phrases.autotuneInLane) else null,
                 tempo,
-                evened,
-                none.takeUnless { large },
+                unclear.takeUnless { large },
                 if (track.muted) phrase(Phrases.mixMuted) else null,
             ).map { phrase(Phrases.mixMutedAfterName, it) }.joinToString("")
             LaneTitle(

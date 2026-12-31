@@ -861,7 +861,7 @@ class TracksScreenTest {
                 waitForIdle()
                 val (guitar, sax) = state.tracks.map { onNodeWithTag("lane_${it.id}") }
                 fun SemanticsNodeInteraction.saysNone() = fetchSemanticsNode()
-                    .config[SemanticsProperties.ContentDescription].single().contains("no clear beat")
+                    .config[SemanticsProperties.ContentDescription].single().contains("mark two beats")
                 text("tracks_info", "Finding the beats\u2026 0%")
                 assertFalse(sax.saysNone())
                 disabled("tempo_plus")

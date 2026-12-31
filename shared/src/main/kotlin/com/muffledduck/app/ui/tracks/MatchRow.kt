@@ -51,6 +51,7 @@ import com.muffledduck.app.tracks.marking
 import com.muffledduck.app.tracks.partAtCursor
 import com.muffledduck.app.tracks.ticksAt
 import com.muffledduck.app.tracks.sectionTempo
+import com.muffledduck.app.ui.Phrase
 import com.muffledduck.app.ui.Phrases
 import com.muffledduck.app.ui.TempoPhrases
 import com.muffledduck.app.ui.phrase
@@ -221,7 +222,9 @@ internal fun matchForms(state: TracksState, track: Track): List<String> {
             state.shorter(last.id, most)?.let { phrase(TempoPhrases.noBeatInReference, it) }
         }
         // A large change is said in place of all that is calm.
-        is MatchSaid.Done -> largeChangeForms(state, track, last).ifEmpty {
+        is MatchSaid.Done -> largeChangeForms(state, track, last).let { large ->
+            withRest(state, last, large, warns = true).takeIf { large.isNotEmpty() }
+        } ?: run {
             // In place of "No clear beat", where Match refused the track for its change of tempo.
             val refused = refusedAdvice(state, track, last)
             val done = if (refused == null) last else last.copy(noBeat = last.noBeat - track.id)
@@ -233,10 +236,43 @@ internal fun matchForms(state: TracksState, track: Track): List<String> {
                     phrase(TempoPhrases.splitNear, apart, minutes(split))
                 }
             }
-            DONE_FORMS.mapNotNull { (names, most) -> doneText(state, done, names, most, away) }
+            val forms = DONE_FORMS.mapNotNull { (names, most) -> doneText(state, done, names, most, away) }
+            withRest(state, done, forms.distinct(), warns = away != null || done.noBeat.isNotEmpty() || done.noRoom.isNotEmpty())
         }
     }
     return forms.ifEmpty { beatsForms(state, track) }.distinct()
+}
+
+/**
+ * [forms], what was done, and where **Match** left a section of a track out, that it did and what to try: of the current
+ * track, else of another one, which is then named. A warning, in [forms] if [warns] or of the beats at the cursor, goes
+ * first.
+ */
+private fun withRest(state: TracksState, done: MatchSaid.Done, forms: List<String>, warns: Boolean): List<String> {
+    val id = done.partly.firstOrNull { it == state.currentId } ?: done.partly.firstOrNull() ?: return forms
+    val asks = state.marking?.unsure != null || state.marksChanged && state.canEvenBeats ||
+        state.beatsPerMinute == null
+    if (forms.isEmpty() && asks) {
+        return forms
+    }
+    fun about(sentence: Phrase): List<String> {
+        val text = phrase(sentence)
+        return if (id == state.currentId) {
+            listOf(text)
+        } else {
+            NAME_LENGTHS.mapNotNull { most ->
+                state.shorter(id, most)?.let { phrase(TempoPhrases.aboutTrack, it, text) }
+            }
+        }
+    }
+    val short = about(TempoPhrases.notAllMatched)
+    // Where the line has no room for both: the warning alone, else this before all that is calm.
+    return if (warns) {
+        forms.map { "$it ${short.first()}" } + forms
+    } else {
+        val long = about(TempoPhrases.saveThenMatch)
+        forms.map { "$it ${long.first()}" } + long + short
+    }
 }
 
 /** The warning of a tempo far from that of the recording; empty: there is none to give. */

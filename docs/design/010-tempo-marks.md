@@ -162,7 +162,7 @@ Landscape and a wide PC window: the drawings are the same. The column of 208 dp 
 
 - **A section starts on a mark**, so that the count of the beats goes on. **Split here** splits at the cursor, and first puts a mark there if there is none: one step. Disabled while playing, and less than 2 seconds from an end of the track or of a section. **To move the start of a section, drag its mark:** the line stays under the finger. Where a repeated part plays the same sound earlier, moving the start changes that earlier copy too, so the line can land away from the finger, even the other way. **To remove it, tap it, then Join with section *n***, or **Remove mark**.
 - **The section is the one where the cursor is:** tap in it. The name above the large view says "sax, section 2/3"; the BPM, the second line and the menu are its own. The lane says "sax · 3 sections".
-- **A section heard twice**, by a repeat across a split: **Match** does the sections up to it. ***Save this sound*** first to do the rest.
+- **A section heard twice**, by a repeat across a split: **Match** does the sections up to it. ***Save this sound*** first to do the rest. After such a **Match**, the line of that track says that not all sections matched, and to try that.
 - **No gap and no overlap, ever.** A section starts exactly where the one before ends, so a new tempo moves what follows. The other tracks never move. Splitting changes no sound. Joining two tempos, or moving a start between them, does: the first tempo goes on until the next **Match**.
 - **Match works from the first section to the last**, going on with the count, so all stay in step. The mark at a split counts for both sides.
 
@@ -188,6 +188,7 @@ By [slice](#slices). The second line keeps its height, as in 008.
 - **6:** *n* marks · the four spoken actions
 - **7:** Even out · Even out · needs 3 marks · As played · even (lane) · Up to *n* s apart. Try ⋮ Even out. · Marks changed. Even out again? · Large change near *0:24*: *n*%. Check that mark, or Undo. · Marks too close or too far near *0:24*. Move one.
 - **8:** Count double · Count half; **9:** Split here · Join with section *n* · *name*, section *n*/*n* · *n* sections (lane); **10:** Up to *n* s apart. Split near *0:23*. (after a **Match**, also one that refused the track)
+- **After 10:** Not all matched. Save this sound, then Match. A narrow line, or after another warning (also "Large change"): Not all sections matched. Of another track: *name*: before it.
 
 ## States
 

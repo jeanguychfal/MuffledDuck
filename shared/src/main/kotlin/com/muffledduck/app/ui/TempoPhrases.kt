@@ -51,6 +51,10 @@ object TempoPhrases {
     val evenNeedsMarks = Phrase("Even out \u00B7 needs 3 marks")
     val asPlayed = Phrase("As played")
 
+    /** After a **Match** that left a section out, as another one is heard twice. */
+    val notAllMatched = Phrase("Not all sections matched.")
+    val saveThenMatch = Phrase("Not all matched. Save this sound, then Match.")
+
     /** **Count double** and **Count half**, in ⋮, and each with the BPM that it would give. */
     val countDouble = Phrase("Count double")
     val countHalf = Phrase("Count half")

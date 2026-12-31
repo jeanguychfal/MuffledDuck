@@ -149,6 +149,34 @@ class SectionScreenTest {
         }
     }
 
+    @Test
+    fun onASmallPortraitScreenTheLineSaysInFullWhatToDoAboutTheSectionsLeftOut() = onTheSax { ui ->
+        with(ui) {
+            width = 360
+            height = 640
+            waitForIdle()
+            mark(ui, 0.5, 1.0, 3.5, 4.0, 6.5, 7.0, 9.5)
+            for (at in listOf(3.5, 6.5)) {
+                tap(ui, at)
+                tracks.splitHere()
+                waitForIdle()
+            }
+            tracks.closeTool()
+            waitForIdle()
+            tracks.select(FrameRange(5 * RATE / 2, 9 * RATE / 2))
+            tracks.openRepeat()
+            waitForIdle()
+            tracks.setCopies(1)
+            waitForIdle()
+            tracks.closeTool()
+            opened(ui)
+            tap(ui, 1.0)
+            tracks.match()
+            waitForIdle()
+            assertEquals("Not all matched. Save this sound, then Match.", texts("tracks_info"))
+        }
+    }
+
     // AC29: the BPM, the percentage, the name, Original tempo and the next place.
     @Test
     fun thePanelAndTheMenuAreOfTheSectionAtTheCursor() = onTheSax { ui ->

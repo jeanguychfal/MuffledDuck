@@ -33,7 +33,8 @@ sealed interface MatchSaid {
      * [byHand], set by hand; [noRoom], which would end after 31 minutes. [onBeat]: without a found beat and with one
      * mark, only moved so that the mark is on a line of the reference; they are not in [matched]. [sections]: of each
      * section that was matched in a track with sections, the largest distance of a beat from its place; [apart] is that
-     * of the tracks without.
+     * of the tracks without. [partly]: those of [matched] with a section that was left as it was, because another one is
+     * heard again before it: *Save this sound* first.
      */
     data class Done(
         val matched: List<Int>,
@@ -43,6 +44,7 @@ sealed interface MatchSaid {
         val noRoom: List<Int>,
         val onBeat: List<Int> = emptyList(),
         val sections: Map<PartId, Float> = emptyMap(),
+        val partly: List<Int> = emptyList(),
     ) : MatchSaid
 }
 
@@ -665,6 +667,7 @@ internal class MatchTool(private val window: ToolWindow, private val search: Bea
         val noBeat = mutableListOf<Int>()
         val noRoom = mutableListOf<Int>()
         val onBeat = mutableListOf<Int>()
+        val partly = mutableListOf<Int>()
         val beyond = mutableListOf<EvenSaid.OutOfRange>()
         for (track in targets) {
             val ours = sounds.getValue(track.id)
@@ -690,6 +693,7 @@ internal class MatchTool(private val window: ToolWindow, private val search: Bea
             var apart = emptyMap<PartId, Float>()
             val tempos: Map<Int, Int>
             val startSeconds: Double
+            var left = false
             if (track.sections.isEmpty() && theirs.track.sections.isEmpty()) {
                 match = engine.match(
                     placed(theirs.track, theirs.beats.first()),
@@ -721,6 +725,7 @@ internal class MatchTool(private val window: ToolWindow, private val search: Bea
                 tempos = ids.indices.associate { ids[it].section to result.tempos[it] }
                 apart = ids.indices.filter { ids[it] !in kept }.associate { ids[it] to result.apart[it] }
                 startSeconds = result.startSeconds
+                left = ours.runs.drop(ours.once).any { it.id !in ids && it.id !in kept }
             }
             // An evened track stays even: it is left as it is, and the part that stops it is named.
             val part = ours.beyond(tempos)
@@ -739,6 +744,9 @@ internal class MatchTool(private val window: ToolWindow, private val search: Bea
                 continue
             }
             did.add(track.id)
+            if (left) {
+                partly.add(track.id)
+            }
             match?.let { matched[track.id] = it }
             apartOfSections.putAll(apart)
             if (next != track) {
@@ -746,7 +754,7 @@ internal class MatchTool(private val window: ToolWindow, private val search: Bea
             }
         }
         val apart = matched.values.maxOfOrNull { it.apart }?.takeIf { it > ON_AVERAGE }
-        val said = MatchSaid.Done(did, apart, noBeat, byHand.map { it.id }, noRoom, onBeat, apartOfSections)
+        val said = MatchSaid.Done(did, apart, noBeat, byHand.map { it.id }, noRoom, onBeat, apartOfSections, partly)
         val out = beyond.firstOrNull { it.id == asked.currentId } ?: beyond.firstOrNull()
         return Worked(reference, said, changed, found, matched, out)
     }

@@ -1,11 +1,13 @@
-// The files with which the Product Owner judges the beats found and the match (ADR 0019, The trial).
+// The files with which the Product Owner judges the beats found and the match (ADR 0019, The trial; ADR 0024).
 //
-//   muffledduck-cli match REFERENCE.wav [TRACK.wav] FOLDER [--start SECONDS]
+//   muffledduck-cli match LEADER.wav [TRACK.wav ...] FOLDER [--start SECONDS]
+//
+// Each track is bent onto the lines of the leader, which does not change.
 
 #include "Commands.hpp"
 
 #include "muffledduck/beat/Beats.hpp"
-#include "muffledduck/beat/Match.hpp"
+#include "muffledduck/beat/Lines.hpp"
 #include "muffledduck/beat/Rises.hpp"
 #include "muffledduck/io/WavReader.hpp"
 #include "muffledduck/tempo/TempoSource.hpp"
@@ -30,11 +32,12 @@ constexpr double kRoom = 2.0;  ///< Seconds before both takes, so that the trial
 constexpr double kTickHz = 1500.0;
 constexpr double kTickDecay = 0.006;
 constexpr double kTickSeconds = 0.03;
+constexpr std::size_t kPairsPerSecond = 20;  ///< A pair of nodes of fewer frames than such a part is joined.
 
 struct Options {
-    std::vector<std::filesystem::path> takes;  ///< One, or the reference and the track.
+    std::vector<std::filesystem::path> takes;  ///< The leader, then the tracks.
     std::filesystem::path folder;
-    double start = 0.0;  ///< Of the track, seconds after the start of the reference, as recorded.
+    double start = 0.0;  ///< Of the tracks, seconds after the start of the leader, as recorded.
 };
 
 struct Take {
@@ -63,8 +66,8 @@ private:
     const std::optional<double> start = args.number("--start");
     options.start = start.value_or(0.0);
     const std::vector<std::string> files = args.positionals();
-    if (files.size() != 2 && files.size() != 3) {
-        throw UsageError("match needs one or two WAV files and a folder");
+    if (files.size() < 2) {
+        throw UsageError("match needs WAV files and a folder");
     }
     if (start.has_value() && files.size() == 2) {
         throw UsageError("--start needs two takes");
@@ -129,55 +132,115 @@ void place(std::vector<float>& mix, const std::vector<float>& samples, double se
     }
 }
 
-/// The two takes together, as played and, when sure, after Match. `line` gets what was found.
-void together(const Take& reference, const Take& track, double start, std::vector<TrialFile>& files,
-              std::string& line) {
-    const double referenceStart = kRoom + std::max(0.0, -start);
-    const double trackStart = referenceStart + start;
-    const std::optional<beat::Matched> matched =
-        beat::match({reference.beats, tempo::kSameTempo, referenceStart}, {track.beats, tempo::kSameTempo, trackStart});
-
-    // Both files begin with the first sound of either, and at the same time of the reference.
-    double origin = std::min(referenceStart, trackStart);
-    if (matched.has_value()) {
-        origin = std::min(origin, matched->start);
+/// The nodes with which a sound of `frames` is heard as `match` bends it.
+[[nodiscard]] std::vector<tempo::Node> nodesOf(const beat::LineMatch& match, std::uint64_t frames,
+                                               std::uint32_t sampleRate) {
+    const std::vector<beat::Bend>& bends = match.bends;
+    // How much later than at one speed, in seconds at 100%, less what the start has already.
+    const auto later = [&bends](std::size_t i) { return bends[i].by - bends.front().by; };
+    const auto node = [&match, sampleRate](std::uint64_t sound, double by) {
+        const double heard = (static_cast<double>(sound) + by * sampleRate) * 10000.0 / match.tempo;
+        return tempo::Node{sound, static_cast<std::uint64_t>(std::llround(std::max(0.0, heard)))};
+    };
+    const std::uint64_t shortest = sampleRate / kPairsPerSecond;
+    std::vector<tempo::Node> nodes{{0, 0}};
+    for (std::size_t i = 0; i < bends.size(); ++i) {
+        const std::uint64_t sound = static_cast<std::uint64_t>(std::llround(bends[i].time * sampleRate));
+        if (sound >= nodes.back().sound + shortest && sound + shortest <= frames) {
+            nodes.push_back(node(sound, later(i)));
+        }
     }
-    const std::string name = reference.name + " + " + track.name;
-    const std::uint32_t sampleRate = reference.sampleRate;
+    nodes.push_back(node(frames, bends.empty() ? 0.0 : later(bends.size() - 1)));
+    return nodes;
+}
 
-    std::vector<float> before;
-    place(before, reference.samples, referenceStart - origin, sampleRate);
-    place(before, track.samples, trackStart - origin, sampleRate);
-    files.push_back({name + " before.wav", std::move(before)});
+/// "0:07.4".
+[[nodiscard]] std::string clockOf(double seconds) {
+    char text[32];
+    const long long tenths = std::llround(seconds * 10.0);
+    std::snprintf(text, sizeof(text), "%lld:%02lld.%lld", tenths / 600, tenths / 10 % 60, tenths % 10);
+    return text;
+}
 
-    if (!matched.has_value()) {
-        line = name + ": not sure, no match";
-        return;
+/// What was done to a track, in a few words.
+[[nodiscard]] std::string saidOf(const Take& leader, const Take& track, const beat::LineMatch& match, double start) {
+    char text[256];
+    std::snprintf(text, sizeof(text),
+                  ": %.1f BPM onto %.1f, tempo %.2f%%, start %.2f s, largest stretch %.1f%% more, %zu beats left out",
+                  beat::linesPerMinute(track.beats.grids[match.trackGrid]),
+                  beat::linesPerMinute(leader.beats.grids[match.leaderGrid]), match.tempo / 100.0, start,
+                  100.0 * match.most, match.leftOut.size());
+    std::string said = track.name + text;
+    for (std::size_t i = 0; i < match.leftOut.size(); ++i) {
+        said += (i == 0 ? ", at " : ", ") + clockOf(match.leftOut[i]);
     }
-    tempo::TempoSource source(std::make_unique<Samples>(track.samples), sampleRate, matched->tempo);
-    std::vector<float> stretched(static_cast<std::size_t>(source.numFrames()));
-    source.read(0, stretched);
-    std::vector<float> after;
-    place(after, reference.samples, referenceStart - origin, sampleRate);
-    place(after, stretched, matched->start - origin, sampleRate);
-    files.push_back({name + " matched.wav", std::move(after)});
+    return said;
+}
 
-    char text[128];
-    std::snprintf(text, sizeof(text), ": tempo %.2f%%, start %.2f s, largest distance %.3f s", matched->tempo / 100.0,
-                  matched->start - referenceStart, matched->apart);
-    line = name + text;
+/// The leader and each track as played and, when sure, bent onto its lines; each bent track alone, and all together.
+/// Every file begins at the same time.
+void together(const std::vector<Take>& takes, double start, std::vector<TrialFile>& files,
+              std::vector<std::string>& lines) {
+    const Take& leader = takes.front();
+    const std::uint32_t sampleRate = leader.sampleRate;
+    const double leaderStart = kRoom + std::max(0.0, -start);
+    const double trackStart = leaderStart + start;
+    std::vector<std::optional<beat::LineMatch>> matches;
+    double origin = std::min(leaderStart, trackStart);
+    for (std::size_t i = 1; i < takes.size(); ++i) {
+        matches.push_back(beat::matchLines({leader.beats, tempo::kSameTempo, leaderStart},
+                                           {takes[i].beats, tempo::kSameTempo, trackStart}, {}, true));
+        if (matches.back().has_value()) {
+            origin = std::min(origin, matches.back()->start);
+        }
+    }
+
+    std::vector<float> all;
+    place(all, leader.samples, leaderStart - origin, sampleRate);
+    for (std::size_t i = 1; i < takes.size(); ++i) {
+        const Take& track = takes[i];
+        const std::string name = leader.name + " + " + track.name;
+        std::vector<float> before;
+        place(before, leader.samples, leaderStart - origin, sampleRate);
+        place(before, track.samples, trackStart - origin, sampleRate);
+        files.push_back({name + " before.wav", std::move(before)});
+
+        const std::optional<beat::LineMatch>& matched = matches[i - 1];
+        if (!matched.has_value()) {
+            lines.push_back(name + ": not sure, no match");
+            continue;
+        }
+        tempo::TempoSource source(std::make_unique<Samples>(track.samples), sampleRate,
+                                  nodesOf(*matched, track.samples.size(), sampleRate));
+        std::vector<float> bent(static_cast<std::size_t>(source.numFrames()));
+        source.read(0, bent);
+        std::vector<float> alone;
+        place(alone, bent, matched->start - origin, sampleRate);
+        files.push_back({track.name + " bent.wav", std::move(alone)});
+        std::vector<float> after;
+        place(after, leader.samples, leaderStart - origin, sampleRate);
+        place(after, bent, matched->start - origin, sampleRate);
+        files.push_back({name + " matched.wav", std::move(after)});
+        place(all, bent, matched->start - origin, sampleRate);
+        lines.push_back(saidOf(leader, track, *matched, matched->start - leaderStart));
+    }
+    if (takes.size() > 2) {
+        files.push_back({"all matched.wav", std::move(all)});
+    }
 }
 
 void matchTakes(const Options& options) {
     std::vector<Take> takes;
     for (const std::filesystem::path& path : options.takes) {
         takes.push_back(readTake(path));
-    }
-    if (takes.size() == 2 && takes[0].sampleRate != takes[1].sampleRate) {
-        throw std::runtime_error("the two takes have different sample rates");
-    }
-    if (takes.size() == 2 && takes[0].name == takes[1].name) {
-        throw std::runtime_error("the two takes need different file names");
+        if (takes.back().sampleRate != takes.front().sampleRate) {
+            throw std::runtime_error("the takes have different sample rates");
+        }
+        for (std::size_t i = 0; i + 1 < takes.size(); ++i) {
+            if (takes[i].name == takes.back().name) {
+                throw std::runtime_error("the takes need different file names");
+            }
+        }
     }
 
     std::vector<TrialFile> files;
@@ -195,10 +258,8 @@ void matchTakes(const Options& options) {
                       static_cast<double>(grid.strength), ticks);
         lines.push_back(take.name + text);
     }
-    if (takes.size() == 2) {
-        std::string line;
-        together(takes[0], takes[1], options.start, files, line);
-        lines.push_back(line);
+    if (takes.size() > 1) {
+        together(takes, options.start, files, lines);
     }
 
     if (!files.empty()) {

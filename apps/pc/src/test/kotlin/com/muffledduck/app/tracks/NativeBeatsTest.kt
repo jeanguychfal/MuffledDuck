@@ -543,6 +543,44 @@ class NativeBeatsTest {
         assertEquals(listOf("error: sections not matched: a tempo that no section has"), log())
     }
 
+    // ---- Line by line ----
+
+    /** The rules are tested in C++ (LinesTest, MarksTest): here, what crosses JNI. */
+    @Test
+    fun theKnownBeatsOfATrackArePutOnTheLinesOfTheLeader() {
+        val whole = EditedTime.pieces(30L * RATE, emptyList())
+        fun marked(vararg seconds: Double) = checkNotNull(engine.marked(seconds, null, 0.5, 30.0, RATE, whole))
+        val leader = listOf(PlacedSection(marked(*DoubleArray(20) { 1.0 + it * 0.5 }).known, 30.0, 10_000, false))
+        // The mark at 5 s is 0.06 s late: the lines of the known beats go through it, the grid beside it.
+        val times = DoubleArray(20) { 1.0 + it * 0.5 + if (it == 8) 0.06 else 0.0 }
+        val track = marked(*times)
+        assertEquals(5.06, track.known.strongest.frames.map { it.toDouble() / RATE }.first { it > 4.9 }, 0.001)
+        assertEquals(track.beats.strongest.bpm, track.known.strongest.bpm, 0f)
+        val placed = PlacedBeats(track.known, 10_000, 0.0)
+
+        val apart = checkNotNull(engine.apartFrom(leader, 0.0, placed))
+        assertArrayEquals(doubleArrayOf(5.06), apart.far, 1e-9)
+        assertEquals(20, apart.known)
+        assertTrue(apart.few)
+        assertEquals(0.06, apart.most, 0.001)
+
+        val match = checkNotNull(engine.matchLines(leader, 0.0, placed, times, true))
+        assertEquals(10_000.0, match.tempo.toDouble(), 2.0)
+        assertEquals(0.0, match.startSeconds, 0.01)
+        assertEquals(-0.04, match.bends.first { it.time == 5.06 }.by - match.bends.first().by, 0.01)
+        assertTrue("${match.most}", match.most in 0.03..0.12)
+        assertEquals(0, match.leftOut.size)
+        assertEquals(120f, match.track.bpm, 0.1f)
+        assertArrayEquals(track.known.strongest.frames, match.track.frames)
+
+        assertTrue(checkNotNull(engine.matchLines(leader, 0.0, placed, times, false)).bends.isEmpty())
+        assertNull(engine.matchLines(leader, 0.0, PlacedBeats(marked(3.0).known, 10_000, 0.0), doubleArrayOf(3.0), true))
+        assertNull(engine.apartFrom(leader, 0.0, PlacedBeats(marked(3.0).known, 10_000, 0.0)))
+        assertEquals("not sure is no error", emptyList<String>(), log())
+        assertNull(engine.matchLines(leader, 0.0, placed, doubleArrayOf(2.0, 1.0), true))
+        assertEquals(listOf("error: lines not matched: marks out of order"), log())
+    }
+
     // ---- Helpers ----
 
     private fun log(): List<String> =

@@ -4,7 +4,7 @@
 //   muffledduck-cli tuner [--instrument I] [--a4 HZ] [--device N | --wav FILE | --synth HZ [--timbre T]]
 //   muffledduck-cli tuner --list-devices
 //   muffledduck-cli stretch IN.wav FOLDER [--tempo 95,97,103,105,110] [--from S] [--seconds S]
-//   muffledduck-cli match REFERENCE.wav [TRACK.wav] FOLDER [--start S]
+//   muffledduck-cli match LEADER.wav [TRACK.wav ...] FOLDER [--start S]
 //   muffledduck-cli --tone 440 --seconds 2 [--timbre sine|guitar|sax|piano] OUT.wav
 //   muffledduck-cli --gain-db -6 IN.wav OUT.wav
 
@@ -28,9 +28,9 @@ void printUsage() {
                  "  muffledduck-cli tuner --list-devices\n"
                  "  muffledduck-cli stretch IN.wav FOLDER [--tempo 95,97,103,105,110] [--from S] [--seconds S]\n"
                  "      The same seconds of a take, as recorded and slower or faster, one WAV file each in FOLDER.\n"
-                 "  muffledduck-cli match REFERENCE.wav [TRACK.wav] FOLDER [--start S]\n"
-                 "      The beats of each take with a tick, and two takes together before and after matching them.\n"
-                 "      --start: where TRACK begins, in seconds after the start of REFERENCE (may be negative).\n"
+                 "  muffledduck-cli match LEADER.wav [TRACK.wav ...] FOLDER [--start S]\n"
+                 "      The beats of each take with a tick, and each TRACK bent onto the lines of LEADER: alone and with it.\n"
+                 "      --start: where each TRACK begins, in seconds after the start of LEADER (may be negative).\n"
                  "  muffledduck-cli [--gain-db DB] --tone HZ [--seconds S] [--timbre T] OUTPUT.wav\n"
                  "  muffledduck-cli [--gain-db DB] INPUT.wav OUTPUT.wav\n";
 }

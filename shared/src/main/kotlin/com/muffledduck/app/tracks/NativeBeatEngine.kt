@@ -8,11 +8,11 @@ import kotlin.math.roundToInt
 private const val DONE = 1000
 
 /** The numbers before the grid of marked beats, as BeatJni.cpp. */
-private const val BEFORE_GRID = 6
+private const val BEFORE_GRID = 7
 
 /**
- * BeatEngine backed by the C++ RisesFinder, findBeats, match, matchSections, beatsOfMarks and whereToSplit, through
- * JNI. The native side logs why it failed.
+ * BeatEngine backed by the C++ RisesFinder, findBeats, match, matchSections, matchLines, apartFrom, beatsOfMarks and
+ * whereToSplit, through JNI. The native side logs why it failed.
  */
 class NativeBeatEngine : BeatEngine {
     override fun open(file: File, sampleRate: Int, recordedFrames: Long): RisesSearch? {
@@ -36,9 +36,11 @@ class NativeBeatEngine : BeatEngine {
         neighbor: Boolean,
     ): MarkedLines? {
         val numbers = nativeMarked(marks, found?.grids, likely, soundSeconds, neighbor) ?: return null
-        val beats = found(numbers.copyOfRange(BEFORE_GRID, numbers.size), sampleRate, pieces)
+        val end = BEFORE_GRID + numbers[BEFORE_GRID - 1].toInt()
+        val beats = found(numbers.copyOfRange(BEFORE_GRID, end), sampleRate, pieces)
+        val known = found(numbers.copyOfRange(end, numbers.size), sampleRate, pieces)
         val (unsure, next, apart, slowest, fastest) = numbers
-        val split = numbers[BEFORE_GRID - 1]
+        val split = numbers[BEFORE_GRID - 2]
         return MarkedLines(
             beats,
             unsure.takeUnless { it.isNaN() },
@@ -47,6 +49,7 @@ class NativeBeatEngine : BeatEngine {
             slowest,
             fastest,
             split.takeUnless { it.isNaN() },
+            known,
         )
     }
 
@@ -101,6 +104,47 @@ class NativeBeatEngine : BeatEngine {
             found[0],
             List(track.size) { found[1 + track.size + it].toFloat() },
         )
+    }
+
+    override fun matchLines(
+        leader: List<PlacedSection>,
+        leaderStart: Double,
+        track: PlacedBeats,
+        marks: DoubleArray,
+        bend: Boolean,
+    ): LineMatch? {
+        val found = nativeMatchLines(
+            numbersOf(leader), leaderStart, track.beats.grids, track.tempo, track.startSeconds, marks, bend,
+        )
+        // Null: failed. Empty: not sure.
+        if (found == null || found.isEmpty()) {
+            return null
+        }
+        var at = 0
+        fun next() = found[at++]
+        val tempo = next().toInt()
+        val start = next()
+        val most = next()
+        val theirs = Grids.read(leader.first().beats.grids).grids[next().toInt()]
+        val ours = Grids.read(track.beats.grids).grids[next().toInt()]
+        val count = next()
+        val bends = List(next().toInt()) { Bend(next(), next()) }
+        val leftOut = DoubleArray(next().toInt()) { next() }
+        // As match gives the lines of the track.
+        val halves = (theirs.linesPerMinute * theirs.period / 60).roundToInt()
+        val lines = BeatLines(ours.frames, (60 / ours.period * count * halves).toFloat())
+        return LineMatch(tempo, start, bends, leftOut, most, lines)
+    }
+
+    override fun apartFrom(leader: List<PlacedSection>, leaderStart: Double, track: PlacedBeats): Apart? {
+        val found =
+            nativeApartFrom(numbersOf(leader), leaderStart, track.beats.grids, track.tempo, track.startSeconds)
+        // Null: failed. Empty: no beats.
+        if (found == null || found.isEmpty()) {
+            return null
+        }
+        val (most, known, few) = found
+        return Apart(most, found.copyOfRange(3, found.size), known.toInt(), few != 0.0)
     }
 
     /** As BeatJni.cpp reads sections. */
@@ -204,6 +248,22 @@ class NativeBeatEngine : BeatEngine {
             trackTempo: Int,
             trackStart: Double,
             trackFromMarks: Boolean,
+        ): DoubleArray?
+        @JvmStatic external fun nativeMatchLines(
+            leader: DoubleArray,
+            leaderStart: Double,
+            track: DoubleArray,
+            trackTempo: Int,
+            trackStart: Double,
+            marks: DoubleArray,
+            bend: Boolean,
+        ): DoubleArray?
+        @JvmStatic external fun nativeApartFrom(
+            leader: DoubleArray,
+            leaderStart: Double,
+            track: DoubleArray,
+            trackTempo: Int,
+            trackStart: Double,
         ): DoubleArray?
         @JvmStatic external fun nativeMatchSections(
             reference: DoubleArray,

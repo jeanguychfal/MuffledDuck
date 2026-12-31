@@ -1,4 +1,4 @@
-// JNI glue: NativeBeatEngine.kt <-> RisesFinder, findBeats, match, matchSections and
+// JNI glue: NativeBeatEngine.kt <-> RisesFinder, findBeats, match, matchSections, matchLines, apartFrom and
 // beatsOfMarks. Keep it thin: no logic here.
 // Compiled into each app's JNI library, as JniBridge.cpp is.
 //
@@ -6,8 +6,9 @@
 //   the number of grids, then for each grid: first, period, strength, between, steady (0 or 1), lines per minute,
 //   the number of beats, time and count of each, the number of lines, the time of each.
 // The lines are in seconds of the sound of the rises; Kotlin turns them into frames of the recording.
-// The beats of marks are unsure and next (NaN: none), apart, slowest, fastest, split (NaN: none), and then the array
-// above with one grid.
+// The beats of marks are unsure and next (NaN: none), apart, slowest, fastest, split (NaN: none), the length of the
+// first of the two arrays that follow, then the array above with one grid, that of the marks, and again with one grid,
+// the known beats, each with its own lines.
 // Sections are their number, then for each: seconds, tempo, kept (0 or 1) and the array above.
 //
 // The message of a failure can hold a path, so only the class of an exception is logged.
@@ -16,6 +17,7 @@
 #include "JniSupport.hpp"
 
 #include "muffledduck/beat/Beats.hpp"
+#include "muffledduck/beat/Lines.hpp"
 #include "muffledduck/beat/Marks.hpp"
 #include "muffledduck/beat/Match.hpp"
 #include "muffledduck/beat/Sections.hpp"
@@ -186,10 +188,12 @@ JNIEXPORT jdoubleArray JNICALL Java_com_muffledduck_app_tracks_NativeBeatEngine_
         std::vector<jdouble> numbers{marked.unsure.value_or(kNone), marked.next.value_or(kNone), marked.apart,
                                      marked.slowest, marked.fastest,
                                      split.has_value() ? marked.grid.beats[*split].time : kNone};
-        const std::vector<jdouble> grid = numbersOf(beat::Beats{{marked.grid}}, [soundSeconds](const beat::Grid& each) {
-            return beat::linesAcross(each, soundSeconds);
-        });
+        const auto across = [soundSeconds](const beat::Grid& each) { return beat::linesAcross(each, soundSeconds); };
+        const std::vector<jdouble> grid = numbersOf(beat::Beats{{marked.grid}}, across);
+        const std::vector<jdouble> known = numbersOf(beat::Beats{{marked.known}}, across);
+        numbers.push_back(static_cast<jdouble>(grid.size()));
         numbers.insert(numbers.end(), grid.begin(), grid.end());
+        numbers.insert(numbers.end(), known.begin(), known.end());
         return doubles(env, numbers);
     });
 }
@@ -233,6 +237,64 @@ JNIEXPORT jdoubleArray JNICALL Java_com_muffledduck_app_tracks_NativeBeatEngine_
         std::vector<jdouble> numbers{matched->start};
         numbers.insert(numbers.end(), matched->tempos.begin(), matched->tempos.end());
         numbers.insert(numbers.end(), matched->apart.begin(), matched->apart.end());
+        return doubles(env, numbers);
+    });
+}
+
+/// `leader`: sections, as matchSections takes its reference. Empty: not sure. Otherwise tempo, start, most, the grid of
+/// the leader, that of the track, count, the number of bends, time and by of each, the number of beats left out, the time
+/// of each. Null: failed.
+JNIEXPORT jdoubleArray JNICALL Java_com_muffledduck_app_tracks_NativeBeatEngine_nativeMatchLines(
+    JNIEnv* env, jclass, jdoubleArray leader, jdouble leaderStart, jdoubleArray track, jint trackTempo,
+    jdouble trackStart, jdoubleArray marks, jboolean bend) {
+    return platform::orFallback("lines not matched", jdoubleArray{nullptr}, [&] {
+        if (trackTempo <= 0 || !std::isfinite(leaderStart) || !std::isfinite(trackStart)) {
+            throw std::invalid_argument("a tempo or a start that no track has");
+        }
+        const beat::Beats theirs = beat::asOne(Numbers(env, leader).sections());
+        const beat::Beats ours = Numbers(env, track).beats();
+        std::vector<double> times(static_cast<std::size_t>(env->GetArrayLength(marks)));
+        env->GetDoubleArrayRegion(marks, 0, static_cast<jsize>(times.size()), times.data());
+        const std::optional<beat::LineMatch> matched = beat::matchLines(
+            {theirs, 10000, leaderStart}, {ours, static_cast<std::uint32_t>(trackTempo), trackStart}, times,
+            bend == JNI_TRUE);
+        if (!matched.has_value()) {
+            return doubles(env, {});
+        }
+        std::vector<jdouble> numbers{static_cast<jdouble>(matched->tempo),
+                                     matched->start,
+                                     matched->most,
+                                     static_cast<jdouble>(matched->leaderGrid),
+                                     static_cast<jdouble>(matched->trackGrid),
+                                     matched->count,
+                                     static_cast<jdouble>(matched->bends.size())};
+        for (const beat::Bend& each : matched->bends) {
+            numbers.push_back(each.time);
+            numbers.push_back(each.by);
+        }
+        numbers.push_back(static_cast<jdouble>(matched->leftOut.size()));
+        numbers.insert(numbers.end(), matched->leftOut.begin(), matched->leftOut.end());
+        return doubles(env, numbers);
+    });
+}
+
+/// Empty: no beats in one of them. Otherwise most, known, few (0 or 1), then the times of those far off. Null: failed.
+JNIEXPORT jdoubleArray JNICALL Java_com_muffledduck_app_tracks_NativeBeatEngine_nativeApartFrom(
+    JNIEnv* env, jclass, jdoubleArray leader, jdouble leaderStart, jdoubleArray track, jint trackTempo,
+    jdouble trackStart) {
+    return platform::orFallback("beats not compared", jdoubleArray{nullptr}, [&] {
+        if (trackTempo <= 0 || !std::isfinite(leaderStart) || !std::isfinite(trackStart)) {
+            throw std::invalid_argument("a tempo or a start that no track has");
+        }
+        const beat::Beats theirs = beat::asOne(Numbers(env, leader).sections());
+        const beat::Beats ours = Numbers(env, track).beats();
+        const std::optional<beat::Apart> apart = beat::apartFrom(
+            {theirs, 10000, leaderStart}, {ours, static_cast<std::uint32_t>(trackTempo), trackStart});
+        if (!apart.has_value()) {
+            return doubles(env, {});
+        }
+        std::vector<jdouble> numbers{apart->most, static_cast<jdouble>(apart->known), apart->few ? 1.0 : 0.0};
+        numbers.insert(numbers.end(), apart->far.begin(), apart->far.end());
         return doubles(env, numbers);
     });
 }

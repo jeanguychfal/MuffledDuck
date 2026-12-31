@@ -261,7 +261,12 @@ class FakeBeatEngine : BeatEngine {
         return linesAnswer(ours, match)
     }
 
+    /** How often [apartFrom] was asked. */
+    var apartCalls = 0
+        private set
+
     override fun apartFrom(leader: List<PlacedSection>, leaderStart: Double, track: PlacedBeats): Apart? {
+        apartCalls++
         val first = firstWithBeats(leader)
         val theirs = heardLines(first.beats, first.tempo, leaderStart)
         val ours = heardLines(track.beats, track.tempo, track.startSeconds)

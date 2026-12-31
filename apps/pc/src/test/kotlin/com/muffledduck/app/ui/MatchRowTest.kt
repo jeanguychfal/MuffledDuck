@@ -362,6 +362,37 @@ class MatchRowTest {
         assertTrue("$shown", forms.containsAll(shown) && shown.size > 1)
     }
 
+    // The lanes and the second line at 360 dp, with names of 6 letters (AC10)
+
+    @Test
+    fun theLanesAndTheSecondLineSayWhoIsTogetherAt360dp() {
+        val names = listOf("guitar", "violin", "voices")
+        val window = TracksApp()
+        window.run(360, 640, names = names, open = names) {
+            with(window) {
+                for (name in names) {
+                    beats.lines[recording(name).file] = beatLines(if (name == "violin") 96f else 100f)
+                }
+                beats.noBeat.add(recording("voices").file)
+                tracks.openTempo()
+                waitForIdle()
+                fun lane(place: Int) = onNodeWithTag("lane_${state.tracks[place].id}").fetchSemanticsNode()
+                    .config[SemanticsProperties.ContentDescription].joinToString()
+                fun lanes(vararg words: String) = words.forEachIndexed { place, word ->
+                    assertTrue(lane(place), word in lane(place))
+                }
+                // "Together" is spoken without its mark.
+                lanes("leads", "apart", "mark two beats")
+                assertEquals("Match all: 1 track goes onto guitar.", written())
+                picture("lanes_before")
+                tap("tempo_match")
+                lanes("leads", "together", "mark two beats")
+                assertEquals("1 of 2 together with guitar.", written())
+                picture("lanes_after")
+            }
+        }
+    }
+
     // Large text: every control is reached, and Done is whole on the first line in portrait (AC51).
 
     private fun largeText(width: Int, height: Int, scale: Float) {

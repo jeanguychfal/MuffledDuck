@@ -435,6 +435,10 @@ private fun togetherForms(state: TracksState): List<String> {
     }
     val together = others.count { it == LaneState.Together }
     val movable = others.count { it != LaneState.Together && it != LaneState.MarkTwoBeats }
+    // Before a tap, with nothing to move and nothing together: the current track says what it needs.
+    if (leader != LaneState.MarkTwoBeats && together == 0 && movable == 0 && match.said == null) {
+        return emptyList()
+    }
     return NAME_LENGTHS.mapNotNull { most ->
         val name = state.shorter(reference, most) ?: return@mapNotNull null
         when {

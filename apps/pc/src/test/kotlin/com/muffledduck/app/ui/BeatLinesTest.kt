@@ -577,7 +577,8 @@ class BeatLinesTest {
                 waitFor("lines") { state.findingBeats == null }
                 waitForIdle()
                 fun lines(tag: String, without: PixelMap) =
-                    image(tag).columnsThatDiffer(without, 0 until without.height)
+                    // Below the title, which now says how the track is.
+                    image(tag).columnsThatDiffer(without, without.height / 2 until without.height)
                 val width = plain[0].width
                 // Beats 0.25 s apart are about 12 dp apart here: one in two is drawn, and at the same places.
                 assertLines("guitar", lines(guitar, plain[0]), width, state.view, halves(0.0, 9.5))

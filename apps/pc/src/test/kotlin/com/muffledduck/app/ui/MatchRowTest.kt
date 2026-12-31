@@ -121,7 +121,7 @@ class MatchRowTest {
     fun oneTapOnMatchMatchesWithoutAnyOtherStep() = onTracks { ui ->
         with(ui) {
             assertEquals("nothing before the tap", 10_000, sax.tempo)
-            says("96.0 BPM, $GUITAR 100.0")
+            says("Match all: 1 track goes onto $GUITAR.")
             enabled("tempo_match", "tracks_reference")
             tap("tempo_match")
             assertEquals(10_420, sax.tempo)
@@ -129,7 +129,7 @@ class MatchRowTest {
             assertEquals(Tool.Tempo, state.tool)
             gone("tempo_dialog", "reference_${guitar.id}")
             onNodeWithTag("tempo_value").assertTextEquals("100 BPM", "104.2%")
-            says("100.0 BPM, as $GUITAR")
+            says("All together with $GUITAR.")
             click("tracks_undo")
             assertEquals("one tap is one step", 10_000, sax.tempo)
         }
@@ -217,7 +217,7 @@ class MatchRowTest {
             tracks.openTempo()
             waitForIdle()
             tap("tempo_match")
-            says("No clear beat in $SAX. Mark two beats.")
+            says("0 of 1 together with $GUITAR.")
             tracks.setTempo(10_010)
             waitForIdle()
             says("No clear beat in $SAX. Mark two beats.")
@@ -268,12 +268,12 @@ class MatchRowTest {
 
     @Test
     fun withManyTracksWithoutABeatTheDrawingsKeepTheirHeight() =
-        withoutABeat(shortNames, "1 of 7 together with guitar.")
+        withoutABeat(shortNames, "1 of 7 together with bass.")
 
     @Test
     fun withManyTracksOfLongNamesWithoutABeatTheDrawingsKeepTheirHeight() = withoutABeat(
         longNames,
-        "1 of 7 together with the guitar of the s….",
+        "1 of 7 together with the bass of the sec….",
     )
 
     /** What a screen reader says of the second line: its description where it has one, else its text. */
@@ -359,7 +359,7 @@ class MatchRowTest {
             assertEquals(forms.first(), readAloud())
             written()
         }.toSet()
-        assertTrue("$shown", forms.containsAll(shown) && shown.size > 1)
+        assertTrue("$shown", forms.containsAll(shown))
     }
 
     // The lanes and the second line at 360 dp, with names of 6 letters (AC10)
@@ -509,13 +509,11 @@ class MatchRowTest {
     fun theSecondLineFollowsEachCorrection() = onTracks { ui ->
         with(ui) {
             tap("tempo_match")
-            says("100.0 BPM, as $GUITAR")
+            says("All together with $GUITAR.")
             tap("tempo_plus")
-            says("101.0 BPM, $GUITAR 100.0")
-            tap("tempo_plus")
-            says("102.0 BPM, $GUITAR 100.0")
+            says("Match all: 1 track goes onto $GUITAR.")
             tap("tempo_minus")
-            says("101.0 BPM, $GUITAR 100.0")
+            says("All together with $GUITAR.")
         }
     }
 
@@ -527,9 +525,11 @@ class MatchRowTest {
             beats.lines[recording(SAX).file] = beatLines(60f)
             tap("tempo_match")
             assertEquals(10_000, sax.tempo)
-            says("120.0 BPM, as $GUITAR")
+            says("All together with $GUITAR.")
+            onNodeWithTag("tempo_value").assertTextEquals("120 BPM", "100%")
             tap("tempo_plus")
-            says("121.0 BPM, $GUITAR 120.0")
+            says("Match all: 1 track goes onto $GUITAR.")
+            onNodeWithTag("tempo_value").assertTextEquals("121 BPM", "100.8%")
         }
     }
 

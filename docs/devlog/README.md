@@ -141,3 +141,4 @@ line here when the task is merged, so parallel tasks do not conflict.
 | [010-26](010-26.md) | shared, apps/pc | The line says that **Match** left sections out | Check what a text promises with the real engine, with cuts off the beat |
 | [011-01](011-01.md) | beat, bridge, shared, apps/cli | The gentlest stretch that puts each known beat on a line of the leader | Judging each beat by its neighbors cannot see a group: choose all the wrong beats at once, by one price |
 | [011-02](011-02.md) | shared, apps/pc | One leader for the window, and **Match all** takes every track | `app.state()` inside `waitFor` of `PcTracksTest` deadlocks |
+| [011-03](011-03.md) | shared, apps/pc | **Match all** puts the tracks line by line, in one tap | "The same result" must allow for rounding: the last result feeds the next match |

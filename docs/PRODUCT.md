@@ -21,7 +21,7 @@ Unmix has the most unknowns: its design may start earlier, alongside another fea
 | [008-sound-tools](#008-sound-tools) | Merged into `main` on 2026-12-27 | Repeat, Volume, Tempo and Match in the tracks window, phone and PC |
 | [009-cleanup](#009-cleanup) | Lines 1 to 3 merged into `main` on 2026-12-27; line 4 done, in three pull requests | Nothing changes for the user: less repeated code, faster tasks |
 | [010-tempo-marks](#010-tempo-marks) | Design approved by the PO on 2026-12-28; [ADR](adr/0022-marks-and-a-varying-tempo.md) approved; slices 1 and 2 in progress | Nothing yet |
-| [011-match-lines](#011-match-lines) | [Design](design/011-match-lines.md) approved by the PO on 2026-12-31; [ADR](adr/0024-match-lines.md) accepted; part 1 in progress | Nothing yet |
+| [011-match-lines](#011-match-lines) | [Design](design/011-match-lines.md) approved by the PO on 2026-12-31; [ADR](adr/0024-match-lines.md) accepted; `hear` ready for the PO, then `see` | Nothing yet |
 | Unmix a file into tracks | Not started | [Brainstorm](brainstorm/plan-v2-separation.md) |
 
 ### 001-record-audio

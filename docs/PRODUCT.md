@@ -21,7 +21,7 @@ Unmix has the most unknowns: its design may start earlier, alongside another fea
 | [008-sound-tools](#008-sound-tools) | Merged into `main` on 2026-12-27 | Repeat, Volume, Tempo and Match in the tracks window, phone and PC |
 | [009-cleanup](#009-cleanup) | Lines 1 to 3 merged into `main` on 2026-12-27; line 4 done, in three pull requests | Nothing changes for the user: less repeated code, faster tasks |
 | [010-tempo-marks](#010-tempo-marks) | Design approved by the PO on 2026-12-28; [ADR](adr/0022-marks-and-a-varying-tempo.md) approved; slices 1 and 2 in progress | Nothing yet |
-| [011-match-lines](#011-match-lines) | Design being written | Nothing yet |
+| [011-match-lines](#011-match-lines) | [Design](design/011-match-lines.md) approved by the PO on 2026-12-31; ADR being written | Nothing yet |
 | Unmix a file into tracks | Not started | [Brainstorm](brainstorm/plan-v2-separation.md) |
 
 ### 001-record-audio
@@ -245,6 +245,7 @@ Newest first. The PM adds a line for each decision.
 
 | Date | Decision | Details |
 |---|---|---|
+| 2026-12-31 | 011: design approved. "All" includes the tracks whose BPM was set by hand: this replaces the choice of 2026-12-25 that **Match** leaves them alone. The team works until 95% of the weekly usage limit; the 5-hour limit still applies | [Design](design/011-match-lines.md) |
 | 2026-12-31 | 011: **Match** puts every line of a track onto a line of the reference. The design is written now, past 80% of the weekly usage limit; this yes is for the design, not for the code | [011](#011-match-lines) |
 | 2026-12-28 | 009, line 4: ADR 0021 approved, with its three pull requests. The team goes through all three without a review by the PO between them, each pull request on top of the one before; the PO tries and merges them after. The Production Manager launches the reviewer, as a developer has no tool for it | [ADR 0021](adr/0021-kotlin-packages-without-loops.md), [009](#009-cleanup) |
 | 2026-12-27 | Smaller steps, after pull requests of 20,000 to 36,000 lines: one pull request into `main` per usable part, under 2,000 lines of app code, tried and accepted by the PO on the phone; dev logs of about 15 lines, no ADR or design doc for small changes; each rule tested once, at the lowest level, with a few whole-app tests per feature; a cleanup before the next feature | [team/](team/README.md#parts), [test budget](ENGINEERING.md#test-budget), [009](#009-cleanup) |

@@ -1,6 +1,6 @@
 # 011-match-lines: One tap puts all the tracks together, beat on beat
 
-- **Status:** Draft, for the PO. The yes of 2026-12-31 is for this design, not for the code
+- **Status:** Approved by the PO on 2026-12-31, with "yes" to question 1
 - **ADRs:** none yet. Builds on [0022](../adr/0022-marks-and-a-varying-tempo.md) (a speed that varies, as in **Even out**), [0023](../adr/0023-sections.md) and [0019](../adr/0019-automatic-tempo.md)
 - **Changes:** [010](010-tempo-marks.md). What is not said here stays as there: marks, BPM, sections, screens
 
@@ -126,6 +126,6 @@ Keeping a track out of **Match all** (use **As played** and the BPM after it) ·
 
 ## Open questions for the PO
 
-1. **Does "all" include the tracks whose BPM you set by hand?** On 2026-12-25 you decided that **Match** leaves them alone. *Recommended:* yes, include them. Every changed track of an opened project counts as set by hand, so **Match** can leave out nearly all of them. If no: their lane says "set by hand", and a tap on that word brings the track in.
+1. **Does "all" include the tracks whose BPM you set by hand?** On 2026-12-25 you decided that **Match** leaves them alone. *Recommended:* yes, include them. Every changed track of an opened project counts as set by hand, so **Match** can leave out nearly all of them. **Decided on 2026-12-31: yes.**
 2. **After part 1: does it sound right on your own takes?** Part 2 waits for this. *Recommended:* judge **Even out** at the same time, as it is the same way of stretching.
 3. **Keep Even out in the menu?** *Recommended:* yes, as only it can make a track steady when it is alone.

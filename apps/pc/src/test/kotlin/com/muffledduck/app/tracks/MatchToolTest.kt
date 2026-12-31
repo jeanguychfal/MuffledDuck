@@ -211,6 +211,10 @@ class MatchToolTest private constructor(private val window: TestWindow) : TrackW
         tap()
         assertEquals(listOf(sax, drums), done().matched)
         assertEquals(before, track(guitar))
+        // The BPM of the leader changes, and the others follow at the next tap.
+        tracks.setTempo(9_000)
+        tap()
+        assertEquals(listOf(9_000, 9_375, 7_500), listOf(guitar, sax, drums).map { track(it).tempo })
     }
 
     @Test
@@ -1068,7 +1072,7 @@ class MatchToolTest private constructor(private val window: TestWindow) : TrackW
     }
 
     @Test
-    fun aMatchedProjectIsWrittenAsOneSetByHand() {
+    fun aMatchedProjectIsWrittenAsOneWithATypedTempo() {
         val (_, sax) = open(GUITAR, SAX)
         openTempo()
         tap()

@@ -341,7 +341,7 @@ class TempoPanelTest {
     }
 
     @Test
-    fun originalTempoIsInTheMenuAndIsATempoSetByHand() = onTheWindow { ui ->
+    fun originalTempoIsInTheMenuAndIsOneStepOfUndo() = onTheWindow { ui ->
         with(ui) {
             tracks.openTempo()
             waitForIdle()

@@ -245,7 +245,7 @@ class MatchSectionsTest private constructor(private val window: TestWindow) : Tr
         }, state.tracks.map { listOf(it.tempo, it.sections, it.marks, it.start, it.edits) })
     }
 
-    private enum class Case { Plain, SplitReference, WithoutInnerMarks, Cut, Repeat, ByHand, NoSplit }
+    private enum class Case { Plain, SplitReference, WithoutInnerMarks, Cut, Repeat, NoSplit }
 
     private fun frame(seconds: Double) = (seconds * RATE).roundToLong()
 
@@ -322,12 +322,6 @@ class MatchSectionsTest private constructor(private val window: TestWindow) : Tr
         openTempo()
         // Of a part heard twice across a split, the two sections up to it.
         val later = if (case == Case.Repeat) track(sax).sections.drop(1).map { it.tempo } else emptyList()
-        if (case == Case.ByHand) {
-            // The last section is set to the tempo that it was played at, and the cursor is in the first one.
-            tap(9.5)
-            tracks.setTempo((10_000 * periods.last() / BEAT).roundToInt())
-            run()
-        }
         val start = (random.nextDouble() * 0.4 * SECOND).roundToLong()
         tracks.moveTo(sax, start)
         run()
@@ -388,7 +382,7 @@ class MatchSectionsTest private constructor(private val window: TestWindow) : Tr
         tap(1.0)
         match()
         assertEquals(listOf(sax), said().partly)
-        assertEquals("Not all matched. Save this sound, then Match.", line())
+        assertEquals("Not all matched. Save this sound, then Match all.", line())
         tracks.closeTool()
         tracks.save()
         run()
@@ -415,7 +409,7 @@ class MatchSectionsTest private constructor(private val window: TestWindow) : Tr
             return matchForms(shown, checkNotNull(shown.current))
         }
         val short = "Not all sections matched."
-        val long = "Not all matched. Save this sound, then Match."
+        val long = "Not all matched. Save this sound, then Match all."
         assertEquals(listOf(long, short), forms(done))
         val guitar = state.tracks.first { it.id != sax }.id
         val warned = forms(done.copy(noBeat = listOf(guitar)))
@@ -585,12 +579,13 @@ class MatchSectionsTest private constructor(private val window: TestWindow) : Tr
         val (guitar, sax) = twoSections()
         tracks.setTempo(9_000)
         run()
+        match()
+        assertEquals(listOf(sax), said().matched)
+        // 0.55 s a beat of the first section, the one set by hand, gives 110%.
+        assertEquals(11_000.0, track(sax).tempo.toDouble(), 2.0)
         tracks.setReference(sax)
         match()
         assertEquals("a track with sections can be the reference", listOf(guitar), said().matched)
-        tracks.setReference(guitar)
-        match()
-        assertEquals(listOf(sax), said().matched)
     }
 
     @Test

@@ -295,6 +295,39 @@ class SplitTest private constructor(private val window: TestWindow) : TrackWindo
         assertEquals(1, beats.sectionMatches.last().second.size)
     }
 
+    /** A sax of two sections that a match could not place, the cursor in its first one, which has no mark. */
+    private fun notPlaced() {
+        beats.noBeat.clear()
+        beats.lines[recording(SAX).file] = beatLines(80f)
+        // The mark at the split gives no lines here: the BPM is that of the found beat, which the match could not place.
+        beats.markedAnswer = { null }
+        openBoth()
+        splitAt(5.0)
+        beats.sectionsAnswer = { null }
+        tracks.match()
+        run()
+        tap(1.0)
+        assertNull(state.beatsPerMinute)
+    }
+
+    @Test
+    fun aChangeOfTempoInOneSectionClearsNotSure() {
+        notPlaced()
+        setTempo(7.0, 9_000)
+        assertEquals(emptySet<PartId>(), checkNotNull(state.match).unsure)
+        tap(1.0)
+        assertNotNull(state.beatsPerMinute)
+    }
+
+    @Test
+    fun undoDoesNotHideTheBpmAgain() {
+        notPlaced()
+        setTempo(7.0, 9_000)
+        undo()
+        tap(1.0)
+        assertNotNull(state.beatsPerMinute)
+    }
+
     @Test
     fun aReferenceChosenBeforeItWasSplitStaysTheReference() {
         val (guitar, sax) = openBoth()

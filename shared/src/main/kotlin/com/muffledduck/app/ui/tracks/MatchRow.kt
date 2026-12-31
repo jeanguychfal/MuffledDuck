@@ -379,7 +379,7 @@ private fun refusedAdvice(state: TracksState, track: Track, done: MatchSaid.Done
 /** Under so many beats between the first and the last mark, the next place is all that the line says. */
 private const val FEW_BEATS = 8
 
-/** The beats of [track], the current one, and what to mark: said whenever it has no tempo, also one set by hand. */
+/** The beats of [track], the current one, and what to mark: said where no tap on **Match all** has a word. */
 private fun beatsForms(state: TracksState, track: Track): List<String> {
     val match = state.match ?: return emptyList()
     val marking = state.marking

@@ -1611,6 +1611,7 @@ class PcTracksTest {
         val sources = folder.listFiles()!!.associateWith { it.readBytes() }
         lateinit var exported: ByteArray
         lateinit var saved: List<Track>
+        lateinit var together: Track
         Run(folder, data).use { app ->
             app.start()
             app.open("one")
@@ -1629,6 +1630,7 @@ class PcTracksTest {
 
             app.match()
             val matched = app.state().tracks
+            together = matched[1]
             assertEquals("the reference", one, matched[0])
             assertEquals("without a beat", three, matched[2])
             assertEquals(BEAT, FASTER_BEAT * 10_000 / matched[1].tempo, 0.000_6)
@@ -1699,6 +1701,7 @@ class PcTracksTest {
             app.onMain { app.tracks.choose(app.tracks.state.value.tracks[2].id) }
             app.match()
             assertTrue(saved[1].id in (app.state().match!!.said as MatchSaid.Done).matched)
+            assertEquals(together.tempo to together.start, app.state().tracks[1].let { it.tempo to it.start })
         }
         sources.forEach { (file, bytes) -> assertArrayEquals(bytes, file.readBytes()) }
         assertTrue(lines.toString(), lines.none { "Jam" in it || temporary.root.path in it })

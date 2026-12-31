@@ -957,8 +957,7 @@ class TracksController(
     }
 
     /**
-     * With the Tempo tool: puts the other tracks at the tempo and on the beats of the reference, but those set by hand,
-     * the current one excepted. In one step. Playback pauses, and the beats are waited for first; [closeTool] and a
+     * With the Tempo tool: puts all the other tracks at the tempo and on the beats of the reference. In one step. Playback pauses, and the beats are waited for first; [closeTool] and a
      * take give that up. See [TracksState.canMatch] and [MatchTool].
      */
     fun match() {

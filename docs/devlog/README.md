@@ -142,3 +142,4 @@ line here when the task is merged, so parallel tasks do not conflict.
 | [011-01](011-01.md) | beat, bridge, shared, apps/cli | The gentlest stretch that puts each known beat on a line of the leader | Judging each beat by its neighbors cannot see a group: choose all the wrong beats at once, by one price |
 | [011-02](011-02.md) | shared, apps/pc | One leader for the window, and **Match all** takes every track | `app.state()` inside `waitFor` of `PcTracksTest` deadlocks |
 | [011-03](011-03.md) | shared, apps/pc | **Match all** puts the tracks line by line, in one tap | "The same result" must allow for rounding: the last result feeds the next match |
+| [011-04](011-04.md) | shared, apps/pc | Each lane says if its track is together with the leader | Look at the picture after the tap: a fake that does not land on the lines showed "apart" |

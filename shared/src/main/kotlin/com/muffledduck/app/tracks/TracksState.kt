@@ -152,19 +152,12 @@ data class TracksState(
     val searchingOpened: Boolean = false,
     /** Of **Match**; null until the Tempo tool is first opened. */
     val match: MatchState? = null,
-    /**
-     * The tracks whose tempo the user was the last to change: Match leaves them alone, but for the current one. Not
-     * saved: a project opens with every tempo other than 100% (ADR 0019).
-     */
-    val byHand: Set<Int> = emptySet(),
     val evenSaid: EvenSaid? = null,
     /**
      * The section of the current track that the cursor is in (ADR 0023), 0 without a split: its BPM, lines and marks
      * are those shown, and what the BPM sets. It follows the cursor.
      */
     val section: Int = 0,
-    /** The sections whose tempo the user set with the BPM in this window, beside [byHand]. Not saved. */
-    val sectionsByHand: Set<PartId> = emptySet(),
 ) {
     val current: Track? get() = tracks.firstOrNull { it.id == currentId }
 

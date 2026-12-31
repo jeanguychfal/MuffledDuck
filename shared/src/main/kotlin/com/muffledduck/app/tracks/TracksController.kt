@@ -1064,7 +1064,7 @@ class TracksController(
         }
         val tracks = s.tracks.map { if (it.id == track.id) it.copy(autotune = autotune.copy(on = on)) else it }
         history.push(
-            Step(s.tracks, track.id, s.selection, SwitchUse(track.id), project.sounds, s.byHand, s.sectionsByHand),
+            Step(s.tracks, track.id, s.selection, SwitchUse(track.id), project.sounds),
             tracks,
         )
         publish(cleared(s).copy(tracks = tracks, undoable = !history.isEmpty))
@@ -1214,20 +1214,8 @@ class TracksController(
     /** Keeps the tracks of [s] for Undo, and gives [s] with [tracks]. [use]: see [Step]. */
     private fun step(s: TracksState, tracks: List<Track>, trackId: Int, use: Any? = null): TracksState {
         val selection = s.selection.takeIf { trackId == s.currentId }
-        val step = Step(s.tracks, trackId, selection, use, project.sounds, s.byHand, s.sectionsByHand)
-        val gone = history.push(step, tracks)
-        // A tempo set by hand says so. A held button that went back to where it began has said nothing.
-        val (byHand, sectionsByHand) = when {
-            use !is TempoUse -> s.byHand to s.sectionsByHand
-            gone != null -> gone.byHand to gone.sectionsByHand
-            else -> s.byHand + trackId to s.sectionsByHand + PartId(trackId, use.section)
-        }
-        return cleared(s).copy(
-            tracks = tracks,
-            undoable = !history.isEmpty,
-            byHand = byHand,
-            sectionsByHand = sectionsByHand,
-        )
+        history.push(Step(s.tracks, trackId, selection, use, project.sounds), tracks)
+        return cleared(s).copy(tracks = tracks, undoable = !history.isEmpty)
     }
 
     /** See [ToolWindow.change]. */
@@ -1704,8 +1692,6 @@ class TracksController(
             cleared(s).copy(
                 tracks = step.tracks,
                 projectSounds = project.sounds,
-                byHand = step.byHand,
-                sectionsByHand = step.sectionsByHand,
                 currentId = current.id,
                 selection = selection,
                 shapes = peaks,

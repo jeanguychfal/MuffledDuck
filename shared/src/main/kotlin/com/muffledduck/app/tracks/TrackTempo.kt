@@ -337,15 +337,15 @@ data class BeatsPerMinute(
 )
 
 /**
- * What the second line can say of the section at the cursor; null: nothing, as without a found beat or two marks. A
- * track that the last match could not place has its beats said again once its tempo is set by hand.
+ * What the second line can say of the section at the cursor; null: nothing, as without a found beat or two marks, or
+ * for a section that the last match could not place (see [MatchState.unsure]).
  */
 val TracksState.beatsPerMinute: BeatsPerMinute?
     get() {
         val match = match ?: return null
         val id = currentId ?: return null
         val part = PartId(id, section)
-        val notPlaced = match.ofMarks(part) == null && part in match.unsure && id !in byHand &&
+        val notPlaced = match.ofMarks(part) == null && part in match.unsure &&
             (id == match.reference || part !in match.matched)
         return heardBeats().takeUnless { notPlaced }
     }

@@ -109,6 +109,7 @@ It takes about 150 lines (estimate) and replaces about 110 (`oddOfOne`, `oddOf`,
 - **More good beats are left out around a gap:** 0.175%, about one in 600. It costs a "mark near", and no wrong bend was seen.
 - **A group of 4 or 5 at the very end** is still followed in up to about 1 case of 8, without being named. From one or two tracks it cannot be told from a player who comes in late.
 - **In the middle, a group of 7 is bent in about 1 case of 5, and 8 or more beats moved together (two bars of 4) always; at an end, 9 or more**, without being named: leaving them out costs more than two changes of speed. They are taken as the player's. Raising the limit would drop real playing.
+- **With beats 20 to 30 ms off, or slow and wavering playing,** 5 to 16% of good beats can be left out: to be looked at on real takes.
 - **A real sudden change in the last 8 beats of one track only** is named, and not followed.
 - `LinesTest` stays as it is and passes in the prototype. The exception in `ACopyOnItsLeaderIsTogetherAndKeptWhateverItsTempoDoes` for the last beat must go: `leftOut` is always empty.
 

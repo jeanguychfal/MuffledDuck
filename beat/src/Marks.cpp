@@ -7,6 +7,7 @@
 #include <cmath>
 #include <cstddef>
 #include <limits>
+#include <numbers>
 #include <stdexcept>
 
 namespace muffledduck::beat {
@@ -199,25 +200,60 @@ struct Counts {
     return mark - (near.time + period * (count - near.count));
 }
 
-/// The known beats of ADR 0024: the marks, at their `counts`, and the found beats that hold. `base` is the count of the
-/// found beat that is count 0 here.
-[[nodiscard]] Grid knownOf(std::span<const double> marks, std::span<const double> counts, const Grid* found,
-                           double base, const Grid& grid) {
-    Grid known = grid;
-    known.steady = false;
-    std::vector<Beat> kept;  // The marks: one for each count.
+/// One beat for each count: the mark that comes first.
+[[nodiscard]] std::vector<Beat> onePerCount(std::span<const double> marks, std::span<const double> counts) {
+    std::vector<Beat> beats;
     for (std::size_t i = 0; i < marks.size(); ++i) {
-        if (kept.empty() || counts[i] > kept.back().count) {
-            kept.push_back({marks[i], counts[i]});
+        if (beats.empty() || counts[i] > beats.back().count) {
+            beats.push_back({marks[i], counts[i]});
         }
     }
-    known.beats = kept;
+    return beats;
+}
+
+struct Recount {
+    std::vector<double> counts;  ///< One for each mark.
+    double base = 0;             ///< The count of the found beat that is count 0 here.
+};
+
+/// The marks counted from the shift that they have in common, on the circle of one beat of `found`: marks about half a
+/// beat from the found beats all count on the same side, where each rounded alone would not. The first mark gets the
+/// count `first`.
+[[nodiscard]] Recount onOneSide(std::span<const double> marks, const Grid& found, double first) {
+    double sines = 0.0;
+    double cosines = 0.0;
+    for (const double mark : marks) {
+        const double angle = 2.0 * std::numbers::pi * countAt(found, mark);
+        sines += std::sin(angle);
+        cosines += std::cos(angle);
+    }
+    const double shift = std::atan2(sines, cosines) / (2.0 * std::numbers::pi);
+    Recount recount;
+    for (const double mark : marks) {
+        recount.counts.push_back(std::round(countAt(found, mark) - shift));
+    }
+    recount.base = recount.counts.front() - first;
+    for (double& count : recount.counts) {
+        count -= recount.base;
+    }
+    return recount;
+}
+
+/// The known beats of ADR 0024: the marks, and the found beats that hold, counted as `onOneSide` has the marks. Marks
+/// that disagree count alone, at their `counts`, those of `grid`.
+[[nodiscard]] Grid knownOf(std::span<const double> marks, std::span<const double> counts, const Grid* found,
+                           const Grid& grid) {
+    Grid known = grid;
+    known.steady = false;
+    known.beats = onePerCount(marks, counts);
     if (found == nullptr) {
         return known;
     }
+    const Recount recount = onOneSide(marks, *found, counts.front());
+    const std::vector<Beat> kept = onePerCount(marks, recount.counts);
     std::vector<Beat> theirs = knownBeatsOf(*found);
     for (Beat& beat : theirs) {
-        beat.count -= base;
+        beat.count -= recount.base;
     }
     std::vector<double> offsets;
     for (const Beat& mark : kept) {
@@ -246,8 +282,7 @@ struct Counts {
             return after.count > before.count &&
                    after.time - before.time >= kLeastGap * found->period * (after.count - before.count);
         };
-        if ((known.beats.empty() || apart(known.beats.back(), at)) &&
-            (next == kept.size() || apart(at, kept[next]))) {
+        if ((known.beats.empty() || apart(known.beats.back(), at)) && (next == kept.size() || apart(at, kept[next]))) {
             known.beats.push_back(at);
         }
     }
@@ -279,7 +314,7 @@ struct Counts {
     }
     const std::vector<double> at{mark};
     const std::vector<double> count{std::round(countAt(*found, mark)) - base};
-    result.known = knownOf(at, count, found, base, grid);
+    result.known = knownOf(at, count, found, grid);
     return result;
 }
 
@@ -358,7 +393,7 @@ MarkedBeats beatsOfMarks(std::span<const double> marks, const Grid* found, doubl
             result.fastest = std::max(result.fastest, bpm);
         }
     }
-    result.known = knownOf(marks, counts, found, base, grid);
+    result.known = knownOf(marks, counts, found, grid);
     result.next = nextPlace(marks, std::max(kLeastAhead, counts.back()), grid.period, soundSeconds);
     return result;
 }

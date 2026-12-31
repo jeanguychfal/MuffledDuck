@@ -1,3 +1,4 @@
+#include "muffledduck/beat/Lines.hpp"
 #include "muffledduck/beat/Marks.hpp"
 #include "muffledduck/beat/Match.hpp"
 
@@ -7,6 +8,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <numbers>
 #include <random>
 #include <stdexcept>
@@ -517,6 +519,78 @@ TEST(MarksTest, MarksFarFromTheFoundBeatsMoveThemAllAndMarksThatDisagreeCountAlo
 
     const MarkedBeats alone = beatsOfMarks(std::vector<double>{3.1, 4.85, 7.0}, &found, 0.5, 30.0);
     EXPECT_EQ(alone.known.beats.size(), 3u);
+}
+
+/// Marks every 8 beats, `off` seconds from the found beats of a player and up to `tapping` more: all beats are known,
+/// each moved as the marks are, and a track that sounds as the found beats do is not bent.
+void expectMarksOffTheBeat(double off, double tapping, double waver, unsigned seed) {
+    std::mt19937 random(seed);
+    std::uniform_real_distribution<double> any(-1.0, 1.0);
+    std::vector<double> times{1.0};
+    while (times.size() < 60) {
+        times.push_back(times.back() + 0.5 * (1.0 + waver * any(random)));
+    }
+    Grid found = foundGrid(1.0, 0.5, times.size());
+    found.steady = waver == 0.0;
+    for (std::size_t i = 0; i < times.size(); ++i) {
+        found.beats[i].time = times[i];
+    }
+    std::vector<double> marks;
+    for (std::size_t i = 2; i < times.size(); i += 8) {
+        marks.push_back(times[i] + off + tapping * any(random));
+    }
+
+    const MarkedBeats marked = beatsOfMarks(marks, &found, 0.5, 32.0);
+
+    const std::vector<Beat>& known = marked.known.beats;
+    ASSERT_GE(known.size(), times.size() - 1) << off << " " << seed;
+    std::size_t mark = 0;
+    for (std::size_t i = 0; i < known.size(); ++i) {
+        if (i > 0) {
+            ASSERT_EQ(known[i].count, known[i - 1].count + 1.0) << off << " " << seed;
+        }
+        if (mark < marks.size() && known[i].time == marks[mark]) {
+            EXPECT_EQ(known[i].count, 8.0 * static_cast<double>(mark)) << off << " " << seed;
+            ++mark;
+        } else {
+            double apart = std::numeric_limits<double>::infinity();
+            for (const double time : times) {
+                apart = std::min(apart, std::fabs(std::remainder(known[i].time - time - off, 0.5)));
+            }
+            EXPECT_LT(apart, tapping + 0.5 * waver + 0.001) << off << " " << seed << " " << i;
+        }
+    }
+    EXPECT_EQ(mark, marks.size()) << off << " " << seed;
+    const Beats theirs{{found}};
+    const Beats ours{{marked.known}};
+    const std::optional<LineMatch> match = matchLines({theirs, 10000, 3.0}, {ours, 10000, 3.0}, marks, true);
+    ASSERT_TRUE(match.has_value()) << off << " " << seed;
+    // A tap is trusted: the track is bent by as much as the taps differ, and no more.
+    EXPECT_LE(match->most, 0.001 + tapping / 2.0 + waver) << off << " " << seed;
+}
+
+TEST(MarksTest, MarksOnTheOffbeatCountAllOnTheSameSide) {
+    for (const double off : {0.2, 0.235, 0.25, 0.265, 0.3, -0.2, -0.25, -0.3}) {
+        for (unsigned seed = 0; seed < 5; ++seed) {
+            expectMarksOffTheBeat(off, 0.0, 0.0, seed);
+            expectMarksOffTheBeat(off, 0.025, 0.0, seed);
+            expectMarksOffTheBeat(off, 0.025, 0.03, seed);
+        }
+    }
+}
+
+TEST(MarksTest, MarksSomeOnTheBeatAndSomeOnTheOffbeatCountAlone) {
+    const Grid found = foundGrid(1.0, 0.5, 60);
+    for (const double off : {0.235, 0.25, 0.265, -0.25}) {
+        const std::vector<double> marks{2.0, 6.0 + off, 10.0, 14.0 + off, 18.0};
+
+        const MarkedBeats marked = beatsOfMarks(marks, &found, 0.5, 32.0);
+
+        ASSERT_EQ(marked.known.beats.size(), marks.size()) << off;
+        for (std::size_t i = 0; i < marks.size(); ++i) {
+            EXPECT_EQ(marked.known.beats[i].count, marked.grid.beats[i].count) << off;
+        }
+    }
 }
 
 }  // namespace

@@ -250,8 +250,7 @@ internal fun matchForms(state: TracksState, track: Track): List<String> {
  */
 private fun withRest(state: TracksState, done: MatchSaid.Done, forms: List<String>, warns: Boolean): List<String> {
     val id = done.partly.firstOrNull { it == state.currentId } ?: done.partly.firstOrNull() ?: return forms
-    val asks = state.marking?.unsure != null || state.marksChanged && state.canEvenBeats ||
-        state.beatsPerMinute == null
+    val asks = state.marking?.unsure != null || state.beatsPerMinute == null
     if (forms.isEmpty() && asks) {
         return forms
     }
@@ -386,10 +385,6 @@ private fun beatsForms(state: TracksState, track: Track): List<String> {
     val unsure = marking?.unsure
     if (unsure != null) {
         return listOf(phrase(TempoPhrases.notSure, minutes(unsure)))
-    }
-    // Unless there is nothing to even them with.
-    if (state.marksChanged && state.canEvenBeats) {
-        return listOf(phrase(TempoPhrases.marksChanged))
     }
     val beats = state.beatsPerMinute
     if (beats == null) {

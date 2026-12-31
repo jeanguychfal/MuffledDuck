@@ -51,19 +51,6 @@ internal fun Track.evenedAt(n: Int): Boolean {
     }
 }
 
-/** Whether the section [n] is evened, and its marks, with the ones at its two ends, are not those it has points of. */
-internal fun Track.marksChangedAt(n: Int): Boolean {
-    if (!evenedAt(n)) {
-        return false
-    }
-    val points = evening.map { it.frame }
-    if (sections.isEmpty()) {
-        return points != marks
-    }
-    val range = recordedRange(n)
-    return points.filter { it in range } != marks.filter { it in range }
-}
-
 /**
  * The points of this track with [own] for the section [n], in order; where they are does not matter, only how far apart.
  * Before the first of [own] and after the last, the section is as recorded. The other sections keep their speeds: what

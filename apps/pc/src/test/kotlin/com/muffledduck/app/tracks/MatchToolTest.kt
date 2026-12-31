@@ -1619,6 +1619,84 @@ class NativeMatchTest {
         assertEquals("still together", placed(matched), placed(state.tracks))
     }
 
+    /** The times at which the lines of [track] are heard, in seconds. */
+    private fun linesHeard(track: Track): List<Double> =
+        checkNotNull(state.linesOf(track.id)).frames.map { track.ticksAt(it).toDouble() / TICKS_PER_SECOND }
+
+    /** A steady leader and a wavering player, matched. Gives where the lines of the player are then drawn. */
+    private fun matchedWavering(): List<Double> {
+        val steady = wavering(36, 0.5, 0.0, 0.0)
+        val played = wavering(36, 0.5, 0.04, 2.0)
+        write("leader", steady, steady.last() + 0.6)
+        write("player", played, played.last() + 0.6)
+        start()
+        open("leader", "player")
+        state.tracks.forEach { tracks.moveTo(it.id, 2L * TICKS_PER_SECOND) }
+        match()
+        assertTrue(state.tracks[1].evening.isNotEmpty())
+        return linesHeard(state.tracks[1])
+    }
+
+    /**
+     * Every one of [beats] has a line of [track] by it. The lines of a sound that is nearly steady are one steady grid,
+     * which is up to 23 ms from the lines that were drawn on the bent track.
+     */
+    private fun assertLinesAt(beats: List<Double>, track: Track) {
+        val found = linesHeard(track)
+        assertEquals(beats.size, found.size)
+        val far = beats.maxOf { beat -> found.minOf { abs(it - beat) } }
+        assertTrue("$far", far < 0.025)
+    }
+
+    @Test
+    fun saveThisSoundWritesABentTrackAsItIsHeardAndTheNextMatchLeavesIt() {
+        val drawn = matchedWavering()
+        save("Jam")
+        tracks.choose(state.tracks[1].id)
+        run()
+        tracks.saveSound(replace = true, copyName = "")
+        run()
+        assertNull(state.problem)
+        val written = state.tracks[1]
+        assertTrue(written.evening.isEmpty())
+        assertEquals(10_000, written.tempo)
+        tracks.openTempo()
+        run()
+
+        assertLinesAt(drawn, written)
+        val before = state.tracks
+        tracks.match()
+        run()
+        assertEquals("a second match changes nothing", before, state.tracks)
+    }
+
+    @Test
+    fun theExportOfABentTrackHasItsBeatsWhereTheyAreHeard() {
+        val drawn = matchedWavering()
+        // The export of the player alone starts where its track does.
+        val from = state.tracks[1].start.toDouble() / TICKS_PER_SECOND
+        save("Jam")
+        tracks.setMuted(state.tracks[0].id, true)
+        tracks.export("mix", false)
+        run()
+        save("Jam")
+        tracks.leave()
+        run()
+        tracks.open(record.recordings.value!!.single { it.name == "mix" })
+        run()
+        tracks.openTempo()
+        run()
+
+        assertLinesAt(drawn.map { it - from }, state.tracks.single())
+    }
+
+    private fun save(name: String) {
+        tracks.save()
+        run()
+        tracks.saveNamed(name)
+        run()
+    }
+
     /** One bar, repeated 4 times: its copies count as beats, so a single short take can be matched. */
     @Test
     fun aBarRepeatedFourTimesCountsWithItsCopies() {

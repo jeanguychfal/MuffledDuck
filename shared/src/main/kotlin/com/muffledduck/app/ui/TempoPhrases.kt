@@ -66,7 +66,6 @@ object TempoPhrases {
     /** The second line: after a **Match**, after marks of an evened track change, and after **Even out**. */
     val unevenMarks = Phrase("Up to %1\$.2f s apart. Try \u22EE Even out.")
     val splitNear = Phrase("Up to %1\$.2f s apart. Split near %2\$s.")
-    val marksChanged = Phrase("Marks changed. Even out again?")
     val evenedLarge = Phrase("Large change near %1\$s: %2\$d%%. Check that mark, or Undo.")
     val evenOutOfRange = Phrase("Marks too close or too far near %1\$s. Move one.")
     val evenedOutOfRange = Phrase("Marks too close or too far near %1\$s. Move one, then Even out again.")

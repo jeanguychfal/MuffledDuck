@@ -169,7 +169,6 @@ class EvenSectionTest private constructor(private val window: TestWindow) : Trac
         even()
 
         assertTrue(state.evened)
-        assertFalse(state.marksChanged)
         assertNull(state.evenSaid)
         assertEquals(track.sections, current.sections)
         assertEquals(track.marks, current.marks)
@@ -277,7 +276,6 @@ class EvenSectionTest private constructor(private val window: TestWindow) : Trac
         tracks.joinHere()
         run()
         assertTrue(state.evened)
-        assertTrue(state.marksChanged)
     }
 
     @Test

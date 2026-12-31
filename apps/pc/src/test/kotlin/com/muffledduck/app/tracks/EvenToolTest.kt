@@ -156,7 +156,6 @@ class EvenToolTest private constructor(private val window: TestWindow) : TrackWi
 
         even()
         assertTrue(state.evened)
-        assertFalse(state.marksChanged)
         assertNull("nothing large", state.evenSaid)
         assertEquals(track.marks, current.marks)
         assertEquals(bpm!!, checkNotNull(state.tempoBpm), 0.001f)
@@ -183,7 +182,7 @@ class EvenToolTest private constructor(private val window: TestWindow) : TrackWi
     }
 
     @Test
-    fun marksChangedAfterwardsChangeNoSampleUntilEvenOutAgain() {
+    fun marksAfterwardsChangeNoSampleUntilEvenOutAgain() {
         val id = openSax()
         tracks.moveTo(id, SECOND)
         mark(2.0, 3.0, 4.1, 5.0)
@@ -191,12 +190,10 @@ class EvenToolTest private constructor(private val window: TestWindow) : TrackWi
         val evened = program()
 
         mark(7.1)
-        assertTrue(state.marksChanged)
         assertEquals(evened, program())
 
         val first = firstLine(id)
         even()
-        assertFalse(state.marksChanged)
         assertEquals(first.toDouble(), firstLine(id).toDouble(), SECOND / 500.0)
         assertTrue(apart(id) < 0.002)
 

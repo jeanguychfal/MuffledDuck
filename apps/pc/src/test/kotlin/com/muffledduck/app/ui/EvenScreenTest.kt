@@ -97,7 +97,7 @@ class EvenScreenTest {
             assertTrue(state.evened)
             assertTrue(lane(ui), ", even" in lane(ui))
             more()
-            assertFalse("the marks are those that were evened", has("tempo_even"))
+            assertTrue("both ways are offered", has("tempo_even") && has("tempo_as_played"))
             click("tempo_as_played")
             assertFalse(state.evened)
             assertFalse(lane(ui), ", even" in lane(ui))
@@ -105,7 +105,7 @@ class EvenScreenTest {
     }
 
     @Test
-    fun unevenMarksAreSaidAfterMatchThenALargeChangeAndChangedMarks() = onTheSax { ui ->
+    fun unevenMarksAreSaidAfterMatchThenALargeChange() = onTheSax { ui ->
         with(ui) {
             mark(ui, 1.0, 2.1, 3.0, 4.0)
             match()
@@ -113,10 +113,6 @@ class EvenScreenTest {
             more()
             click("tempo_even")
             says("Large change near 0:03: 11%. Check that mark, or Undo.")
-            mark(ui, 5.0)
-            says("Marks changed. Even out again?")
-            more()
-            assertTrue("both ways are offered", has("tempo_even") && has("tempo_as_played"))
         }
     }
 

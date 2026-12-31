@@ -236,7 +236,13 @@ class FakeBeatEngine : BeatEngine {
     var linesAnswer: (track: File, match: LineMatch) -> LineMatch? = { _, match -> match }
 
     /** [sections]: those of the leader. */
-    class LineMatchCall(val leader: File, val track: File, val marks: List<Double>, val bend: Boolean, val sections: Int)
+    class LineMatchCall(
+        val leader: File,
+        val track: File,
+        val marks: List<Double>,
+        val bend: Boolean,
+        val sections: Int,
+    )
 
     override fun matchLines(
         leader: List<PlacedSection>,

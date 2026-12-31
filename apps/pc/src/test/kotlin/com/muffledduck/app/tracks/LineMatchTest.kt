@@ -20,7 +20,8 @@ class LineMatchTest {
         Track(1, Recording("sax", File("sax.wav"), 0, null), RATE.toInt(), 20 * RATE, 2_400, 1f)
 
     /** 2 s cut out from 7 s on. */
-    private val cut = track.copy(edits = listOf(Edit(EditKind.Cut, FrameRange(7 * RATE, 9 * RATE))), numFrames = 18 * RATE)
+    private val cut =
+        track.copy(edits = listOf(Edit(EditKind.Cut, FrameRange(7 * RATE, 9 * RATE))), numFrames = 18 * RATE)
 
     private fun match(start: Double, bends: List<Bend>, tempo: Int = 10_500) =
         LineMatch(tempo, start, bends, DoubleArray(0), 0.0, BeatLines(LongArray(0), 0f))

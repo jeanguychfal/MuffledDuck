@@ -1,6 +1,6 @@
 # 0024: Match all bends each track onto the lines of one leader, with the points of Even out
 
-- **Status:** Proposed
+- **Status:** Accepted on 2026-12-31 by the Production Manager: the Product Owner approved the design and asked for the work to go on; nothing here changes what they approved. The objections are in the design
 - **Date:** 2026-12-31
 - **Feature:** 011-match-lines
 - **Design doc:** [011-match-lines](../design/011-match-lines.md)

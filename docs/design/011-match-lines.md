@@ -1,7 +1,7 @@
 # 011-match-lines: One tap puts all the tracks together, beat on beat
 
 - **Status:** Approved by the PO on 2026-12-31, with "yes" to question 1
-- **ADRs:** none yet. Builds on [0022](../adr/0022-marks-and-a-varying-tempo.md) (a speed that varies, as in **Even out**), [0023](../adr/0023-sections.md) and [0019](../adr/0019-automatic-tempo.md)
+- **ADRs:** [0024](../adr/0024-match-lines.md). Builds on [0022](../adr/0022-marks-and-a-varying-tempo.md) (a speed that varies, as in **Even out**), [0023](../adr/0023-sections.md) and [0019](../adr/0019-automatic-tempo.md)
 - **Changes:** [010](010-tempo-marks.md). What is not said here stays as there: marks, BPM, sections, screens
 
 ## Goal
@@ -47,10 +47,10 @@ The large view is not drawn. No new button or row. Landscape and PC: the same la
 | One place cannot be matched | All but that place | mark near *0:24* |
 | Never opened in **Tempo** | As the others: the beats of all are searched when the tool opens, and the tap waits for them | |
 | BPM set by hand, or an opened project | As the others: **all means all** ([question 1](#open-questions-for-the-po)) | ✓ together |
-| Never heard at the same time as the leader | It gets its BPM | same BPM |
 | With a repeated part | One speed, as its copies share one stretch | ✓ together, or "a part repeats" |
 
 - **Lanes tell the truth at any time, not only after the tap.** "✓ together" is there while every known beat is within 0.03 s of a line of the leader. Move the track or change its BPM and it reads "apart". *Reason:* one glance answers "are they together?", also in a project opened again.
+- **"✓ together" says that the lines meet, not that the bars do.** A track a beat late: drag it by a beat, then **Match all**.
 - **To bring in a track that is out**, do what its lane says, then **Match all** again. Tracks already together do not change by a sample. "A part repeats": tap **Save this sound** first, or let that track lead: a loop is steady, and good to follow.
 - **The leader is one for the window**, whichever track is current. It is the first track with a clear beat or two marks, until the user picks another in **to *guitar* ▾**. (In 010 it depends on the current track.)
 - **The tempo of the whole:** set the BPM of the leader, then **Match all**.
@@ -59,12 +59,12 @@ The large view is not drawn. No new button or row. Landscape and PC: the same la
 ## How the lines are matched
 
 - **A known beat is a mark, or a beat that the app hears clearly.** Only these pull the sound. Between two of them it is stretched evenly. *Reason:* the app must not bend music toward a guess. So a line on a line does not prove a beat there: if it sounds off, mark it.
-- **Lines now go through the marks**, instead of beside them, and a mark wins over the found beat next to it. *Reason:* what is drawn is what is matched. The BPM stays the average.
+- **Lines now go through the marks**, instead of beside them, and a mark wins over the found beat next to it. The others stay known, unless the marks contradict them. *Reason:* what is drawn is what is matched. The BPM stays the average.
 - **A beat that the app finds steady keeps its evenly spaced lines**, used as drawn. Single notes can be up to 0.04 s from them, much of it the instrument.
 - **The gentlest stretch that brings each known beat within 0.02 s of its line.** If one speed does it, nothing is stretched. *Reason:* taps are 0.025 s off on average ([0022](../adr/0022-marks-and-a-varying-tempo.md)), and going exactly onto each would make a steady player limp. That 0.02 s is hard to hear is *assumed*; the PO judges.
 - **A wrong beat makes the music limp:** a found beat that needs over 10% more or less than its neighbors is left out, and named. A mark is trusted: done, and told as "Large change" (010). A mark beyond 70 to 150% is left out and named; the rest is matched.
-- **After a count that is not sure**, the section keeps one speed, and that place is named.
-- **If the leader wavers, all waver with it.** Before its first line and after its last, a track plays at the speed of its section.
+- **With a count that is not sure**, the whole section keeps one speed, and that place is named.
+- **If the leader wavers, all waver with it.** Before its first line and after its last, its lines go on evenly, and all tracks use them.
 - **Double or half counts:** each line that has a partner goes onto it. One in between moves with its neighbors, not to the middle. *Reason:* swing is kept.
 - **Sections** keep a BPM each, and meet without a gap.
 
@@ -89,7 +89,7 @@ The lane says what each track needs, so the second line is about all of them. Wh
 | No track can lead | No clear beat found. Mark two beats in each track. (010) |
 | A large change | Large change… (010), before the texts above |
 
-**Lane:** leads · apart · ✓ together · mark two beats · mark near *0:24* · same BPM · a part repeats. **Button:** Match all. **Removed:** "even", "*n* tracks matched.", "*bass* was set by hand.", "Marks changed. Even out again?" ("apart" says it).
+**Lane:** leads · apart · ✓ together · mark two beats · mark near *0:24* · a part repeats. **Button:** Match all. **Removed:** "even", "*n* tracks matched.", "*bass* was set by hand.", "Marks changed. Even out again?" ("apart" says it).
 
 Finding the beats, a file that cannot be read, no room, a call, a take: as in 010.
 
@@ -97,7 +97,7 @@ Finding the beats, a file that cannot be read, no room, a call, a take: as in 01
 
 | Part | What the user can do with it | Acceptance criteria |
 |---|---|---|
-| 1 `together` | **Match all**, hear several tracks together, and see in the lanes which are. A track with sections gets one speed for each, as today, and its lane says if that is enough | AC1 to AC10 |
+| 1 `together`, in two pull requests: `hear`, then `see` | **Match all**, hear several tracks together, then see in the lanes which are. A track with sections gets one speed for each, as today, and its lane says if that is enough | AC1 to AC10 |
 | 2 `sections` | The same line by line in a split track | AC11 |
 | 3 `find-the-place` | A tap on "mark near *0:24*" goes there, with the pale band of 010 | AC12 |
 
@@ -108,8 +108,8 @@ Finding the beats, a file that cannot be read, no room, a call, a take: as in 01
 - **AC3:** Tracks set by hand, and those of a project just opened, are matched too.
 - **AC4:** A track without a beat does not change and says "mark two beats". After two marks and a second tap it is together, and no sample of the others has changed.
 - **AC5:** "✓ together" becomes "apart" as soon as a track is moved by 0.1 s or its BPM changes by 2%, and comes back with **Undo**. It can be told from "apart" without color, and is spoken with the name.
-- **AC6:** If one speed is enough, the samples are those of the **Match** of 010. A steady track with a mark on every beat, each up to 0.03 s off: no part is over 5% from the speed of its section.
-- **AC7:** One found beat moved by 0.1 s among good ones is left out and named; the beats beside it are matched. So is a mark beyond 70 to 150%.
+- **AC6:** If one speed is enough, the samples are those of the **Match** of 010, if it was on the same beats. A steady track with a mark on every beat, each up to 0.03 s off: no part is over 5% from the speed of its section at 120 BPM or slower, 10% at 200.
+- **AC7:** One found beat moved by 0.1 s among good ones, at 90 BPM or faster, is left out and named; the beats beside it are matched. So is a mark beyond 70 to 150%.
 - **AC8:** A track counted twice as fast has every second line on a line; an offbeat keeps its share of the gap.
 - **AC9:** A second tap changes nothing and adds no step. One **Undo** takes back all tracks. **As played** gives one speed at the BPM and place shown. The result is the same after opening the project again.
 - **AC10:** Lines go through the marks. The texts and both rows fit at 360 dp, with names of 6 letters.

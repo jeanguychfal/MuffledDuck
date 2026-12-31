@@ -28,12 +28,11 @@ sealed interface MatchSaid {
     data object NoBeat : MatchSaid
 
     /**
-     * [matched]: the tracks that are now at the beats of the reference. [apart]: the largest distance of their beats, in
-     * seconds, if it is more than 0.05: "on average". Left as they were: [noBeat], without a clear beat or not sure;
+     * [matched]: the tracks that are now at the beats of the reference. [apart]: null, as a match that goes line by line
+     * is none "on average". Left as they were: [noBeat], without a clear beat or not sure;
      * [noRoom], which would end after 31 minutes. [onBeat]: without a found beat and with one
      * mark, only moved so that the mark is on a line of the reference; they are not in [matched]. [sections]: of each
-     * section that was matched in a track with sections, the largest distance of a beat from its place; [apart] is that
-     * of the tracks without. [partly]: those of [matched] with a section that was left as it was, because another one is
+     * section that was matched in a track with sections, the largest distance of a beat from its place. [partly]: those of [matched] with a section that was left as it was, because another one is
      * heard again before it: *Save this sound* first.
      */
     data class Done(
@@ -117,8 +116,8 @@ val TracksState.findingBeats: Int?
 internal data class MatchUse(val press: Int)
 
 /**
- * **Match all** (ADR 0024): one tap puts all the other tracks at the tempo and on the beats of the one that leads,
- * which never changes. The rules, without sound: which track leads, which ones change, what is said. Main thread.
+ * **Match all** (ADR 0024): one tap puts all the other tracks on the beats of the one that leads, which never changes:
+ * a track without sections line by line, one with sections at a tempo for each. The rules, without sound: which track leads, which ones change, what is said. Main thread.
  */
 internal class MatchTool(private val window: ToolWindow, private val search: BeatSearch) {
     /** The leader that the user chose, or that of the last match. */
@@ -538,12 +537,27 @@ internal class MatchTool(private val window: ToolWindow, private val search: Bea
 
         val pulse: Pulse? get() = runs.indices.firstNotNullOfOrNull { pulseOf(runs[it], beats[it].strongest) }
 
+        /**
+         * What is put on lines, and what the lines of a leader are (ADR 0024): the known beats of each run, in its sound
+         * once evened. Of a run with marks, those of its marks and found beats, which [mark] fills in.
+         */
+        val known: MutableList<FoundBeats> =
+            runs.indices.map { found[it].evened(runs[it].track, known = true) }.toMutableList()
+
+        /** A count of beats between two marks is not sure: the sound is not bent. */
+        var unsure = false
+            private set
+
         /** [beats] of the runs that have marks, from those marks. [theirs]: see [marksOf]. */
         fun mark(theirs: Pulse?) {
             fun ask(part: SectionPart, neighbor: Double?): MarkedLines? {
                 val i = runs.indexOf(part)
                 val marks = marksOf(part.track, found[i], theirs, neighbor) ?: return null
-                return marks.ask(part.track, engine::marked).also { beats[i] = it?.beats ?: NO_BEATS }
+                return marks.ask(part.track, engine::marked).also {
+                    beats[i] = it?.beats ?: NO_BEATS
+                    known[i] = it?.known ?: NO_BEATS
+                    unsure = unsure || it?.unsure != null
+                }
             }
             if (track.sections.isEmpty()) {
                 ask(runs.first(), null)
@@ -567,13 +581,25 @@ internal class MatchTool(private val window: ToolWindow, private val search: Bea
 
         /** The first [count] runs as [BeatEngine.matchSections] takes them. */
         fun placed(count: Int = runs.size): List<PlacedSection> = (0 until count).map {
-            val seconds = (track.speedMap.evened(ends[it]) - track.speedMap.evened(runs[it].first)).toDouble() /
-                track.sampleRate
-            // A stretch of a frame or so can round to none.
-            val least = 1.0 / track.sampleRate
             val own = whole?.takeIf { _ -> it == count - 1 && count < runs.size } ?: beats[it]
-            PlacedSection(own, maxOf(seconds, least), runs[it].track.tempo, kept = false)
+            PlacedSection(own, seconds(it), runs[it].track.tempo)
         }
+
+        /** All runs as the leader of [BeatEngine.matchLines]: their known beats, and which of them are marks. */
+        fun leader(): List<PlacedSection> = runs.indices.map {
+            PlacedSection(known[it], seconds(it), runs[it].track.tempo, runs[it].track.markSeconds())
+        }
+
+        /** How long the run [i] is once evened, at 100%. */
+        private fun seconds(i: Int): Double {
+            val frames = track.speedMap.evened(ends[i]) - track.speedMap.evened(runs[i].first)
+            // A stretch of a frame or so can round to none.
+            return maxOf(frames.toDouble(), 1.0) / track.sampleRate
+        }
+
+        /** The lines of the run [i] as they are drawn. */
+        private fun drawn(i: Int): BeatLines =
+            known[i].strongest.takeIf { it.frames.isNotEmpty() } ?: beats[i].strongest
 
         /**
          * The start that puts the one mark of this track on the line of [reference] that is nearest to it, of those
@@ -613,7 +639,7 @@ internal class MatchTool(private val window: ToolWindow, private val search: Bea
         private fun heard(i: Int): List<Long> {
             val part = runs[i]
             return EditedTime.pieces(part.track.recordedFrames, part.track.edits).flatMap { piece ->
-                beats[i].strongest.frames
+                drawn(i).frames
                     .filter { it >= piece.recorded && it < piece.recorded + piece.length }
                     .map { part.first + piece.first + it - piece.recorded }
                     .map(track::ticksAt)
@@ -647,6 +673,7 @@ internal class MatchTool(private val window: ToolWindow, private val search: Bea
             return unchanged(reference, MatchSaid.NoBeatInReference(reference))
         }
         // The leader never moves.
+        val leader by lazy { sounds.getValue(reference).leader() }
         val targets = asked.usable.filter { it.id != reference }
         val theirs = sounds.getValue(reference)
         val did = mutableListOf<Int>()
@@ -678,47 +705,57 @@ internal class MatchTool(private val window: ToolWindow, private val search: Bea
                 noBeat.add(track.id)
                 continue
             }
-            var match: BeatMatch? = null
-            var apart = emptyMap<PartId, Float>()
-            val tempos: Map<Int, Int>
-            val startSeconds: Double
-            var left = false
-            if (track.sections.isEmpty() && theirs.track.sections.isEmpty()) {
-                match = engine.match(
-                    placed(theirs.track, theirs.beats.first()),
-                    placed(track, ours.beats.first()),
-                    trackFromMarks = track.markSeconds().isNotEmpty(),
-                )
-                if (match == null) {
-                    noBeat.add(track.id)
-                    continue
+            if (track.sections.isEmpty()) {
+                // From the recording, never on top of the last result.
+                val plain = if (track.evening.isEmpty()) {
+                    ours
+                } else {
+                    Sounds(engine, track.asRecorded(), asked.rises.getValue(track.recording.file))
+                        .also { it.mark(theirs.pulse) }
                 }
-                tempos = mapOf(0 to match.tempo)
-                startSeconds = match.startSeconds
-            } else {
-                val result = engine.matchSections(
-                    theirs.placed(),
-                    theirs.track.start.toDouble() / TICKS_PER_SECOND,
-                    ours.placed(ours.once),
-                    track.start.toDouble() / TICKS_PER_SECOND,
-                )
-                if (result == null) {
-                    noBeat.add(track.id)
-                    continue
+                val lined = lineByLine(engine, leader, seconds(theirs.track), track, plain)
+                when {
+                    lined == null -> noBeat.add(track.id)
+                    lined.next.end > TimeLine.LONGEST -> noRoom.add(track.id)
+                    else -> {
+                        did.add(track.id)
+                        // With sections on either side, a match leaves no lines of its own.
+                        if (lined.lines != null && theirs.track.sections.isEmpty()) {
+                            matched[track.id] = BeatMatch(
+                                lined.next.tempo,
+                                seconds(lined.next),
+                                0f,
+                                theirs.known.first().strongest,
+                                lined.lines,
+                            )
+                        }
+                        if (lined.next != track) {
+                            changed.add(lined.next)
+                        }
+                    }
                 }
-                val ids = ours.runs.take(ours.once).map { it.id }
-                tempos = ids.indices.associate { ids[it].section to result.tempos[it] }
-                apart = ids.indices.associate { ids[it] to result.apart[it] }
-                startSeconds = result.startSeconds
-                left = ours.runs.drop(ours.once).any { it.id !in ids }
+                continue
             }
+            val result = engine.matchSections(
+                theirs.placed(),
+                seconds(theirs.track),
+                ours.placed(ours.once),
+                seconds(track),
+            )
+            if (result == null) {
+                noBeat.add(track.id)
+                continue
+            }
+            val ids = ours.runs.take(ours.once).map { it.id }
+            val tempos = ids.indices.associate { ids[it].section to result.tempos[it] }
+            val left = ours.runs.drop(ours.once).any { it.id !in ids }
             // An evened track stays even: it is left as it is, and the part that stops it is named.
             val part = ours.beyond(tempos)
             if (part != null) {
                 beyond.add(EvenSaid.OutOfRange(track.id, part))
                 continue
             }
-            val start = (startSeconds * TICKS_PER_SECOND).roundToLong().coerceAtLeast(0)
+            val start = (result.startSeconds * TICKS_PER_SECOND).roundToLong().coerceAtLeast(0)
             val next = track.copy(
                 tempo = tempos[0] ?: track.tempo,
                 sections = track.sections.mapIndexed { i, it -> it.copy(tempo = tempos[i + 1] ?: it.tempo) },
@@ -732,20 +769,54 @@ internal class MatchTool(private val window: ToolWindow, private val search: Bea
             if (left) {
                 partly.add(track.id)
             }
-            match?.let { matched[track.id] = it }
-            apartOfSections.putAll(apart)
+            ids.indices.forEach { apartOfSections[ids[it]] = result.apart[it] }
             if (next != track) {
                 changed.add(next)
             }
         }
-        val apart = matched.values.maxOfOrNull { it.apart }?.takeIf { it > ON_AVERAGE }
-        val said = MatchSaid.Done(did, apart, noBeat, noRoom, onBeat, apartOfSections, partly)
+        val said = MatchSaid.Done(did, null, noBeat, noRoom, onBeat, apartOfSections, partly)
         val out = beyond.firstOrNull { it.id == asked.currentId } ?: beyond.firstOrNull()
         return Worked(reference, said, changed, found, matched, out)
     }
 
-    private fun placed(track: Track, beats: FoundBeats) =
-        PlacedBeats(beats, track.tempo, track.start.toDouble() / TICKS_PER_SECOND)
+    /** A track without sections as a match line by line leaves it, and the lines of it that the match used. */
+    private class Lined(val next: Track, val lines: BeatLines?)
+
+    /**
+     * [track] on the lines of [leader] (ADR 0024). [plain] is the track as recorded, from which a match starts. A track
+     * that is together with the leader already is left as it is. Null: not sure.
+     */
+    private fun lineByLine(
+        engine: BeatEngine,
+        leader: List<PlacedSection>,
+        leaderStart: Double,
+        track: Track,
+        plain: Sounds,
+    ): Lined? {
+        val own = plain.known.first()
+        // A part that is heard twice has one stretch for both, and a count that is not sure none that could be told.
+        val bend = !plain.unsure && plain.track.playsInOrder
+        fun matched(bend: Boolean) = engine.matchLines(
+            leader,
+            leaderStart,
+            PlacedBeats(own, plain.track.tempo, seconds(plain.track)),
+            plain.track.markSeconds(),
+            bend,
+        )
+        val match = matched(bend)
+        val heard = PlacedBeats(own.evened(track, known = true), track.tempo, seconds(track))
+        if (engine.apartFrom(leader, leaderStart, heard)?.far?.isEmpty() == true) {
+            return Lined(track, match?.track)
+        }
+        if (match == null) {
+            return null
+        }
+        // Where a part would be stretched further than a track can be: at one speed.
+        val next = plain.track.bent(match) ?: matched(false)?.let { plain.track.bent(it) } ?: return null
+        return Lined(next, match.track)
+    }
+
+    private fun seconds(track: Track): Double = track.start.toDouble() / TICKS_PER_SECOND
 
     private fun apply(asked: Asked, worked: Worked?, gone: List<String>) {
         val s = window.state

@@ -84,7 +84,7 @@ struct Point {
 /// The first section that has beats to match; the number of sections if none has.
 [[nodiscard]] std::size_t anchorOf(std::span<const Section> sections) {
     std::size_t i = 0;
-    while (i < sections.size() && (sections[i].kept || gridOf(sections[i]) == nullptr)) {
+    while (i < sections.size() && gridOf(sections[i]) == nullptr) {
         ++i;
     }
     return i;
@@ -154,7 +154,7 @@ struct Counted {
     for (std::size_t i = first + 1; i < sections.size(); ++i) {
         const Section& section = sections[i];
         const double at = counted.knots.back();
-        const Grid* own = section.kept ? nullptr : gridOf(section);
+        const Grid* own = gridOf(section);
         if (own == nullptr) {
             const double end = at + section.length * slopeOf(section.tempo);
             // The last one keeps its tempo; another one ends on a step.
@@ -224,7 +224,7 @@ void fit(std::span<const Section> sections, Counted& counted) {
         const Section& section = sections[i];
         std::uint32_t tempo = section.tempo;
         const bool followed = i + 1 < sections.size();
-        const bool ownBeats = !section.kept && gridOf(section) != nullptr;
+        const bool ownBeats = gridOf(section) != nullptr;
         if (i >= counted.first && (ownBeats || followed)) {
             const double end =
                 i <= counted.last

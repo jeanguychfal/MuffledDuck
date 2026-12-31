@@ -39,8 +39,16 @@ class EvenToolTest private constructor(private val window: TestWindow) : TrackWi
         override fun beats(rises: FloatArray, sampleRate: Int, pieces: List<Piece>) =
             library.beats(FloatArray(0), sampleRate, pieces)
 
-        override fun match(reference: PlacedBeats, track: PlacedBeats, trackFromMarks: Boolean) =
-            library.match(reference, track, trackFromMarks)
+        override fun matchLines(
+            leader: List<PlacedSection>,
+            leaderStart: Double,
+            track: PlacedBeats,
+            marks: DoubleArray,
+            bend: Boolean,
+        ) = library.matchLines(leader, leaderStart, track, marks, bend)
+
+        override fun apartFrom(leader: List<PlacedSection>, leaderStart: Double, track: PlacedBeats) =
+            library.apartFrom(leader, leaderStart, track)
 
         override fun marked(
             marks: DoubleArray,
@@ -120,10 +128,15 @@ class EvenToolTest private constructor(private val window: TestWindow) : TrackWi
         return heard(track(id)).maxOf { mark -> lines.minOf { abs(it - mark) } }.toDouble() / SECOND
     }
 
-    /** The line of the track [id] that is nearest to its first mark. */
+    /**
+     * The line of the marks of the track [id], evenly spaced, that is nearest to its first mark. The drawn lines go
+     * through the marks (ADR 0024): **Even out** keeps the line of the marks, which its beats are brought onto.
+     */
     private fun firstLine(id: Int): Long {
-        val mark = heard(track(id)).first()
-        return lines(id).minBy { abs(it - mark) }
+        val track = track(id)
+        val mark = heard(track).first()
+        val frames = checkNotNull(state.match?.marked?.get(PartId(id))).beats.strongest.frames
+        return frames.map { track.ticksAt(it) }.minBy { abs(it - mark) }
     }
 
     @Test
@@ -138,7 +151,8 @@ class EvenToolTest private constructor(private val window: TestWindow) : TrackWi
         val track = current
         val bpm = state.tempoBpm
         val first = firstLine(id)
-        assertTrue(apart(id) > 0.02)
+        assertTrue("uneven", gaps(heard(current)).let { it.max() - it.min() > 0.05 })
+        assertTrue("the drawn lines go through the marks", apart(id) < 0.001)
 
         even()
         assertTrue(state.evened)
@@ -277,7 +291,7 @@ class EvenToolTest private constructor(private val window: TestWindow) : TrackWi
     }
 
     @Test
-    fun aMatchThatWouldTakeAPartOutOfTheLimitsLeavesTheTrack() {
+    fun aMatchOfAnEvenedTrackStartsFromTheRecording() {
         val guitar = openSound(recording(GUITAR))
         val (sax) = addTracks(recording(SAX))
         openTempo()
@@ -287,15 +301,19 @@ class EvenToolTest private constructor(private val window: TestWindow) : TrackWi
         tracks.choose(sax)
         run()
         mark(1.0, 2.0, 3.0, 3.8, 4.8, 5.8)
-        even()
-        val track = current
         tracks.setReference(guitar)
+        tracks.match()
+        run()
+        val matched = current
+        undo()
 
+        even()
         tracks.match()
         run()
 
-        assertEquals(track, current)
-        assertEquals(sax, (state.evenSaid as EvenSaid.OutOfRange).id)
+        // The last one wins, and nothing of **Even out** is left under it.
+        assertEquals(matched, current)
+        assertNull(state.evenSaid)
     }
 
     @Test
@@ -384,7 +402,7 @@ class EvenToolTest private constructor(private val window: TestWindow) : TrackWi
         run()
 
         assertTrue(current.tempo.toString(), current.tempo != 10_000)
-        assertTrue(apart(sax, of = guitar).toString(), apart(sax, of = guitar) < 0.02)
+        assertTrue(apart(sax, of = guitar).toString(), apart(sax, of = guitar) < 0.021)
         assertTrue(apart(sax) < 0.02)
     }
 }

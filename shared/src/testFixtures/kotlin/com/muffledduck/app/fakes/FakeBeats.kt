@@ -42,10 +42,11 @@ fun beatLines(bpm: Float = 120f, sampleRate: Int = 48_000, recordedFrames: Long 
  * or no line and 0. Never unsure; the next place is as the real one. [markedAnswer] can change that, or give null:
  * failed. Its grid has these counts, as BeatJni.cpp lays one out, for **Even out**.
  *
- * [matchSections] does to each section what a match does, but leaves one that is kept or without beats; [sectionsAnswer]
+ * [matchSections] does to each section what a match does, but leaves one without beats; [sectionsAnswer]
  * can change that, or give null: not sure, as it is without a section to match.
  *
- * [matchLines] is a match without a bend; [linesAnswer] can change that, or give null: not sure. [apartFrom] takes each
+ * [matchLines] is a match of the leader, without a bend: it counts in [matches] and [answer] applies; [linesAnswer] can
+ * change what it gives, or give null: not sure. [apartFrom] takes each
  * line of the track to the nearest line of a leader whose lines go on evenly, at the BPM of its first section; a line
  * over 0.03 s off is far. Null: no line in one of them.
  */
@@ -214,7 +215,7 @@ class FakeBeatEngine : BeatEngine {
     ): SectionsMatch? {
         sectionMatches.add(reference to track)
         val heard = reference.first().beats.strongest.bpm * reference.first().tempo / 10_000f
-        fun free(section: PlacedSection) = !section.kept && section.beats.strongest.bpm > 0f
+        fun free(section: PlacedSection) = section.beats.strongest.bpm > 0f
         if (heard == 0f || track.none(::free)) {
             return null
         }
@@ -234,7 +235,8 @@ class FakeBeatEngine : BeatEngine {
 
     var linesAnswer: (track: File, match: LineMatch) -> LineMatch? = { _, match -> match }
 
-    class LineMatchCall(val leader: File, val track: File, val marks: List<Double>, val bend: Boolean)
+    /** [sections]: those of the leader. */
+    class LineMatchCall(val leader: File, val track: File, val marks: List<Double>, val bend: Boolean, val sections: Int)
 
     override fun matchLines(
         leader: List<PlacedSection>,
@@ -245,16 +247,11 @@ class FakeBeatEngine : BeatEngine {
     ): LineMatch? {
         val ours = fileOf(track.beats)
         val first = firstWithBeats(leader)
-        lineMatches.add(LineMatchCall(fileOf(first.beats), ours, marks.toList(), bend))
-        val heard = first.beats.strongest.bpm * first.tempo / 10_000f
-        val own = track.beats.strongest
-        if (heard == 0f || own.bpm == 0f) {
-            return null
-        }
-        val count = 2f.pow(-log2(heard / own.bpm).roundToInt())
-        val tempo = (10_000 * heard / own.bpm * count).roundToInt()
-        val lines = BeatLines(own.frames, own.bpm / count)
-        return linesAnswer(ours, LineMatch(tempo, track.startSeconds, emptyList(), DoubleArray(0), 0.0, lines))
+        lineMatches.add(LineMatchCall(fileOf(first.beats), ours, marks.toList(), bend, leader.size))
+        val found = match(PlacedBeats(first.beats, first.tempo, leaderStart), track, marks.isNotEmpty()) ?: return null
+        val match =
+            LineMatch(found.tempo, found.startSeconds, emptyList(), DoubleArray(0), 0.0, found.track)
+        return linesAnswer(ours, match)
     }
 
     override fun apartFrom(leader: List<PlacedSection>, leaderStart: Double, track: PlacedBeats): Apart? {

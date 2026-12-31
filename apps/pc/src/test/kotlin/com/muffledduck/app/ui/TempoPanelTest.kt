@@ -341,7 +341,7 @@ class TempoPanelTest {
     }
 
     @Test
-    fun originalTempoIsInTheMenuAndIsATempoSetByHand() = onTheWindow { ui ->
+    fun originalTempoIsInTheMenuAndIsOneStepOfUndo() = onTheWindow { ui ->
         with(ui) {
             tracks.openTempo()
             waitForIdle()
@@ -358,7 +358,6 @@ class TempoPanelTest {
             click("tempo_original")
             gone("tempo_original")
             assertEquals(10_000, current.tempo)
-            assertEquals(setOf(current.id), state.byHand)
             click("tracks_undo")
             assertEquals(9_000, current.tempo)
         }

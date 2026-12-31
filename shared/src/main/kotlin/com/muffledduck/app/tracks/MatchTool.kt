@@ -30,7 +30,7 @@ sealed interface MatchSaid {
     /**
      * [matched]: the tracks that are now at the beats of the reference. [apart]: the largest distance of their beats, in
      * seconds, if it is more than 0.05: "on average". Left as they were: [noBeat], without a clear beat or not sure;
-     * [byHand], set by hand; [noRoom], which would end after 31 minutes. [onBeat]: without a found beat and with one
+     * [noRoom], which would end after 31 minutes. [onBeat]: without a found beat and with one
      * mark, only moved so that the mark is on a line of the reference; they are not in [matched]. [sections]: of each
      * section that was matched in a track with sections, the largest distance of a beat from its place; [apart] is that
      * of the tracks without. [partly]: those of [matched] with a section that was left as it was, because another one is
@@ -40,7 +40,6 @@ sealed interface MatchSaid {
         val matched: List<Int>,
         val apart: Float?,
         val noBeat: List<Int>,
-        val byHand: List<Int>,
         val noRoom: List<Int>,
         val onBeat: List<Int> = emptyList(),
         val sections: Map<PartId, Float> = emptyMap(),
@@ -74,8 +73,8 @@ internal fun TracksState.apartOf(done: MatchSaid.Done): Float? {
 }
 
 /**
- * Of **Match**, kept while the window is open (ADR 0019). [reference]: the track that the others are matched to; null:
- * there is none, with fewer than two tracks. [chosen]: the user chose it. [percent]: how far the search for the beats is
+ * Of **Match**, kept while the window is open (ADR 0019). [reference]: the track that leads, which the others are
+ * matched to (ADR 0024); null: there is none, with fewer than two tracks. [chosen]: the user chose it. [percent]: how far the search for the beats is
  * that a tap waits for; null: nothing is waited for. [found]: the beats of each track at the last tap. [matched]: the
  * lines that the match of each track used. [unsure]: the tracks that the last match of each could not place.
  *
@@ -118,12 +117,11 @@ val TracksState.findingBeats: Int?
 internal data class MatchUse(val press: Int)
 
 /**
- * **Match** (ADR 0019): one tap puts all tracks at the tempo and on the beats of the reference, except those set by
- * hand, the current one excepted. The rules, without sound: which track is the reference, which ones change, what is
- * said. Main thread.
+ * **Match all** (ADR 0024): one tap puts all the other tracks at the tempo and on the beats of the one that leads,
+ * which never changes. The rules, without sound: which track leads, which ones change, what is said. Main thread.
  */
 internal class MatchTool(private val window: ToolWindow, private val search: BeatSearch) {
-    /** The reference that the user chose, or that of the last match. */
+    /** The leader that the user chose, or that of the last match. */
     private var kept: Int? = null
     private var chosen = false
 
@@ -221,6 +219,10 @@ internal class MatchTool(private val window: ToolWindow, private val search: Bea
             fun sound(track: Track) = Triple(track.edits, track.marks, track.sections.map { it.start })
             val before = previous.tracks.associate { it.id to sound(it) }
             val same = next.tracks.filter { before[it.id] == sound(it) }.map { it.id }.toSet()
+            // A track that a match could not place says its beats again once its tempo has changed.
+            fun tempos(track: Track) = track.tempo to track.sections.map { it.tempo }
+            val former = previous.tracks.associate { it.id to tempos(it) }
+            val placeable = next.tracks.filter { it.id in same && former[it.id] == tempos(it) }.map { it.id }.toSet()
             val edited = next.tracks.map { it.id }.filter { it in before && it !in same }.toSet()
             // The lines of a match are those of the sounds, the marks and the sections that it had.
             val matched = if (match.reference in edited) {
@@ -228,7 +230,7 @@ internal class MatchTool(private val window: ToolWindow, private val search: Bea
             } else {
                 match.matched.filterKeys { it.track !in edited }
             }
-            match = match.copy(unsure = match.unsure.filter { it.track in same }.toSet(), matched = matched)
+            match = match.copy(unsure = match.unsure.filter { it.track in placeable }.toSet(), matched = matched)
         }
         val reference = referenceOf(next)
         // Gone with the reference of the match: its lines.
@@ -372,9 +374,8 @@ internal class MatchTool(private val window: ToolWindow, private val search: Bea
             return null
         }
         val usable = s.tracks.filter { it.recording.file !in s.unopened }
-        // In advance: the first other track that a match could take; while that is not known, the first other one.
-        val others = usable.filter { it.id != s.currentId }
-        return usable.firstOrNull { it.id == kept }?.id ?: (others.firstOrNull(::hasBeat) ?: others.firstOrNull())?.id
+        // In advance, whichever track is current: the first that could lead; while that is not known, the first.
+        return usable.firstOrNull { it.id == kept }?.id ?: (usable.firstOrNull(::hasBeat) ?: usable.firstOrNull())?.id
     }
 
     /** It has a found beat, as far as the search knows, or two marks. */
@@ -459,12 +460,8 @@ internal class MatchTool(private val window: ToolWindow, private val search: Bea
         val usable: List<Track>,
         val rises: Map<java.io.File, FloatArray>,
         val currentId: Int,
-        /** Of the current track, the section at the cursor. */
-        val section: Int,
         /** The reference that must be used; null: the first with a clear beat. */
         val kept: Int?,
-        val byHand: Set<Int>,
-        val sectionsByHand: Set<PartId>,
     )
 
     private class Worked(
@@ -487,10 +484,7 @@ internal class MatchTool(private val window: ToolWindow, private val search: Bea
             usable = usable.filter { search.risesOf(it.recording.file) != null },
             rises = usable.mapNotNull { t -> search.risesOf(t.recording.file)?.let { t.recording.file to it } }.toMap(),
             currentId = s.currentId ?: return,
-            section = s.section,
             kept = kept?.takeIf { id -> usable.any { it.id == id } },
-            byHand = s.byHand,
-            sectionsByHand = s.sectionsByHand,
         )
         val gone = usable.filter { search.failed(it.recording.file) }.map { it.recording.name }.distinct()
         // Asked once: a search that goes on must not ask again.
@@ -571,14 +565,14 @@ internal class MatchTool(private val window: ToolWindow, private val search: Bea
             }
         }
 
-        /** The first [count] runs as [BeatEngine.matchSections] takes them; [kept] are not to be matched. */
-        fun placed(count: Int = runs.size, kept: Set<PartId> = emptySet()): List<PlacedSection> = (0 until count).map {
+        /** The first [count] runs as [BeatEngine.matchSections] takes them. */
+        fun placed(count: Int = runs.size): List<PlacedSection> = (0 until count).map {
             val seconds = (track.speedMap.evened(ends[it]) - track.speedMap.evened(runs[it].first)).toDouble() /
                 track.sampleRate
             // A stretch of a frame or so can round to none.
             val least = 1.0 / track.sampleRate
             val own = whole?.takeIf { _ -> it == count - 1 && count < runs.size } ?: beats[it]
-            PlacedSection(own, maxOf(seconds, least), runs[it].track.tempo, runs[it].id in kept)
+            PlacedSection(own, maxOf(seconds, least), runs[it].track.tempo, kept = false)
         }
 
         /**
@@ -645,21 +639,16 @@ internal class MatchTool(private val window: ToolWindow, private val search: Bea
         fun unchanged(reference: Int?, said: MatchSaid) = Worked(reference, said, emptyList(), found, emptyMap())
         // A kept reference that cannot be read is not replaced.
         if (asked.kept != null && asked.kept !in sounds) {
-            return unchanged(asked.kept, MatchSaid.Done(emptyList(), null, emptyList(), emptyList(), emptyList()))
+            return unchanged(asked.kept, MatchSaid.Done(emptyList(), null, emptyList(), emptyList()))
         }
-        val reference = asked.kept
-            ?: asked.usable.firstOrNull { it.id != asked.currentId && clear(it.id) }?.id
-        if (reference != null && !clear(reference)) {
+        val reference = asked.kept ?: asked.usable.firstOrNull { clear(it.id) }?.id
+            ?: return unchanged(null, MatchSaid.NoBeat)
+        if (!clear(reference)) {
             return unchanged(reference, MatchSaid.NoBeatInReference(reference))
         }
-        if (reference == null && asked.usable.none { clear(it.id) }) {
-            return unchanged(null, MatchSaid.NoBeat)
-        }
-        // With a clear beat in the current track only, there is nothing to match to: the others are named.
-        val others = asked.usable.filter { it.id != reference && (reference != null || !clear(it.id)) }
-        // A track with one section set by hand is set by hand as a whole.
-        val (byHand, targets) = others.partition { it.id != asked.currentId && it.id in asked.byHand }
-        val theirs = sounds[reference]
+        // The leader never moves.
+        val targets = asked.usable.filter { it.id != reference }
+        val theirs = sounds.getValue(reference)
         val did = mutableListOf<Int>()
         val matched = mutableMapOf<Int, BeatMatch>()
         val apartOfSections = mutableMapOf<PartId, Float>()
@@ -671,9 +660,9 @@ internal class MatchTool(private val window: ToolWindow, private val search: Bea
         val beyond = mutableListOf<EvenSaid.OutOfRange>()
         for (track in targets) {
             val ours = sounds.getValue(track.id)
-            ours.mark(theirs?.pulse)
+            ours.mark(theirs.pulse)
             val alone = ours.found.all { it.strongest.frames.isEmpty() } && keptMarks(track.markSeconds()) == 1
-            if (theirs != null && alone) {
+            if (alone) {
                 val next = track.copy(start = ours.onLine(theirs))
                 if (next.end > TimeLine.LONGEST) {
                     noRoom.add(track.id)
@@ -685,7 +674,7 @@ internal class MatchTool(private val window: ToolWindow, private val search: Bea
                 }
                 continue
             }
-            if (theirs == null || !ours.clear) {
+            if (!ours.clear) {
                 noBeat.add(track.id)
                 continue
             }
@@ -707,14 +696,10 @@ internal class MatchTool(private val window: ToolWindow, private val search: Bea
                 tempos = mapOf(0 to match.tempo)
                 startSeconds = match.startSeconds
             } else {
-                // Those set by hand are kept, but the one at the cursor.
-                val kept = asked.sectionsByHand
-                    .filter { it.track == track.id && track.id == asked.currentId && it.section != asked.section }
-                    .toSet()
                 val result = engine.matchSections(
                     theirs.placed(),
                     theirs.track.start.toDouble() / TICKS_PER_SECOND,
-                    ours.placed(ours.once, kept),
+                    ours.placed(ours.once),
                     track.start.toDouble() / TICKS_PER_SECOND,
                 )
                 if (result == null) {
@@ -723,9 +708,9 @@ internal class MatchTool(private val window: ToolWindow, private val search: Bea
                 }
                 val ids = ours.runs.take(ours.once).map { it.id }
                 tempos = ids.indices.associate { ids[it].section to result.tempos[it] }
-                apart = ids.indices.filter { ids[it] !in kept }.associate { ids[it] to result.apart[it] }
+                apart = ids.indices.associate { ids[it] to result.apart[it] }
                 startSeconds = result.startSeconds
-                left = ours.runs.drop(ours.once).any { it.id !in ids && it.id !in kept }
+                left = ours.runs.drop(ours.once).any { it.id !in ids }
             }
             // An evened track stays even: it is left as it is, and the part that stops it is named.
             val part = ours.beyond(tempos)
@@ -754,7 +739,7 @@ internal class MatchTool(private val window: ToolWindow, private val search: Bea
             }
         }
         val apart = matched.values.maxOfOrNull { it.apart }?.takeIf { it > ON_AVERAGE }
-        val said = MatchSaid.Done(did, apart, noBeat, byHand.map { it.id }, noRoom, onBeat, apartOfSections, partly)
+        val said = MatchSaid.Done(did, apart, noBeat, noRoom, onBeat, apartOfSections, partly)
         val out = beyond.firstOrNull { it.id == asked.currentId } ?: beyond.firstOrNull()
         return Worked(reference, said, changed, found, matched, out)
     }
@@ -789,7 +774,7 @@ internal class MatchTool(private val window: ToolWindow, private val search: Bea
         val after = window.state
         val done = worked.said as? MatchSaid.Done
         val did = done?.matched.orEmpty()
-        // What was tried now replaces what was known of these tracks; a track set by hand keeps its own.
+        // What was tried now replaces what was known of these tracks.
         val tried = (done?.run { matched + onBeat + noBeat + noRoom } ?: emptyList()).toSet()
         val old = if (sameReference) before.matched.filterKeys { it.track !in tried } else emptyMap()
         val unsure = if (sameReference) before.unsure.filter { it.track !in tried }.toSet() else emptySet()
@@ -801,16 +786,9 @@ internal class MatchTool(private val window: ToolWindow, private val search: Bea
             .associate { it.id to asked.rises.getValue(it.recording.file) }
         fun partsOf(ids: List<Int>) = asked.tracks.filter { it.id in ids }
             .flatMap { track -> track.parts().map { it.id to track } }
-        // Of a track with sections, those that the match did not do are still set by hand, and with them the track.
-        val sectionsByHand = after.sectionsByHand
-            .filter { it.track !in worked.matched && it !in done?.sections.orEmpty() }
-            .toSet()
-        val setByMatch = did.filter { id -> sectionsByHand.none { it.track == id } }.toSet()
         window.show(
             after.copy(
                 evenSaid = worked.out,
-                byHand = after.byHand - setByMatch,
-                sectionsByHand = sectionsByHand,
                 problem = gone.takeIf { it.isNotEmpty() }?.let { TracksProblem.SoundGone(it.joinToString(", ")) },
                 match = checkNotNull(after.match).copy(
                     reference = worked.reference ?: after.match.reference,

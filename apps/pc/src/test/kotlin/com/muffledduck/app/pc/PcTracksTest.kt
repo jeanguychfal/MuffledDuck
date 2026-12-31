@@ -1611,6 +1611,7 @@ class PcTracksTest {
         val sources = folder.listFiles()!!.associateWith { it.readBytes() }
         lateinit var exported: ByteArray
         lateinit var saved: List<Track>
+        lateinit var together: Track
         Run(folder, data).use { app ->
             app.start()
             app.open("one")
@@ -1629,6 +1630,7 @@ class PcTracksTest {
 
             app.match()
             val matched = app.state().tracks
+            together = matched[1]
             assertEquals("the reference", one, matched[0])
             assertEquals("without a beat", three, matched[2])
             assertEquals(BEAT, FASTER_BEAT * 10_000 / matched[1].tempo, 0.000_6)
@@ -1670,25 +1672,15 @@ class PcTracksTest {
             app.onMain { app.tracks.changeTempo(100, goesOn = false) }
             val corrected = app.state().tracks
 
-            // Another track is the current one: Match leaves the corrected one alone, says so, and makes no step.
+            // Another track is the current one: the tracks set by hand are matched too.
             app.onMain { app.tracks.choose(one.id) }
             app.match()
             val second = app.state().match!!.said as MatchSaid.Done
-            assertEquals(listOf(two.id), second.byHand)
-            assertEquals(emptyList<Int>(), second.matched)
-            assertEquals(corrected, app.state().tracks)
-            app.undo("the correction: the second Match has no step") { it.id == two.id && it.tempo == matched[1].tempo }
+            assertEquals(listOf(two.id), second.matched)
             assertEquals(matched, app.state().tracks)
-
-            // The current track is matched also when it was set by hand, and then no longer counts as such.
-            app.onMain { app.tracks.changeTempo(100, goesOn = false) }
-            app.match()
-            assertEquals(matched, app.state().tracks)
-            app.onMain { app.tracks.choose(one.id) }
-            app.match()
-            val third = app.state().match!!.said as MatchSaid.Done
-            assertEquals(emptyList<Int>(), third.byHand)
-            assertEquals(listOf(two.id), third.matched)
+            app.onMain { app.tracks.undo() }
+            app.waitFor("the undo") { !app.tracks.state.value.busy }
+            assertEquals("the second match, in one step", corrected, app.state().tracks)
 
             app.onMain {
                 app.tracks.choose(two.id)
@@ -1705,12 +1697,11 @@ class PcTracksTest {
             app.waitFor("the project") { app.tracks.state.value.project == "Jam" && app.tracks.state.value.canExport }
             assertEquals(saved.map { it.tempo to it.start }, app.state().tracks.map { it.tempo to it.start })
             assertArrayEquals(exported, app.recording(app.export()).file.readBytes())
-            // After opening, a tempo other than 100 % counts as set by hand. The current track is the one without a
-            // beat, so that the first is the reference.
+            // After opening, the tracks with a tempo of their own are matched as the others, also from another one.
             app.onMain { app.tracks.choose(app.tracks.state.value.tracks[2].id) }
             app.match()
-            assertEquals(listOf(saved[1].id), (app.state().match!!.said as MatchSaid.Done).byHand)
-            assertEquals(saved.map { it.tempo to it.start }, app.state().tracks.map { it.tempo to it.start })
+            assertTrue(saved[1].id in (app.state().match!!.said as MatchSaid.Done).matched)
+            assertEquals(together.tempo to together.start, app.state().tracks[1].let { it.tempo to it.start })
         }
         sources.forEach { (file, bytes) -> assertArrayEquals(bytes, file.readBytes()) }
         assertTrue(lines.toString(), lines.none { "Jam" in it || temporary.root.path in it })

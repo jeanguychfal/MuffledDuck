@@ -1181,9 +1181,8 @@ class ScreenshotTest {
             matched: List<Int> = emptyList(),
             apart: Float? = null,
             noBeat: List<Int> = emptyList(),
-            byHand: List<Int> = emptyList(),
             noRoom: List<Int> = emptyList(),
-        ) = said(MatchSaid.Done(matched, apart, noBeat, byHand, noRoom))
+        ) = said(MatchSaid.Done(matched, apart, noBeat, noRoom))
         val states = listOf(
             base.copy(match = MatchState()),
             base,
@@ -1195,9 +1194,8 @@ class ScreenshotTest {
             done(matched = listOf(2, 3, 4)),
             done(matched = listOf(2, 3, 4, 5)),
             done(noRoom = listOf(3)),
-            done(matched = listOf(2), byHand = listOf(3, 4, 5, 6)),
             done(matched = listOf(2), noBeat = listOf(3, 4, 5, 6)),
-            done(matched = listOf(2, 3, 4), apart = 0.3f, noBeat = listOf(5), byHand = listOf(6)),
+            done(matched = listOf(2, 3, 4), apart = 0.3f, noBeat = listOf(5)),
         )
         compose.setContent {
             MuffledDuckTheme(ThemeMode.Dark) {

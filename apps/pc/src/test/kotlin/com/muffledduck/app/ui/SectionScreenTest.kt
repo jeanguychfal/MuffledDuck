@@ -173,7 +173,7 @@ class SectionScreenTest {
             tap(ui, 1.0)
             tracks.match()
             waitForIdle()
-            assertEquals("Not all matched. Save this sound, then Match.", texts("tracks_info"))
+            assertEquals("Not all matched. Save this sound, then Match all.", texts("tracks_info"))
         }
     }
 

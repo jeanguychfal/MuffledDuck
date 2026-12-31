@@ -90,9 +90,7 @@ internal class MarkTool(private val window: ToolWindow) {
             window.show(window.state.copy(evenSaid = EvenSaid.NoRoom(track.id)))
             return
         }
-        val byHand = window.state.sectionsByHand.afterJoin(track.id, i + 1)
         set(track, joined.copy(marks = track.marks - frame))
-        window.show(window.state.copy(sectionsByHand = byHand))
     }
 
     private fun usable(): Track? {

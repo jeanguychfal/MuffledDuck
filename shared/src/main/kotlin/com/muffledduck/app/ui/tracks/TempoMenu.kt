@@ -31,7 +31,7 @@ import com.muffledduck.app.ui.phrase
 
 /**
  * ⋮ of the Tempo tool (design 010), for what is used once: **Even out**, or **As played** once evened, both once marks
- * changed since; **Original tempo**, back to 100%, as a tempo set by hand; and **Count double** and **Count half**,
+ * changed since; **Original tempo**, back to 100%; and **Count double** and **Count half**,
  * each with the BPM that it would give, which change no sound.
  */
 @Composable

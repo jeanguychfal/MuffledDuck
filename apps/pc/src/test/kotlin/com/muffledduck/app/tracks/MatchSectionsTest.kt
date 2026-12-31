@@ -221,13 +221,10 @@ class MatchSectionsTest private constructor(private val window: TestWindow) : Tr
         val before = state
         match()
         val matched = state.tracks
-        val byHand = state.byHand to state.sectionsByHand
         match()
         assertEquals("$said: a second Match", matched, state.tracks)
-        assertEquals("$said: a second Match", byHand, state.byHand to state.sectionsByHand)
         undo()
         assertEquals("$said: Undo", before.tracks, state.tracks)
-        assertEquals("$said: Undo", before.byHand to before.sectionsByHand, state.byHand to state.sectionsByHand)
         match()
         assertEquals("$said: again", matched, state.tracks)
     }
@@ -248,7 +245,7 @@ class MatchSectionsTest private constructor(private val window: TestWindow) : Tr
         }, state.tracks.map { listOf(it.tempo, it.sections, it.marks, it.start, it.edits) })
     }
 
-    private enum class Case { Plain, SplitReference, WithoutInnerMarks, Cut, Repeat, ByHand, NoSplit }
+    private enum class Case { Plain, SplitReference, WithoutInnerMarks, Cut, Repeat, NoSplit }
 
     private fun frame(seconds: Double) = (seconds * RATE).roundToLong()
 
@@ -325,12 +322,6 @@ class MatchSectionsTest private constructor(private val window: TestWindow) : Tr
         openTempo()
         // Of a part heard twice across a split, the two sections up to it.
         val later = if (case == Case.Repeat) track(sax).sections.drop(1).map { it.tempo } else emptyList()
-        if (case == Case.ByHand) {
-            // The last section is set to the tempo that it was played at, and the cursor is in the first one.
-            tap(9.5)
-            tracks.setTempo((10_000 * periods.last() / BEAT).roundToInt())
-            run()
-        }
         val start = (random.nextDouble() * 0.4 * SECOND).roundToLong()
         tracks.moveTo(sax, start)
         run()
@@ -347,8 +338,6 @@ class MatchSectionsTest private constructor(private val window: TestWindow) : Tr
         assertTrue("$said: from 0:00", track(sax).start >= 0)
         assertEquals("$said: no sample, no mark", former.marks to former.edits, track(sax).marks to track(sax).edits)
         assertEquals(said, former.sections.map { it.start }, track(sax).sections.map { it.start })
-        val kept = if (case == Case.ByHand) setOf(PartId(sax, sections - 1)) else emptySet()
-        assertEquals(said, kept, state.sectionsByHand)
         assertEquals("$said: the cursor stays in its section", 0, state.section)
         if (seed % 9 == 0) {
             savedAndOpened("seed $seed")
@@ -393,7 +382,7 @@ class MatchSectionsTest private constructor(private val window: TestWindow) : Tr
         tap(1.0)
         match()
         assertEquals(listOf(sax), said().partly)
-        assertEquals("Not all matched. Save this sound, then Match.", line())
+        assertEquals("Not all matched. Save this sound, then Match all.", line())
         tracks.closeTool()
         tracks.save()
         run()
@@ -410,18 +399,6 @@ class MatchSectionsTest private constructor(private val window: TestWindow) : Tr
     }
 
     @Test
-    fun aSectionKeptAsItWasSetByHandIsNotSaidToBeLeftOut() {
-        val sax = repeatedBeforeTheLastSection()
-        tap(track(sax).end.toDouble() / SECOND - 0.5)
-        tracks.setTempo(10_100)
-        run()
-        tap(1.0)
-        match()
-        assertEquals(listOf(sax), said().matched)
-        assertEquals(emptyList<Int>(), said().partly)
-    }
-
-    @Test
     fun whatIsLeftOutIsSaidInShorterFormsAfterAWarningAndByNameOfAnotherTrack() {
         val sax = repeatedBeforeTheLastSection()
         tap(1.0)
@@ -432,7 +409,7 @@ class MatchSectionsTest private constructor(private val window: TestWindow) : Tr
             return matchForms(shown, checkNotNull(shown.current))
         }
         val short = "Not all sections matched."
-        val long = "Not all matched. Save this sound, then Match."
+        val long = "Not all matched. Save this sound, then Match all."
         assertEquals(listOf(long, short), forms(done))
         val guitar = state.tracks.first { it.id != sax }.id
         val warned = forms(done.copy(noBeat = listOf(guitar)))
@@ -598,41 +575,17 @@ class MatchSectionsTest private constructor(private val window: TestWindow) : Tr
     }
 
     @Test
-    fun aTrackWithOneSectionSetByHandIsLeftAloneFromAnotherTrackAndNamed() {
+    fun aTrackWithSectionsCanLeadAndOneWithASectionSetByHandIsMatched() {
         val (guitar, sax) = twoSections()
         tracks.setTempo(9_000)
         run()
-        tracks.closeTool()
-        tracks.choose(guitar)
-        openTempo()
-        tracks.setReference(sax)
-        run()
-        assertEquals("a track with sections can be the reference", sax, checkNotNull(state.match).reference)
-        match()
-        assertEquals(listOf(guitar), said().matched)
-
-        tracks.closeTool()
-        tracks.choose(sax)
-        openTempo()
-        tracks.setReference(guitar)
-        tracks.closeTool()
-        tracks.choose(guitar)
-        openTempo()
-        tracks.setReference(guitar)
-        val before = track(sax)
-        match()
-        assertEquals(before, track(sax))
-        assertEquals(listOf(sax), said().byHand)
-
-        // From inside it, the section at the cursor is done too, and nothing of it is set by hand any more.
-        tracks.closeTool()
-        tracks.choose(sax)
-        openTempo()
-        tap(track(sax).end.toDouble() / SECOND - 0.5)
         match()
         assertEquals(listOf(sax), said().matched)
-        assertEquals(emptySet<PartId>(), state.sectionsByHand)
-        assertTrue(sax !in state.byHand)
+        // 0.55 s a beat of the first section, the one set by hand, gives 110%.
+        assertEquals(11_000.0, track(sax).tempo.toDouble(), 2.0)
+        tracks.setReference(sax)
+        match()
+        assertEquals("a track with sections can be the reference", listOf(guitar), said().matched)
     }
 
     @Test

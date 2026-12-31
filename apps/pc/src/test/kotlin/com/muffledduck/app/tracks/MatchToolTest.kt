@@ -198,13 +198,46 @@ class MatchToolTest private constructor(private val window: TestWindow) : TrackW
     }
 
     @Test
-    fun theReferenceFollowsTheCurrentTrackOnlyBeforeAMatchAndAChoice() {
-        val (guitar, sax) = open(GUITAR, SAX)
+    fun oneTrackLeadsWhicheverIsCurrentAndNeverMoves() {
+        val (guitar, sax, drums) = open(GUITAR, SAX, DRUMS)
         openTempo()
+        for (id in listOf(sax, guitar, drums)) {
+            tracks.choose(id)
+            assertEquals(guitar, match.reference)
+        }
+        // The leader is the current one: the tap works too.
         tracks.choose(guitar)
+        val before = track(guitar)
+        tap()
+        assertEquals(listOf(sax, drums), done().matched)
+        assertEquals(before, track(guitar))
+        // The BPM of the leader changes, and the others follow at the next tap.
+        tracks.setTempo(9_000)
+        tap()
+        assertEquals(listOf(9_000, 9_375, 7_500), listOf(guitar, sax, drums).map { track(it).tempo })
+    }
+
+    @Test
+    fun theFirstMatchFixesTheLeader() {
+        val (guitar, sax) = open(GUITAR, SAX)
+        beats.noBeat.add(recording(GUITAR).file)
+        openTempo()
         assertEquals(sax, match.reference)
-        tracks.choose(sax)
-        assertEquals(guitar, match.reference)
+        tap()
+        beats.noBeat.clear()
+        tracks.closeTool()
+        openTempo()
+        assertEquals("not the first with a beat now", sax, match.reference)
+        tap()
+        assertEquals(listOf(guitar), done().matched)
+        // Without its beats it is said, and no other one takes its place.
+        beats.noBeat.add(recording(SAX).file)
+        tracks.closeTool()
+        openTempo()
+        val before = state.tracks
+        tap()
+        assertEquals(MatchSaid.NoBeatInReference(sax), match.said)
+        assertEquals(before, state.tracks)
     }
 
     @Test
@@ -261,26 +294,18 @@ class MatchToolTest private constructor(private val window: TestWindow) : TrackW
     // ---- Which tracks change (AC42, AC46) ----
 
     @Test
-    fun aTrackSetByHandIsLeftAloneAndNamedUnlessItIsCurrent() {
+    fun tracksSetByHandAreMatchedTooInOneStep() {
         val (_, sax, drums, voice) = open(GUITAR, SAX, DRUMS, VOICE)
         setTempo(sax, 9_000)
-        setTempo(drums, 10_000 + 1)
-        setTempo(drums, 10_000)
-        assertEquals("100% by hand counts too", setOf(sax, drums), state.byHand)
+        setTempo(drums, 11_000)
         tracks.choose(voice)
+        val before = state.tracks
         tap()
-        assertEquals(9_000, track(sax).tempo)
-        assertEquals(10_000, track(drums).tempo)
-        assertEquals(12_500, track(voice).tempo)
-        assertEquals(listOf(sax, drums), done().byHand)
-        assertEquals(listOf(voice), done().matched)
-
-        // To match a corrected track again, choose it.
-        tracks.choose(sax)
-        tap()
-        assertEquals(10_417, track(sax).tempo)
-        assertEquals(listOf(drums), done().byHand)
-        assertEquals(setOf(drums), state.byHand)
+        assertEquals(listOf(10_417, 8_333, 12_500), listOf(sax, drums, voice).map { track(it).tempo })
+        assertEquals(listOf(sax, drums, voice), done().matched)
+        tracks.undo()
+        run()
+        assertEquals(before, state.tracks)
     }
 
     @Test
@@ -300,20 +325,6 @@ class MatchToolTest private constructor(private val window: TestWindow) : TrackW
         run()
         assertEquals(before, state.tracks)
         assertNull("what was said is over", match.said)
-    }
-
-    @Test
-    fun aSecondMatchThatOnlyFreesATrackFromByHandIsNoStep() {
-        val (_, sax) = open(GUITAR, SAX)
-        openTempo()
-        tap()
-        tracks.setTempo(9_000)
-        tracks.setTempo(10_417)
-        assertEquals(setOf(sax), state.byHand)
-        val steps = state.tracks
-        tap()
-        assertEquals(steps, state.tracks)
-        assertTrue(state.byHand.isEmpty())
     }
 
     @Test
@@ -704,7 +715,6 @@ class MatchToolTest private constructor(private val window: TestWindow) : TrackW
         tracks.setTempo(10_420)
         tracks.changeTempo(10, goesOn = false)
         assertEquals(10_430, track(sax).tempo)
-        assertEquals(setOf(sax), state.byHand)
     }
 
     @Test
@@ -717,39 +727,10 @@ class MatchToolTest private constructor(private val window: TestWindow) : TrackW
         tracks.undo()
         run()
         assertEquals(10_417, track(sax).tempo)
-        assertTrue(state.byHand.isEmpty())
         tracks.undo()
         run()
         assertEquals(10_000, track(sax).tempo)
         assertEquals(0, track(sax).start)
-    }
-
-    @Test
-    fun undoBringsByHandBackToo() {
-        val (_, sax) = open(GUITAR, SAX)
-        setTempo(sax, 9_000)
-        tap()
-        assertTrue(state.byHand.isEmpty())
-        tracks.undo()
-        run()
-        assertEquals(setOf(sax), state.byHand)
-        tracks.undo()
-        run()
-        assertTrue(state.byHand.isEmpty())
-    }
-
-    @Test
-    fun aHeldButtonThatGoesBackToWhereItBeganHasSetNothingByHand() {
-        val (_, sax) = open(GUITAR, SAX)
-        openTempo()
-        tracks.changeTempo(10, goesOn = false)
-        assertEquals(setOf(sax), state.byHand)
-        tracks.changeTempo(-10, goesOn = true)
-        assertTrue(state.byHand.isEmpty())
-        tracks.changeTempo(10, goesOn = true)
-        assertEquals(setOf(sax), state.byHand)
-        tracks.setTempo(10_010)
-        assertEquals("a tempo that does not change is no setting", setOf(sax), state.byHand)
     }
 
     @Test
@@ -1017,9 +998,7 @@ class MatchToolTest private constructor(private val window: TestWindow) : TrackW
         tap()
         beats.beatsFailing.clear()
         tap()
-        // The reference, when it is current, has no lines of a match: those of the search.
-        tracks.choose(guitar)
-        assertTrue(state.linesOf(guitar) === beats.lines[recording(GUITAR).file])
+        assertEquals(listOf(guitar), done().matched)
     }
 
     @Test
@@ -1078,25 +1057,22 @@ class MatchToolTest private constructor(private val window: TestWindow) : TrackW
         File(projects, name).listFiles()!!.single { it.name.endsWith(".muffledduck") }.readText()
 
     @Test
-    fun aProjectOpensWithEveryTempoOtherThanOneHundredSetByHand() {
-        val (_, sax, _) = open(GUITAR, SAX, DRUMS)
-        openTempo()
-        tap()
-        assertTrue(state.byHand.isEmpty())
+    fun aTempoSetByHandInAnOpenedProjectIsMatchedAsTheOthers() {
+        val (_, sax) = open(GUITAR, SAX)
+        setTempo(sax, 9_000)
         save("Jam")
-        assertFalse("by hand is nothing to save", state.unsaved)
         leaveAndOpen("Jam")
-        assertEquals(state.tracks.filter { it.tempo != 10_000 }.map { it.id }.toSet(), state.byHand)
-        assertEquals(2, state.byHand.size)
-        assertNull(state.match)
+        // The sounds of the project are its own copies.
+        state.tracks.zip(listOf(100f, 96f)).forEach { (track, bpm) -> beats.lines[track.recording.file] = beatLines(bpm) }
         openTempo()
-        tracks.choose(sax)
         tap()
-        assertEquals(1, done().byHand.size)
+        val matched = state.tracks.last()
+        assertEquals(listOf(matched.id), done().matched)
+        assertEquals(10_417, matched.tempo)
     }
 
     @Test
-    fun aMatchedProjectIsWrittenAsOneSetByHand() {
+    fun aMatchedProjectIsWrittenAsOneWithATypedTempo() {
         val (_, sax) = open(GUITAR, SAX)
         openTempo()
         tap()
@@ -1114,7 +1090,7 @@ class MatchToolTest private constructor(private val window: TestWindow) : TrackW
     }
 
     @Test
-    fun saveThisSoundKeepsByHandAndDropsWhatWasFoundInTheOldSound() {
+    fun saveThisSoundDropsWhatWasFoundInTheOldSound() {
         val (guitar, sax) = open(GUITAR, SAX)
         setTempo(sax, 9_000)
         tap()
@@ -1124,18 +1100,12 @@ class MatchToolTest private constructor(private val window: TestWindow) : TrackW
         tracks.saveSound(replace = true, copyName = "")
         run()
         assertEquals(10_000, track(sax).tempo)
-        assertEquals(setOf(sax), state.byHand)
         assertFalse(PartId(sax) in match.found)
         assertFalse(PartId(sax) in match.matched)
         assertTrue(PartId(guitar) in match.found)
         openTempo()
         tap()
         assertEquals("its rises are made again", track(sax).recording.file, beats.opens.drop(opens).single())
-        tracks.undo()
-        run()
-        tracks.undo()
-        run()
-        assertEquals("the step of the save has it too", setOf(sax), state.byHand)
     }
 
     // What was found belongs to a sound: none of it is shown over another one.
@@ -1222,12 +1192,48 @@ class MatchToolTest private constructor(private val window: TestWindow) : TrackW
         assertEquals(TracksProblem.SoundGone(SAX), state.problem)
         assertEquals(
             "nothing is said of its beat",
-            MatchSaid.Done(emptyList(), null, emptyList(), emptyList(), emptyList()),
+            MatchSaid.Done(emptyList(), null, emptyList(), emptyList()),
             match.said,
         )
         assertEquals(sax, match.reference)
         assertEquals(10_000, track(drums).tempo)
         assertTrue(beats.matches.isEmpty())
+    }
+
+    @Test
+    fun aTrackThatWasNotSureHasItsFigureAgainOnceItsTempoIsSet() {
+        val (_, sax) = open(GUITAR, SAX)
+        beats.answer = { _, _, _ -> null }
+        openTempo()
+        tap()
+        assertEquals(sax, state.currentId)
+        assertNull(state.beatsPerMinute)
+        tracks.setTempo(9_900)
+        run()
+        assertNotNull(state.beatsPerMinute)
+    }
+
+    @Test
+    fun undoAcrossAChangeOfLeaderGivesTheTracksBackAndKeepsTheLeader() {
+        val (guitar, sax, drums) = open(GUITAR, SAX, DRUMS)
+        openTempo()
+        tap()
+        val first = state.tracks
+        tracks.setReference(sax)
+        tap()
+        assertEquals(listOf(guitar, drums), done().matched)
+        assertEquals(track(sax), first[1])
+        tracks.undo()
+        run()
+        assertEquals(first, state.tracks)
+        assertEquals(sax, match.reference)
+        // The leader is removed: the first one with a beat leads.
+        tracks.remove(sax)
+        run()
+        openTempo()
+        assertEquals(guitar, match.reference)
+        tap()
+        assertEquals(listOf(drums), done().matched)
     }
 
     @Test
@@ -1258,11 +1264,11 @@ class MatchToolTest private constructor(private val window: TestWindow) : TrackW
         val (guitar, sax, drums) = state.tracks.map { it.id }
         tracks.choose(sax)
         openTempo()
-        assertEquals(drums, match.reference)
+        assertEquals(sax, match.reference)
         tracks.setReference(guitar)
-        assertEquals(drums, match.reference)
+        assertEquals(sax, match.reference)
         tap()
-        assertEquals(listOf(sax), done().matched)
+        assertEquals(listOf(drums), done().matched)
         assertTrue(done().noBeat.isEmpty())
     }
 
@@ -1368,17 +1374,6 @@ class MatchToolTest private constructor(private val window: TestWindow) : TrackW
             tracks.answer(Answer.Cancel)
             run()
         }
-    }
-
-    @Test
-    fun aTempoCorrectedByHandStaysThroughMatchUnlessItsTrackIsCurrent() {
-        val (_, sax, drums) = open(GUITAR, SAX, DRUMS)
-        openTempo()
-        tap()
-        setTempo(sax, 10_000)
-        tracks.choose(drums)
-        tap()
-        assertEquals(10_000, track(sax).tempo)
     }
 }
 

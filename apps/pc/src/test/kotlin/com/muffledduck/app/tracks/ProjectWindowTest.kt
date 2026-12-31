@@ -3342,7 +3342,6 @@ class ProjectWindowTest private constructor(private val window: TestAppWindow) :
     fun sectionsAreFoundAgainInAProjectAndAfterACrash() {
         val former = jamWithSections()
         assertFalse(state.unsaved)
-        assertTrue("set by hand", former.id in state.byHand)
         change(-6)
         pass(1_000)
         assertEquals(1, copyDocument().tracks[0].sections.size)

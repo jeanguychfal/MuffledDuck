@@ -386,12 +386,7 @@ internal class ProjectSession(
         val request = work.request(name, isNew, tracks, written, worked?.track?.id, worked?.replace == true, kept) {
             raised
         }
-        val step = worked?.let {
-            Step(
-                tracks, it.track.id, it.selection, sounds = work.sounds, byHand = window.state.byHand,
-                sectionsByHand = window.state.sectionsByHand,
-            )
-        }
+        val step = worked?.let { Step(tracks, it.track.id, it.selection, sounds = work.sounds) }
         after = then
         window.state = window.cleared(window.state).copy(saving = true, naming = null, question = null)
         val mine = window.number
@@ -486,8 +481,6 @@ internal class ProjectSession(
             undoable = !history.isEmpty,
             savedAs = work.name,
             raisedByDb = raisedByDb,
-            // The sections of a sound that was written are numbered anew (ADR 0023).
-            sectionsByHand = s.sectionsByHand.filter { it.track != step?.trackId }.toSet(),
             problem = outcome.missing.takeIf { it.isNotEmpty() }
                 ?.let { TracksProblem.SoundGone(it.joinToString(", ")) },
         )
@@ -584,9 +577,6 @@ internal class ProjectSession(
             shapes = opened.shapes,
             view = FrameRange(0, Placing.whole(opened.tracks)),
             blocked = window.state.blocked,
-            byHand = opened.tracks
-                .filter { track -> track.tempo != SAME_TEMPO || track.sections.any { it.tempo != SAME_TEMPO } }
-                .map { it.id }.toSet(),
             cannotOpen = opened.cannotOpen,
             hasProjects = true,
             // What a save before this opening said.

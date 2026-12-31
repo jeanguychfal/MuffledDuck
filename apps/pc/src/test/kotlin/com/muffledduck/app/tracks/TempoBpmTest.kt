@@ -75,7 +75,6 @@ class TempoBpmTest private constructor(private val window: TestWindow) : TrackWi
         set(checkNotNull(state.tempoAt(9_000)))
         assertEquals(90f, bpm, 0.1f)
         assertEquals(100_000, current.start)
-        assertEquals(setOf(current.id), state.byHand)
     }
 
     @Test

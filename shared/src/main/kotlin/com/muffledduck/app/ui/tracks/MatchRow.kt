@@ -76,7 +76,7 @@ private const val MOST_LEFT_OUT = 2
  */
 private val DONE_FORMS = listOf(MOST_LEFT_OUT to NAME_MOST) + NAME_LENGTHS.map { 1 to it } + (0 to NAME_MOST)
 
-/** **Match**: one tap, and no question. */
+/** **Match all**: one tap, and no question. */
 @Composable
 internal fun MatchButton(tracks: TracksController, state: TracksState) {
     val reference = state.tracks.firstOrNull { it.id == state.match?.reference }
@@ -379,7 +379,7 @@ private fun refusedAdvice(state: TracksState, track: Track, done: MatchSaid.Done
 /** Under so many beats between the first and the last mark, the next place is all that the line says. */
 private const val FEW_BEATS = 8
 
-/** The beats of [track], the current one, and what to mark: said whenever it has no tempo, also one set by hand. */
+/** The beats of [track], the current one, and what to mark: said where no tap on **Match all** has a word. */
 private fun beatsForms(state: TracksState, track: Track): List<String> {
     val match = state.match ?: return emptyList()
     val marking = state.marking
@@ -462,7 +462,7 @@ private fun doneText(state: TracksState, done: MatchSaid.Done, names: Int, most:
     val onBeat = state.currentId in done.onBeat
     // The current track that was only moved has a sentence of its own; another one counts as matched.
     val moved = done.matched + done.onBeat.filter { it != state.currentId }
-    val others = onBeat || done.noBeat.isNotEmpty() || done.byHand.isNotEmpty() || done.noRoom.isNotEmpty()
+    val others = onBeat || done.noBeat.isNotEmpty() || done.noRoom.isNotEmpty()
     val sentences = mutableListOf<String>()
     if (onBeat) {
         sentences.add(phrase(TempoPhrases.onBeat))
@@ -485,20 +485,14 @@ private fun doneText(state: TracksState, done: MatchSaid.Done, names: Int, most:
         ?.let { sentences.add(phrase(Phrases.matchOnAverage, it)) }
     away?.let(sentences::add)
     if (done.noBeat.isNotEmpty()) {
-        val alone = sentences.isEmpty() && done.byHand.isEmpty() && done.noRoom.isEmpty()
+        val alone = sentences.isEmpty() && done.noRoom.isEmpty()
         // The current track with a single mark: what it lacks is said in place of this.
         if (alone && done.noBeat == listOf(state.currentId) && state.marking != null) {
             return null
         }
         sentences.add(
             if (names > 0) {
-                val text = if (!alone) {
-                    Phrases.matchNoBeatAmong
-                } else if (done.noBeat == listOf(state.match?.reference)) {
-                    TempoPhrases.noBeatInReference
-                } else {
-                    TempoPhrases.noBeatIn
-                }
+                val text = if (alone) TempoPhrases.noBeatIn else Phrases.matchNoBeatAmong
                 phrase(text, named(done.noBeat, names) ?: return null)
             } else {
                 val count = if (done.noBeat.size == 1) {
@@ -509,22 +503,6 @@ private fun doneText(state: TracksState, done: MatchSaid.Done, names: Int, most:
                 if (alone) "$count ${phrase(TempoPhrases.markTwo)}" else count
             },
         )
-    }
-    val byHand = done.byHand.size
-    if (byHand > 0) {
-        if (names == 0) {
-            sentences.add(
-                if (byHand == 1) phrase(Phrases.matchByHandOne) else phrase(Phrases.matchByHandCount, byHand),
-            )
-        } else if (byHand > names && byHand > 1) {
-            sentences.add(phrase(Phrases.matchByHandSeveral, state.named(done.byHand, names)))
-        } else {
-            // One sentence each.
-            for (id in done.byHand) {
-                val name = if (byHand == 1) state.told(id, most) else state.named(id)
-                sentences.add(phrase(Phrases.matchByHand, name ?: return null))
-            }
-        }
     }
     if (done.noRoom.isNotEmpty()) {
         sentences.add(phrase(Phrases.repeatNoRoom))

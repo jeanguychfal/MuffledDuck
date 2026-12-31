@@ -217,20 +217,6 @@ internal fun TracksState.joinsWith(cursor: Long): Int? {
     return current?.heardSections()?.map { it.n }?.distinct()?.sorted()?.indexOf(joint.from)?.plus(1)
 }
 
-/** These, after the section [n] of the track [track] was split: both halves as that one was. */
-private fun Set<PartId>.afterSplit(track: Int, n: Int): Set<PartId> {
-    val moved = mapTo(mutableSetOf()) { if (it.track == track && it.section > n) PartId(track, it.section + 1) else it }
-    if (PartId(track, n) in this) {
-        moved.add(PartId(track, n + 1))
-    }
-    return moved
-}
-
-/** These, after the section [n] of the track [track] was joined with the one before, which stays as it was. */
-internal fun Set<PartId>.afterJoin(track: Int, n: Int): Set<PartId> =
-    filter { it != PartId(track, n) }
-        .mapTo(mutableSetOf()) { if (it.track == track && it.section > n) PartId(track, it.section - 1) else it }
-
 /**
  * **Split here** and **Join** (ADR 0023), for the current track, with the Tempo tool: each is one step. Splitting
  * changes no sound; joining two tempos does, as the first one goes on. Main thread.
@@ -246,9 +232,7 @@ internal class SectionTool(private val window: ToolWindow) {
         if (next == marked) {
             return
         }
-        val n = track.sections.count { it.start < mark }
         window.change(listOf(Changed(next, null)), null, s.view, null)
-        window.show(window.state.copy(sectionsByHand = window.state.sectionsByHand.afterSplit(track.id, n)))
     }
 
     /**
@@ -260,7 +244,6 @@ internal class SectionTool(private val window: ToolWindow) {
         val joint = s.jointAt(cursor) ?: return
         val track = checkNotNull(s.current)
         var next = track
-        var byHand = s.sectionsByHand
         for (n in joint.to downTo joint.from + 1) {
             val joined = next.joined(n)
             if (joined == next) {
@@ -268,11 +251,9 @@ internal class SectionTool(private val window: ToolWindow) {
                 return
             }
             next = joined
-            byHand = byHand.afterJoin(track.id, n)
         }
         val view = viewAfter(s, next)
         window.change(listOf(Changed(next, null)), null, view, null)
-        window.show(window.state.copy(sectionsByHand = byHand))
     }
 }
 

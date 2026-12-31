@@ -110,7 +110,7 @@ class MatchRowTest {
     @Test
     fun oneTrackHasNothingToMatchAndNoChoice() = onTracks(listOf(GUITAR)) { ui ->
         with(ui) {
-            onNodeWithTag("tempo_match").assertTextEquals("Match").assertIsNotEnabled()
+            onNodeWithTag("tempo_match").assertTextEquals("Match all").assertIsNotEnabled()
             gone("tracks_reference")
         }
     }
@@ -209,7 +209,7 @@ class MatchRowTest {
     }
 
     @Test
-    fun aTrackWithoutABeatIsToldWhatToMarkAlsoOnceSetByHand() = onTracks(tool = false) { ui ->
+    fun aTrackWithoutABeatIsToldWhatToMarkAlsoOnceItsTempoIsSet() = onTracks(tool = false) { ui ->
         with(ui) {
             // Before the search: the lines of the tool have none either.
             beats.noBeat.add(recording(SAX).file)
@@ -256,13 +256,6 @@ class MatchRowTest {
         }
     }
 
-    private fun setByHand(names: List<String>, said: String) = drawingsKeepTheirHeight(said, names) {
-        for (track in state.tracks.drop(2)) {
-            tracks.choose(track.id)
-            tracks.setTempo(10_010)
-        }
-    }
-
     private fun withoutABeat(names: List<String>, said: String) = drawingsKeepTheirHeight(said, names) {
         for (name in names.drop(2)) {
             beats.noBeat.add(recording(name).file)
@@ -271,16 +264,6 @@ class MatchRowTest {
         tracks.closeTool()
         tracks.openTempo()
     }
-
-    @Test
-    fun withManyTracksSetByHandTheDrawingsKeepTheirHeight() =
-        setByHand(shortNames, "drums matched. voice, keys and 4 more were set by hand.")
-
-    @Test
-    fun withManyTracksOfLongNamesSetByHandTheDrawingsKeepTheirHeight() = setByHand(
-        longNames,
-        "the drums of the se… matched. the voice of the se…, the keys of the sec… and 4 more were set by hand.",
-    )
 
     @Test
     fun withManyTracksWithoutABeatTheDrawingsKeepTheirHeight() =
@@ -332,8 +315,7 @@ class MatchRowTest {
             said(done(matched = listOf(2, 3, 4, 6))),
             said(done(matched = listOf(2), apart = 0.12f)),
             said(done(noBeat = listOf(long))),
-            said(done(matched = listOf(2, 3, 4), apart = 0.3f, noBeat = listOf(long, 6), byHand = listOf(1, 3))),
-            said(done(matched = listOf(2), byHand = listOf(1, 3, 4, long, 6))),
+            said(done(matched = listOf(2, 3, 4), apart = 0.3f, noBeat = listOf(long, 6))),
             said(done(noRoom = listOf(3))),
             base.copy(currentId = long, match = match.copy(reference = 1, found = mapOf(PartId(long) to noLines))),
         )
@@ -353,14 +335,14 @@ class MatchRowTest {
     // The longest form that fits: two names, one name, the count.
 
     private fun DesktopComposeUiTest.formsAt(widths: List<Int>): List<String> {
-        val match = MatchState(reference = 1, said = done(matched = listOf(2, 3, 4, 5, 6, 1, 2), byHand = listOf(1, 3, 4, 5, 6, 2)))
+        val match = MatchState(reference = 1, said = done(matched = listOf(2, 3, 4, 5, 6, 1, 2), noBeat = listOf(1, 3, 4, 5, 6, 2)))
         val state = TracksState(tracks = lineTracks, currentId = 2, tool = Tool.Tempo, match = match)
         var width by mutableStateOf(widths.first())
         setContent { MaterialTheme { Box(Modifier.width(width.dp)) { SecondLine(state) } } }
         return widths.map {
             width = it
             waitForIdle()
-            assertEquals("7 tracks matched. guitar, drums and 4 more were set by hand.", readAloud())
+            assertEquals("7 tracks matched. No clear beat in guitar, drums and 4 more.", readAloud())
             written()
         }
     }
@@ -370,9 +352,9 @@ class MatchRowTest {
         val shown = formsAt((1000 downTo 120 step 4).toList()).toSet()
         assertEquals(
             setOf(
-                "7 tracks matched. guitar, drums and 4 more were set by hand.",
-                "7 tracks matched. guitar and 5 more were set by hand.",
-                "7 tracks matched. 6 were set by hand.",
+                "7 tracks matched. No clear beat in guitar, drums and 4 more.",
+                "7 tracks matched. No clear beat in guitar and 5 more.",
+                "7 tracks matched. No clear beat in 6 tracks.",
             ),
             shown,
         )
@@ -596,9 +578,8 @@ class MatchRowTest {
         matched: List<Int> = emptyList(),
         apart: Float? = null,
         noBeat: List<Int> = emptyList(),
-        byHand: List<Int> = emptyList(),
         noRoom: List<Int> = emptyList(),
-    ) = MatchSaid.Done(matched, apart, noBeat, byHand, noRoom)
+    ) = MatchSaid.Done(matched, apart, noBeat, noRoom)
 
     @Test
     fun theSecondLineSaysWhatMatchDidAndTheBeatsOfTheCurrentTrack() = runDesktopComposeUiTest {
@@ -624,22 +605,6 @@ class MatchRowTest {
         line("100.0 BPM", base.copy(currentId = 1))
         line("No clear beat in sax. Mark two beats.", with { copy(found = mapOf(PartId(1) to found(100f), PartId(2) to noLines)) })
         line("No clear beat in sax. Mark two beats.", with { copy(unsure = setOf(PartId(2))) })
-        // Once its tempo is set by hand, the line of any track: its beats if some were found, else its length.
-        val unplaced = with { copy(unsure = setOf(PartId(2))) }
-        line("96.0 BPM, guitar 100.0", unplaced.copy(byHand = setOf(2)))
-        line(
-            "100.0 BPM, as guitar",
-            with { copy(found = mapOf(PartId(1) to found(100f), PartId(2) to found(100f)), unsure = setOf(PartId(2))) }.copy(byHand = setOf(2)),
-        )
-        line(
-            "No clear beat in sax. Mark two beats.",
-            with { copy(found = mapOf(PartId(1) to found(100f), PartId(2) to noLines), unsure = setOf(PartId(2))) }.copy(
-                byHand = setOf(2),
-                tracks = lineTracks.map { if (it.id == 2) it.copy(tempo = 8_000) else it },
-            ),
-        )
-        // Right after a tap that could not place it, too.
-        line("No clear beat in sax. Mark two beats.", said(done(noBeat = listOf(2))).copy(byHand = setOf(2)))
         // Before a tap, or for a track that was not searched: as in part 3.
         line(NOTHING, with { copy(found = emptyMap()) })
         line(NOTHING, base.copy(currentId = 3))
@@ -664,8 +629,8 @@ class MatchRowTest {
         line("96.0 BPM, guitar 100.0", said(done(matched = listOf(2))))
         line("drums matched.", said(done(matched = listOf(3))))
         // Another track that was only moved.
-        line("drums matched.", said(MatchSaid.Done(emptyList(), null, emptyList(), emptyList(), emptyList(), listOf(3))))
-        line("No clear beat in guitar. Mark two beats in it.", said(done(noBeat = listOf(1))))
+        line("drums matched.", said(MatchSaid.Done(emptyList(), null, emptyList(), emptyList(), listOf(3))))
+        line("No clear beat in guitar. Mark two beats.", said(done(noBeat = listOf(1))))
         // A large change is rounded away from 100%, so that the number is one that is told.
         fun at(id: Int, tempo: Int) = said(done(matched = listOf(id)))
             .copy(tracks = lineTracks.map { if (it.id == id) it.copy(tempo = tempo) else it })
@@ -681,20 +646,9 @@ class MatchRowTest {
             said(done(matched = listOf(2, 3), apart = 0.3f)),
         )
         line("No clear beat in sax. Mark two beats.", said(done(noBeat = listOf(2))))
-        line(
-            "drums matched. No clear beat in voice. keys was set by hand.",
-            said(done(matched = listOf(3), noBeat = listOf(4), byHand = listOf(6))),
-        )
-        line("sax matched. keys was set by hand.", said(done(matched = listOf(2), byHand = listOf(6))))
-        line("drums was set by hand. voice was set by hand.", said(done(byHand = listOf(3, 4))))
-        line(
-            "No clear beat in voice, keys. drums was set by hand.",
-            said(done(noBeat = listOf(4, 6), byHand = listOf(3))),
-        )
+        line("drums matched. No clear beat in voice.", said(done(matched = listOf(3), noBeat = listOf(4))))
         line("No room: a track ends at 31 minutes at the latest.", said(done(noRoom = listOf(3))))
         // Of the tracks left as they were, two are named at most.
-        line("drums, voice and 2 more were set by hand.", said(done(byHand = listOf(3, 4, 5, 6))))
-        line("drums, voice and 1 more were set by hand.", said(done(byHand = listOf(3, 4, 6))))
         line("No clear beat in drums, voice and 1 more. Mark two beats.", said(done(noBeat = listOf(3, 4, 6))))
         line("a very long name of… matched.", said(done(matched = listOf(5))))
         // Nothing to say, as with a reference that cannot be read once its error is gone.

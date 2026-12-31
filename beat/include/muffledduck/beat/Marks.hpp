@@ -20,6 +20,8 @@ struct MarkedBeats {
     std::optional<double> next;
     double apart = 0;                 ///< The largest distance of a mark from its line.
     double slowest = 0, fastest = 0;  ///< Beats a minute between two marks next to each other, as linesPerMinute.
+    /// Not steady: the marks and the found beats that hold (ADR 0024). Counts as `grid`. linesAcross(known) is drawn.
+    Grid known;
 };
 
 /// `marks` increase and are not empty; one that comes less than 0.15 s after the last one kept, as a cut can leave

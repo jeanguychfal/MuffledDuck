@@ -28,9 +28,9 @@ sealed interface MatchSaid {
     data object NoBeat : MatchSaid
 
     /**
-     * [matched]: the tracks that are now at the beats of the reference. [apart]: null, as a match that goes line by line
-     * is none "on average". Left as they were: [noBeat], without a clear beat or not sure; [noRoom], which would end
-     * after 31 minutes. [onBeat]: without a found beat and with one mark, only moved so that the mark is on a line of
+     * [matched]: the tracks that are now at the beats of the reference. [apart]: null, as a match that goes line by
+     * line is none "on average". Left as they were: [noBeat], without a clear beat or not sure; [noRoom], which would
+     * end after 31 minutes. [onBeat]: without a found beat and with one mark, only moved so that the mark is on a line of
      * the reference; they are not in [matched]. [sections]: of each section that was matched in a track with sections,
      * the largest distance of a beat from its place. [partly]: those of [matched] with a section that was left as it
      * was, because another one is heard again before it: *Save this sound* first.
@@ -539,8 +539,8 @@ internal class MatchTool(private val window: ToolWindow, private val search: Bea
         val pulse: Pulse? get() = runs.indices.firstNotNullOfOrNull { pulseOf(runs[it], beats[it].strongest) }
 
         /**
-         * What is put on lines, and what the lines of a leader are (ADR 0024): the known beats of each run, in its sound
-         * once evened. Of a run with marks, those of its marks and found beats, which [mark] fills in.
+         * What is put on lines, and what the lines of a leader are (ADR 0024): the known beats of each run, in its
+         * sound once evened. Of a run with marks, those of its marks and found beats, which [mark] fills in.
          */
         val known: MutableList<FoundBeats> =
             runs.indices.map { found[it].evened(runs[it].track, known = true) }.toMutableList()

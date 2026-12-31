@@ -17,6 +17,7 @@ import com.muffledduck.app.fakes.beatLines
 import com.muffledduck.app.model.FrameRange
 import com.muffledduck.app.model.TICKS_PER_SECOND
 import com.muffledduck.app.tracks.BeatMatch
+import com.muffledduck.app.tracks.SectionsMatch
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -136,9 +137,12 @@ class EvenScreenTest {
             mark(ui, 1.0, 2.1, 3.0, 4.0)
             more()
             click("tempo_even")
-            beats.answer = { _, _, match ->
-                BeatMatch(7_500, match.startSeconds, match.apart, match.reference, match.track)
-            }
+            // With sections a track keeps its speeds; one without is matched from its recording (ADR 0024).
+            tracks.tap(4 * SECOND)
+            tracks.splitHere()
+            tracks.tap(3 * SECOND / 2)
+            waitForIdle()
+            beats.sectionsAnswer = { SectionsMatch(listOf(7_500, 7_500), it.startSeconds, it.apart) }
             val tempo = current.tempo
             match()
             says("Marks too close or too far near 0:03. Move one, then Even out again.")

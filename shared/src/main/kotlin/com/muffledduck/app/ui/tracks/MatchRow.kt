@@ -36,6 +36,7 @@ import com.muffledduck.app.model.TICKS_PER_SECOND
 import com.muffledduck.app.tracks.BeatsPerMinute
 import com.muffledduck.app.tracks.EditedTime
 import com.muffledduck.app.tracks.EvenSaid
+import com.muffledduck.app.tracks.LaneState
 import com.muffledduck.app.tracks.MatchSaid
 import com.muffledduck.app.tracks.PartId
 import com.muffledduck.app.tracks.Tool
@@ -63,18 +64,6 @@ private const val NAME_MOST = 20
 
 /** Where a sentence with one name does not fit, the name is shorter still. */
 private val NAME_LENGTHS = listOf(NAME_MOST, 12, 8)
-
-/** Above this number, the tracks matched are counted, not named. */
-private const val NAMED_MOST = 3
-
-/** Of the tracks left as they were, at most so many are named. */
-private const val MOST_LEFT_OUT = 2
-
-/**
- * The forms of what a tap did, longest first: how many names of each kind at most, and how long the name of a kind of one
- * track is. Counts alone last.
- */
-private val DONE_FORMS = listOf(MOST_LEFT_OUT to NAME_MOST) + NAME_LENGTHS.map { 1 to it } + (0 to NAME_MOST)
 
 /** **Match all**: one tap, and no question. */
 @Composable
@@ -198,16 +187,6 @@ private fun TracksState.told(id: Int, most: Int): String? {
 /** As [told] below [NAME_MOST]; at it, the name as every line has it: for a sentence that has no count to give way to. */
 private fun TracksState.shorter(id: Int, most: Int): String? = if (most < NAME_MOST) told(id, most) else named(id)
 
-/** "a, b, c"; or, where more than [names] of them are left out of it, "a, b and 3 more". */
-private fun TracksState.named(ids: List<Int>, names: Int): String {
-    val all = ids.mapNotNull { named(it) }
-    return if (all.size <= names) {
-        all.joinToString(", ")
-    } else {
-        phrase(Phrases.matchAndMore, all.take(names).joinToString(", "), all.size - names)
-    }
-}
-
 /**
  * What the second line says of the beats with the Tempo tool (designs 008 and 010): what the last tap on **Match** did,
  * otherwise what the current track [track] has and what to mark next. In the longest form first, then the shorter ones
@@ -216,7 +195,7 @@ private fun TracksState.named(ids: List<Int>, names: Int): String {
 internal fun matchForms(state: TracksState, track: Track): List<String> {
     val match = state.match?.takeIf { state.tool == Tool.Tempo } ?: return emptyList()
     val forms = when (val last = match.said) {
-        null -> emptyList()
+        null -> if (guides(state)) emptyList() else togetherForms(state)
         MatchSaid.NoBeat -> listOf(phrase(TempoPhrases.noBeatAnywhere))
         is MatchSaid.NoBeatInReference -> NAME_LENGTHS.mapNotNull { most ->
             state.shorter(last.id, most)?.let { phrase(TempoPhrases.noBeatInReference, it) }
@@ -225,19 +204,17 @@ internal fun matchForms(state: TracksState, track: Track): List<String> {
         is MatchSaid.Done -> largeChangeForms(state, track, last).let { large ->
             withRest(state, last, large, warns = true).takeIf { large.isNotEmpty() }
         } ?: run {
-            // In place of "No clear beat", where Match refused the track for its change of tempo.
+            // Where Match refused the track for its change of tempo: where to split it.
             val refused = refusedAdvice(state, track, last)
-            val done = if (refused == null) last else last.copy(noBeat = last.noBeat - track.id)
-            val away = refused ?: marksAway(state, track, last)?.let { apart ->
-                val split = splitNear(state, track)
-                if (split == null) {
-                    phrase(TempoPhrases.unevenMarks, apart)
-                } else {
-                    phrase(TempoPhrases.splitNear, apart, minutes(split))
-                }
-            }
-            val forms = DONE_FORMS.mapNotNull { (names, most) -> doneText(state, done, names, most, away) }
-            withRest(state, done, forms.distinct(), warns = away != null || done.noBeat.isNotEmpty() || done.noRoom.isNotEmpty())
+            val noRoom = phrase(Phrases.repeatNoRoom).takeIf { last.noRoom.isNotEmpty() }
+            val warnings = listOfNotNull(
+                phrase(TempoPhrases.onBeat).takeIf { state.currentId in last.onBeat },
+                state.apartOf(last)?.let { phrase(Phrases.matchOnAverage, it) },
+                refused,
+                noRoom,
+            ).joinToString(" ")
+            val forms = if (warnings.isEmpty()) togetherForms(state) else listOf(warnings)
+            withRest(state, last, forms, warns = refused != null || noRoom != null)
         }
     }
     return forms.ifEmpty { beatsForms(state, track) }.distinct()
@@ -320,20 +297,8 @@ internal fun evenForms(state: TracksState): List<String> {
 private fun TracksState.keepsSpeeds(id: Int): Boolean =
     if (id == currentId) evened else tracks.firstOrNull { it.id == id }?.evening?.isNotEmpty() == true
 
-/** A mark that stays further than this from its line after a **Match** is said. In seconds, as heard. */
+/** A mark that stays further than this from its line, in a track that was refused, is said. In seconds, as heard. */
 private const val MARK_AWAY = 0.05
-
-/**
- * How far the marks of the current track [track] stay from their lines after the **Match** [done] moved it, where
- * **Even out** can bring them there. Null: not so far, or it cannot.
- */
-private fun marksAway(state: TracksState, track: Track, done: MatchSaid.Done): Double? {
-    if (track.id !in done.matched || state.evened || !state.canEvenBeats) {
-        return null
-    }
-    // Of the marks and their line, at 100%.
-    return marksApart(state, track)?.takeIf { it > MARK_AWAY }
-}
 
 /**
  * The largest distance, in seconds as heard, of a mark of the current track [track] from its line, in the section at the
@@ -439,70 +404,47 @@ private fun bpmAlone(beats: BeatsPerMinute): String {
 }
 
 /** "0:09": a place is about there, so without the hundredths. */
-private fun minutes(ticks: Long): String {
+internal fun minutes(ticks: Long): String {
     val seconds = (ticks + TICKS_PER_SECOND / 2) / TICKS_PER_SECOND
     return "%d:%02d".format(seconds / 60, seconds % 60)
 }
 
+/** While the user marks the current track, the second line guides the marking (design 010). */
+private fun guides(state: TracksState): Boolean {
+    val marking = state.marking ?: return false
+    return marking.unsure != null || marking.next != null || state.beatsPerMinute == null
+}
+
 /**
- * The tracks matched and those left as they were, with [names] of each kind at most; 0: counts alone. Null: nothing to
- * add to the beats of the current track, as when it alone was matched.
+ * Of all the tracks next to the leader (design 011): what a tap would move, or how many are together. Empty: the lanes
+ * say nothing yet, as with one track or while the beats are searched.
  */
-private fun doneText(state: TracksState, done: MatchSaid.Done, names: Int, most: Int, away: String?): String? {
-    // The names of a kind; that of a kind of one track is [most] letters long at most. Null: the name tells nothing.
-    fun named(ids: List<Int>, atMost: Int): String? {
-        val one = ids.singleOrNull() ?: return state.named(ids, atMost)
-        return state.told(one, most)
+private fun togetherForms(state: TracksState): List<String> {
+    val match = state.match ?: return emptyList()
+    val reference = match.reference ?: return emptyList()
+    val leader = match.lanes[reference] ?: return emptyList()
+    // Every track that has its sound counts, also one that nothing can be told of: it is not "together".
+    val others = state.tracks.filter { it.id != reference && it.recording.file !in state.unopened }
+        .map { match.lanes[it.id] }
+    if (others.isEmpty()) {
+        return emptyList()
     }
-    val onBeat = state.currentId in done.onBeat
-    // The current track that was only moved has a sentence of its own; another one counts as matched.
-    val moved = done.matched + done.onBeat.filter { it != state.currentId }
-    val others = onBeat || done.noBeat.isNotEmpty() || done.noRoom.isNotEmpty()
-    val sentences = mutableListOf<String>()
-    if (onBeat) {
-        sentences.add(phrase(TempoPhrases.onBeat))
+    if (leader == LaneState.MarkTwoBeats && others.all { it == LaneState.MarkTwoBeats }) {
+        return listOf(phrase(TempoPhrases.noBeatAnywhere))
     }
-    val matched = moved.size
-    if (matched > 0 && (others || moved != listOf(state.currentId))) {
-        sentences.add(
-            if (names == 0 && matched == 1) {
-                phrase(Phrases.matchDoneOne)
-            } else if (names == 0 || matched > NAMED_MOST) {
-                phrase(Phrases.matchDoneCount, matched)
-            } else {
-                // Up to three are named where there is room, then one and the number of the others.
-                phrase(Phrases.matchDone, named(moved, if (names == MOST_LEFT_OUT) NAMED_MOST else names) ?: return null)
-            },
-        )
-    }
-    // What Even out can do is said of the current track, in the place of the average where it alone was matched.
-    state.apartOf(done)?.takeIf { away == null || moved != listOf(state.currentId) }
-        ?.let { sentences.add(phrase(Phrases.matchOnAverage, it)) }
-    away?.let(sentences::add)
-    if (done.noBeat.isNotEmpty()) {
-        val alone = sentences.isEmpty() && done.noRoom.isEmpty()
-        // The current track with a single mark: what it lacks is said in place of this.
-        if (alone && done.noBeat == listOf(state.currentId) && state.marking != null) {
-            return null
+    val together = others.count { it == LaneState.Together }
+    val movable = others.count { it != LaneState.Together && it != LaneState.MarkTwoBeats }
+    return NAME_LENGTHS.mapNotNull { most ->
+        val name = state.shorter(reference, most) ?: return@mapNotNull null
+        when {
+            leader == LaneState.MarkTwoBeats -> phrase(TempoPhrases.noBeatInReference, name)
+            together == others.size -> phrase(TempoPhrases.allTogether, name)
+            together > 0 || match.said != null || movable == 0 ->
+                phrase(TempoPhrases.someTogether, together, others.size, name)
+            movable == 1 -> phrase(TempoPhrases.matchOntoOne, name)
+            else -> phrase(TempoPhrases.matchOnto, movable, name)
         }
-        sentences.add(
-            if (names > 0) {
-                val text = if (alone) TempoPhrases.noBeatIn else Phrases.matchNoBeatAmong
-                phrase(text, named(done.noBeat, names) ?: return null)
-            } else {
-                val count = if (done.noBeat.size == 1) {
-                    phrase(Phrases.matchNoBeatInOne)
-                } else {
-                    phrase(Phrases.matchNoBeatInCount, done.noBeat.size)
-                }
-                if (alone) "$count ${phrase(TempoPhrases.markTwo)}" else count
-            },
-        )
     }
-    if (done.noRoom.isNotEmpty()) {
-        sentences.add(phrase(Phrases.repeatNoRoom))
-    }
-    return sentences.joinToString(" ").takeIf { it.isNotEmpty() }
 }
 
 /**

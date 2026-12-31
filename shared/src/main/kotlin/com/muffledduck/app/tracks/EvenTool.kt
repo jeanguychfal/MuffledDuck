@@ -35,6 +35,15 @@ private fun List<EvenPoint>.at(frame: Long): Long {
     }
 }
 
+/** The largest change of speed that the points make in the section [n], in whole percent; 0: none. */
+internal fun Track.mostStretched(n: Int): Int {
+    val range = if (sections.isEmpty()) 0..recordedFrames else recordedRange(n)
+    return evening.zipWithNext()
+        .filter { (from, to) -> from.frame < range.last && to.frame > range.first && to.evened > from.evened }
+        .maxOfOrNull { (from, to) -> (abs((to.frame - from.frame).toDouble() / (to.evened - from.evened) - 1) * 100) }
+        ?.roundToInt() ?: 0
+}
+
 /**
  * Whether the section [n] is evened: it has a point of its own, or a split has left it a stretch of one. Without a
  * split, whether the track has points at all.

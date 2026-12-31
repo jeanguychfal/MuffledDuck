@@ -1,5 +1,6 @@
 #include "muffledduck/beat/Marks.hpp"
 
+#include "KnownBeats.hpp"
 #include "LeastSquares.hpp"
 
 #include <algorithm>
@@ -23,6 +24,12 @@ constexpr double kSpacingSpan = 8.0;  ///< Beats: from here on the marks space a
 constexpr double kMostAhead = 16.0;   ///< Beats from the marks to the next one.
 constexpr double kLeastAhead = 1.0;   ///< Beats counted, for marks that are on one beat.
 constexpr double kTooClose = 0.15;    ///< Seconds: two marks nearer than this are one.
+
+// The known beats (ADR 0024).
+constexpr double kOffbeat = 0.08;   ///< Seconds: marks this far from the found beats, in the median, move them all.
+constexpr double kDisagree = 0.25;  ///< Of a beat: marks that differ more than this from each other count alone.
+constexpr double kBeside = 2.0;     ///< Beats: how near a found beat is, to say where one is expected.
+constexpr double kLeastGap = 0.25;  ///< Of the beats between a mark and a found beat.
 
 /// The count at `time` along the found beat: on its line if steady, else between its beats.
 [[nodiscard]] double countAt(const Grid& found, double time) {
@@ -166,6 +173,88 @@ struct Counts {
     return std::nullopt;
 }
 
+/// How much later `mark`, at `count`, is than the found beats beside it have that count. Empty: none beside it. The
+/// found beat of that count itself is not asked: it may be the wrong one that the mark replaces.
+[[nodiscard]] std::optional<double> offsetOf(const std::vector<Beat>& found, double period, double mark, double count) {
+    const Beat* before = nullptr;
+    const Beat* after = nullptr;
+    for (const Beat& beat : found) {
+        if (beat.count < count) {
+            before = &beat;
+        } else if (beat.count > count) {
+            after = &beat;
+            break;
+        }
+    }
+    const bool nearBefore = before != nullptr && count - before->count <= kBeside;
+    const bool nearAfter = after != nullptr && after->count - count <= kBeside;
+    if (!nearBefore && !nearAfter) {
+        return std::nullopt;
+    }
+    if (before != nullptr && after != nullptr) {
+        const double share = (count - before->count) / (after->count - before->count);
+        return mark - (before->time + share * (after->time - before->time));
+    }
+    const Beat& near = before != nullptr ? *before : *after;
+    return mark - (near.time + period * (count - near.count));
+}
+
+/// The known beats of ADR 0024: the marks, at their `counts`, and the found beats that hold. `base` is the count of the
+/// found beat that is count 0 here.
+[[nodiscard]] Grid knownOf(std::span<const double> marks, std::span<const double> counts, const Grid* found,
+                           double base, const Grid& grid) {
+    Grid known = grid;
+    known.steady = false;
+    std::vector<Beat> kept;  // The marks: one for each count.
+    for (std::size_t i = 0; i < marks.size(); ++i) {
+        if (kept.empty() || counts[i] > kept.back().count) {
+            kept.push_back({marks[i], counts[i]});
+        }
+    }
+    known.beats = kept;
+    if (found == nullptr) {
+        return known;
+    }
+    std::vector<Beat> theirs = knownBeatsOf(*found);
+    for (Beat& beat : theirs) {
+        beat.count -= base;
+    }
+    std::vector<double> offsets;
+    for (const Beat& mark : kept) {
+        if (const std::optional<double> offset = offsetOf(theirs, found->period, mark.time, mark.count)) {
+            offsets.push_back(*offset);
+        }
+    }
+    double moved = 0.0;
+    if (!offsets.empty()) {
+        const auto ends = std::minmax_element(offsets.begin(), offsets.end());
+        if (*ends.second - *ends.first > kDisagree * found->period) {
+            return known;
+        }
+        const double middle = median(offsets);
+        moved = std::fabs(middle) > kOffbeat ? middle : 0.0;
+    }
+    known.beats.clear();
+    std::size_t next = 0;  // The first mark that is not in yet.
+    for (const Beat& beat : theirs) {
+        while (next < kept.size() && kept[next].count <= beat.count) {
+            known.beats.push_back(kept[next++]);
+        }
+        const Beat at{beat.time + moved, beat.count};
+        // A found beat that is nearly on the one before or after it is not of its count.
+        const auto apart = [&found](const Beat& before, const Beat& after) {
+            return after.count > before.count &&
+                   after.time - before.time >= kLeastGap * found->period * (after.count - before.count);
+        };
+        if ((known.beats.empty() || apart(known.beats.back(), at)) &&
+            (next == kept.size() || apart(at, kept[next]))) {
+            known.beats.push_back(at);
+        }
+    }
+    known.beats.insert(known.beats.end(), kept.begin() + static_cast<std::ptrdiff_t>(next), kept.end());
+    return known;
+}
+
 /// A single mark: the found beat, moved so that one of its beats is on the mark, or the mark alone.
 [[nodiscard]] MarkedBeats oneMark(double mark, const Grid* found) {
     MarkedBeats result;
@@ -175,6 +264,8 @@ struct Counts {
         grid.first = mark;
         grid.strength = 1.0f;
         grid.beats.push_back({mark, 0.0});
+        result.known = grid;
+        result.known.steady = false;
         return result;
     }
     const double moved = mark - nearestBeat(*found, mark);
@@ -186,6 +277,9 @@ struct Counts {
         beat.time += moved;
         beat.count -= base;
     }
+    const std::vector<double> at{mark};
+    const std::vector<double> count{std::round(countAt(*found, mark)) - base};
+    result.known = knownOf(at, count, found, base, grid);
     return result;
 }
 
@@ -264,6 +358,7 @@ MarkedBeats beatsOfMarks(std::span<const double> marks, const Grid* found, doubl
             result.fastest = std::max(result.fastest, bpm);
         }
     }
+    result.known = knownOf(marks, counts, found, base, grid);
     result.next = nextPlace(marks, std::max(kLeastAhead, counts.back()), grid.period, soundSeconds);
     return result;
 }

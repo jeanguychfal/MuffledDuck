@@ -12,10 +12,13 @@ add_library(md_beat
   src/BeatLine.hpp
   src/BeatPath.cpp
   src/BeatPath.hpp
+  src/KnownBeats.hpp
   src/Beats.cpp
   src/LeastSquares.hpp
+  src/Lines.cpp
   src/Marks.cpp
   src/Match.cpp
+  src/MatchFrom.hpp
   src/ReferenceBeats.hpp
   src/Repetition.cpp
   src/Repetition.hpp

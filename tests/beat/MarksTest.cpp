@@ -10,6 +10,7 @@
 #include <numbers>
 #include <random>
 #include <stdexcept>
+#include <utility>
 #include <vector>
 
 namespace muffledduck::beat {
@@ -461,6 +462,61 @@ TEST(MarksTest, MatchTakesTheGridOfTheMarksOfAReference) {
         const double heard = matched->start + beat.time * 10000.0 / matched->tempo;
         EXPECT_LT(std::fabs(std::remainder(heard - 0.3, 0.5)), 0.02) << beat.count;
     }
+}
+
+/// The known beats at these counts, from 0, are at these times.
+void expectKnown(const MarkedBeats& marked, const std::vector<std::pair<double, double>>& beats) {
+    EXPECT_FALSE(marked.known.steady);
+    EXPECT_EQ(marked.known.period, marked.grid.period);
+    for (const auto& [count, time] : beats) {
+        const auto found = std::find_if(marked.known.beats.begin(), marked.known.beats.end(),
+                                        [count = count](const Beat& beat) { return beat.count == count; });
+        ASSERT_NE(found, marked.known.beats.end()) << count;
+        EXPECT_NEAR(found->time, time, 0.001) << count;
+    }
+    for (std::size_t i = 1; i < marked.known.beats.size(); ++i) {
+        EXPECT_GT(marked.known.beats[i].count, marked.known.beats[i - 1].count);
+        EXPECT_GT(marked.known.beats[i].time, marked.known.beats[i - 1].time);
+    }
+}
+
+TEST(MarksTest, WithoutAFoundBeatTheKnownBeatsAreTheMarks) {
+    const std::vector<double> marks{1.0, 1.52, 2.0, 4.01};
+    const MarkedBeats marked = beatsOfMarks(marks, nullptr, 0.5, 30.0);
+
+    EXPECT_EQ(marked.known.beats.size(), marks.size());
+    expectKnown(marked, {{0, 1.0}, {1, 1.52}, {2, 2.0}, {6, 4.01}});
+    EXPECT_EQ(beatsOfMarks(std::vector<double>{1.0}, nullptr, 0.5, 30.0).known.beats.size(), 1u);
+}
+
+TEST(MarksTest, AMarkReplacesTheFoundBeatOfItsCountAndTheOthersStay) {
+    Grid found = foundGrid(1.0, 0.5, 40);
+    found.beats[10].time = 6.12;  // wrong
+    found.steady = false;
+    const std::vector<double> marks{6.0, 8.03};
+
+    const MarkedBeats marked = beatsOfMarks(marks, &found, 0.5, 30.0);
+
+    EXPECT_EQ(marked.known.beats.size(), 40u);
+    expectKnown(marked, {{-10, 1.0}, {0, 6.0}, {1, 6.5}, {4, 8.03}, {29, 20.5}});
+    // One mark alone does the same, and a steady beat has a beat at each count of its line.
+    found.beats[10].time = 6.0;
+    found.beats.erase(found.beats.begin() + 20);
+    found.steady = true;
+    const MarkedBeats one = beatsOfMarks(std::vector<double>{6.03}, &found, 0.5, 30.0);
+    EXPECT_EQ(one.known.beats.size(), 40u);
+    expectKnown(one, {{9, 5.5}, {10, 6.03}, {11, 6.5}, {20, 11.0}});
+}
+
+TEST(MarksTest, MarksFarFromTheFoundBeatsMoveThemAllAndMarksThatDisagreeCountAlone) {
+    const Grid found = foundGrid(1.0, 0.5, 40);
+    // All 0.2 s later: the user counts the offbeat.
+    const MarkedBeats off = beatsOfMarks(std::vector<double>{3.2, 5.21, 7.19}, &found, 0.5, 30.0);
+    EXPECT_EQ(off.known.beats.size(), 40u);
+    expectKnown(off, {{-4, 1.2}, {0, 3.2}, {1, 3.7}, {4, 5.21}, {8, 7.19}});
+
+    const MarkedBeats alone = beatsOfMarks(std::vector<double>{3.1, 4.85, 7.0}, &found, 0.5, 30.0);
+    EXPECT_EQ(alone.known.beats.size(), 3u);
 }
 
 }  // namespace

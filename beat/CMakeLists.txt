@@ -24,7 +24,11 @@ add_library(md_beat
   src/Repetition.hpp
   src/Rises.cpp
   src/Sections.cpp
-  src/Split.cpp)
+  src/Split.cpp
+  src/TautString.cpp
+  src/TautString.hpp
+  src/WrongBeats.cpp
+  src/WrongBeats.hpp)
 add_library(muffledduck::beat ALIAS md_beat)
 target_include_directories(md_beat PUBLIC include)
 target_link_libraries(md_beat PUBLIC muffledduck::core muffledduck::dsp)

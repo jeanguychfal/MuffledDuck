@@ -585,7 +585,8 @@ class NativeBeatsTest {
     fun theLeaderCanHaveSectionsAlsoOneWithoutBeatsAndItsMarksAreTrusted() {
         val whole = EditedTime.pieces(30L * RATE, emptyList())
         fun marked(vararg seconds: Double) = checkNotNull(engine.marked(seconds, null, 0.5, 30.0, RATE, whole)).known
-        val none = checkNotNull(engine.beats(FloatArray(0), RATE, emptyList()))
+        // As NO_BEATS of a section whose sound has none yet: not even the count of grids.
+        val none = FoundBeats(DoubleArray(0), BeatLines(LongArray(0), 0f))
         // The first section has no beat; the second one has a beat marked 0.1 s late, 14 s into the leader.
         val times = DoubleArray(20) { 0.5 + it * 0.5 + if (it == 8) 0.1 else 0.0 }
         fun leader(marks: DoubleArray) = listOf(

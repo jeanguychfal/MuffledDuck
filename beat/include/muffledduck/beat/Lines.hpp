@@ -36,9 +36,9 @@ struct LineMatch {
 /// Puts the known beats of `track` on the lines of `leader`, with the gentlest stretch that brings each within 0.02 s.
 /// The strongest grid of the leader that match chooses is its lines; a steady grid has a beat at each count.
 /// `marks`: times of the beats of `track` that are marks, seconds of its sound, and `leaderMarks` those of the leader:
-/// a mark is trusted, only a found beat is judged by its neighbors. `bend` false: one speed (a repeated part, a count
-/// that is not sure).
-/// Empty: not sure. Throws std::invalid_argument: a tempo of 0, marks out of order.
+/// a mark is trusted, only found beats are judged, all together (ADR 0024, "Wrong beats"). `bend` false: one speed (a
+/// repeated part, a count that is not sure). Empty: not sure. Throws std::invalid_argument: a tempo of 0, marks out of
+/// order.
 [[nodiscard]] std::optional<LineMatch> matchLines(const Placed& leader, const Placed& track,
                                                   std::span<const double> marks, bool bend,
                                                   std::span<const double> leaderMarks = {});

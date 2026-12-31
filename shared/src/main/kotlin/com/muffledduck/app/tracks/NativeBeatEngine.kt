@@ -169,6 +169,10 @@ class NativeBeatEngine : BeatEngine {
             numbers.add(section.seconds)
             numbers.add(section.tempo.toDouble())
             numbers.add(if (section.kept) 1.0 else 0.0)
+            // No beats may be no number at all: C++ reads a count of grids.
+            if (section.beats.grids.isEmpty()) {
+                numbers.add(0.0)
+            }
             section.beats.grids.forEach { numbers.add(it) }
         }
         return numbers.toDoubleArray()

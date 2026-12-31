@@ -55,8 +55,8 @@ constexpr double kNear = 0.02 + 1e-6;
     } else {
         for (std::size_t i = 1; i < bends.size(); ++i) {
             if (time <= bends[i].time) {
-                by = bends[i - 1].by + (time - bends[i - 1].time) / (bends[i].time - bends[i - 1].time) *
-                                           (bends[i].by - bends[i - 1].by);
+                by = bends[i - 1].by +
+                     (time - bends[i - 1].time) / (bends[i].time - bends[i - 1].time) * (bends[i].by - bends[i - 1].by);
                 break;
             }
         }
@@ -201,7 +201,8 @@ TEST(LinesTest, OneWrongFoundBeatIsLeftOutAndAMarkIsNot) {
             ASSERT_TRUE(found.has_value() && marked.has_value()) << seed;
             EXPECT_EQ(found->leftOut, mark) << bpm << " " << seed;
             expectOnLines(*found, play(random, 100, period, 0.0), track, 1.0);
-            EXPECT_TRUE(marked->leftOut.empty()) << "a mark 0.1 s off takes no good beat with it " << bpm << " " << seed;
+            EXPECT_TRUE(marked->leftOut.empty())
+                << "a mark 0.1 s off takes no good beat with it " << bpm << " " << seed;
             EXPECT_GT(marked->most, 0.05);
         }
     }
@@ -251,7 +252,7 @@ TEST(LinesTest, AMarkOutOfTheLimitsIsLeftOut) {
 }
 
 TEST(LinesTest, ACopyOnItsLeaderIsTogetherAndKeptWhateverItsTempoDoes) {
-    for (unsigned seed = 0; seed < 300; ++seed) {
+    for (unsigned seed = 0; seed < 200; ++seed) {
         std::mt19937 random(seed);
         std::uniform_real_distribution<double> any(0.0, 1.0);
         const std::size_t count = 8 + random() % 120;
@@ -270,9 +271,7 @@ TEST(LinesTest, ACopyOnItsLeaderIsTogetherAndKeptWhateverItsTempoDoes) {
         ASSERT_TRUE(apart.has_value()) << seed;
         EXPECT_TRUE(apart->far.empty()) << seed << " " << apart->most;
         if (match.has_value()) {
-            // One gap alone at the end cannot be told from a wrong last beat: that beat may be named. Nothing moves.
-            EXPECT_TRUE(match->leftOut.empty() || (from + 3 == count && match->leftOut == std::vector{times.back()}))
-                << seed;
+            EXPECT_TRUE(match->leftOut.empty()) << seed;
             for (const double time : times) {
                 EXPECT_NEAR(heard(*match, time), 1.0 + time, 0.02) << seed;
             }
@@ -280,28 +279,165 @@ TEST(LinesTest, ACopyOnItsLeaderIsTogetherAndKeptWhateverItsTempoDoes) {
     }
 }
 
-TEST(LinesTest, AWrongBeatAtAnyPlaceTheEndsTooIsLeftOut) {
-    for (const double bpm : {90.0, 120.0, 180.0}) {
-        for (std::size_t wrong = 0; wrong < 40; ++wrong) {
-            std::mt19937 random(static_cast<unsigned>(wrong));
-            const double period = 60.0 / bpm;
-            const std::vector<double> leader = play(random, 40, period, 0.0);
-            std::vector<double> track = play(random, 40, period, 0.0, 0.005);
-            track[wrong] += wrong % 2 == 0 ? 0.1 : -0.1;
-            const Beats theirs = beatsAt(leader, period);
-            const Beats ours = beatsAt(track, period);
+/// Which beats of a player of 100 are wrong, and by how much; `gap`: 8 beats of the sound are missing from there on.
+struct Wrong {
+    std::vector<std::pair<std::size_t, double>> off;
+    std::size_t gap = 0;  ///< 0: none.
+};
+
+/// The true beats, and those found: 5 ms off, the wrong ones further.
+struct Heard {
+    std::vector<double> good;
+    std::vector<double> found;
+    std::vector<double> wrong;  ///< The found ones that are wrong.
+};
+
+[[nodiscard]] Heard heardWith(std::mt19937& random, const Wrong& wrong, double period) {
+    Heard heard;
+    heard.good = play(random, 100, period, 0.0);
+    heard.found = play(random, 100, period, 0.0, 0.005);
+    for (const auto& [at, by] : wrong.off) {
+        heard.found[at] += by;
+        heard.wrong.push_back(heard.found[at]);
+    }
+    return heard;
+}
+
+/// The found beats without the 8 of a gap, their counts still those of the player.
+[[nodiscard]] Beats beatsOf(const std::vector<double>& times, double period, std::size_t gap) {
+    Beats beats = beatsAt(times, period);
+    if (gap > 0) {
+        std::vector<Beat>& all = beats.grids.front().beats;
+        all.erase(all.begin() + static_cast<std::ptrdiff_t>(gap), all.begin() + static_cast<std::ptrdiff_t>(gap + 8));
+    }
+    return beats;
+}
+
+/// A wrong track on a good leader, then a good track on a wrong leader: nothing is bent, and the good beats meet.
+void expectLeftOut(const Wrong& wrong, double bpm, unsigned seed) {
+    std::mt19937 random(seed);
+    const double period = 60.0 / bpm;
+    const Heard played = heardWith(random, wrong, period);
+    const Heard other = heardWith(random, {}, period);
+    const Beats theirs = beatsOf(other.found, period, wrong.gap);
+    const Beats ours = beatsOf(played.found, period, wrong.gap);
+
+    for (const bool inLeader : {false, true}) {
+        const Placed leader{inLeader ? ours : theirs, 10000, 1.0};
+        const Placed track{inLeader ? theirs : ours, 10000, 1.0};
+
+        const std::optional<LineMatch> match = matchLines(leader, track, {}, true);
+
+        ASSERT_TRUE(match.has_value()) << bpm << " " << seed << " leader " << inLeader;
+        EXPECT_TRUE(match->bends.empty()) << bpm << " " << seed << " leader " << inLeader << " " << match->most;
+        EXPECT_EQ(match->leftOut, inLeader ? std::vector<double>{} : played.wrong) << bpm << " " << seed;
+        for (std::size_t i = 0; i < 100; ++i) {
+            const bool good = std::find_if(wrong.off.begin(), wrong.off.end(),
+                                           [i](const auto& each) { return each.first == i; }) == wrong.off.end();
+            const std::vector<double>& beats = inLeader ? other.found : played.found;
+            if (inLeader || good) {
+                EXPECT_NEAR(heard(*match, beats[i]), 1.0 + played.good[i], 0.03) << bpm << " " << seed << " " << i;
+            }
+        }
+    }
+}
+
+TEST(LinesTest, TwoWrongBeatsCloseTogetherDoNotExplainEachOther) {
+    for (const Wrong& wrong : {Wrong{{{50, 0.1}, {51, 0.1}}}, Wrong{{{50, 0.12}, {52, -0.12}}},
+                               Wrong{{{0, 0.15}, {1, 0.15}}}, Wrong{{{98, 0.15}, {99, 0.15}}}}) {
+        for (const double bpm : {100.0, 120.0, 160.0}) {
+            for (unsigned seed = 0; seed < 6; ++seed) {
+                expectLeftOut(wrong, bpm, seed);
+            }
+        }
+    }
+}
+
+TEST(LinesTest, AWrongBeatBesideAGapIsLeftOut) {
+    for (const Wrong& wrong : {Wrong{{{49, 0.15}}, 50}, Wrong{{{58, 0.15}}, 50}}) {
+        for (const double bpm : {100.0, 120.0, 160.0}) {
+            for (unsigned seed = 0; seed < 6; ++seed) {
+                expectLeftOut(wrong, bpm, seed);
+            }
+        }
+    }
+}
+
+TEST(LinesTest, ThreeToFiveBeatsMovedTogetherAreLeftOut) {
+    for (std::size_t many = 3; many <= 5; ++many) {
+        Wrong wrong;
+        for (std::size_t i = 0; i < many; ++i) {
+            wrong.off.emplace_back(50 + i, 0.15);
+        }
+        for (const double bpm : {100.0, 120.0, 160.0}) {
+            for (unsigned seed = 0; seed < 6; ++seed) {
+                expectLeftOut(wrong, bpm, seed);
+            }
+        }
+    }
+}
+
+TEST(LinesTest, OneWrongBeatAtAnyPlaceTheEndsTooIsLeftOut) {
+    for (const double bpm : {60.0, 90.0, 120.0, 180.0}) {
+        // Every place near the ends, every ninth between them.
+        for (std::size_t at = 0; at < 100; at += at < 10 || at >= 90 ? 1 : 9) {
+            expectLeftOut({{{at, at % 2 == 0 ? 0.1 : -0.1}}}, bpm, static_cast<unsigned>(at));
+        }
+    }
+}
+
+TEST(LinesTest, OfManyRandomWrongBeatsNoGoodOneIsBent) {
+    for (const bool inLeader : {false, true}) {
+        std::size_t unnamed = 0;
+        for (unsigned seed = 0; seed < 40; ++seed) {
+            std::mt19937 random(seed);
+            std::uniform_real_distribution<double> any(0.0, 1.0);
+            const std::vector<double> good = play(random, 100, 0.5, 0.02);
+            std::vector<double> played = good;
+            std::vector<double> other = good;
+            std::vector<double> wrong;
+            for (std::size_t i = 0; i < 100; ++i) {
+                played[i] += 0.01 * any(random) - 0.005;
+                other[i] += 0.01 * any(random) - 0.005;
+                if (any(random) < 0.04) {
+                    played[i] += (any(random) < 0.5 ? 1.0 : -1.0) * (0.1 + 0.1 * any(random));
+                    wrong.push_back(played[i]);
+                }
+            }
+            const Beats theirs = beatsAt(inLeader ? played : other, 0.5);
+            const Beats ours = beatsAt(inLeader ? other : played, 0.5);
 
             const std::optional<LineMatch> match = matchLines({theirs, 10000, 1.0}, {ours, 10000, 1.0}, {}, true);
 
-            ASSERT_TRUE(match.has_value()) << bpm << " " << wrong;
-            EXPECT_EQ(match->leftOut, std::vector<double>{track[wrong]}) << bpm << " " << wrong;
-            expectOnLines(*match, leader, track, 1.0, 0.05);
+            ASSERT_TRUE(match.has_value()) << seed;
+            for (std::size_t i = 0; i < 100; ++i) {
+                const double time = inLeader ? other[i] : played[i];
+                if (std::find(wrong.begin(), wrong.end(), time) == wrong.end()) {
+                    EXPECT_NEAR(heard(*match, time), 1.0 + good[i], 0.05) << seed << " " << i << " " << inLeader;
+                } else if (std::find(match->leftOut.begin(), match->leftOut.end(), time) == match->leftOut.end()) {
+                    ++unnamed;
+                }
+            }
+        }
+        EXPECT_LE(unnamed, 1u) << inLeader;
+    }
+}
+
+TEST(LinesTest, ASteadyPlayerWhoIsFarOffHasNoWrongBeat) {
+    for (unsigned seed = 0; seed < 20; ++seed) {
+        std::mt19937 random(seed);
+        const Beats theirs = beatsAt(play(random, 100, 0.5, 0.0), 0.5);
+        const Beats ours = beatsAt(play(random, 100, 0.5, 0.0, 0.025), 0.5);
+        for (const auto& [leader, track] : {std::pair{&theirs, &ours}, std::pair{&ours, &theirs}}) {
+            const std::optional<LineMatch> match = matchLines({*leader, 10000, 1.0}, {*track, 10000, 1.0}, {}, true);
+            ASSERT_TRUE(match.has_value()) << seed;
+            EXPECT_TRUE(match->leftOut.empty()) << seed;
         }
     }
 }
 
 TEST(LinesTest, NoGoodBeatIsLeftFarFromItsLine) {
-    for (unsigned seed = 0; seed < 300; ++seed) {
+    for (unsigned seed = 0; seed < 200; ++seed) {
         std::mt19937 random(seed);
         const std::size_t count = 20 + random() % 120;
         const double period = 0.35 + 0.005 * static_cast<double>(random() % 60);

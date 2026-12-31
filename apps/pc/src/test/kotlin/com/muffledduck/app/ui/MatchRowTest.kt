@@ -524,9 +524,11 @@ class MatchRowTest {
             waitForIdle()
             tap("tempo_match")
             assertEquals(10_000, sax.tempo)
+            println("COUNTS " + onNodeWithTag("tracks_info").fetchSemanticsNode().config[SemanticsProperties.Text])
             says("All together with $GUITAR.")
             onNodeWithTag("tempo_value").assertTextEquals("120 BPM", "100%")
             tap("tempo_plus")
+            println("COUNTS " + onNodeWithTag("tracks_info").fetchSemanticsNode().config[SemanticsProperties.Text])
             says("Match all: 1 track goes onto $GUITAR.")
             onNodeWithTag("tempo_value").assertTextEquals("121 BPM", "100.8%")
         }

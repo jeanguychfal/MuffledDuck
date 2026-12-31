@@ -1619,6 +1619,37 @@ class NativeMatchTest {
         assertEquals("still together", placed(matched), placed(state.tracks))
     }
 
+    /** Beats with a random lilt: a step of [period] each, [wider] times as long at [at]. */
+    private fun uneven(period: Double, waver: Double, seed: Int, at: Int, wider: Double): List<Double> {
+        val noise = Random(seed.toLong())
+        return generateSequence(0 to 0.5) { (n, time) ->
+            n + 1 to time + period * (if (n == at) wider else 1.0) * (1 + waver * sin(n * 0.35 + seed))
+        }.take(60).map { it.second + noise.nextFloat() * 0.01 - 0.005 }.toList()
+    }
+
+    @Test
+    fun manyTapsOnTracksThatStayApartAddNoStep() {
+        // A beat left out: each of these is still apart after the first tap.
+        val played = listOf(uneven(0.5, 0.0, 0, -1, 1.0)) +
+            (1..5).map { uneven(0.5, 0.01 * (1 + it % 3), it, 20 + 2 * it, 1.4) }
+        val names = played.indices.map { "take$it" }
+        names.zip(played).forEach { (name, times) -> write(name, times, times.last() + 0.6) }
+        start()
+        open(*names.toTypedArray())
+        state.tracks.forEach { tracks.moveTo(it.id, 2L * TICKS_PER_SECOND) }
+        val before = state.tracks
+        match()
+        val matched = state.tracks
+        repeat(6) {
+            tracks.match()
+            run()
+            assertEquals("tap ${it + 2}", matched, state.tracks)
+        }
+        tracks.undo()
+        run()
+        assertEquals("one step", before, state.tracks)
+    }
+
     /** The times at which the lines of [track] are heard, in seconds. */
     private fun linesHeard(track: Track): List<Double> =
         checkNotNull(state.linesOf(track.id)).frames.map { track.ticksAt(it).toDouble() / TICKS_PER_SECOND }

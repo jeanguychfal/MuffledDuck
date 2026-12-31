@@ -31,8 +31,8 @@ import com.muffledduck.app.ui.phrase
 
 /**
  * ⋮ of the Tempo tool (design 010), for what is used once: **Even out**; **As played** once evened, beside which **Even
- * out** stays with three marks, so that the last one wins (ADR 0024); **Original tempo**, back to 100%; and **Count double** and **Count half**,
- * each with the BPM that it would give, which change no sound.
+ * out** stays with three marks, so that the last one wins (ADR 0024); **Original tempo**, back to 100%; and **Count
+ * double** and **Count half**, each with the BPM that it would give, which change no sound.
  */
 @Composable
 internal fun TempoMenu(tracks: TracksController, state: TracksState, track: Track) {

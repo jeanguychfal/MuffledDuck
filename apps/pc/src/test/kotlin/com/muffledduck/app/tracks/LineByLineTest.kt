@@ -32,6 +32,9 @@ class LineByLineTest private constructor(private val window: TestWindow) : Track
     private val files = FakeBeatEngine()
     private val library = NativeBeatEngine()
 
+    /** A bent match comes back with a part at a third of its speed, which no track can be. */
+    private var tooFar = false
+
     /** No sound has a beat: the known beats are the marks. */
     private val beats = object : BeatEngine by files {
         override fun beats(rises: FloatArray, sampleRate: Int, pieces: List<Piece>) =
@@ -43,7 +46,14 @@ class LineByLineTest private constructor(private val window: TestWindow) : Track
             track: PlacedBeats,
             marks: DoubleArray,
             bend: Boolean,
-        ) = library.matchLines(leader, leaderStart, track, marks, bend)
+        ): LineMatch? {
+            val match = library.matchLines(leader, leaderStart, track, marks, bend)
+            if (match == null || !tooFar || !bend) {
+                return match
+            }
+            val bends = listOf(Bend(1.0, 0.0), Bend(2.0, 2.0))
+            return LineMatch(match.tempo, match.startSeconds, bends, match.leftOut, match.most, match.track)
+        }
 
         override fun apartFrom(leader: List<PlacedSection>, leaderStart: Double, track: PlacedBeats) =
             library.apartFrom(leader, leaderStart, track)
@@ -217,6 +227,28 @@ class LineByLineTest private constructor(private val window: TestWindow) : Track
         match()
         assertEquals(others, state.tracks.filter { it.id != voice })
         assertTrue("${apart(voice, guitar)}", apart(voice, guitar) < 0.021)
+    }
+
+    @Test
+    fun aTrackThatCannotBeBentThatFarGoesAtOneSpeed() {
+        val guitar = openSound(recording(GUITAR))
+        openTempo()
+        tracks.moveTo(guitar, 2 * SECOND)
+        mark(Random(1), 0.5, 0.0)
+        tracks.closeTool()
+        val sax = addTracks(recording(SAX)).single()
+        tracks.choose(sax)
+        tracks.moveTo(sax, 2 * SECOND)
+        openTempo()
+        mark(Random(2), 0.51, 0.03)
+        tracks.setReference(guitar)
+        tooFar = true
+
+        match()
+
+        assertEquals(listOf(sax), (checkNotNull(state.match).said as MatchSaid.Done).matched)
+        assertTrue(track(sax).evening.isEmpty())
+        assertEquals(10_200.0, track(sax).tempo.toDouble(), 100.0)
     }
 
     @Test

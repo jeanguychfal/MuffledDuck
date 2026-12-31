@@ -74,6 +74,17 @@ internal fun Track.heardAtTempo(frames: Long): Long =
 internal fun Track.asRecorded(): Track =
     if (evening.isEmpty()) this else copy(evening = emptyList(), start = start - heardAtTempo(evening.shift))
 
+/** Frames by which the same match can round differently when it starts from its own last result. */
+private const val ROUNDING = 2L
+
+/**
+ * Whether [other] is this track, but for rounding in its points: a match of a track that stays apart gives that, and
+ * writing it would add a step of **Undo** with nothing in it (AC9 of design 011).
+ */
+internal fun Track.sameButRounding(other: Track): Boolean =
+    copy(evening = emptyList()) == other.copy(evening = emptyList()) && evening.size == other.evening.size &&
+        evening.zip(other.evening).all { (a, b) -> a.frame == b.frame && abs(a.evened - b.evened) <= ROUNDING }
+
 /** No frame of the recording is heard twice, and none before one that comes before it: the sound can be bent. */
 internal val Track.playsInOrder: Boolean
     get() = EditedTime.pieces(recordedFrames, edits).zipWithNext().all { (before, after) ->

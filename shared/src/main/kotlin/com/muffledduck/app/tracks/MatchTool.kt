@@ -814,7 +814,7 @@ internal class MatchTool(private val window: ToolWindow, private val search: Bea
         }
         // Where a part would be stretched further than a track can be: at one speed.
         val next = plain.track.bent(match) ?: matched(false)?.let { plain.track.bent(it) } ?: return null
-        return Lined(next, match.track)
+        return Lined(if (next.sameButRounding(track)) track else next, match.track)
     }
 
     private fun seconds(track: Track): Double = track.start.toDouble() / TICKS_PER_SECOND

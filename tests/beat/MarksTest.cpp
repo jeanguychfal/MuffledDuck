@@ -472,7 +472,7 @@ void expectKnown(const MarkedBeats& marked, const std::vector<std::pair<double, 
     EXPECT_EQ(marked.known.period, marked.grid.period);
     for (const auto& [count, time] : beats) {
         const auto found = std::find_if(marked.known.beats.begin(), marked.known.beats.end(),
-                                        [count = count](const Beat& beat) { return beat.count == count; });
+                                        [wanted = count](const Beat& beat) { return beat.count == wanted; });
         ASSERT_NE(found, marked.known.beats.end()) << count;
         EXPECT_NEAR(found->time, time, 0.001) << count;
     }

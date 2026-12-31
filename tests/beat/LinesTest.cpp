@@ -201,7 +201,7 @@ TEST(LinesTest, OneWrongFoundBeatIsLeftOutAndAMarkIsNot) {
             ASSERT_TRUE(found.has_value() && marked.has_value()) << seed;
             EXPECT_EQ(found->leftOut, mark) << bpm << " " << seed;
             expectOnLines(*found, play(random, 100, period, 0.0), track, 1.0);
-            EXPECT_EQ(std::count(marked->leftOut.begin(), marked->leftOut.end(), track[wrong]), 0) << bpm << seed;
+            EXPECT_TRUE(marked->leftOut.empty()) << "a mark 0.1 s off takes no good beat with it " << bpm << " " << seed;
             EXPECT_GT(marked->most, 0.05);
         }
     }
@@ -234,6 +234,105 @@ TEST(LinesTest, AMarkOutOfTheLimitsIsLeftOut) {
     ASSERT_TRUE(match.has_value());
     EXPECT_EQ(match->leftOut, std::vector<double>{track[30]});
     expectOnLines(*match, play(random, 60, 0.5, 0.0), track);
+}
+
+/// The beats of a player whose speed goes from one to `1 + change` times it, over the beats from `from` to `to`.
+[[nodiscard]] std::vector<double> changing(std::size_t count, double period, double change, std::size_t from,
+                                           std::size_t to) {
+    std::vector<double> times;
+    double time = 0.5;
+    for (std::size_t i = 0; i < count; ++i) {
+        times.push_back(time);
+        const double share =
+            std::clamp((static_cast<double>(i) - static_cast<double>(from)) / static_cast<double>(to - from), 0.0, 1.0);
+        time += period * (1.0 + change * share);
+    }
+    return times;
+}
+
+TEST(LinesTest, ACopyOnItsLeaderIsTogetherAndKeptWhateverItsTempoDoes) {
+    for (unsigned seed = 0; seed < 300; ++seed) {
+        std::mt19937 random(seed);
+        std::uniform_real_distribution<double> any(0.0, 1.0);
+        const std::size_t count = 8 + random() % 120;
+        const double period = 0.3 + 0.6 * any(random);
+        const double change = 0.6 * any(random) - 0.3;
+        // Gradual, or sudden; anywhere, the last beat too.
+        const std::size_t from = 1 + random() % (count - 2);
+        const std::size_t to = seed % 2 == 0 ? from + 1 : from + 1 + random() % count;
+        const std::vector<double> times = changing(count, period, change, from, to);
+        const Beats beats = beatsAt(times, period);
+        const Placed placed{beats, 10000, 1.0};
+
+        const std::optional<Apart> apart = apartFrom(placed, placed);
+        const std::optional<LineMatch> match = matchLines(placed, placed, {}, true);
+
+        ASSERT_TRUE(apart.has_value()) << seed;
+        EXPECT_TRUE(apart->far.empty()) << seed << " " << apart->most;
+        if (match.has_value()) {
+            // One gap alone at the end cannot be told from a wrong last beat: that beat may be named. Nothing moves.
+            EXPECT_TRUE(match->leftOut.empty() || (from + 3 == count && match->leftOut == std::vector{times.back()}))
+                << seed;
+            for (const double time : times) {
+                EXPECT_NEAR(heard(*match, time), 1.0 + time, 0.02) << seed;
+            }
+        }
+    }
+}
+
+TEST(LinesTest, AWrongBeatAtAnyPlaceTheEndsTooIsLeftOut) {
+    for (const double bpm : {90.0, 120.0, 180.0}) {
+        for (std::size_t wrong = 0; wrong < 40; ++wrong) {
+            std::mt19937 random(static_cast<unsigned>(wrong));
+            const double period = 60.0 / bpm;
+            const std::vector<double> leader = play(random, 40, period, 0.0);
+            std::vector<double> track = play(random, 40, period, 0.0, 0.005);
+            track[wrong] += wrong % 2 == 0 ? 0.1 : -0.1;
+            const Beats theirs = beatsAt(leader, period);
+            const Beats ours = beatsAt(track, period);
+
+            const std::optional<LineMatch> match = matchLines({theirs, 10000, 1.0}, {ours, 10000, 1.0}, {}, true);
+
+            ASSERT_TRUE(match.has_value()) << bpm << " " << wrong;
+            EXPECT_EQ(match->leftOut, std::vector<double>{track[wrong]}) << bpm << " " << wrong;
+            expectOnLines(*match, leader, track, 1.0, 0.05);
+        }
+    }
+}
+
+TEST(LinesTest, NoGoodBeatIsLeftFarFromItsLine) {
+    for (unsigned seed = 0; seed < 300; ++seed) {
+        std::mt19937 random(seed);
+        const std::size_t count = 20 + random() % 120;
+        const double period = 0.35 + 0.005 * static_cast<double>(random() % 60);
+        const std::vector<double> leader =
+            seed % 3 == 0 ? changing(count, period, 0.2, count / 2, count) : play(random, count, period, 0.02);
+        const std::vector<double> track = play(random, count, period * 1.02, 0.02, 0.012);
+        const Beats theirs = beatsAt(leader, period);
+        const Beats ours = beatsAt(track, period * 1.02);
+
+        const std::optional<LineMatch> match = matchLines({theirs, 10000, 1.0}, {ours, 10000, 1.0}, {}, true);
+
+        ASSERT_TRUE(match.has_value()) << seed;
+        expectOnLines(*match, leader, track, 1.0, 0.05);
+    }
+}
+
+TEST(LinesTest, TheMarksOfTheLeaderStay) {
+    std::mt19937 random(9);
+    std::vector<double> leader = play(random, 40, 0.5, 0.0);
+    leader[20] += 0.1;
+    const Beats theirs = beatsAt(leader, 0.5);
+    const Beats ours = beatsAt(play(random, 40, 0.5, 0.0), 0.5);
+    const Placed first{theirs, 10000, 0.0};
+    const Placed track{ours, 10000, 0.0};
+    const std::vector<double> marks{leader[20]};
+
+    EXPECT_TRUE(apartFrom(first, track)->far.empty()) << "a found beat: the lines go past it";
+    EXPECT_EQ(apartFrom(first, track, marks)->far.size(), 1u);
+    const std::optional<LineMatch> match = matchLines(first, track, {}, true, marks);
+    ASSERT_TRUE(match.has_value());
+    EXPECT_GT(match->most, 0.1);
 }
 
 TEST(LinesTest, TooManyWrongBeatsAreNoResult) {

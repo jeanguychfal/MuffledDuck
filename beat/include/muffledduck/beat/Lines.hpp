@@ -35,11 +35,13 @@ struct LineMatch {
 
 /// Puts the known beats of `track` on the lines of `leader`, with the gentlest stretch that brings each within 0.02 s.
 /// The strongest grid of the leader that match chooses is its lines; a steady grid has a beat at each count.
-/// `marks`: times of the beats of `track` that are marks, seconds of its sound. `bend` false: one speed (a repeated
-/// part, a count that is not sure).
+/// `marks`: times of the beats of `track` that are marks, seconds of its sound, and `leaderMarks` those of the leader:
+/// a mark is trusted, only a found beat is judged by its neighbors. `bend` false: one speed (a repeated part, a count
+/// that is not sure).
 /// Empty: not sure. Throws std::invalid_argument: a tempo of 0, marks out of order.
 [[nodiscard]] std::optional<LineMatch> matchLines(const Placed& leader, const Placed& track,
-                                                  std::span<const double> marks, bool bend);
+                                                  std::span<const double> marks, bool bend,
+                                                  std::span<const double> leaderMarks = {});
 
 /// How a track is heard next to a leader.
 struct Apart {
@@ -50,6 +52,7 @@ struct Apart {
 };
 
 /// How the track is heard now. Empty: no beats in one of them.
-[[nodiscard]] std::optional<Apart> apartFrom(const Placed& leader, const Placed& track);
+[[nodiscard]] std::optional<Apart> apartFrom(const Placed& leader, const Placed& track,
+                                             std::span<const double> leaderMarks = {});
 
 }  // namespace muffledduck::beat

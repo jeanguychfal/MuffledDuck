@@ -115,6 +115,7 @@ class NativeBeatEngine : BeatEngine {
     ): LineMatch? {
         val found = nativeMatchLines(
             numbersOf(leader), leaderStart, track.beats.grids, track.tempo, track.startSeconds, marks, bend,
+            marksOf(leader),
         )
         // Null: failed. Empty: not sure.
         if (found == null || found.isEmpty()) {
@@ -125,26 +126,39 @@ class NativeBeatEngine : BeatEngine {
         val tempo = next().toInt()
         val start = next()
         val most = next()
-        val theirs = Grids.read(leader.first().beats.grids).grids[next().toInt()]
+        // Of the leader as one grid: two lines for a beat if it has halves.
+        val halves = next().toInt()
         val ours = Grids.read(track.beats.grids).grids[next().toInt()]
         val count = next()
         val bends = List(next().toInt()) { Bend(next(), next()) }
         val leftOut = DoubleArray(next().toInt()) { next() }
         // As match gives the lines of the track.
-        val halves = (theirs.linesPerMinute * theirs.period / 60).roundToInt()
         val lines = BeatLines(ours.frames, (60 / ours.period * count * halves).toFloat())
         return LineMatch(tempo, start, bends, leftOut, most, lines)
     }
 
     override fun apartFrom(leader: List<PlacedSection>, leaderStart: Double, track: PlacedBeats): Apart? {
-        val found =
-            nativeApartFrom(numbersOf(leader), leaderStart, track.beats.grids, track.tempo, track.startSeconds)
+        val found = nativeApartFrom(
+            numbersOf(leader), leaderStart, track.beats.grids, track.tempo, track.startSeconds, marksOf(leader),
+        )
         // Null: failed. Empty: no beats.
         if (found == null || found.isEmpty()) {
             return null
         }
         val (most, known, few) = found
         return Apart(most, found.copyOfRange(3, found.size), known.toInt(), few != 0.0)
+    }
+
+    /** The marks of the leader, in seconds as heard from its start. */
+    private fun marksOf(leader: List<PlacedSection>): DoubleArray {
+        val times = ArrayList<Double>()
+        var from = 0.0
+        for (section in leader) {
+            val slope = 10_000.0 / section.tempo
+            section.marks.forEach { times.add(from + it * slope) }
+            from += section.seconds * slope
+        }
+        return times.toDoubleArray()
     }
 
     /** As BeatJni.cpp reads sections. */
@@ -257,6 +271,7 @@ class NativeBeatEngine : BeatEngine {
             trackStart: Double,
             marks: DoubleArray,
             bend: Boolean,
+            leaderMarks: DoubleArray,
         ): DoubleArray?
         @JvmStatic external fun nativeApartFrom(
             leader: DoubleArray,
@@ -264,6 +279,7 @@ class NativeBeatEngine : BeatEngine {
             track: DoubleArray,
             trackTempo: Int,
             trackStart: Double,
+            leaderMarks: DoubleArray,
         ): DoubleArray?
         @JvmStatic external fun nativeMatchSections(
             reference: DoubleArray,

@@ -244,8 +244,9 @@ class FakeBeatEngine : BeatEngine {
         bend: Boolean,
     ): LineMatch? {
         val ours = fileOf(track.beats)
-        lineMatches.add(LineMatchCall(fileOf(leader.first().beats), ours, marks.toList(), bend))
-        val heard = leader.first().beats.strongest.bpm * leader.first().tempo / 10_000f
+        val first = firstWithBeats(leader)
+        lineMatches.add(LineMatchCall(fileOf(first.beats), ours, marks.toList(), bend))
+        val heard = first.beats.strongest.bpm * first.tempo / 10_000f
         val own = track.beats.strongest
         if (heard == 0f || own.bpm == 0f) {
             return null
@@ -257,7 +258,7 @@ class FakeBeatEngine : BeatEngine {
     }
 
     override fun apartFrom(leader: List<PlacedSection>, leaderStart: Double, track: PlacedBeats): Apart? {
-        val first = leader.first()
+        val first = firstWithBeats(leader)
         val theirs = heardLines(first.beats, first.tempo, leaderStart)
         val ours = heardLines(track.beats, track.tempo, track.startSeconds)
         val bpm = first.beats.strongest.bpm * first.tempo / 10_000.0
@@ -271,6 +272,9 @@ class FakeBeatEngine : BeatEngine {
         val seconds = DoubleArray(far.size) { (ours[far[it]] - track.startSeconds) * track.tempo / 10_000 }
         return Apart(offs.max(), seconds, ours.size, few)
     }
+
+    private fun firstWithBeats(leader: List<PlacedSection>): PlacedSection =
+        leader.firstOrNull { it.beats.strongest.bpm > 0f } ?: leader.first()
 
     private fun heardLines(beats: FoundBeats, tempo: Int, startSeconds: Double): List<Double> {
         val rate = recorded.getOrNull(placeOf(beats))?.sampleRate ?: 48_000

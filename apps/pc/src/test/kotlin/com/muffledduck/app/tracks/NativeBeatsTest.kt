@@ -581,6 +581,30 @@ class NativeBeatsTest {
         assertEquals(listOf("error: lines not matched: marks out of order"), log())
     }
 
+    @Test
+    fun theLeaderCanHaveSectionsAlsoOneWithoutBeatsAndItsMarksAreTrusted() {
+        val whole = EditedTime.pieces(30L * RATE, emptyList())
+        fun marked(vararg seconds: Double) = checkNotNull(engine.marked(seconds, null, 0.5, 30.0, RATE, whole)).known
+        val none = checkNotNull(engine.beats(FloatArray(0), RATE, emptyList()))
+        // The first section has no beat; the second one has a beat marked 0.1 s late, 14 s into the leader.
+        val times = DoubleArray(20) { 0.5 + it * 0.5 + if (it == 8) 0.1 else 0.0 }
+        fun leader(marks: DoubleArray) = listOf(
+            PlacedSection(none, 9.5, 10_000, false),
+            PlacedSection(marked(*times), 11.0, 10_000, false, marks),
+        )
+        val track = PlacedBeats(marked(*DoubleArray(20) { 1.0 + it * 0.5 }), 10_000, 9.0)
+
+        val match = checkNotNull(engine.matchLines(leader(DoubleArray(0)), 0.0, track, DoubleArray(0), true))
+
+        assertEquals(10_000.0, match.tempo.toDouble(), 20.0)
+        assertEquals(120f, match.track.bpm, 0.5f)
+        assertEquals(0, checkNotNull(engine.apartFrom(leader(DoubleArray(0)), 0.0, track)).far.size)
+        // The track is as the found beats are, and does not follow a mark of the leader until it is told of it.
+        assertEquals(1, checkNotNull(engine.apartFrom(leader(times), 0.0, track)).far.size)
+        assertTrue(checkNotNull(engine.matchLines(leader(times), 0.0, track, DoubleArray(0), true)).most > 0.1)
+        assertEquals(emptyList<String>(), log())
+    }
+
     // ---- Helpers ----
 
     private fun log(): List<String> =

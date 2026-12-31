@@ -47,11 +47,11 @@ The 96 tests of `beat` pass with both. The 39 sounds with even lines keep them. 
 - **Known beats.** *Steady found beat:* its even lines, from the first clear beat to the last. *Not steady:* its clear beats. *Marks without a found beat:* the marks. *Both:* the found beats, where a mark replaces the one of its count.
   - The mark is compared with the found beats beside it, not with the one it replaces: that one may be the wrong one. If the marks are over 0.08 s off in the median, all found beats move by that (the user counts the offbeat). If marks disagree with each other by over a quarter of a beat, only the marks count.
   - `MarkedBeats.grid` stays as in 010, for the BPM, **Even out** and the advice to split. `MarkedBeats.known` is new, and **the lines are drawn from it**, so they go through the marks. The BPM and the count of 010 do not change.
-- **The leader** is cleaned first of its own wrong beats, by the same rule against its own average line. Before its first line and after its last, its lines go on evenly.
+- **The leader** is cleaned first of its own wrong beats, by the same rule, between its beats by count. Its marks are trusted, and a track beat that only such a mark puts off is not wrong. Before its first line and after its last, its lines go on evenly. `apartFrom` counts a beat as together on a cleaned line or on the leader's beat as found.
 - **Pairs.** Beat `c` of the track goes with beat `shift + c * count` of the leader. Where that is not a whole number (a track counted twice as fast), the beat is not pulled: it moves with its neighbors.
-- **`match` with `alongLines`** differs in three ways: no refusal for being far from one line; the place moves by whole beats only (half beats put 88 of the 1,152 half a beat off, whole ones none); a start before 0:00 is left to `matchLines`.
+- **`match` with `alongLines`** differs in three ways: no refusal for being far from one line; the place moves by whole beats of the finer count only (half beats put 88 of the 1,152 half a beat off, whole ones none); a start before 0:00 is left to `matchLines`.
 - **The string.** `d` = how far each beat is from its line at the matched speed. Flat before the first beat and after the last, inside `d ± 0.02` between. From a point, keep the range of slopes that passes all beats so far; when it is empty, the next point is at the beat that closed it. If 0 is always inside, there are no points: the result of 010.
-- **Wrong beats.** While a point at a *found* beat changes the speed by over 10%, the worst such beat is left out and the string is made again. Then marks beside a part outside 70 to 150%, in the same way. Over a quarter left out: not sure, nothing is changed.
+- **Wrong beats** (changed in review of task 1: judged by the string, real beats at a slowing end were dropped). A *found* beat is compared with its neighbors only, never with the flat string outside: with what is between the two beside it, and where the two before or after it lead to (at an end, the two next to it and the two beyond). The nearest of these counts, so a change of tempo, gradual or sudden, makes no beat wrong. Off by over 0.04 s + 5% of a beat (over 10% more or less than the neighbors): left out, the worst first. Then beats beside a part outside 70 to 150%. Over a quarter left out or not between their neighbors: not sure.
 - **0:00.** If the start would be before it, the sound before the first beat is shortened, within 150%. If that is not enough, all goes one beat later.
 - **A count that is not sure** (`unsure`): one speed for the whole section.
 - **Over 1,000 points:** 0.02 grows by 0.005 until they fit.
@@ -66,7 +66,7 @@ The 96 tests of `beat` pass with both. The 39 sounds with even lines keep them. 
 | AC1, one wavers by 3%, beats 0.015 s off | Stretch 4.9% (median of tracks), 7.3% at most; no beat left out |
 | AC2, both waver by 3% | 7.7%, 12.2% at most |
 | AC6, steady, a mark on each beat up to 0.03 s off | At most **4.8% at 120 BPM**, 6.4% at 150, **9.3% at 200** |
-| AC7, one beat 0.1 s off | Left out in 300 of 300 from 90 BPM up, 271 of 300 at 60. No good beat is left out. If kept, it costs about 6% |
+| AC7, one beat 0.1 s off, ends included | Left out in 99.5% or more from 90 BPM up, 69 to 84% at 60. No good beat is left out, also beside a mark 0.1 s off. One gap alone 15% or more longer at the very end cannot be told from a wrong last beat: it is named, nothing moves |
 | The same, 0.05 s off | Mostly kept, for a stretch of about 4% |
 | Sounds: distance of true beats | 90% within 0.035 s, 98% within 0.048. With one speed: 90% within 0.09 to 0.12. Stretch 14% at most |
 | On another beat than played, whole beats | 40 of 1,152 |
@@ -100,17 +100,20 @@ struct LineMatch {
     std::vector<double> leftOut;  ///< Times of the known beats that were left out.
     double most = 0;              ///< Largest change of speed, 0.04 is 4%.
     std::size_t leaderGrid = 0, trackGrid = 0;
+    double count = 1;             ///< Beats of the leader for one of the track.
 };
 /// `marks`: times of the beats that are marks. `bend` false: one speed (a repeated part, a count that is not sure).
 /// Empty: not sure. Throws std::invalid_argument: a tempo of 0, marks out of order.
-[[nodiscard]] std::optional<LineMatch> matchLines(const Placed& leader, const Placed& track, std::span<const double> marks, bool bend);
+[[nodiscard]] std::optional<LineMatch> matchLines(const Placed& leader, const Placed& track, std::span<const double> marks, bool bend,
+                                                  std::span<const double> leaderMarks = {});
 
 struct Apart { double most = 0; std::vector<double> far; std::size_t known = 0; bool few = false; };
 /// How the track is heard now. far: times of the known beats over 0.03 s from their line. few: "mark near". Empty: no beats in one of them.
-[[nodiscard]] std::optional<Apart> apartFrom(const Placed& leader, const Placed& track);
+[[nodiscard]] std::optional<Apart> apartFrom(const Placed& leader, const Placed& track, std::span<const double> leaderMarks = {});
 ```
 
 ```kotlin
+// PlacedSection gets `marks`, the leader's marks in seconds from the section's start: both functions trust them.
 // BeatEngine. The leader as matchSections takes it: with sections, `asOne` joins them. Null: not sure, or failed and logged
 fun matchLines(leader: List<PlacedSection>, leaderStart: Double, track: PlacedBeats, marks: DoubleArray, bend: Boolean): LineMatch?
 fun apartFrom(leader: List<PlacedSection>, leaderStart: Double, track: PlacedBeats): Apart?

@@ -102,9 +102,16 @@ class PlacedBeats(val beats: FoundBeats, val tempo: Int, val startSeconds: Doubl
 /**
  * A section of a track: its beats, of the strongest grid alone, in seconds from its start at 100%, its length in those
  * [seconds], and its [tempo] now in hundredths of a percent. [kept]: set by hand and not to be matched; of no use in a
- * reference.
+ * reference. [marks] are the times of its beats that are marks, in order, in seconds from the start of the section at
+ * 100%: of use in the leader of [BeatEngine.matchLines] and [BeatEngine.apartFrom], which trusts them.
  */
-class PlacedSection(val beats: FoundBeats, val seconds: Double, val tempo: Int, val kept: Boolean)
+class PlacedSection(
+    val beats: FoundBeats,
+    val seconds: Double,
+    val tempo: Int,
+    val kept: Boolean,
+    val marks: DoubleArray = DoubleArray(0),
+)
 
 /**
  * What a match gives a track with sections: the [tempos] in hundredths of a percent, the start of the first one, and of

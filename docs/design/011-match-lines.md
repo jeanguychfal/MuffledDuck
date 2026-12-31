@@ -109,7 +109,7 @@ Finding the beats, a file that cannot be read, no room, a call, a take: as in 01
 - **AC4:** A track without a beat does not change and says "mark two beats". After two marks and a second tap it is together, and no sample of the others has changed.
 - **AC5:** "✓ together" becomes "apart" as soon as a track is moved by 0.1 s or its BPM changes by 2%, and comes back with **Undo**. It can be told from "apart" without color, and is spoken with the name.
 - **AC6:** If one speed is enough, the samples are those of the **Match** of 010, if it was on the same beats. A steady track with a mark on every beat, each up to 0.03 s off: no part is over 5% from the speed of its section at 120 BPM or slower, 10% at 200.
-- **AC7:** One found beat moved by 0.1 s among good ones, at 90 BPM or faster, is left out and named; the beats beside it are matched. So is a mark beyond 70 to 150%.
+- **AC7:** One found beat moved by 0.1 s among good ones is left out and named; the beats beside it are matched. So is a mark beyond 70 to 150%.
 - **AC8:** A track counted twice as fast has every second line on a line; an offbeat keeps its share of the gap.
 - **AC9:** A second tap changes nothing and adds no step. One **Undo** takes back all tracks. **As played** gives one speed at the BPM and place shown. The result is the same after opening the project again.
 - **AC10:** Lines go through the marks. The texts and both rows fit at 360 dp, with names of 6 letters.

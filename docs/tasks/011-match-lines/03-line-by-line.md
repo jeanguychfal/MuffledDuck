@@ -16,6 +16,7 @@ One tap, and all the tracks of the window are heard together, beat on beat.
 Only these may change, plus the dev log `docs/devlog/011-03.md`. `S/` = `shared/src/main/kotlin/com/muffledduck/app/`, `PT/` = `apps/pc/src/test/kotlin/com/muffledduck/app/`, `AT/` = `android/app/src/test/`, `FX/` = `shared/src/testFixtures/kotlin/com/muffledduck/app/`.
 
 - `S/tracks/{MatchTool,EvenTool,TrackTempo}.kt`, `S/tracks/LineMatch.kt` (new): change
+- `PlacedSection.kept` is dead since 011-02: remove it where it stands, `BeatEngine`, `NativeBeatEngine`, `FakeBeats.kt`, `bridge/jni/BeatJni.cpp`, `beat/` and their tests
 - `PT/tracks/`, `PT/ui/`, `AT/` for a screen that changes
 
 ## To do

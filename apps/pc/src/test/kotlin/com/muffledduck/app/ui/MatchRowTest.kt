@@ -38,6 +38,7 @@ import com.muffledduck.app.tracks.PartId
 import com.muffledduck.app.tracks.BeatLines
 import com.muffledduck.app.tracks.BeatMatch
 import com.muffledduck.app.tracks.FoundBeats
+import com.muffledduck.app.tracks.LaneState
 import com.muffledduck.app.tracks.MatchSaid
 import com.muffledduck.app.tracks.MatchState
 import com.muffledduck.app.tracks.Tool
@@ -267,12 +268,12 @@ class MatchRowTest {
 
     @Test
     fun withManyTracksWithoutABeatTheDrawingsKeepTheirHeight() =
-        withoutABeat(shortNames, "drums matched. No clear beat in voice, keys and 4 more.")
+        withoutABeat(shortNames, "1 of 7 together with guitar.")
 
     @Test
     fun withManyTracksOfLongNamesWithoutABeatTheDrawingsKeepTheirHeight() = withoutABeat(
         longNames,
-        "the drums of the se… matched. No clear beat in the voice of the se…, the keys of the sec… and 4 more.",
+        "1 of 7 together with the guitar of the s….",
     )
 
     /** What a screen reader says of the second line: its description where it has one, else its text. */
@@ -313,9 +314,10 @@ class MatchRowTest {
             said(MatchSaid.NoBeatInReference(long)),
             said(done(matched = listOf(2, 3, 4))),
             said(done(matched = listOf(2, 3, 4, 6))),
-            said(done(matched = listOf(2), apart = 0.12f)),
             said(done(noBeat = listOf(long))),
-            said(done(matched = listOf(2, 3, 4), apart = 0.3f, noBeat = listOf(long, 6))),
+            together(base, long, LaneState.Apart, LaneState.Apart),
+            together(base, long, LaneState.Together, LaneState.Apart),
+            together(base, long, LaneState.Together, LaneState.Together),
             said(done(noRoom = listOf(3))),
             base.copy(currentId = long, match = match.copy(reference = 1, found = mapOf(PartId(long) to noLines))),
         )
@@ -332,95 +334,32 @@ class MatchRowTest {
     @Test
     fun everyMessageIsAsHighAsTheHintWithLargeText() = everyMessageIsAsHighAsTheHint(1.5f)
 
-    // The longest form that fits: two names, one name, the count.
+    // A long name is shortened before the sentence is cut.
 
-    private fun DesktopComposeUiTest.formsAt(widths: List<Int>): List<String> {
-        val match = MatchState(reference = 1, said = done(matched = listOf(2, 3, 4, 5, 6, 1, 2), noBeat = listOf(1, 3, 4, 5, 6, 2)))
-        val state = TracksState(tracks = lineTracks, currentId = 2, tool = Tool.Tempo, match = match)
-        var width by mutableStateOf(widths.first())
-        setContent { MaterialTheme { Box(Modifier.width(width.dp)) { SecondLine(state) } } }
-        return widths.map {
-            width = it
-            waitForIdle()
-            assertEquals("7 tracks matched. No clear beat in guitar, drums and 4 more.", readAloud())
-            written()
-        }
+    /** The second line with [reference] leading, and these lanes for the tracks after it, in the order of [lineTracks]. */
+    private fun together(base: TracksState, reference: Int, vararg lanes: LaneState): TracksState {
+        val others = base.tracks.map { it.id }.filter { it != reference }
+        val of = others.mapIndexed { i, id -> id to lanes[minOf(i, lanes.lastIndex)] }.toMap()
+        return base.copy(match = MatchState(reference = reference, lanes = of + (reference to LaneState.Leads)))
     }
 
     @Test
-    fun aNarrowerLineNamesFewerTracks() = runDesktopComposeUiTest(1000, 640) {
-        val shown = formsAt((1000 downTo 120 step 4).toList()).toSet()
-        assertEquals(
-            setOf(
-                "7 tracks matched. No clear beat in guitar, drums and 4 more.",
-                "7 tracks matched. No clear beat in guitar and 5 more.",
-                "7 tracks matched. No clear beat in 6 tracks.",
-            ),
-            shown,
-        )
-    }
-
-    // One track without a beat, after a tap: its name is shortened more before it gives way to the count.
-
-    /**
-     * **Match** has found no beat in the first of [names]. Its forms are [forms], and lines of many widths write only
-     * these: the whole name, then a shorter form. Which ones depends on the font: on Windows "a very…" is no wider than
-     * "1 track", so the count is never needed. [shortened]: a shortened name is among them; otherwise the count is.
-     */
-    private fun DesktopComposeUiTest.withoutABeatIn(vararg names: String, forms: List<String>, shortened: Boolean) {
-        val tracks = names.mapIndexed { index, name ->
+    fun aLongNameOfTheLeaderIsShortened() = runDesktopComposeUiTest(1000, 640) {
+        val tracks = listOf("a very long name of a bass track", "guitar").mapIndexed { index, name ->
             Track(index + 1, Recording(name, File("$index.wav"), 1, 4_000), 48_000, 480_000, 0, 1f)
         }
-        val match = MatchState(reference = names.size, said = done(noBeat = listOf(1)))
-        val state = TracksState(tracks = tracks, currentId = 1, tool = Tool.Tempo, match = match)
-        var width by mutableStateOf(1000)
+        val state = together(TracksState(tracks = tracks, currentId = 2, tool = Tool.Tempo), 1, LaneState.Together)
+        val forms = listOf("a very long name of…", "a very long…", "a very…").map { "All together with $it." }
         assertEquals(forms, matchForms(state, tracks.first()))
+        var width by mutableStateOf(1000)
         setContent { MaterialTheme { Box(Modifier.width(width.dp)) { SecondLine(state) } } }
         val shown = (1000 downTo 120 step 2).map {
             width = it
             waitForIdle()
-            assertEquals("No clear beat in ${names.first().shownWhole()}. Mark two beats.", readAloud())
+            assertEquals(forms.first(), readAloud())
             written()
         }.toSet()
-        println("FORMS $shown")
-        assertTrue("$shown", forms.containsAll(shown))
-        assertTrue("$shown", forms.first() in shown)
-        val shorter = shown - forms.first() - forms.last()
-        assertEquals("$shown", shortened, shorter.isNotEmpty())
-        assertTrue("$shown", shortened || forms.last() in shown)
-    }
-
-    private fun String.shownWhole() = if (length <= 20) this else take(19).trimEnd() + "…"
-
-    private fun noBeatIn(name: String) = "No clear beat in $name. Mark two beats."
-
-    private val counted = "No clear beat in 1 track. Mark two beats."
-
-    @Test
-    fun aLongNameIsShortenedMoreBeforeTheCount() = runDesktopComposeUiTest(1000, 640) {
-        withoutABeatIn(
-            "a very long name of a bass track", "guitar",
-            forms = listOf(noBeatIn("a very long name of…"), noBeatIn("a very long…"), noBeatIn("a very…"), counted),
-            shortened = true,
-        )
-    }
-
-    @Test
-    fun aDatedNameIsShortenedMoreBeforeTheCount() = runDesktopComposeUiTest(1000, 640) {
-        withoutABeatIn(
-            "2026-12-26 14.30.05", "guitar",
-            forms = listOf(noBeatIn("2026-12-26 14.30.05"), noBeatIn("2026-12-26…"), noBeatIn("2026-12…"), counted),
-            shortened = true,
-        )
-    }
-
-    @Test
-    fun twoTakesOfADayThatWouldReadTheSameAreCounted() = runDesktopComposeUiTest(1000, 640) {
-        withoutABeatIn(
-            "2026-12-26 14.30.05", "2026-12-26 14.45.10",
-            forms = listOf(noBeatIn("2026-12-26 14.30.05"), counted),
-            shortened = false,
-        )
+        assertTrue("$shown", forms.containsAll(shown) && shown.size > 1)
     }
 
     // Large text: every control is reached, and Done is whole on the first line in portrait (AC51).
@@ -576,10 +515,9 @@ class MatchRowTest {
 
     private fun done(
         matched: List<Int> = emptyList(),
-        apart: Float? = null,
         noBeat: List<Int> = emptyList(),
         noRoom: List<Int> = emptyList(),
-    ) = MatchSaid.Done(matched, apart, noBeat, noRoom)
+    ) = MatchSaid.Done(matched, noBeat, noRoom)
 
     @Test
     fun theSecondLineSaysWhatMatchDidAndTheBeatsOfTheCurrentTrack() = runDesktopComposeUiTest {
@@ -627,10 +565,6 @@ class MatchRowTest {
         line("No clear beat found. Mark two beats in each track.", with { copy(found = mapOf(PartId(2) to noLines), said = MatchSaid.NoBeat) })
         // The current track alone, matched: its beats say it.
         line("96.0 BPM, guitar 100.0", said(done(matched = listOf(2))))
-        line("drums matched.", said(done(matched = listOf(3))))
-        // Another track that was only moved.
-        line("drums matched.", said(MatchSaid.Done(emptyList(), null, emptyList(), emptyList(), listOf(3))))
-        line("No clear beat in guitar. Mark two beats.", said(done(noBeat = listOf(1))))
         // A large change is rounded away from 100%, so that the number is one that is told.
         fun at(id: Int, tempo: Int) = said(done(matched = listOf(id)))
             .copy(tracks = lineTracks.map { if (it.id == id) it.copy(tempo = tempo) else it })
@@ -638,19 +572,16 @@ class MatchRowTest {
         line("Large change: 110.1%. Check the marks, or Undo.", at(2, 11_001))
         line("Large change: drums 89%. Check it, or Undo.", at(3, 8_999))
         line("Large change: drums 111%. Check it, or Undo.", at(3, 11_040))
-        line("sax, drums, voice matched.", said(done(matched = listOf(2, 3, 4))))
-        line("4 tracks matched.", said(done(matched = listOf(2, 3, 4, 6))))
-        line("Matched on average: beats up to 0.12 s apart.", said(done(matched = listOf(2), apart = 0.12f)))
+        // The lanes say what each track needs: the line is about all of them.
+        line("Match all: 4 tracks go onto guitar.", together(base, 1, LaneState.Apart, LaneState.Apart, LaneState.MarkTwoBeats, LaneState.Apart))
+        line("Match all: 1 track goes onto guitar.", together(base, 1, LaneState.MarkTwoBeats, LaneState.Apart, LaneState.MarkTwoBeats))
+        line("2 of 5 together with guitar.", together(base, 1, LaneState.Together, LaneState.Together, LaneState.Apart))
+        line("All together with guitar.", together(base, 1, LaneState.Together))
         line(
-            "sax, drums matched. Matched on average: beats up to 0.30 s apart.",
-            said(done(matched = listOf(2, 3), apart = 0.3f)),
+            "0 of 5 together with guitar.",
+            together(base, 1, LaneState.Apart).let { it.copy(match = it.match!!.copy(said = done(matched = listOf(2)))) },
         )
-        line("No clear beat in sax. Mark two beats.", said(done(noBeat = listOf(2))))
-        line("drums matched. No clear beat in voice.", said(done(matched = listOf(3), noBeat = listOf(4))))
         line("No room: a track ends at 31 minutes at the latest.", said(done(noRoom = listOf(3))))
-        // Of the tracks left as they were, two are named at most.
-        line("No clear beat in drums, voice and 1 more. Mark two beats.", said(done(noBeat = listOf(3, 4, 6))))
-        line("a very long name of… matched.", said(done(matched = listOf(5))))
         // Nothing to say, as with a reference that cannot be read once its error is gone.
         line("96.0 BPM, guitar 100.0", said(done()))
         line("Waveform: drag to select. Track: drag to move.", said(MatchSaid.NoBeat).copy(tool = null))

@@ -132,7 +132,6 @@ class MatchToolTest private constructor(private val window: TestWindow) : TrackW
         assertEquals(10_417, track(sax).tempo)
         assertEquals("the reference never changes", 10_000, track(guitar).tempo)
         assertEquals(listOf(sax), done().matched)
-        assertNull(done().apart)
         assertNull(state.question)
         assertEquals(Tool.Tempo, state.tool)
         assertNull(match.percent)
@@ -1180,7 +1179,7 @@ class MatchToolTest private constructor(private val window: TestWindow) : TrackW
         assertEquals(TracksProblem.SoundGone(SAX), state.problem)
         assertEquals(
             "nothing is said of its beat",
-            MatchSaid.Done(emptyList(), null, emptyList(), emptyList()),
+            MatchSaid.Done(emptyList(), emptyList(), emptyList()),
             match.said,
         )
         assertEquals(sax, match.reference)

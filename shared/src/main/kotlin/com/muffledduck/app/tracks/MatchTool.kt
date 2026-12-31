@@ -320,16 +320,18 @@ internal class MatchTool(private val window: ToolWindow, private val search: Bea
         fun state(track: Track, runs: List<Run>, refused: Boolean): LaneState {
             val compared = runs.map { run ->
                 val (known, unsure) = known(track, run, runs)
-                val apart = search.apartFrom(
-                    sections,
-                    seconds(leader),
-                    PlacedBeats(known, run.track.tempo, seconds(run.track)),
-                )
+                val lined = known.strongest.frames.isNotEmpty()
+                // Without a line, there is nothing to ask of.
+                val apart = if (!lined) {
+                    null
+                } else {
+                    search.apartFrom(sections, seconds(leader), PlacedBeats(known, run.track.tempo, seconds(run.track)))
+                }
                 fun ticks(place: Double): Long = track.ticksAt(
                     run.heard.first + run.track.speedMap.unevened((place * track.sampleRate).roundToLong()),
                 )
                 Compared(
-                    known.strongest.frames.isNotEmpty(),
+                    lined,
                     apart,
                     apart?.far?.firstOrNull()?.let(::ticks),
                     unsure?.let(::ticks),

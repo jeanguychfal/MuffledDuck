@@ -26,7 +26,6 @@ private const val CHANGE = 21.0
 
 /** What **Match** says of the place where the tempo changes. */
 private val NAMED = Regex("""Up to \d+\.\d\d s apart\. Split near (\d+:\d\d)\.""")
-private val EVEN = Regex("""Up to \d+\.\d\d s apart\. Try . Even out\.""")
 
 /**
  * **Match** names the place where to split (ADR 0023, AC30). The beats of marks, the place and both matches are those
@@ -45,8 +44,11 @@ class SplitAdviceTest private constructor(private val window: TestWindow) : Trac
     /** The calls that work out the lines of marks, and with them the place. */
     private var worked = 0
 
-    /** **Match all** is not sure of the track, and leaves it. */
-    private var refuses = false
+    /** **Match all** is not sure of the track, and leaves it: only then is a place named. */
+    private var refuses = true
+
+    /** The same of a track that is split already. */
+    private var refusesSections = false
 
     /**
      * The real library, but a match bends nothing, as with a count that is not sure or a repeated part: the advice is
@@ -72,7 +74,7 @@ class SplitAdviceTest private constructor(private val window: TestWindow) : Trac
             referenceStart: Double,
             track: List<PlacedSection>,
             startSeconds: Double,
-        ) = library.matchSections(reference, referenceStart, track, startSeconds)
+        ) = if (refusesSections) null else library.matchSections(reference, referenceStart, track, startSeconds)
 
         override fun marked(
             marks: DoubleArray,
@@ -182,13 +184,11 @@ class SplitAdviceTest private constructor(private val window: TestWindow) : Trac
 
     @Test
     fun aChangeOfTwoPercentOrMoreIsNamedAndSplittingThereMatchesBothSections() {
-        // Where Match leaves the unsplit track, the place is named all the same.
+        // Match leaves the unsplit track, and names the place.
         for (percent in listOf(2.0, 4.0, 6.0)) {
             setUp()
-            refuses = percent == 6.0
             val sax = open(played(percent))
             match()
-            refuses = false
             assertNamed(CHANGE)
             assertTrue("nothing is split without a tap", track(sax).sections.isEmpty())
             splitThereAndMatch(CHANGE)
@@ -204,9 +204,7 @@ class SplitAdviceTest private constructor(private val window: TestWindow) : Trac
     fun thePlaceIsNamedWhereMatchRefusesATakeOfTwoMinutes() {
         val change = 61.0
         val sax = open(played(4.0, change = change, to = 119.0), seconds = 120)
-        refuses = true
         match()
-        refuses = false
         val done = checkNotNull(state.match).said as MatchSaid.Done
         assertEquals("refused", listOf(sax), done.noBeat)
         assertNamed(change)
@@ -222,7 +220,6 @@ class SplitAdviceTest private constructor(private val window: TestWindow) : Trac
         val sax = open(played(6.0))
         tracks.setTempo(11_000)
         run()
-        refuses = true
         match()
         assertEquals("refused, so as it was", 11_000, track(sax).tempo)
         assertNamed(CHANGE)
@@ -230,18 +227,11 @@ class SplitAdviceTest private constructor(private val window: TestWindow) : Trac
     }
 
     @Test
-    fun withoutOneClearChangeEvenOutIsNamed() {
-        open(played(0.0).mapIndexed { i, it -> if (i == 6 || i == 13) it + 0.12 else it })
-        match()
-        assertTrue(said(), EVEN.containsMatchIn(said()))
-    }
-
-    @Test
     fun aPlaceTooNearTheEndForSplitHereIsNotNamed() {
         val change = 38.5
         open(played(30.0, every = 0.5, change = change, to = 40.0))
         match()
-        assertTrue(said(), EVEN.containsMatchIn(said()))
+        assertTrue(said(), "Split near" !in said())
         assertNotNull("a mark is named, but not said", state.match?.marked?.values?.firstNotNullOfOrNull { it.split })
         tracks.tap(heardAt(change))
         run()
@@ -255,7 +245,7 @@ class SplitAdviceTest private constructor(private val window: TestWindow) : Trac
         tap(30.0)
         match()
         assertEquals(1, state.section)
-        assertTrue(said(), EVEN.containsMatchIn(said()))
+        assertTrue(said(), "Split near" !in said())
         assertNotNull("a mark is named, but not said", state.match?.marked?.get(PartId(state.currentId!!, 1))?.split)
     }
 
@@ -278,7 +268,9 @@ class SplitAdviceTest private constructor(private val window: TestWindow) : Trac
         run()
         tap(25.0)
         assertEquals(1, state.section)
+        refusesSections = true
         match()
+        refusesSections = false
         assertNamed(change)
         splitThereAndMatch(change)
         assertTrue(said(), "apart" !in said())
@@ -314,6 +306,7 @@ class SplitAdviceTest private constructor(private val window: TestWindow) : Trac
         run()
         assertTrue(current.evening.isNotEmpty())
         tap(25.0)
+        refusesSections = true
         match()
         assertNamed(CHANGE)
         val line = said()

@@ -213,7 +213,8 @@ internal fun matchForms(state: TracksState, track: Track): List<String> {
                 refused,
                 noRoom,
             ).joinToString(" ")
-            val forms = if (warnings.isEmpty()) togetherForms(state) else listOf(warnings)
+            val calm = if (guides(state)) emptyList() else togetherForms(state)
+            val forms = if (warnings.isEmpty()) calm else listOf(warnings)
             withRest(state, last, forms, warns = refused != null || noRoom != null)
         }
     }

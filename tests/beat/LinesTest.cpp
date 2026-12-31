@@ -377,6 +377,18 @@ TEST(LinesTest, ThreeToFiveBeatsMovedTogetherAreLeftOut) {
     }
 }
 
+TEST(LinesTest, EightBeatsMovedTogetherAtAnEndAreLeftOut) {
+    for (const std::size_t first : {std::size_t{0}, std::size_t{92}}) {
+        Wrong wrong;
+        for (std::size_t i = 0; i < 8; ++i) {
+            wrong.off.emplace_back(first + i, 0.15);
+        }
+        for (unsigned seed = 0; seed < 6; ++seed) {
+            expectLeftOut(wrong, 120.0, seed);
+        }
+    }
+}
+
 TEST(LinesTest, OneWrongBeatAtAnyPlaceTheEndsTooIsLeftOut) {
     for (const double bpm : {60.0, 90.0, 120.0, 180.0}) {
         // Every place near the ends, every ninth between them.

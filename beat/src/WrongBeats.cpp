@@ -169,12 +169,12 @@ void dropHard(const std::vector<Aim>& x, std::vector<bool>& out) {
     std::size_t from = 0;
     std::size_t to = kept.size();
     for (const std::size_t i : hard) {
-        if (i < end) {
+        if (i <= end) {
             from = i;
         }
     }
     for (auto i = hard.rbegin(); i != hard.rend(); ++i) {
-        if (*i + end >= kept.size()) {
+        if (*i + end + 1 >= kept.size()) {
             to = *i + 1;
         }
     }

@@ -78,7 +78,6 @@ class CountTest private constructor(private val window: TestWindow) : TrackWindo
         assertArrayEquals(former.filterIndexed { at, _ -> at % 2 == 0 }.toLongArray(), lines())
         assertEquals("no sample", written, engine.writes.size)
         assertEquals(10_000, current.tempo)
-        assertEquals("not a tempo set by hand", emptySet<Int>(), state.byHand)
         undo()
         assertEquals("one step each", 96f, bpm, 0.01f)
         undo()
@@ -130,6 +129,7 @@ class CountTest private constructor(private val window: TestWindow) : TrackWindo
     fun aTrackWithoutAChoiceIsCountedAsNearAsPossibleToTheReference() {
         openTempo(SAX, GUITAR)
         double()
+        tracks.setReference(checkNotNull(state.currentId))
         tracks.choose(state.tracks.first().id)
         run()
         assertEquals(200f, checkNotNull(state.beatsPerMinute?.referenceBpm), 0.01f)

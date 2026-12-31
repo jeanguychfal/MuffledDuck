@@ -221,13 +221,10 @@ class MatchSectionsTest private constructor(private val window: TestWindow) : Tr
         val before = state
         match()
         val matched = state.tracks
-        val byHand = state.byHand to state.sectionsByHand
         match()
         assertEquals("$said: a second Match", matched, state.tracks)
-        assertEquals("$said: a second Match", byHand, state.byHand to state.sectionsByHand)
         undo()
         assertEquals("$said: Undo", before.tracks, state.tracks)
-        assertEquals("$said: Undo", before.byHand to before.sectionsByHand, state.byHand to state.sectionsByHand)
         match()
         assertEquals("$said: again", matched, state.tracks)
     }
@@ -347,8 +344,6 @@ class MatchSectionsTest private constructor(private val window: TestWindow) : Tr
         assertTrue("$said: from 0:00", track(sax).start >= 0)
         assertEquals("$said: no sample, no mark", former.marks to former.edits, track(sax).marks to track(sax).edits)
         assertEquals(said, former.sections.map { it.start }, track(sax).sections.map { it.start })
-        val kept = if (case == Case.ByHand) setOf(PartId(sax, sections - 1)) else emptySet()
-        assertEquals(said, kept, state.sectionsByHand)
         assertEquals("$said: the cursor stays in its section", 0, state.section)
         if (seed % 9 == 0) {
             savedAndOpened("seed $seed")
@@ -407,18 +402,6 @@ class MatchSectionsTest private constructor(private val window: TestWindow) : Tr
         assertEquals(emptyList<Int>(), said().partly)
         assertEquals((0..track(sax).sections.size).map { PartId(sax, it) }.toSet(), said().sections.keys)
         assertTrue(line(), "Not all" !in line())
-    }
-
-    @Test
-    fun aSectionKeptAsItWasSetByHandIsNotSaidToBeLeftOut() {
-        val sax = repeatedBeforeTheLastSection()
-        tap(track(sax).end.toDouble() / SECOND - 0.5)
-        tracks.setTempo(10_100)
-        run()
-        tap(1.0)
-        match()
-        assertEquals(listOf(sax), said().matched)
-        assertEquals(emptyList<Int>(), said().partly)
     }
 
     @Test
@@ -598,41 +581,16 @@ class MatchSectionsTest private constructor(private val window: TestWindow) : Tr
     }
 
     @Test
-    fun aTrackWithOneSectionSetByHandIsLeftAloneFromAnotherTrackAndNamed() {
+    fun aTrackWithSectionsCanLeadAndOneWithASectionSetByHandIsMatched() {
         val (guitar, sax) = twoSections()
         tracks.setTempo(9_000)
         run()
-        tracks.closeTool()
-        tracks.choose(guitar)
-        openTempo()
         tracks.setReference(sax)
-        run()
-        assertEquals("a track with sections can be the reference", sax, checkNotNull(state.match).reference)
         match()
-        assertEquals(listOf(guitar), said().matched)
-
-        tracks.closeTool()
-        tracks.choose(sax)
-        openTempo()
+        assertEquals("a track with sections can be the reference", listOf(guitar), said().matched)
         tracks.setReference(guitar)
-        tracks.closeTool()
-        tracks.choose(guitar)
-        openTempo()
-        tracks.setReference(guitar)
-        val before = track(sax)
-        match()
-        assertEquals(before, track(sax))
-        assertEquals(listOf(sax), said().byHand)
-
-        // From inside it, the section at the cursor is done too, and nothing of it is set by hand any more.
-        tracks.closeTool()
-        tracks.choose(sax)
-        openTempo()
-        tap(track(sax).end.toDouble() / SECOND - 0.5)
         match()
         assertEquals(listOf(sax), said().matched)
-        assertEquals(emptySet<PartId>(), state.sectionsByHand)
-        assertTrue(sax !in state.byHand)
     }
 
     @Test

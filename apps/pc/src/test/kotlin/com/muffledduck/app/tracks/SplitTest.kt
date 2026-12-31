@@ -192,11 +192,8 @@ class SplitTest private constructor(private val window: TestWindow) : TrackWindo
         assertEquals(10_000, current.tempo)
         assertEquals(listOf(8_000), current.sections.map { it.tempo })
         assertEquals(60f, checkNotNull(state.tempoBpm), 0.01f)
-        assertEquals(setOf(PartId(id, 1)), state.sectionsByHand)
-        assertEquals(setOf(id), state.byHand)
         setTempo(1.0, 12_000)
         assertEquals(12_000, current.tempo)
-        assertEquals(setOf(PartId(id, 0), PartId(id, 1)), state.sectionsByHand)
         // The second one starts where the first one ends.
         val parts = current.parts()
         assertEquals(current.ticksAt(parts[1].first), parts[1].track.start)
@@ -209,21 +206,6 @@ class SplitTest private constructor(private val window: TestWindow) : TrackWindo
         undo()
         undo()
         assertEquals(10_000, current.tempo)
-        assertEquals(setOf(PartId(id, 1)), state.sectionsByHand)
-    }
-
-    @Test
-    fun whatIsSetByHandFollowsItsSectionThroughSplitsAndJoins() {
-        val id = openSax()
-        mark(3.0, 3.5, 7.0, 7.5)
-        splitAt(5.0)
-        setTempo(7.0, 9_000)
-        splitAt(2.0)
-        assertEquals(setOf(PartId(id, 2)), state.sectionsByHand)
-        splitAt(8.0)
-        assertEquals(setOf(PartId(id, 2), PartId(id, 3)), state.sectionsByHand)
-        joinAt(2.0)
-        assertEquals(setOf(PartId(id, 1), PartId(id, 2)), state.sectionsByHand)
     }
 
     @Test
@@ -421,25 +403,6 @@ class SplitTest private constructor(private val window: TestWindow) : TrackWindo
         val place = checkNotNull(checkNotNull(state.match).marked[part.id]?.next)
         val frame = part.first + part.track.speedMap.unevened((place * RATE).toLong())
         assertEquals(current.ticksAt(frame).toDouble(), next.toDouble(), SECOND / RATE.toDouble())
-    }
-
-    @Test
-    fun saveThisSoundForgetsWhatWasSetByHandAndUndoBringsItBack() {
-        val id = twoSections(7.0)
-        tracks.setTempo(9_000)
-        run()
-        assertEquals(setOf(PartId(id, 1)), state.sectionsByHand)
-        tracks.save()
-        run()
-        tracks.saveNamed("Jam")
-        run()
-        assertTrue(state.canSaveSound)
-        tracks.saveSound(true, tracks.proposedCopyName())
-        run()
-        assertEquals("Jam", state.savedAs)
-        assertEquals("its sections are numbered anew", emptySet<PartId>(), state.sectionsByHand)
-        undo()
-        assertEquals(setOf(PartId(id, 1)), state.sectionsByHand)
     }
 
     /** The seconds from [from] to [to], once more after themselves; the Tempo tool stays open. */

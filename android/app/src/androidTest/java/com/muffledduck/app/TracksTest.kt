@@ -1230,7 +1230,7 @@ class TracksTest {
     /**
      * Automatic tempo (008 and 010): one tap on Match puts the beats on those of the reference, one Undo takes it back, a
      * track without a beat is marked and matched, a tempo
-     * corrected by hand is saved in a project, and a take during the search gives the match up.
+     * corrected by hand is matched again, all is saved in a project, and a take during the search gives the match up.
      */
     @Test
     fun matchPutsTheBeatsOnTheReference() {
@@ -1292,12 +1292,11 @@ class TracksTest {
                 tap("tempo_value", "the dialog") { exists("tempo_dialog") }
                 compose.onNodeWithTag("tempo_field").performTextReplacement("${(60 / BEAT).roundToInt() - 5}")
                 tap("tempo_ok", "a typed BPM") { current().tempo < faster && !exists("tempo_dialog") }
-                val corrected = state().tracks
                 onMain { tracks.choose(one.id) }
                 waitUntil("the first track chosen") { state().currentId == one.id }
                 tapMatch()
-                assertEquals("the corrected track is left alone", corrected, state().tracks)
-                secondLine("No clear beat in three. two was set by hand.")
+                assertEquals("the corrected track is matched too", matched, state().tracks)
+                secondLine("two matched. No clear beat in three.")
 
                 onMain { tracks.save() }
                 waitUntil("the dialog of the name") { state().naming != null }
@@ -1307,7 +1306,7 @@ class TracksTest {
                 closeTheWindow()
                 onMain { tracks.openProject("Beats") }
                 waitUntil("the project opened") { state().project == "Beats" && exists("waveform") }
-                assertEquals(corrected.map { it.tempo to it.start }, state().tracks.map { it.tempo to it.start })
+                assertEquals(matched.map { it.tempo to it.start }, state().tracks.map { it.tempo to it.start })
                 assertArrayEquals("not the same file from the project", saved, heardAndExported())
 
                 // Tracks of another tempo again, then a take while the beats are being found.

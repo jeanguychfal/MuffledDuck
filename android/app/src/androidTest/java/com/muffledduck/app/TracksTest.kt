@@ -36,7 +36,7 @@ import java.io.File
 import java.io.RandomAccessFile
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
-import java.util.Collections
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.PI
 import kotlin.math.abs
@@ -442,7 +442,7 @@ class TracksTest {
     /** ▶ to the end, then the export: what was heard is what is exported. Its bytes. */
     private fun heardAndExported(): ByteArray {
         onMain { tracks.tap(0) }
-        val positions = Collections.synchronizedSet(mutableSetOf<Long>())
+        val positions = ConcurrentHashMap.newKeySet<Long>()
         val watching = CoroutineScope(Dispatchers.Unconfined)
         watching.launch { tracks.cursor.collect { positions.add(it) } }
         compose.tapOn("play_Mix")
@@ -684,7 +684,7 @@ class TracksTest {
             onMain { tracks.select(part) }
             val from = tracks.cursor.value
             // What happens while it plays is collected, as it may be over when Compose lets the test go on.
-            val cursors = Collections.synchronizedSet(mutableSetOf<Long>())
+            val cursors = ConcurrentHashMap.newKeySet<Long>()
             val heardMs = AtomicLong()
             val watching = CoroutineScope(Dispatchers.Unconfined)
             watching.launch { tracks.cursor.collect { cursors.add(it) } }
@@ -781,7 +781,7 @@ class TracksTest {
 
             // What happens while it plays is collected, as it may be over when Compose lets the test go on.
             onMain { tracks.tap(0) }
-            val positions = Collections.synchronizedSet(mutableSetOf<Long>())
+            val positions = ConcurrentHashMap.newKeySet<Long>()
             val watching = CoroutineScope(Dispatchers.Unconfined)
             watching.launch { tracks.cursor.collect { positions.add(it) } }
             compose.tapOn("play_Mix")
@@ -906,7 +906,7 @@ class TracksTest {
             assertEquals(PLAYED.size, state().pitchMaps.values.single().notes.size)
 
             // What happens while it plays is collected, as it may be over when Compose lets the test go on.
-            val positions = Collections.synchronizedSet(mutableSetOf<Long>())
+            val positions = ConcurrentHashMap.newKeySet<Long>()
             val watching = CoroutineScope(Dispatchers.Unconfined)
             watching.launch { tracks.cursor.collect { positions.add(it) } }
             compose.tapOn("play_melody")
@@ -1085,7 +1085,7 @@ class TracksTest {
 
                 // What is heard, and exported.
                 onMain { tracks.tap(0) }
-                val positions = Collections.synchronizedSet(mutableSetOf<Long>())
+                val positions = ConcurrentHashMap.newKeySet<Long>()
                 val watching = CoroutineScope(Dispatchers.Unconfined)
                 watching.launch { tracks.cursor.collect { positions.add(it) } }
                 compose.tapOn("play_phrases")
@@ -1371,7 +1371,7 @@ class TracksTest {
                 tracks.removeSelection()
                 tracks.tap(0)
             }
-            val positions = Collections.synchronizedSet(mutableSetOf<Long>())
+            val positions = ConcurrentHashMap.newKeySet<Long>()
             val watching = CoroutineScope(Dispatchers.Unconfined)
             watching.launch { tracks.cursor.collect { positions.add(it) } }
             compose.tapOn("play_notes")

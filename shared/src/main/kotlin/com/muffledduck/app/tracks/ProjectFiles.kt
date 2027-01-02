@@ -298,7 +298,10 @@ class ProjectFiles internal constructor(
                 id, sound, saved.sampleRate, saved.recordedFrames,
                 shape?.minFrames ?: ((saved.sampleRate + 10) / 20L),
                 saved.scale / 1000f, saved.edits, numFrames = frames, start = saved.start, levelDb = saved.levelDb,
-                muted = saved.muted, autotune = saved.autotune, tempo = saved.tempo,
+                muted = saved.muted, autotune = saved.autotune, tempo = saved.tempo, marks = saved.marks,
+                evening = saved.evening.map { EvenPoint(it.frame, it.evened) },
+                count = saved.count,
+                sections = saved.sections.map { Section(it.start, it.tempo) },
             )
         }
         return Shown(tracks, shapes, unopened, cannotOpen.distinct())

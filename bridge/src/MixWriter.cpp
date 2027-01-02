@@ -100,6 +100,10 @@ std::unique_ptr<core::ISampleSource> MixWriter::editedFile(const Sound& sound, s
 
 std::unique_ptr<tempo::TempoSource> MixWriter::atTempo(std::unique_ptr<core::ISampleSource> source, Sound& sound) {
     try {
+        if (!sound.nodes.empty()) {
+            return std::make_unique<tempo::TempoSource>(std::move(source), sound.sampleRate, sound.nodes,
+                                                        sound.splices);
+        }
         return std::make_unique<tempo::TempoSource>(std::move(source), sound.sampleRate, sound.tempo, sound.splices);
     } catch (const std::invalid_argument&) {
         sound.splices = {};
@@ -125,7 +129,7 @@ void MixWriter::open() {
         std::unique_ptr<core::ISampleSource> source = editedFile(sound, index);
         tempo::TempoSource* atItsTempo = nullptr;
         // Not at 100%: the samples are then those of the sound, whatever plan comes with it.
-        if (sound.tempo != tempo::kSameTempo) {
+        if (isStretched(sound)) {
             std::unique_ptr<tempo::TempoSource> stretched = atTempo(std::move(source), sound);
             atItsTempo = stretched.get();
             source = std::move(stretched);

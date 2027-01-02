@@ -248,7 +248,7 @@ internal class ProjectSession(
         val s = ready()?.takeIf { it.canSaveSound } ?: return
         val track = s.current ?: return
         val refused = if (replace) s.soundShared else RecordingNames.problem(copyName, soundNames()) != null
-        if (refused) {
+        if (refused || s.soundTooLong) {
             return
         }
         val name = work.name ?: return
@@ -386,9 +386,7 @@ internal class ProjectSession(
         val request = work.request(name, isNew, tracks, written, worked?.track?.id, worked?.replace == true, kept) {
             raised
         }
-        val step = worked?.let {
-            Step(tracks, it.track.id, it.selection, sounds = work.sounds, byHand = window.state.byHand)
-        }
+        val step = worked?.let { Step(tracks, it.track.id, it.selection, sounds = work.sounds) }
         after = then
         window.state = window.cleared(window.state).copy(saving = true, naming = null, question = null)
         val mine = window.number
@@ -424,7 +422,7 @@ internal class ProjectSession(
             track.recording.file, track.sampleRate, track.recordedFrames, track.edits, startFrame = 0, levelDb = 0,
             name = track.recording.name,
             tuning = NoteRules.tuning(track.autotune, window.state.pitchMaps.of(track)),
-            tempo = track.tempo,
+            tempo = track.tempo, nodes = track.speedMap.nodes.asList(),
         )
         return Program(listOf(part), track.sampleRate, 0, Long.MAX_VALUE)
     }
@@ -517,16 +515,19 @@ internal class ProjectSession(
     }
 
     /**
-     * [next] after *Save this sound*, whose [step] has the tracks of before. A tempo is now in the sound: its shape
-     * and its selection are those of the frames of the written file. These are whole: the time line may be up to half
-     * a frame shorter or longer, and the view follows it.
+     * [next] after *Save this sound*, whose [step] has the tracks of before. A tempo and an evening are now in the
+     * sound: its shape and its selection are those of the frames of the written file. These are whole: the time line
+     * may be up to half a frame shorter or longer, and the view follows it.
      */
     private fun builtIn(next: TracksState, step: Step): TracksState {
         val former = step.tracks.first { it.id == step.trackId }
-        if (former.tempo == SAME_TEMPO) {
+        val map = former.speedMap
+        if (former.tempo == SAME_TEMPO && map.nodes.isEmpty()) {
             return next
         }
         val track = next.tracks.first { it.id == step.trackId }
+        // Where a frame of the former sound is in the written one.
+        fun written(frame: Long) = TimeLine.frames(map.heard(frame), former.sampleRate)
         val peaks = next.shapes[track.id] ?: return next
         val whole = Placing.whole(next.tracks)
         val view = if (next.view == FrameRange(0, Placing.whole(step.tracks))) {
@@ -535,13 +536,13 @@ internal class ProjectSession(
             Viewport.moveTo(next.view, next.view.first, whole)
         }
         val selection = next.selection?.takeIf { next.currentId == track.id }?.let {
-            Selections.dragged(
-                TimeLine.heard(it.first, former.tempo), TimeLine.heard(it.end, former.tempo),
-                track.numFrames, track.minFrames,
-            )
+            Selections.dragged(written(it.first), written(it.end), track.numFrames, track.minFrames)
+        }
+        val shape = stretched(peaks, track.numFrames, SAME_TEMPO) {
+            map.frame(TimeLine.ticks(it, former.sampleRate))
         }
         return next.copy(
-            shapes = next.shapes + (track.id to stretched(peaks, track.numFrames, former.tempo)),
+            shapes = next.shapes + (track.id to shape),
             selection = selection ?: next.selection,
             view = view,
         )
@@ -576,7 +577,6 @@ internal class ProjectSession(
             shapes = opened.shapes,
             view = FrameRange(0, Placing.whole(opened.tracks)),
             blocked = window.state.blocked,
-            byHand = opened.tracks.filter { it.tempo != SAME_TEMPO }.map { it.id }.toSet(),
             cannotOpen = opened.cannotOpen,
             hasProjects = true,
             // What a save before this opening said.
@@ -608,17 +608,30 @@ internal class ProjectSession(
 
 /** The bytes of the file that *Save this sound* writes of [track]. */
 internal fun writtenBytes(track: Track): Long =
-    WAV_HEADER_BYTES + TimeLine.heard(track.numFrames, track.tempo) * BYTES_PER_FRAME
+    WAV_HEADER_BYTES + track.heardFrames * BYTES_PER_FRAME
+
+/**
+ * The frames of the sound of this track as it is heard, at its tempos and evened: those that are written of it. With
+ * nodes, the last one says where the sound ends.
+ */
+internal val Track.heardFrames: Long
+    get() = speedMap.nodes.let { if (it.isEmpty()) TimeLine.heard(numFrames, tempo) else it.last() }
 
 /**
  * The shape of a sound of [numFrames] frames, written at [tempo] from the sound of [peaks]: each group of 64 frames is
- * at least the loudest of the peaks its frames come from. The next reading of the file gives the exact shape.
+ * at least the loudest of the peaks its frames come from. Of a sound whose speed varies, [unevened] gives the frame of
+ * that sound that is at a frame at one speed. The next reading of the file gives the exact shape.
  */
-internal fun stretched(peaks: FloatArray, numFrames: Long, tempo: Int): FloatArray {
+internal fun stretched(
+    peaks: FloatArray,
+    numFrames: Long,
+    tempo: Int,
+    unevened: (Long) -> Long = { it },
+): FloatArray {
     val last = peaks.size - 1L
     return FloatArray(((numFrames + 63) / 64).toInt()) { group ->
-        val from = TimeLine.recorded(group * 64L, tempo) / 64
-        val to = TimeLine.recorded(minOf(group * 64L + 63, numFrames - 1), tempo) / 64
+        val from = unevened(TimeLine.recorded(group * 64L, tempo)) / 64
+        val to = unevened(TimeLine.recorded(minOf(group * 64L + 63, numFrames - 1), tempo)) / 64
         var loudest = 0f
         for (source in minOf(from, last)..minOf(to, last)) {
             loudest = maxOf(loudest, peaks[source.toInt()])

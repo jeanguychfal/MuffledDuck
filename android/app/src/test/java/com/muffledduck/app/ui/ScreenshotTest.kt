@@ -30,6 +30,7 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.github.takahirom.roborazzi.captureScreenRoboImage
@@ -54,8 +55,10 @@ import com.muffledduck.app.settings.Settings
 import com.muffledduck.app.settings.ThemeMode
 import com.muffledduck.app.tracks.FoundBeats
 import com.muffledduck.app.tracks.FoundNote
+import com.muffledduck.app.tracks.LaneState
 import com.muffledduck.app.tracks.MatchSaid
 import com.muffledduck.app.tracks.MatchState
+import com.muffledduck.app.tracks.PartId
 import com.muffledduck.app.tracks.PitchMap
 import com.muffledduck.app.tracks.SoundShape
 import com.muffledduck.app.tracks.Tool
@@ -823,7 +826,8 @@ class ScreenshotTest {
     // Tempo (008, AC35).
 
     private val panelOfTempo = listOf(
-        "tempo_minus", "tempo_value", "tempo_plus", "tempo_match", "tempo_slider", "tracks_reference", "tempo_done",
+        "tempo_mark", "tempo_minus", "tempo_value", "tempo_plus", "tempo_match", "tempo_more", "tracks_reference",
+        "tempo_done",
     )
 
     /** A name that a lane cannot hold with what follows it. */
@@ -834,6 +838,7 @@ class ScreenshotTest {
         file: String,
         largeText: Boolean = false,
         done: List<String> = emptyList(),
+        noBeat: Boolean = false,
     ) = captureTracks(
         file.also { work = Dispatchers.Unconfined },
         waveform = if (largeText) null else 120f,
@@ -848,6 +853,9 @@ class ScreenshotTest {
             controllers.tracks.setTempo(10_420)
         },
     ) { app, controllers ->
+        if (noBeat) {
+            beats.noBeat.add(File(app.folder, "$longName.wav"))
+        }
         sing(app)
         controllers.openTracks(longName)
         controllers.tracks.openAutotune(440f)
@@ -864,6 +872,12 @@ class ScreenshotTest {
     @Test @Config(qualifiers = RecordToolTest.SMALL_LANDSCAPE)
     fun tracksTempoLargeTextSmallLandscape() = tracksTempo("tracks_tempo_large_text_small_landscape", largeText = true)
 
+    /** All that a lane can say after a name: the name stays readable, and nothing goes onto the waveform. */
+    @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
+    fun tracksTempoNoBeatLargeTextSmallPortrait() = tracksTempo(
+        "tracks_tempo_no_beat_large_text_small_portrait", largeText = true, done = listOf("tempo_done"), noBeat = true,
+    )
+
     // Match (008, AC51). The large text is that of the Tempo pictures above.
 
     /**
@@ -875,10 +889,16 @@ class ScreenshotTest {
         said: (sax: File) -> Unit = {},
         dialog: Boolean = false,
         opened: () -> Unit = {},
+        largeText: Boolean = false,
         after: (AppControllers) -> Unit = {},
     ) = captureTracks(
         file.also { work = Dispatchers.Unconfined },
-        whole = listOf("tracks_back", "tracks_info", "navigator") + panelOfTempo,
+        waveform = if (largeText) null else 120f,
+        largeText = largeText,
+        // With large text the panel scrolls: the button that marks and Done are whole before it does.
+        whole = if (largeText) listOf("tempo_mark", "tempo_done") else {
+            listOf("tracks_back", "tracks_info", "navigator") + panelOfTempo
+        },
         dialog = dialog,
         opened = opened,
     ) { app, controllers ->
@@ -892,6 +912,171 @@ class ScreenshotTest {
         controllers.tracks.openTempo()
         after(controllers)
     }
+
+    /** The sax, without a clear beat, marked on three beats: the next place is named, and the cursor is on a mark. */
+    private fun tracksMarks(size: String, largeText: Boolean = false) = captureMatch(
+        "tracks_marks_$size", said = { beats.noBeat.add(it) }, largeText = largeText, after = ::markThree,
+    )
+
+    private fun markThree(controllers: AppControllers) {
+        val marks = listOf(6.0, 7.2, 8.4).map { (it * TICKS_PER_SECOND).toLong() }
+        for (at in marks) {
+            controllers.tracks.tap(at)
+            controllers.tracks.markBeat(0)
+        }
+        controllers.tracks.tap(marks.last())
+        controllers.tracks.show(FrameRange(4L * TICKS_PER_SECOND, 16L * TICKS_PER_SECOND))
+    }
+
+    @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
+    fun tracksMarksSmallPortrait() = tracksMarks("small_portrait")
+    @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
+    fun tracksMarksLightSmallPortrait() {
+        trackTheme = ThemeMode.Light
+        tracksMarks("light_small_portrait")
+    }
+    @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
+    fun tracksMarksLargeTextSmallPortrait() = tracksMarks("large_text_small_portrait", largeText = true)
+    @Test @Config(qualifiers = RecordToolTest.SMALL_LANDSCAPE)
+    fun tracksMarksSmallLandscape() = tracksMarks("small_landscape")
+
+    /** The last mark of [tracksMarks] held and dragged: the dotted line. A drag that is cut off puts the mark back. */
+    @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
+    fun tracksMarkHeldSmallPortrait() {
+        lateinit var app: AppControllers
+        fun marks() = app.tracks.state.value.current!!.marks
+        var before = emptyList<Long>()
+        captureMatch(
+            "tracks_mark_held_small_portrait", said = { beats.noBeat.add(it) },
+            opened = {
+                before = marks()
+                compose.onNodeWithTag("waveform").performTouchInput {
+                    // 8.4 s in a view from 4 to 16 s, with 24 dp on both sides.
+                    val margin = 24.dp.toPx()
+                    down(Offset(margin + 4.4f / 12 * (width - 2 * margin), height / 3f))
+                    moveBy(Offset(60.dp.toPx(), 0f))
+                }
+                compose.waitForIdle()
+            },
+        ) { controllers ->
+            app = controllers
+            markThree(controllers)
+        }
+        assertEquals("not moved before the release", before, marks())
+        compose.onNodeWithTag("waveform").performTouchInput { cancel() }
+        compose.waitForIdle()
+        assertEquals(before, marks())
+    }
+
+    // Even out (design 010, slice 7). The sax, without a clear beat, marked unevenly, and matched to the guitar.
+
+    private fun unevenlyMarked(controllers: AppControllers, seconds: List<Double>) {
+        for (at in seconds) {
+            controllers.tracks.tap((at * TICKS_PER_SECOND).toLong())
+            controllers.tracks.markBeat(0)
+        }
+        controllers.tracks.show(FrameRange(4L * TICKS_PER_SECOND, 16L * TICKS_PER_SECOND))
+        controllers.tracks.match()
+    }
+
+    private fun captureEven(
+        file: String,
+        seconds: List<Double> = listOf(6.0, 7.2, 8.5, 9.6),
+        largeText: Boolean = false,
+        dialog: Boolean = false,
+        opened: () -> Unit = {},
+        after: (AppControllers) -> Unit = {},
+    ) = captureMatch(
+        "tracks_even_$file", said = { beats.noBeat.add(it) }, largeText = largeText, dialog = dialog, opened = opened,
+    ) {
+        unevenlyMarked(it, seconds)
+        after(it)
+    }
+
+    @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
+    fun tracksEvenBeforeSmallPortrait() = captureEven("before_small_portrait")
+    @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
+    fun tracksEvenDoneSmallPortrait() = captureEven("done_small_portrait") { it.tracks.evenBeats() }
+    @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
+    fun tracksEvenLargeChangeLargeTextSmallPortrait() = captureEven(
+        "large_change_large_text_small_portrait", listOf(6.0, 7.2, 8.65, 9.6), largeText = true,
+    ) { it.tracks.evenBeats() }
+    /** ⋮ once a mark was added to the evened sax: both ways are offered. */
+    @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
+    fun tracksEvenMenuSmallPortrait() = captureEven(
+        "menu_small_portrait", dialog = true,
+        opened = {
+            compose.onNodeWithTag("tempo_more").performClick()
+            compose.waitForIdle()
+        },
+    ) { controllers ->
+        controllers.tracks.evenBeats()
+        controllers.tracks.tap(12L * TICKS_PER_SECOND)
+        controllers.tracks.markBeat(0)
+    }
+
+    // Sections (design 010, slice 9). The sax, without a clear beat, split twice; the cursor is in the second section.
+
+    private fun captureSections(
+        file: String,
+        largeText: Boolean = false,
+        dialog: Boolean = false,
+        sax: String = "sax solo",
+        cursor: Double = 11.4,
+        opened: () -> Unit = {},
+    ) = captureTracks(
+        "tracks_sections_$file".also { work = Dispatchers.Unconfined },
+        waveform = if (largeText) null else 120f,
+        largeText = largeText,
+        // The menu is a window of its own, and the panel is scrolled to it.
+        whole = if (dialog) {
+            emptyList()
+        } else if (largeText) {
+            listOf("tempo_mark", "tempo_done")
+        } else {
+            listOf("tracks_back", "tracks_info", "navigator", "current_name") + panelOfTempo
+        },
+        dialog = dialog,
+        opened = opened,
+        names = tracksNames.map { if (it == "sax solo") sax else it },
+    ) { app, controllers ->
+        beats.noBeat.add(File(app.folder, "$sax.wav"))
+        controllers.openTracks(sax)
+        controllers.tracks.openTempo()
+        fun tap(seconds: Double) = controllers.tracks.tap((seconds * TICKS_PER_SECOND).toLong())
+        for (at in listOf(6.6, 7.8, 10.4)) {
+            tap(at)
+            controllers.tracks.markBeat(0)
+        }
+        for (at in listOf(9.2, 12.8)) {
+            tap(at)
+            controllers.tracks.splitHere()
+        }
+        tap(cursor)
+        controllers.tracks.setTempo(11_000)
+        // Faster, the section is shorter: the cursor stays at its sound.
+        if (cursor == 9.2) {
+            tap(cursor)
+        }
+        controllers.tracks.show(FrameRange(5L * TICKS_PER_SECOND, 15L * TICKS_PER_SECOND))
+    }
+
+    @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
+    fun tracksSectionsSmallPortrait() = captureSections("small_portrait")
+    @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
+    fun tracksSectionsLargeTextSmallPortrait() =
+        captureSections("large_text_small_portrait", largeText = true, sax = longName)
+    @Test @Config(qualifiers = RecordToolTest.SMALL_LANDSCAPE)
+    fun tracksSectionsSmallLandscape() = captureSections("small_landscape")
+    /** ⋮ on the start of the second section. */
+    @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
+    fun tracksSectionsMenuLargeTextSmallPortrait() = captureSections(
+        "menu_large_text_small_portrait", largeText = true, dialog = true, cursor = 9.2,
+        opened = {
+            compose.onNodeWithTag("tempo_more").performScrollTo().performClick()
+            compose.waitForIdle()
+        },
+    )
 
     private fun tracksMatchBefore(size: String) = captureMatch("tracks_match_before_$size")
 
@@ -908,16 +1093,28 @@ class ScreenshotTest {
 
     private fun tracksMatchCorrected(size: String) = captureMatch("tracks_match_corrected_$size") {
         it.tracks.match()
-        it.tracks.changeTempo(30, goesOn = false)
+        it.tracks.setTempo(it.tracks.state.value.current!!.tempo + 30)
     }
-
-    private fun tracksMatchAverage(size: String) = captureMatch(
-        "tracks_match_average_$size",
-        said = { beats.answer = { _, _, match -> match.copy(apart = 0.12f) } },
-    ) { it.tracks.match() }
 
     private fun tracksMatchNoBeat(size: String) =
         captureMatch("tracks_match_no_beat_$size", said = { beats.noBeat.add(it) }) { it.tracks.match() }
+
+    // What Match says of a large change, and of a single mark without a clear beat (design 010).
+
+    @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
+    fun tracksMatchLargeChangeSmallPortrait() = captureMatch(
+        "tracks_match_large_change_small_portrait",
+        said = { beats.answer = { _, _, match -> match.copy(tempo = 7_530) } },
+    ) { it.tracks.match() }
+
+    @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
+    fun tracksMatchOnBeatSmallPortrait() = captureMatch(
+        "tracks_match_on_beat_small_portrait", said = { beats.noBeat.add(it) },
+    ) { controllers ->
+        controllers.tracks.tap(6L * TICKS_PER_SECOND)
+        controllers.tracks.markBeat(0)
+        controllers.tracks.match()
+    }
 
     /**
      * Zoomed in on 6 s: the beat lines of both tracks, far enough apart to be held (AC49). The sax starts seven beats of
@@ -955,10 +1152,6 @@ class ScreenshotTest {
     @Test @Config(qualifiers = RecordToolTest.SMALL_LANDSCAPE)
     fun tracksMatchCorrectedSmallLandscape() = tracksMatchCorrected("small_landscape")
     @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
-    fun tracksMatchAverageSmallPortrait() = tracksMatchAverage("small_portrait")
-    @Test @Config(qualifiers = RecordToolTest.SMALL_LANDSCAPE)
-    fun tracksMatchAverageSmallLandscape() = tracksMatchAverage("small_landscape")
-    @Test @Config(qualifiers = RecordToolTest.SMALL_PORTRAIT)
     fun tracksMatchNoBeatSmallPortrait() = tracksMatchNoBeat("small_portrait")
     @Test @Config(qualifiers = RecordToolTest.SMALL_LANDSCAPE)
     fun tracksMatchNoBeatSmallLandscape() = tracksMatchNoBeat("small_landscape")
@@ -973,30 +1166,32 @@ class ScreenshotTest {
             Track(index + 1, Recording(name, File("$name.wav"), 1, 4_000), 48_000, 480_000, 0, 1f)
         }
         fun found(bpm: Float) = FoundBeats(DoubleArray(0), beatLines(bpm))
-        val match = MatchState(reference = 1, found = mapOf(1 to found(100.4f), 2 to found(96.35f)))
+        val match = MatchState(reference = 1, found = mapOf(PartId(1) to found(100.4f), PartId(2) to found(96.35f)))
         val base = TracksState(tracks = tracks, currentId = 2, tool = Tool.Tempo, match = match)
         fun said(said: MatchSaid) = base.copy(match = match.copy(said = said))
         fun done(
             matched: List<Int> = emptyList(),
-            apart: Float? = null,
             noBeat: List<Int> = emptyList(),
-            byHand: List<Int> = emptyList(),
             noRoom: List<Int> = emptyList(),
-        ) = said(MatchSaid.Done(matched, apart, noBeat, byHand, noRoom))
+        ) = said(MatchSaid.Done(matched, noBeat, noRoom))
+        // The guitar leads; [lanes] are those of the tracks after it, the last one for all that follow.
+        fun lanes(vararg lanes: LaneState) = base.copy(
+            match = match.copy(
+                lanes = (2..tracks.size).associateWith { lanes[minOf(it - 2, lanes.lastIndex)] } + (1 to LaneState.Leads),
+            ),
+        )
         val states = listOf(
             base.copy(match = MatchState()),
             base,
             base.copy(match = match.copy(percent = 40)),
             said(MatchSaid.NoBeat),
             said(MatchSaid.NoBeatInReference(1)),
-            done(noBeat = listOf(2)),
-            done(matched = listOf(2), apart = 0.12f),
-            done(matched = listOf(2, 3, 4)),
-            done(matched = listOf(2, 3, 4, 5)),
             done(noRoom = listOf(3)),
-            done(matched = listOf(2), byHand = listOf(3, 4, 5, 6)),
-            done(matched = listOf(2), noBeat = listOf(3, 4, 5, 6)),
-            done(matched = listOf(2, 3, 4), apart = 0.3f, noBeat = listOf(5), byHand = listOf(6)),
+            lanes(LaneState.Apart),
+            lanes(LaneState.Apart, LaneState.MarkTwoBeats),
+            lanes(LaneState.Together, LaneState.Apart),
+            lanes(LaneState.Together),
+            lanes(LaneState.MarkTwoBeats),
         )
         compose.setContent {
             MuffledDuckTheme(ThemeMode.Dark) {

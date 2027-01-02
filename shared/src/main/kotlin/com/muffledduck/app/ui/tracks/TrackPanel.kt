@@ -105,7 +105,8 @@ internal fun TrackPanel(
     onKey: () -> Unit,
     chosen: ChosenNotes? = null,
     onTypeEvery: () -> Unit = {},
-    onTypeTempo: () -> Unit = {},
+    onTypeTempo: () -> Unit,
+    hold: Hold,
 ) {
     val track = state.current ?: return
     val start = dragged ?: track.start
@@ -135,7 +136,7 @@ internal fun TrackPanel(
                 VolumeColumn(tracks, state, volume)
             } else if (state.tool == Tool.Tempo) {
                 key(track.id) {
-                    TempoColumn(tracks, state, track, onTypeTempo)
+                    TempoColumn(tracks, state, track, hold, onTypeTempo)
                 }
             } else if (selecting) {
                 Edits(tracks, state)
@@ -188,7 +189,7 @@ internal fun TrackPanel(
     }
     val stretching = @Composable {
         key(track.id) {
-            TempoRows(tracks, state, track, onTypeTempo)
+            TempoRows(tracks, state, track, hold, onTypeTempo)
         }
     }
     // Also measured while the Repeat tool is not open, with values as long as usual ones.

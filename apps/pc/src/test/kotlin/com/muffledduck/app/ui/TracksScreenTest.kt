@@ -13,6 +13,7 @@ import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.DesktopComposeUiTest
@@ -50,7 +51,9 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.muffledduck.app.fakes.FakeBeatEngine
 import com.muffledduck.app.fakes.FakeRecorderEngine
+import com.muffledduck.app.fakes.FakeTrackEngine
 import com.muffledduck.app.fakes.pitchMap
+import com.muffledduck.app.model.Edit
 import com.muffledduck.app.model.EditKind
 import com.muffledduck.app.model.FrameRange
 import com.muffledduck.app.model.NoteFix
@@ -61,6 +64,8 @@ import com.muffledduck.app.projects.Disk
 import com.muffledduck.app.projects.Place
 import com.muffledduck.app.projects.ProjectDocument
 import com.muffledduck.app.projects.ProjectText
+import com.muffledduck.app.projects.ReadText
+import com.muffledduck.app.projects.SavedSection
 import com.muffledduck.app.projects.SavedTrack
 import com.muffledduck.app.projects.SoundRef
 import com.muffledduck.app.projects.SystemDisk
@@ -846,6 +851,32 @@ class TracksScreenTest {
     // The large view: the waveform or the notes (the table of ADR 0014)
 
     /** C4, D4 and E4, over 80 000 frames from 40 000, 200 000 and 360 000. */
+    @Test
+    fun whileTheBeatsAreSearchedTheSecondLineSaysHowFarAndOnlyThenALaneSaysThatThereIsNone() =
+        onTheWindow(open = listOf("guitar_E2", "sax solo")) { ui ->
+            with(ui) {
+                beats.noBeat.add(recording("sax solo").file)
+                importThread.held = true
+                tracks.openTempo()
+                waitForIdle()
+                val (guitar, sax) = state.tracks.map { onNodeWithTag("lane_${it.id}") }
+                fun SemanticsNodeInteraction.saysNone() = fetchSemanticsNode()
+                    .config[SemanticsProperties.ContentDescription].single().contains("mark two beats")
+                text("tracks_info", "Finding the beats\u2026 0%")
+                assertFalse(sax.saysNone())
+                disabled("tempo_plus")
+                enabled("tempo_match", "tempo_done")
+                assertTrue(state.canPlay)
+
+                importThread.release()
+                waitForIdle()
+                // The sax, which is current, says what to do.
+                text("tracks_info", "No clear beat in sax solo. Mark two beats.")
+                assertTrue(sax.saysNone())
+                assertFalse(guitar.saysNone())
+            }
+        }
+
     private fun TracksApp.threeNotes() {
         app.pitch.maps[current.recording.file] = pitchMap(midis = listOf(60.0, 62.0, 64.0))
     }
@@ -2211,6 +2242,38 @@ class TracksProjectScreenTest {
             click("sound_confirm")
             assertEquals("guitar_E2", current.recording.name)
             assertEquals(emptyList<Any>(), current.edits)
+        }
+    }
+
+    @Test
+    fun aSoundOver31MinutesSaysSoAndCannotBeSaved() = onTheWindow { ui ->
+        with(ui) {
+            // 20 minutes at 8 kHz, all at 70% once the second at 150%, from 10:00, is cut away: see ProjectWindowTest.
+            val format = FakeTrackEngine.Format(8_000, 1_200 * 8_000L)
+            app.tracking.formats[recording("guitar_E2").file] = format
+            tracks.leave()
+            tracks.open(recording("guitar_E2"))
+            waitForIdle()
+            saved(ui)
+            tracks.leave()
+            val file = File(File(app.projects, "Jam"), "project.muffledduck")
+            val document = (ProjectText.read(file.readBytes(), TextKind.Project) as ReadText.Read).document
+            val edits = listOf(
+                Edit(EditKind.Repeat, FrameRange(600 * 8_000L, 601 * 8_000L), copies = 1, every = 660 * 8_000L),
+                Edit(EditKind.Cut, FrameRange(600 * 8_000L, 601 * 8_000L)),
+            )
+            val track = document.tracks.single().copy(
+                tempo = 7_000, sections = listOf(SavedSection(600 * 8_000L, 15_000)), edits = edits,
+            )
+            file.writeBytes(ProjectText.write(document.copy(tracks = listOf(track)), TextKind.Project))
+            app.tracking.formats[File(File(app.projects, "Jam"), "guitar_E2.wav")] = format
+            tracks.openProject("Jam")
+            waitForIdle()
+            soundDialog(ui)
+            text("sound_too_long", "This sound is too long. The limit is 31 minutes.")
+            disabled("sound_confirm")
+            click("sound_replace")
+            disabled("sound_confirm")
         }
     }
 

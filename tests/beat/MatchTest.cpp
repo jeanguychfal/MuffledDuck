@@ -1,3 +1,4 @@
+#include "muffledduck/beat/Marks.hpp"
 #include "muffledduck/beat/Match.hpp"
 #include "muffledduck/beat/Rises.hpp"
 
@@ -445,6 +446,28 @@ TEST(MatchTest, AStepLongerThanSixTenthsIsHalved) {
     EXPECT_NEAR(once->start, 1.0, 0.002);
 }
 
+// Under 100 BPM a beat is over 0.6 s: the halved step would put marks halfway between the lines.
+TEST(MatchTest, TheFirstMarkGoesOntoTheNearestLineOfASlowReference) {
+    for (const double bpm : {60.0, 75.0, 90.0, 99.0}) {
+        const double period = 60.0 / bpm;
+        const Grid reference = regular(0.3, period, 100);
+        const double beat = 1.05 * period;
+        const std::vector<double> marks{0.2, 0.2 + beat, 0.2 + 2 * beat, 0.2 + 5 * beat, 0.2 + 8 * beat};
+        const Grid track = beatsOfMarks(marks, nullptr, period, 30.0).grid;
+        const double line = 0.3 + 10 * period;
+        for (const double off : {-period / 3, period / 3}) {
+            const std::optional<Matched> matched =
+                match({of(reference), 10000, 0.0}, {of(track), 10000, line + off - marks.front()}, true);
+
+            ASSERT_TRUE(matched.has_value()) << bpm;
+            EXPECT_NEAR(heard(*matched, marks.front()), line, 0.02) << bpm << " " << off;
+            for (const double mark : marks) {
+                EXPECT_LT(offGrid(heard(*matched, mark), 0.3, period), 0.02) << bpm << " " << off << " " << mark;
+            }
+        }
+    }
+}
+
 TEST(MatchTest, AShortStepIsNotHalved) {
     Grid reference = regular(0.3, 0.28, 100);
     reference.between = 0.9f;
@@ -812,6 +835,27 @@ TEST(MatchTest, Ac39PairsOfDrumsGuitarAndBass) {
     EXPECT_GE(withBass.right, withBass.pairs * 3 / 4);
     EXPECT_LE(withBass.wrong, withBass.pairs / 5);
     EXPECT_LE(plain.tempoWrong + withBass.tempoWrong, 1);
+}
+
+TEST(MatchTest, AlongTheLinesNothingIsFarFromOneLineAndThePlaceMovesByWholeBeats) {
+    // 0.8 s a beat: without bending, the place can move by half of it.
+    const Beats reference = of(regular(0.3, 0.8, 80));
+    std::vector<double> times;
+    for (int i = 0; i < 80; ++i) {
+        times.push_back(0.3 + 0.8 * i + (i >= 25 && i < 65 ? 0.35 : 0.0));
+    }
+    const Beats track = of(gridAt(times, 0.8, false));
+
+    EXPECT_FALSE(match({reference, 10000, 0.0}, {track, 10000, 0.05}).has_value());
+    const std::optional<Matched> along = match({reference, 10000, 0.0}, {track, 10000, 0.05}, false, true);
+    ASSERT_TRUE(along.has_value());
+    EXPECT_NEAR(along->shift, std::round(along->shift), 1e-9);
+    // And a start before 0:00 is left to the caller.
+    const Beats late = of(regular(0.5, 0.8, 80));
+    const std::optional<Matched> early = match({reference, 10000, 0.0}, {late, 10000, 0.0}, false, true);
+    ASSERT_TRUE(early.has_value());
+    EXPECT_LT(early->start, 0.0);
+    EXPECT_GE(match({reference, 10000, 0.0}, {late, 10000, 0.0})->start, 0.0);
 }
 
 }  // namespace

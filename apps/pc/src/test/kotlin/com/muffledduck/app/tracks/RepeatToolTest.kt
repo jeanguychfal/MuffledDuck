@@ -1,11 +1,16 @@
 package com.muffledduck.app.tracks
 
+import com.muffledduck.app.fakes.FakeTrackEngine
 import com.muffledduck.app.model.Edit
 import com.muffledduck.app.model.EditKind
 import com.muffledduck.app.model.FrameRange
 import com.muffledduck.app.model.MAX_EDITS
 import com.muffledduck.app.model.TICKS_PER_SECOND
 import com.muffledduck.app.model.TimeLine
+import com.muffledduck.app.projects.ProjectText
+import com.muffledduck.app.projects.ReadText
+import com.muffledduck.app.projects.SavedPoint
+import com.muffledduck.app.projects.TextKind
 import com.muffledduck.app.record.Recording
 import java.io.File
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -261,6 +266,104 @@ class RepeatToolTest : RepeatToolScene(TestWindow()) {
         assertEquals(5 * RATE, repeat.every)
         assertEquals(2, repeat.copies)
         assertEquals(TimeLine.LONGEST, current.end)
+    }
+
+    /**
+     * The guitar, of 25 minutes, open with its first minute evened to last [seconds], and the minute from [from]
+     * selected.
+     */
+    private fun openEvenedGuitar(seconds: Long = 84, from: Long = 0) {
+        engine.formats[guitar.file] = FakeTrackEngine.Format(RATE.toInt(), 25 * 60 * RATE)
+        open()
+        save("Jam")
+        tracks.leave()
+        run()
+        val file = File(File(projects, "Jam"), "project.muffledduck")
+        val saved = (ProjectText.read(file.readBytes(), TextKind.Project) as ReadText.Read).document
+        val evening = listOf(SavedPoint(0, 0), SavedPoint(60 * RATE, seconds * RATE))
+        val next = saved.copy(tracks = saved.tracks.map { it.copy(evening = evening) })
+        file.writeBytes(ProjectText.write(next, TextKind.Project))
+        engine.formats[File(File(projects, "Jam"), "$GUITAR.wav")] = engine.formats.getValue(guitar.file)
+        tracks.openProject("Jam")
+        run()
+        select(from, from + 60)
+        openRepeat()
+    }
+
+    @Test
+    fun theCopiesOfAnEvenedPartStopAtTheEndOfTheTimeLineAsTheyAreHeard() {
+        openEvenedGuitar()
+        // It lasts 25:24, and each copy of the minute 84 s: four fit, though five minutes of the recording would.
+        tracks.setCopies(99)
+        run()
+        assertEquals(4, repeat.copies)
+        assertEquals(4, repeat.most)
+        assertEquals(TimeLine.LONGEST, current.end)
+
+        tracks.setCopies(2)
+        run()
+        tracks.setEvery(TimeLine.LONGEST)
+        run()
+        assertEquals(144 * RATE, repeat.every)
+        assertEquals(2, repeat.most)
+        assertEquals(TimeLine.LONGEST, current.end)
+    }
+
+    /** The copies may be heard shorter than recorded: the sound must still not be longer than 31 minutes of it. */
+    @Test
+    fun theCopiesOfAPartThatGotShorterStopWhereTheRecordingOfThemWouldBeTooLong() {
+        openEvenedGuitar(seconds = 42)
+        tracks.setCopies(99)
+        run()
+        assertEquals(6, repeat.copies)
+    }
+
+    // The times shown
+
+    @Test
+    fun theTimesOfAnEvenedPartAreThoseThatItsCopiesAreHeardAt() {
+        openEvenedGuitar()
+        assertEquals(84 * SECOND, state.heardEvery)
+        assertEquals(84 * SECOND, state.heardLonger)
+        tracks.setCopies(2)
+        run()
+        assertEquals(168 * SECOND, state.heardLonger)
+        // Typed: 6 s of silence after each copy.
+        tracks.setEvery(90 * SECOND)
+        run()
+        assertEquals(66 * RATE, repeat.every)
+        assertEquals(90 * SECOND, state.heardEvery)
+        assertEquals(180 * SECOND, state.heardLonger)
+        // Without a copy, the time is that of the one that there would be.
+        tracks.setCopies(0)
+        run()
+        assertEquals(90 * SECOND, state.heardEvery)
+        assertEquals(0L, state.heardLonger)
+    }
+
+    @Test
+    fun theTimesOfAPartAfterTheEvenedOneDoNotTakeItsSpeed() {
+        openEvenedGuitar(from = 60)
+        assertEquals(60 * SECOND, state.heardEvery)
+        assertEquals(60 * SECOND, state.heardLonger)
+    }
+
+    @Test
+    fun theTimesOfATrackThatIsNotEvenedAreThoseOfItsTempo() {
+        openOnASecond()
+        tracks.setCopies(3)
+        tracks.setEvery(SECOND * 4 / 3)
+        run()
+        tracks.closeTool()
+        tracks.openTempo()
+        tracks.setTempo(9_973)
+        tracks.closeTool()
+        select(0, 1)
+        openRepeat()
+        tracks.setCopies(7)
+        run()
+        assertEquals(current.ticks(repeat.every), state.heardEvery)
+        assertEquals(current.ticks(7 * repeat.every), state.heardLonger)
     }
 
     @Test

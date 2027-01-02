@@ -428,6 +428,184 @@ class NativeBeatsTest {
         assertEquals(1, log().size)
     }
 
+    // ---- Marks ----
+
+    /** The rules are tested in C++ (MarksTest): here, what crosses JNI, and the lines in the recording. */
+    @Test
+    fun marksGiveLinesOfTheRecordingThroughTheEdits() {
+        // 2 to 4 s cut away from 30 s: a mark at a time of the sound is 2 s later in the recording from 2 s on.
+        val cut = listOf(Edit(EditKind.Cut, FrameRange(2L * RATE, 4L * RATE)))
+        val pieces = EditedTime.pieces(30L * RATE, cut)
+        val marks = doubleArrayOf(1.0, 1.5, 2.0, 2.5)
+
+        val marked = checkNotNull(engine.marked(marks, null, 0.6, 28.0, RATE, pieces))
+
+        assertEquals(120f, marked.beats.strongest.bpm, 0.01f)
+        val lines = marked.beats.strongest.frames
+        assertEquals("none at the end itself", 56, lines.size)
+        assertArrayEquals(longArrayOf(0, 8_000, 16_000, 24_000, 64_000, 72_000), lines.copyOf(6))
+        assertNull(marked.unsure)
+        assertEquals(5.5, checkNotNull(marked.next), 1e-6)
+        assertEquals(0.0, marked.apart, 1e-6)
+        assertEquals(120.0, marked.slowest, 1e-6)
+        assertEquals(120.0, marked.fastest, 1e-6)
+        assertEquals(emptyList<String>(), log())
+    }
+
+    @Test
+    fun aNeighborCountsTheBeatsBetweenTheMarks() {
+        val whole = EditedTime.pieces(30L * RATE, emptyList())
+        fun bpm(neighbor: Boolean) = checkNotNull(
+            engine.marked(doubleArrayOf(1.0, 2.5, 4.0), null, 0.53, 30.0, RATE, whole, neighbor),
+        ).beats.strongest.bpm
+
+        // Alone, one slow beat between two marks, with a line halfway; by the neighbor, three beats.
+        assertEquals(80f, bpm(false), 0.01f)
+        assertEquals(120f, bpm(true), 0.01f)
+    }
+
+    @Test
+    fun marksOnAFoundBeatMoveItAndAMatchTakesThem() {
+        val whole = EditedTime.pieces(30L * RATE, emptyList())
+        val grid = listOf(0.3, 0.5, 1.0, 0.0, 1.0, 120.0, 20.0) +
+            List(20) { listOf(0.3 + 0.5 * it, it.toDouble()) }.flatten() + 0.0
+        val found = FoundBeats((listOf(1.0) + grid).toDoubleArray(), BeatLines(LongArray(0), 0f))
+
+        // One mark: the found beat, moved onto it. Two marks, 8 beats apart: their spacing.
+        val one = checkNotNull(engine.marked(doubleArrayOf(1.4), found, 0.6, 30.0, RATE, whole))
+        val two = checkNotNull(engine.marked(doubleArrayOf(1.3, 5.46), found, 0.6, 30.0, RATE, whole))
+
+        assertEquals(120f, one.beats.strongest.bpm, 0.01f)
+        assertEquals(0.4 * RATE, one.beats.strongest.frames.first().toDouble(), 1.0)
+        assertNull(one.next)
+        assertEquals(60 / 0.52, two.beats.strongest.bpm.toDouble(), 0.01)
+        val match = checkNotNull(
+            engine.match(PlacedBeats(found, 10_000, 0.0), PlacedBeats(two.beats, 10_000, 0.3 + 0.5 * 4 - 1.3)),
+        )
+        assertEquals(10_400.0, match.tempo.toDouble(), 10.0)
+        assertArrayEquals(two.beats.strongest.frames, match.track.frames)
+        assertEquals(emptyList<String>(), log())
+    }
+
+    @Test
+    fun aTrackFromMarksMovesByWholeBeatsOfASlowReference() {
+        val whole = EditedTime.pieces(30L * RATE, emptyList())
+        fun marked(vararg seconds: Double) =
+            checkNotNull(engine.marked(seconds, null, 1.0, 30.0, RATE, whole)).beats
+        val reference = PlacedBeats(marked(1.0, 2.0, 3.0), 10_000, 0.0)
+        // A third of a second late: halfway between two lines is as near in the halved step of 0.5 s.
+        val track = PlacedBeats(marked(1.0, 2.0, 3.0), 10_000, 0.33)
+
+        assertEquals(0.0, checkNotNull(engine.match(reference, track, trackFromMarks = true)).startSeconds, 0.005)
+        assertEquals(0.5, checkNotNull(engine.match(reference, track)).startSeconds, 0.005)
+    }
+
+    @Test
+    fun marksOutOfOrderAreRefusedWithALogLine() {
+        assertNull(engine.marked(doubleArrayOf(2.0, 1.0), null, 0.6, 30.0, RATE, emptyList()))
+        assertEquals(listOf("error: beats not marked: marks out of order"), log())
+    }
+
+    // ---- Sections ----
+
+    /** The rules are tested in C++ (SectionsTest): here, what crosses JNI. */
+    @Test
+    fun theSectionsOfATrackAreMatchedToThoseOfTheReference() {
+        val whole = EditedTime.pieces(30L * RATE, emptyList())
+        // A section marked every beat from `first` seconds on, three times.
+        fun section(seconds: Double, first: Double, period: Double, tempo: Int = 10_000) =
+            PlacedSection(
+                checkNotNull(
+                    engine.marked(DoubleArray(3) { first + it * period }, null, period, seconds, RATE, whole),
+                ).beats,
+                seconds,
+                tempo,
+            )
+        // The reference: 0.5 s a beat from 1 s on, and 0.53 s from 10 s on.
+        val reference = listOf(section(10.0, 1.0, 0.5), section(10.0, 0.0, 0.53))
+        val track = listOf(section(18 * 0.51, 0.0, 0.51), section(11.0, 0.0, 0.55))
+
+        val match = checkNotNull(engine.matchSections(reference, 0.0, track, 1.1))
+
+        assertEquals(listOf(10_200, 10_377), match.tempos)
+        assertEquals(1.0, match.startSeconds, 0.002)
+        assertEquals(2, match.apart.size)
+        assertTrue(match.apart.all { it in 0f..0.002f })
+
+        // The last one without beats keeps its tempo; with none at all, nothing is left to match.
+        val none = PlacedSection(FoundBeats(DoubleArray(0), BeatLines(LongArray(0), 0f)), 11.0, 9_000)
+        val some = listOf(track[0], none)
+        assertEquals(listOf(10_200, 9_000), checkNotNull(engine.matchSections(reference, 0.0, some, 1.1)).tempos)
+        assertNull(engine.matchSections(reference, 0.0, listOf(none), 1.1))
+        assertEquals("not sure is no error", emptyList<String>(), log())
+
+        assertNull(engine.matchSections(reference, 0.0, listOf(section(11.0, 0.0, 0.55, tempo = 0)), 1.1))
+        assertEquals(listOf("error: sections not matched: a tempo that no section has"), log())
+    }
+
+    // ---- Line by line ----
+
+    /** The rules are tested in C++ (LinesTest, MarksTest): here, what crosses JNI. */
+    @Test
+    fun theKnownBeatsOfATrackArePutOnTheLinesOfTheLeader() {
+        val whole = EditedTime.pieces(30L * RATE, emptyList())
+        fun marked(vararg seconds: Double) = checkNotNull(engine.marked(seconds, null, 0.5, 30.0, RATE, whole))
+        val leader = listOf(PlacedSection(marked(*DoubleArray(20) { 1.0 + it * 0.5 }).known, 30.0, 10_000))
+        // The mark at 5 s is 0.06 s late: the lines of the known beats go through it, the grid beside it.
+        val times = DoubleArray(20) { 1.0 + it * 0.5 + if (it == 8) 0.06 else 0.0 }
+        val track = marked(*times)
+        assertEquals(5.06, track.known.strongest.frames.map { it.toDouble() / RATE }.first { it > 4.9 }, 0.001)
+        assertEquals(track.beats.strongest.bpm, track.known.strongest.bpm, 0f)
+        val placed = PlacedBeats(track.known, 10_000, 0.0)
+
+        val apart = checkNotNull(engine.apartFrom(leader, 0.0, placed))
+        assertArrayEquals(doubleArrayOf(5.06), apart.far, 1e-9)
+        assertEquals(20, apart.known)
+        assertTrue(apart.few)
+        assertEquals(0.06, apart.most, 0.001)
+
+        val match = checkNotNull(engine.matchLines(leader, 0.0, placed, times, true))
+        assertEquals(10_000.0, match.tempo.toDouble(), 2.0)
+        assertEquals(0.0, match.startSeconds, 0.01)
+        assertEquals(-0.04, match.bends.first { it.time == 5.06 }.by - match.bends.first().by, 0.01)
+        assertTrue("${match.most}", match.most in 0.03..0.12)
+        assertEquals(0, match.leftOut.size)
+        assertEquals(120f, match.track.bpm, 0.1f)
+        assertArrayEquals(track.known.strongest.frames, match.track.frames)
+
+        assertTrue(checkNotNull(engine.matchLines(leader, 0.0, placed, times, false)).bends.isEmpty())
+        assertNull(engine.matchLines(leader, 0.0, PlacedBeats(marked(3.0).known, 10_000, 0.0), doubleArrayOf(3.0), true))
+        assertNull(engine.apartFrom(leader, 0.0, PlacedBeats(marked(3.0).known, 10_000, 0.0)))
+        assertEquals("not sure is no error", emptyList<String>(), log())
+        assertNull(engine.matchLines(leader, 0.0, placed, doubleArrayOf(2.0, 1.0), true))
+        assertEquals(listOf("error: lines not matched: marks out of order"), log())
+    }
+
+    @Test
+    fun theLeaderCanHaveSectionsAlsoOneWithoutBeatsAndItsMarksAreTrusted() {
+        val whole = EditedTime.pieces(30L * RATE, emptyList())
+        fun marked(vararg seconds: Double) = checkNotNull(engine.marked(seconds, null, 0.5, 30.0, RATE, whole)).known
+        // As NO_BEATS of a section whose sound has none yet: not even the count of grids.
+        val none = FoundBeats(DoubleArray(0), BeatLines(LongArray(0), 0f))
+        // The first section has no beat; the second one has a beat marked 0.1 s late, 14 s into the leader.
+        val times = DoubleArray(20) { 0.5 + it * 0.5 + if (it == 8) 0.1 else 0.0 }
+        fun leader(marks: DoubleArray) = listOf(
+            PlacedSection(none, 9.5, 10_000),
+            PlacedSection(marked(*times), 11.0, 10_000, marks),
+        )
+        val track = PlacedBeats(marked(*DoubleArray(20) { 1.0 + it * 0.5 }), 10_000, 9.0)
+
+        val match = checkNotNull(engine.matchLines(leader(DoubleArray(0)), 0.0, track, DoubleArray(0), true))
+
+        assertEquals(10_000.0, match.tempo.toDouble(), 20.0)
+        assertEquals(120f, match.track.bpm, 0.5f)
+        assertEquals(0, checkNotNull(engine.apartFrom(leader(DoubleArray(0)), 0.0, track)).far.size)
+        // The track is as the found beats are, and does not follow a mark of the leader until it is told of it.
+        assertEquals(1, checkNotNull(engine.apartFrom(leader(times), 0.0, track)).far.size)
+        assertTrue(checkNotNull(engine.matchLines(leader(times), 0.0, track, DoubleArray(0), true)).most > 0.1)
+        assertEquals(emptyList<String>(), log())
+    }
+
     // ---- Helpers ----
 
     private fun log(): List<String> =

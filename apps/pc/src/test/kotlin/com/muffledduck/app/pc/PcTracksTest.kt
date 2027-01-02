@@ -1,12 +1,9 @@
 package com.muffledduck.app.pc
 
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.runDesktopComposeUiTest
-import androidx.compose.ui.unit.dp
 import com.muffledduck.app.NativeAudioEngine
 import com.muffledduck.app.audio.AudioController
 import com.muffledduck.app.audio.InputSource
@@ -23,6 +20,7 @@ import com.muffledduck.app.record.CallMonitor
 import com.muffledduck.app.record.Recording
 import com.muffledduck.app.record.RecordingSharer
 import com.muffledduck.app.record.TakePhase
+import com.muffledduck.app.tracks.heardMarks
 import com.muffledduck.app.tracks.MatchSaid
 import com.muffledduck.app.tracks.NativeBeatEngine
 import com.muffledduck.app.tracks.NativePitchEngine
@@ -35,8 +33,9 @@ import com.muffledduck.app.tracks.TracksProblem
 import com.muffledduck.app.tracks.TracksState
 import com.muffledduck.app.tracks.VolumeState
 import com.muffledduck.app.tracks.beatsPerMinute
-import com.muffledduck.app.ui.tracks.TIME_MARGIN
-import com.muffledduck.app.ui.tracks.beatsOf
+import com.muffledduck.app.tracks.changeTempo
+import com.muffledduck.app.tracks.tempoAt
+import com.muffledduck.app.tracks.tempoBpm
 import com.muffledduck.app.ui.waitFor
 import com.muffledduck.app.wiring.AppControllers
 import java.io.File
@@ -1521,7 +1520,85 @@ class PcTracksTest {
         }
     }
 
+    // The BPM (design 010, slice 4)
+
+    @Test
+    fun theBpmOfATrackAloneIsShownTypedHeardAndUndone() {
+        val folder = folder()
+        hits(File(folder, "one.wav"), BEAT, FIRST_BEAT, 9)
+        Run(folder, temporary.newFolder("data")).use { app ->
+            app.start()
+            app.open("one")
+            val before = app.recording(app.export()).file.readBytes()
+            app.onMain { app.tracks.openTempo() }
+            app.waitFor("the beats") { app.tracks.state.value.tempoBpm != null }
+            assertEquals("as recorded", 60 / BEAT, app.state().tempoBpm!!.toDouble(), 0.5)
+
+            app.onMain { app.tracks.setTempo(checkNotNull(app.tracks.state.value.tempoAt(9_000))) }
+            assertEquals(90f, app.state().tempoBpm!!, 0.1f)
+            // Heard so: in the written file, the beats and half beats are those of 90 to the minute.
+            val heard = marksOf(samplesOf(app.recording(app.export()).file.readBytes()))
+            assertTrue("too few hits: ${heard.size}", heard.size > 20)
+            val half = 60.0 / 90 / 2
+            for (hit in heard) {
+                val halves = (hit - heard.first()).toDouble() / RATE / half
+                assertEquals("the hit at $hit", round(halves), halves, 0.01 / half)
+            }
+
+            app.undo("the typed BPM") { it.tempo == 10_000 }
+            assertArrayEquals(before, app.recording(app.export()).file.readBytes())
+        }
+    }
+
     // Match
+
+    @Test
+    fun anEvenedTrackIsHeardSoAfterItsProjectIsOpenedAgain() {
+        val folder = folder()
+        val data = temporary.newFolder("data")
+        hits(File(folder, "one.wav"), BEAT, FIRST_BEAT, 9)
+        // A held note: no beat.
+        tone(File(folder, "two.wav"), RATE, 9 * RATE, 523.0)
+        lateinit var exported: ByteArray
+        lateinit var saved: List<Track>
+        Run(folder, data).use { app ->
+            app.start()
+            app.open("one")
+            app.add("two")
+            app.onMain {
+                val (one, two) = app.tracks.state.value.tracks
+                app.tracks.moveTo(one.id, ms(REFERENCE_AT_MS))
+                app.tracks.moveTo(two.id, ms(1_000L))
+                app.tracks.choose(two.id)
+                app.tracks.openTempo()
+            }
+            app.waitFor("the beats", 60_000) { app.tracks.state.value.match?.finding == null }
+            // Two beats apart each, played unevenly.
+            for (at in listOf(3_150L, 4_400L, 5_550L)) {
+                app.onMain {
+                    app.tracks.tap(ms(at))
+                    app.tracks.markBeat(0)
+                }
+            }
+            app.match()
+            app.waitFor("the marks read") { app.tracks.state.value.canEvenBeats }
+            app.onMain { app.tracks.evenBeats() }
+            assertTrue(app.state().evened)
+            saved = app.state().tracks
+            exported = app.recording(app.export()).file.readBytes()
+            app.saveAsProject("Jam")
+        }
+        Run(folder, data).use { app ->
+            app.start()
+            app.onMain { app.tracks.openProject("Jam") }
+            app.waitFor("the project") { app.tracks.state.value.project == "Jam" && app.tracks.state.value.canExport }
+            assertEquals(
+                saved.map { listOf(it.evening, it.start, it.tempo) },
+                app.state().tracks.map { listOf(it.evening, it.start, it.tempo) },
+            )
+            assertArrayEquals(exported, app.recording(app.export()).file.readBytes())
+        }
+    }
 
     @Test
     fun matchInOneTapPutsTheBeatsOnTheReferenceAndCanBeUndoneCorrectedAndSaved() {
@@ -1534,6 +1611,7 @@ class PcTracksTest {
         val sources = folder.listFiles()!!.associateWith { it.readBytes() }
         lateinit var exported: ByteArray
         lateinit var saved: List<Track>
+        lateinit var together: Track
         Run(folder, data).use { app ->
             app.start()
             app.open("one")
@@ -1543,7 +1621,7 @@ class PcTracksTest {
                 val (one, two, three) = app.tracks.state.value.tracks
                 app.tracks.moveTo(one.id, ms(REFERENCE_AT_MS))
                 app.tracks.moveTo(two.id, ms(OTHER_AT_MS))
-                app.tracks.moveTo(three.id, ms(1_000))
+                app.tracks.moveTo(three.id, ms(1_000L))
                 app.tracks.choose(two.id)
             }
             val before = app.state().tracks
@@ -1552,6 +1630,7 @@ class PcTracksTest {
 
             app.match()
             val matched = app.state().tracks
+            together = matched[1]
             assertEquals("the reference", one, matched[0])
             assertEquals("without a beat", three, matched[2])
             assertEquals(BEAT, FASTER_BEAT * 10_000 / matched[1].tempo, 0.000_6)
@@ -1559,7 +1638,6 @@ class PcTracksTest {
             val done = app.state().match!!.said as MatchSaid.Done
             assertEquals(listOf(two.id), done.matched)
             assertEquals(listOf(three.id), done.noBeat)
-            assertNull(done.apart)
             assertTrue(app.state().beatsPerMinute!!.asReference)
 
             // In the written files, each beat and half beat of the track is on one of the reference.
@@ -1593,25 +1671,15 @@ class PcTracksTest {
             app.onMain { app.tracks.changeTempo(100, goesOn = false) }
             val corrected = app.state().tracks
 
-            // Another track is the current one: Match leaves the corrected one alone, says so, and makes no step.
+            // Another track is the current one: the tracks set by hand are matched too.
             app.onMain { app.tracks.choose(one.id) }
             app.match()
             val second = app.state().match!!.said as MatchSaid.Done
-            assertEquals(listOf(two.id), second.byHand)
-            assertEquals(emptyList<Int>(), second.matched)
-            assertEquals(corrected, app.state().tracks)
-            app.undo("the correction: the second Match has no step") { it.id == two.id && it.tempo == matched[1].tempo }
+            assertEquals(listOf(two.id), second.matched)
             assertEquals(matched, app.state().tracks)
-
-            // The current track is matched also when it was set by hand, and then no longer counts as such.
-            app.onMain { app.tracks.changeTempo(100, goesOn = false) }
-            app.match()
-            assertEquals(matched, app.state().tracks)
-            app.onMain { app.tracks.choose(one.id) }
-            app.match()
-            val third = app.state().match!!.said as MatchSaid.Done
-            assertEquals(emptyList<Int>(), third.byHand)
-            assertEquals(listOf(two.id), third.matched)
+            app.onMain { app.tracks.undo() }
+            app.waitFor("the undo") { !app.tracks.state.value.busy }
+            assertEquals("the second match, in one step", corrected, app.state().tracks)
 
             app.onMain {
                 app.tracks.choose(two.id)
@@ -1628,12 +1696,11 @@ class PcTracksTest {
             app.waitFor("the project") { app.tracks.state.value.project == "Jam" && app.tracks.state.value.canExport }
             assertEquals(saved.map { it.tempo to it.start }, app.state().tracks.map { it.tempo to it.start })
             assertArrayEquals(exported, app.recording(app.export()).file.readBytes())
-            // After opening, a tempo other than 100 % counts as set by hand. The current track is the one without a
-            // beat, so that the first is the reference.
+            // After opening, the tracks with a tempo of their own are matched as the others, also from another one.
             app.onMain { app.tracks.choose(app.tracks.state.value.tracks[2].id) }
             app.match()
-            assertEquals(listOf(saved[1].id), (app.state().match!!.said as MatchSaid.Done).byHand)
-            assertEquals(saved.map { it.tempo to it.start }, app.state().tracks.map { it.tempo to it.start })
+            assertTrue(saved[1].id in (app.state().match!!.said as MatchSaid.Done).matched)
+            assertEquals(together.tempo to together.start, app.state().tracks[1].let { it.tempo to it.start })
         }
         sources.forEach { (file, bytes) -> assertArrayEquals(bytes, file.readBytes()) }
         assertTrue(lines.toString(), lines.none { "Jam" in it || temporary.root.path in it })
@@ -1670,19 +1737,20 @@ class PcTracksTest {
         }
     }
 
-    /** The correction by a line, with a mouse on the screen of the PC app, which is wired as the app is. */
+    /** Mark and match, with the buttons of the screen of the PC app, which is wired as the app is. */
     @Test
-    fun aLineDraggedOntoOneOfTheReferenceCorrectsAWrongTempo() {
+    fun aSoundWithoutABeatIsMarkedAndMatched() {
         // Drawing needs Google's libraries, which -Pmd.noGoogle leaves out, as it does the screen tests.
         assumeTrue(runCatching { Class.forName("androidx.collection.MutableScatterSet") }.isSuccess)
-        correctByALine()
+        markAndMatch()
     }
 
-    private fun correctByALine() = runDesktopComposeUiTest(1000, 640) {
+    private fun markAndMatch() = runDesktopComposeUiTest(1000, 640) {
         val data = temporary.newFolder("data")
         val recordings = File(data, "recordings").apply { mkdirs() }
         hits(File(recordings, "one.wav"), BEAT, FIRST_BEAT, 9)
-        hits(File(recordings, "two.wav"), FASTER_BEAT, OTHER_FIRST_BEAT, 9)
+        // A held note: no beat.
+        tone(File(recordings, "two.wav"), RATE, 9 * RATE, 523.0)
         val app = PcApp(PcOptions(), PcDirectories(data, recordings), LogFile(data))
         val controllers = app.context.controllers
         val record = controllers.record
@@ -1692,19 +1760,6 @@ class PcTracksTest {
         runOnUiThread { controllers.start() }
         waitFor("the list") { record.recordings.value?.size == 2 }
         fun recording(name: String) = record.recordings.value!!.single { it.name == name }
-        fun alone(): IntArray {
-            var name = ""
-            runOnUiThread {
-                tracks.setOnly(true)
-                name = tracks.proposedName(true)
-                tracks.export(name, true)
-            }
-            waitFor("the export", 20_000) { tracks.state.value.exportedAs == name }
-            runOnUiThread { tracks.setOnly(false) }
-            waitFor("the list") { record.recordings.value!!.any { it.name == name } }
-            return samplesOf(recording(name).file)
-        }
-
         runOnUiThread { controllers.edit(recording("one")) }
         waitFor("the first track") { tracks.state.value.let { it.tracks.size == 1 && it.ready } }
         runOnUiThread {
@@ -1716,55 +1771,32 @@ class PcTracksTest {
         runOnUiThread {
             val (one, two) = tracks.state.value.tracks
             tracks.moveTo(one.id, ms(REFERENCE_AT_MS))
-            tracks.moveTo(two.id, ms(OTHER_AT_MS))
+            tracks.moveTo(two.id, ms(1_000L))
             tracks.choose(two.id)
             tracks.openTempo()
         }
-        waitForIdle()
+        waitFor("the beats", 60_000) { tracks.state.value.match?.finding == null }
+        // Two beats of 1.25 s in all, where those of the reference are 1.2 s.
+        for (at in listOf(3_150L, 4_400L)) {
+            runOnUiThread { tracks.tap(ms(at)) }
+            waitForIdle()
+            onNodeWithTag("tempo_mark").performClick()
+            waitForIdle()
+        }
         onNodeWithTag("tempo_match").performClick()
         waitFor("matched", 60_000) { tracks.state.value.match?.said != null }
         val matched = state().current!!
-
-        // The line of the track that is matched to a beat some seconds on, and where it is.
-        val (line, target) = runOnUiThread {
-            val beats = beatsOf(tracks.state.value)!!
-            val theirs = beats.theirs!!
-            val ours = beats.ours!!
-            val at = theirs.at(theirs.nearest(ms(REFERENCE_AT_MS) + ms(3_600)))
-            ours.nearest(at) to at
+        assertEquals(1.25 / (2 * BEAT) * 10_000, matched.tempo.toDouble(), 30.0)
+        val first = REFERENCE_AT_MS / 1_000.0 + FIRST_BEAT
+        val off = matched.heardMarks().map {
+            val beats = (it.ticks.toDouble() / TICKS_PER_SECOND - first) / BEAT
+            abs(beats - round(beats)) * BEAT
         }
-        runOnUiThread {
-            // A wrong tempo by hand: every later beat comes late.
-            tracks.setTempo(matched.tempo * 88 / 100)
-            tracks.show(FrameRange(ms(1_500), ms(7_000)))
-        }
-        waitForIdle()
-        val wrong = state().current!!
-        assertTrue("nothing to correct", offTheGrid(alone(), wrong.start).any { abs(it) > 0.05 })
-        waitForIdle()
-
-        val from = runOnUiThread { beatsOf(tracks.state.value)!!.ours!!.at(line) }
-        onNodeWithTag("waveform").performMouseInput {
-            val view = state().view
-            val margin = TIME_MARGIN.toPx()
-            fun across(ticks: Long) =
-                margin + (ticks - view.first).toFloat() / (view.end - view.first) * (width - 2 * margin)
-            moveTo(Offset(across(from), height * 0.75f))
-            press()
-            // 5 dp beside the line of the reference: it sticks to it.
-            moveTo(Offset((across(from) + across(target)) / 2, height * 0.75f))
-            moveTo(Offset(across(target) + 5.dp.toPx(), height * 0.75f))
-            release()
-        }
-        waitForIdle()
-        val corrected = state().current!!
-        assertEquals("the start stays", wrong.start, corrected.start)
-        assertEquals("the tempo of the match", matched.tempo.toDouble(), corrected.tempo.toDouble(), 10.0)
-        assertOnTheGrid(alone(), corrected.start)
-
-        waitForIdle()
+        assertEquals(2, off.size)
+        assertTrue("marks off by $off s", off.all { it < 0.02 })
         onNodeWithTag("tracks_undo").performClick()
-        waitFor("one Undo gives the wrong tempo back") { tracks.state.value.current?.tempo == wrong.tempo }
+        waitFor("one Undo takes the match back") { tracks.state.value.current?.tempo == 10_000 }
+        assertEquals(2, state().current!!.marks.size)
         // The app is not closed: PcApp.close ends the Java process, and the tests after this one with it.
     }
 

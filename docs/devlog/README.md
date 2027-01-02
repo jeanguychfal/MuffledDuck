@@ -113,3 +113,33 @@ line here when the task is merged, so parallel tasks do not conflict.
 | [009-04](009-04.md) | shared | Shared data in `model`, and a test that refuses a dependency not on its list | A check that reads code by a pattern must be tried on every way to write it: a wildcard import passed the first version |
 | [009-05](009-05.md) | shared, android, apps/pc | Recording only records; `AppControllers` creates and connects the controllers | Android tests that cannot run in the container can be copied to the PC test sources and run there |
 | [009-06](009-06.md) | shared, apps/pc | 387 tests of the tracks window and 16 of the import run without the rest of the app | A test that something does not happen may pass for a wrong reason once the rest is gone: try the same broken code before and after |
+| [010-01](010-01.md) | shared | The beats of each track are found as soon as **Tempo** opens, also under a playback; `linesOf` and `findingBeats` | Non-screen PC tests run in the container: build `build/pc` as CI does (Release), then `-Pmd.noGoogle` |
+| [010-02](010-02.md) | shared | Beat lines in every lane, "no clear beat", progress of the search | `-Pmd.noGoogle` leaves out the screen tests and `BeatLinesTest`: only CI runs them |
+| [010-03](010-03.md) | beat, bridge, shared | `beatsOfMarks` and `linesAcross` turn marks into lines; `BeatEngine.marked` | About 1 random player in 2000 gets a count that is sure and wrong: tests of the counting use fixed seeds |
+| [010-04](010-04.md) | shared | Marks in the track, their lines, BPM and next place, and **Match** with them | A rule on a distance must be checked in every copy of a repeated part, not in the one that was tapped |
+| [010-05](010-05.md) | shared, android, apps/pc | **Mark a beat**, the marks, the place of the next one; the drag that stretched and the slider go | What takes a tap must be drawn: limit marks to the view, as lines are |
+| [010-06](010-06.md) | shared | Marks in the project, the safety copy and after *Save this sound* | *Save this sound* turns the mark of a repeated part into one mark per copy: off the beat, the BPM can double |
+| [010-07](010-07.md) | shared | The tempo in BPM, **Original tempo** in ⋮ | A condition written for a control that is later removed must go with it |
+| [010-08](010-08.md) | shared | **Match** with one mark, "Large change", what to mark in the reference | The lines of the reference must go on past its end: a loop is often shorter than the solo |
+| [010-09](010-09.md) | shared, android, apps/pc | Drag a mark, and the spoken actions | A rule about repeated parts has too many cases to list: a random test of the rules found what two reviews and the author missed |
+| [010-10](010-10.md) | tempo, bridge, shared | `TempoSource` follows a tempo that varies, 12.5 ms at most from its place | After a test is shortened, remove its rule again: the short one may no longer fail |
+| [010-11](010-11.md) | shared | **Even out** and **As played**, `SpeedMap`: where each frame is heard | Lines and marks went through the same wrong map, so "mark on its line" could not see it: test the time between beats as heard |
+| [010-12](010-12.md) | shared | **Even out** in the project, file version 6, *Save this sound* | A check that refuses what the app itself makes loses work without a word: the safety copy goes through the same check |
+| [010-13](010-13.md) | shared, android, apps/pc | **Even out** and **As played** in ⋮, the evened waveform, Repeat times as heard | A warning in the place of a result must say which track it is about |
+| [010-14](010-14.md) | shared | **Count double** and **Count half**, kept in the project | A cut makes a gap that is not a whole number of beats: count in the edited sound |
+| [010-15](010-15.md) | beat, bridge, shared | With marks, `match` goes by whole beats of the reference | A rule made for guessed beats can be wrong for beats that the user gives |
+| [010-16](010-16.md) | shared | **Repeat** on an evened track stays within 31 minutes | A limit must be worked out from the track as it will be, not as it is |
+| [010-17](010-17.md) | shared | A track has sections, each with its tempo, without a gap | What is drawn must come from the nodes that are played, not from what they were made of |
+| [010-18](010-18.md) | beat, bridge, shared | Marks of a section are counted by the tempo beside | Near 20% no rule on one gap tells 3 beats from 4: say the limit |
+| [010-19](010-19.md) | shared | Sections in the project file and in *Save this sound* | A cut can make a track with sections longer: silence takes the tempo of the section before it |
+| [010-20](010-20.md) | shared | Split, join, and a BPM for each section | Changing a tempo moves what is under the cursor: a held button must keep the section where it began |
+| [010-21](010-21.md) | shared, android, apps/pc | Sections on the screen: flags, names, **Split here**, **Join** | A fixture that the app cannot make hides a crash: build tracks with the app's own functions |
+| [010-22](010-22.md) | beat, bridge, shared | The engine that matches a track with sections | Count on from the last beat, not from the nearest line: with eighth notes the nearest line is half a beat away |
+| [010-24](010-24.md) | shared, apps/pc | **Even out** and **As played** for one section | `speedMap.evened` rounds otherwise than the nodes: measure places with `ticks` |
+| [010-23](010-23.md) | shared, apps/pc | **Match** by section, also with such a reference | A section heard twice: check the marks of every run, a test that stops early hid the error |
+| [010-25](010-25.md) | beat, bridge, shared | **Match** names where to split | Try a rule on takes as long as real songs: it failed only after one minute |
+| [010-26](010-26.md) | shared, apps/pc | The line says that **Match** left sections out | Check what a text promises with the real engine, with cuts off the beat |
+| [011-01](011-01.md) | beat, bridge, shared, apps/cli | The gentlest stretch that puts each known beat on a line of the leader | Judging each beat by its neighbors cannot see a group: choose all the wrong beats at once, by one price |
+| [011-02](011-02.md) | shared, apps/pc | One leader for the window, and **Match all** takes every track | `app.state()` inside `waitFor` of `PcTracksTest` deadlocks |
+| [011-03](011-03.md) | shared, apps/pc | **Match all** puts the tracks line by line, in one tap | "The same result" must allow for rounding: the last result feeds the next match |
+| [011-04](011-04.md) | shared, apps/pc | Each lane says if its track is together with the leader | Look at the picture after the tap: a fake that does not land on the lines showed "apart" |

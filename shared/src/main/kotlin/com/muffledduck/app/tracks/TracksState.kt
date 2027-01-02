@@ -5,6 +5,7 @@ import com.muffledduck.app.model.FrameRange
 import com.muffledduck.app.model.MAX_EDITS
 import com.muffledduck.app.model.MAX_GAINS
 import com.muffledduck.app.model.SAME_TEMPO
+import com.muffledduck.app.model.TimeLine
 import com.muffledduck.app.record.Recording
 import java.io.File
 
@@ -60,6 +61,23 @@ data class Naming(
     val then: Target?,
     val taken: List<String> = emptyList(),
 )
+
+/**
+ * What the last **Even out** of the track [id] says (ADR 0022), until something else is done. [at] is a time of the
+ * time line.
+ */
+sealed interface EvenSaid {
+    val id: Int
+
+    /** Evened, with a part that is [percent] longer or shorter than the rest, more than 10. */
+    data class LargeChange(override val id: Int, val at: Long, val percent: Int) : EvenSaid
+
+    /** Nothing is changed: a part would leave 70 to 150% of the recording. */
+    data class OutOfRange(override val id: Int, val at: Long) : EvenSaid
+
+    /** Nothing is changed: the track would end after 31 minutes. */
+    data class NoRoom(override val id: Int) : EvenSaid
+}
 
 /** What is open under the large view, one at a time (ADR 0016). */
 enum class Tool { Autotune, Repeat, Volume, Tempo }
@@ -134,11 +152,12 @@ data class TracksState(
     val searchingOpened: Boolean = false,
     /** Of **Match**; null until the Tempo tool is first opened. */
     val match: MatchState? = null,
+    val evenSaid: EvenSaid? = null,
     /**
-     * The tracks whose tempo the user was the last to change: Match leaves them alone, but for the current one. Not
-     * saved: a project opens with every tempo other than 100% (ADR 0019).
+     * The section of the current track that the cursor is in (ADR 0023), 0 without a split: its BPM, lines and marks
+     * are those shown, and what the BPM sets. It follows the cursor.
      */
-    val byHand: Set<Int> = emptySet(),
+    val section: Int = 0,
 ) {
     val current: Track? get() = tracks.firstOrNull { it.id == currentId }
 
@@ -228,16 +247,46 @@ data class TracksState(
     val canSaveAs: Boolean get() = ready && project != null && picked == null
 
     /**
-     * *Save this sound*: the window has a project, and the current track has edits, a tempo or an autotune that
-     * changes its sound. Not with an autotune that is on and whose notes are not found: the sound would be written without it.
+     * *Save this sound*: the window has a project, and the current track has edits, a tempo, an evening or an autotune
+     * that changes its sound. Not with an autotune that is on and whose notes are not found: the sound would be written
+     * without it.
      */
     val canSaveSound: Boolean
         get() {
             val track = current ?: return false
             val map = pitchMaps.of(track)
+            val heardAsRecorded = track.edits.isEmpty() && track.tempo == SAME_TEMPO && track.speedMap.nodes.isEmpty()
             return ready && project != null && picked == null && !(track.autotune?.on == true && map == null) &&
-                (track.edits.isNotEmpty() || track.tempo != SAME_TEMPO || NoteRules.tuning(track.autotune, map) != null)
+                (!heardAsRecorded || NoteRules.tuning(track.autotune, map) != null)
         }
+
+    /**
+     * The current track is heard for more than 31 minutes, the most that a sound of a project has: *Save this sound*
+     * says so and writes nothing. A **Cut** can get one there: the silence between two copies has the tempo of the
+     * section before it, which a cut can make a slower one.
+     */
+    val soundTooLong: Boolean
+        get() {
+            val track = current ?: return false
+            return track.heardFrames > TimeLine.frames(TimeLine.LONGEST, track.sampleRate)
+        }
+
+    /** The section at the cursor of the current track is evened: **As played** takes that back. */
+    val evened: Boolean get() = current?.evenedAt(section) == true
+
+    /** **Even out** can be tapped: with the Tempo tool, and three marks in the section at the cursor. */
+    val canEvenBeats: Boolean
+        get() {
+            val track = current ?: return false
+            if (tool != Tool.Tempo || !ready || track.recording.file in unopened) {
+                return false
+            }
+            val part = partAtCursor() ?: return false
+            return match?.marked?.containsKey(part.id) == true && keptMarks(part.track.markSeconds()) >= 3
+        }
+
+    /** **As played** can be tapped. */
+    val canPlayAsPlayed: Boolean get() = tool == Tool.Tempo && ready && evened
 
     /** Another track uses the sound of the current one: it cannot be replaced. */
     val soundShared: Boolean

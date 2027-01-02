@@ -274,11 +274,11 @@ class ProjectTextTest {
 
     @Test
     fun aNewerVersionIsToldApart() {
-        assertEquals(ReadText.Newer, read(with("version=1", "version=6")))
+        assertEquals(ReadText.Newer, read(with("version=1", "version=8")))
         assertEquals(ReadText.Newer, read(with("version=1", "version=99")))
         // What a newer version holds is not judged.
-        assertEquals(ReadText.Newer, read("MuffledDuck project\nversion=6\nsomething\n[new]\nend\n"))
-        assertEquals(ReadText.Newer, read("MuffledDuck unsaved work\nversion=7\nend\n", TextKind.Unsaved))
+        assertEquals(ReadText.Newer, read("MuffledDuck project\nversion=8\nsomething\n[new]\nend\n"))
+        assertEquals(ReadText.Newer, read("MuffledDuck unsaved work\nversion=8\nend\n", TextKind.Unsaved))
         assertDamaged(with("version=1", "version=0"))
         assertDamaged(with("version=1", "version=1.5"))
         assertDamaged(with("version=1", ""))
@@ -714,7 +714,7 @@ class ProjectTextTest {
         assertEquals(evened, document(filled(4, 8_000_000)))
         assertDamaged(filled(4, 8_000_001))
         assertDamaged(filled(5, 8_000_001))
-        assertEquals(ReadText.Newer, read(filled(6, 8_000_000)))
+        assertEquals(ReadText.Newer, read(filled(8, 8_000_000)))
         // An older version stays at 4 MB.
         val old = example.removeSuffix("end\n") + "[filler]\n"
         for (version in 1..3) {
@@ -810,8 +810,8 @@ class ProjectTextTest {
         val autotune = Autotune(key = MusicalKey(0, false), fixes = List(MAX_FIXES) { NoteFix(it.toLong(), 60) })
         val full = fullest.copy(tracks = fullest.tracks.map { it.copy(autotune = autotune, tempo = 7_000) })
         val text = written(full)
-        // Every line that a track can have: autotune, key, strength, a4, the fixes and the tempo.
-        assertEquals(17_070 + 8 * (4 + MAX_FIXES + 1), text.count { it == '\n' })
+        // Every line that a track can have: the marks, autotune, key, strength, a4, the fixes and the tempo.
+        assertEquals(17_086 + 8 * (4 + MAX_FIXES + 1), text.count { it == '\n' })
         assertEquals(full, document(text))
         assertDamaged(with("revision=41", "revision=41\nk=v", text))
     }
@@ -819,6 +819,92 @@ class ProjectTextTest {
     @Test
     fun manyRandomChangesOfAFileWithATempoAreAnswered() {
         changedAtRandom(ProjectText.write(stretched, TextKind.Project), Random(20261227))
+    }
+
+    // Version 7: a track of several sections (ADR 0023)
+
+    private val split = listOf(SavedSection(1, 10_000), SavedSection(22_050, 7_000), SavedSection(2_015_999, 15_000))
+
+    private val sectioned = document.copy(tracks = listOf(document.tracks[0].copy(sections = split), document.tracks[1]))
+
+    @Test
+    fun aFileWithSectionsIsOfVersion7AndKeepsThem() {
+        val text = written(sectioned)
+        assertEquals(
+            example.replace("version=1", "version=7")
+                .replace("muted=no\n", "muted=no\nsection=1 10000\nsection=22050 7000\nsection=2015999 15000\n"),
+            text,
+        )
+        assertEquals(sectioned, document(text))
+        assertEquals(0, (read(text) as ReadText.Read).ignored)
+        val safety = ProjectText.write(unsaved.copy(tracks = sectioned.tracks), TextKind.Unsaved).decodeToString()
+        assertTrue(safety.startsWith("MuffledDuck unsaved work\nversion=7\n"))
+        assertEquals(sectioned.tracks, document(safety, TextKind.Unsaved).tracks)
+        // Before version 7 they are unknown lines.
+        val old = read(with("version=7", "version=6", text)) as ReadText.Read
+        assertEquals(document.tracks, old.document.tracks)
+        assertEquals(3, old.ignored)
+    }
+
+    @Test
+    fun theSectionsOfATrackAreCheckedAsAnEditIs() {
+        val text = written(sectioned)
+        fun second(value: String) = with("section=22050 7000", "section=$value", text)
+        // A start after the one before and inside the recording, then a tempo from 70 to 150%.
+        for (value in listOf("2 7000", "2015998 15000", "22050 10000")) {
+            assertRead(second(value))
+        }
+        for (value in listOf("", "2", "2 7000 1", "x 7000", "1 7000", "0 7000", "2015999 7000", "2016000 7000")) {
+            assertDamaged(second(value))
+        }
+        for (tempo in listOf("6999", "15001", "0", "-7000", "1.5")) {
+            assertDamaged(second("22050 $tempo"))
+        }
+        // No section starts where the sound does: a split never makes one there.
+        assertDamaged(with("section=1 10000", "section=0 10000", text))
+        fun many(count: Int) = written(
+            document.copy(
+                tracks = listOf(document.tracks[0].copy(sections = List(count) { SavedSection(it + 1L, 10_000) })),
+            ),
+        )
+        assertEquals(1000, document(many(1000)).tracks[0].sections.size)
+        assertDamaged(many(1001))
+    }
+
+    @Test
+    fun aSoundWithSectionsIsAtMost31MinutesAtItsFastestTempo() {
+        fun at(frames: Long, tempo: Int, later: Int) = written(
+            document.copy(
+                tracks = listOf(
+                    document.tracks[0].copy(
+                        recordedFrames = frames, tempo = tempo, edits = emptyList(),
+                        sections = listOf(SavedSection(48_000, later)),
+                    ),
+                ),
+            ),
+        )
+        val longest = 1860L * 48_000
+        // The slowest: all of it at 70%.
+        assertRead(at(longest * 7 / 10, 7_000, 7_000))
+        assertDamaged(at(longest * 7 / 10 + 1, 7_000, 7_000))
+        // The first tempo alone would be too long, and the track is not: all but one second of it is faster.
+        assertRead(at(longest, 7_000, 15_000))
+    }
+
+    @Test
+    fun theFullestDocumentWithSectionsIsRead() {
+        val autotune = Autotune(key = MusicalKey(0, false), fixes = List(MAX_FIXES) { NoteFix(it.toLong(), 60) })
+        val parts = List(1000) { SavedSection(it + 1L, 15_000) }
+        val full = fullest.copy(
+            tracks = fullest.tracks.map {
+                it.copy(autotune = autotune, tempo = 7_000, evening = listOf(SavedPoint(0, 0)), sections = parts)
+            },
+        )
+        val text = written(full)
+        // With the tempo, the evening and the sections of each track, and those of its autotune.
+        assertEquals(17_086 + 8 * (4 + MAX_FIXES + 2 + 1000), text.count { it == '\n' })
+        assertEquals(full, document(text))
+        assertDamaged(with("revision=41", "revision=41\nk=v", text))
     }
 
     private fun written(changed: ProjectDocument): String =
@@ -992,17 +1078,20 @@ class ProjectTextTest {
         )
     }
 
-    /** As much as the limits allow: 17 070 lines in 2 009 sections, with the first and the last. */
+    /** As much as the limits allow: 17 086 lines in 2 009 sections, with the first and the last. */
     private val fullest = document.copy(
         sounds = List(1000) { SoundRef("s$it", "s$it.wav", made = OwnedFile("s$it.wav", 1, 2)) },
-        tracks = List(8) { document.tracks[0].copy(edits = List(1000) { Edit(EditKind.FadeIn, FrameRange(0, 5)) }) },
+        tracks = List(8) {
+            val edits = List(1000) { Edit(EditKind.FadeIn, FrameRange(0, 5)) }
+            document.tracks[0].copy(edits = edits, marks = listOf(0), count = -3)
+        },
         leftovers = List(1000) { OwnedFile("l$it.wav", 1, 2) },
     )
 
     @Test
     fun theFullestDocumentIsRead() {
         val text = written(fullest)
-        assertEquals(17_070, text.count { it == '\n' })
+        assertEquals(17_086, text.count { it == '\n' })
         assertEquals(fullest, document(text))
     }
 
@@ -1019,7 +1108,7 @@ class ProjectTextTest {
         }
         assertDamaged(with("version=1", "version=1\n" + "a=\n".repeat(1_000_000)))
         // A newer version may hold more.
-        assertEquals(ReadText.Newer, read("MuffledDuck project\nversion=6\n" + "a=\n".repeat(100_000) + "end\n"))
+        assertEquals(ReadText.Newer, read("MuffledDuck project\nversion=8\n" + "a=\n".repeat(100_000) + "end\n"))
     }
 
     @Test
@@ -1086,5 +1175,112 @@ class ProjectTextTest {
         assertNull(ProjectText.readJournal(ProjectText.writeJournal(listOf(files[0], files[0]))))
         assertNull(ProjectText.readJournal(example.encodeToByteArray()))
         assertArrayEquals(bytes, ProjectText.writeJournal(files))
+    }
+
+    // Marks (ADR 0022): a key of the versions of today.
+
+    private val marked = document.copy(
+        tracks = listOf(document.tracks[0].copy(marks = listOf(0, 24_000, 2_015_999)), document.tracks[1]),
+    )
+
+    @Test
+    fun marksAreWrittenAndReadInAFileOfTheSameVersion() {
+        val text = written(marked)
+        assertEquals(example.replace("muted=no\n", "muted=no\nmarks=0 24000 2015999\n"), text)
+        assertEquals(marked, document(text))
+        assertEquals(0, (read(text) as ReadText.Read).ignored)
+        val safety = ProjectText.write(unsaved.copy(tracks = marked.tracks), TextKind.Unsaved).decodeToString()
+        assertTrue(safety.startsWith("MuffledDuck unsaved work\nversion=1\n"))
+        assertEquals(marked.tracks, document(safety, TextKind.Unsaved).tracks)
+        // To the rules of version 5, without marks, it is a key that is not known: the same tracks.
+        val before = read(text.replace("marks=", "unknown=")) as ReadText.Read
+        assertEquals(document.tracks, before.document.tracks)
+        assertEquals(1, before.ignored)
+    }
+
+    @Test
+    fun marksAreInOrderInsideTheRecordingAndAtMost1000() {
+        val text = written(marked)
+        fun marks(value: String) = with("marks=0 24000 2015999", "marks=$value", text)
+        for (value in listOf("", "-1", "x", "1,2", "1  2", "2016000", "5 5", "6 5", "1\nmarks=2")) {
+            assertDamaged(marks(value))
+        }
+        assertEquals(1000, document(marks((1..1000).joinToString(" "))).tracks[0].marks.size)
+        assertDamaged(marks((1..1001).joinToString(" ")))
+    }
+
+    @Test
+    fun theCountIsAKeyOfTheSameVersionFromMinus3To3() {
+        val counted = document.copy(
+            tracks = listOf(document.tracks[0].copy(count = -3), document.tracks[1].copy(count = 0)),
+        )
+        val text = written(counted)
+        assertTrue(text.startsWith("MuffledDuck project\nversion=1\n"))
+        assertEquals(counted, document(text))
+        assertEquals(0, (read(text) as ReadText.Read).ignored)
+        for (value in listOf("", "4", "-4", "x", "+1", "1\ncount=1")) {
+            assertDamaged(with("count=-3", "count=$value", text))
+        }
+    }
+
+    // Version 6: an evened track (ADR 0022)
+
+    /** The first point before the recording and the last past its end, as a start that moved leaves them. */
+    private val shiftedPoints =
+        listOf(SavedPoint(0, -480), SavedPoint(1_000_000, 1_099_520), SavedPoint(2_015_999, 2_200_000))
+
+    private val withEvening = document.copy(
+        tracks = listOf(document.tracks[0].copy(evening = shiftedPoints), document.tracks[1]),
+    )
+
+    @Test
+    fun aFileWithAnEvenedTrackIsOfVersion6AndKeepsItsPoints() {
+        val text = written(withEvening)
+        assertEquals(
+            example.replace("version=1", "version=6")
+                .replace("muted=no\n", "muted=no\neven=0 -480 1000000 1099520 2015999 2200000\n"),
+            text,
+        )
+        assertEquals(withEvening, document(text))
+        assertEquals(0, (read(text) as ReadText.Read).ignored)
+        val safety = ProjectText.write(unsaved.copy(tracks = withEvening.tracks), TextKind.Unsaved).decodeToString()
+        assertTrue(safety.startsWith("MuffledDuck unsaved work\nversion=6\n"))
+        assertEquals(withEvening.tracks, document(safety, TextKind.Unsaved).tracks)
+        // Before version 6 it is an unknown line.
+        val old = read(with("version=6", "version=5", text)) as ReadText.Read
+        assertEquals(document.tracks, old.document.tracks)
+        assertEquals(1, old.ignored)
+    }
+
+    @Test
+    fun thePointsOfAnEvenedTrackAreCheckedAsAnEditIs() {
+        val text = written(withEvening)
+        val line = "even=0 -480 1000000 1099520 2015999 2200000"
+        fun even(value: String) = with(line, "even=$value", text)
+        // Numbers, in pairs, the frames inside the recording and in order, once.
+        for (value in listOf("", "0", "0 0 5", "x 0", "-1 0", "0 --1", "0 1.5", "2016000 0", "5 0 5 1", "6 0 5 1")) {
+            assertDamaged(even(value))
+        }
+        assertDamaged(even("0 0\neven=0 0"))
+        // From one point to the next, 70 to 150% of the recording, a frame for what was rounded.
+        for (goes in listOf(9_999L, 6_666L, 14_286L)) {
+            assertRead(even("0 -5000 10000 ${goes - 5000}"))
+        }
+        for (goes in listOf(-1L, 0L, 6_665L, 14_287L, 999_999_999_999_999_999L)) {
+            assertDamaged(even("0 -5000 10000 ${goes - 5000}"))
+        }
+        fun points(count: Int) = even((0 until count).joinToString(" ") { "$it $it" })
+        assertEquals(1000, document(points(1000)).tracks[0].evening.size)
+        assertDamaged(points(1001))
+    }
+
+    @Test
+    fun theLengthOfAnEvenedTrackAtItsTempoIsNotChecked() {
+        // Only the tracks package knows how long it is heard: the app keeps it within 31 minutes.
+        val frames = 1860L * 48_000
+        val long = document.tracks[0].copy(recordedFrames = frames, tempo = 7_000)
+        assertDamaged(written(document.copy(tracks = listOf(long))))
+        val evening = listOf(SavedPoint(0, 0), SavedPoint(frames - 5, (frames - 5) * 4 / 5))
+        assertRead(written(document.copy(tracks = listOf(long.copy(evening = evening)))))
     }
 }

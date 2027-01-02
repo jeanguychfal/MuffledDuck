@@ -32,6 +32,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
@@ -62,6 +63,8 @@ import com.muffledduck.app.tracks.TracksController
 import com.muffledduck.app.tracks.TracksProblem
 import com.muffledduck.app.tracks.TracksState
 import com.muffledduck.app.tracks.Viewport
+import com.muffledduck.app.tracks.findingBeats
+import com.muffledduck.app.tracks.heardLonger
 import com.muffledduck.app.tracks.ticks
 import com.muffledduck.app.tracks.ticksAt
 import com.muffledduck.app.ui.Phrases
@@ -93,7 +96,7 @@ private val LEAST_LARGE = 140.dp
 private val PANEL_WIDTH = 208.dp
 
 /** Of a project's name, what "changes not saved" leaves beside it, at least: so many times the height of its letters. */
-private const val NAME_LEAST = 5
+internal const val NAME_LEAST = 5
 
 /**
  * The window of the tracks (design 005): the bar, the second line, the tracks, the navigator, the large view, ▶ and the
@@ -106,16 +109,11 @@ internal fun TracksScreen(context: ToolContext, landscape: Boolean) {
     val controlled by tracks.state.collectAsState()
     // By how many dB the volume under the finger is being dragged; the window alone knows.
     var draggedDb by remember { mutableStateOf<Int?>(null) }
-    // The end of the track under the finger, with the Tempo tool.
-    var hold by remember { mutableStateOf<TempoHold?>(null) }
-    // What is shown: the preview of those drags, over what the controller knows.
-    val state = remember(controlled, draggedDb, hold) {
-        val shown = previewed(previewed(controlled, draggedDb?.let(tracks::previewVolume)), hold)
-        // While a beat is dragged, what the last tap on Match said of the tracks is not true of what is shown.
-        if (hold?.applies(controlled) == true) shown.copy(match = shown.match?.copy(said = null)) else shown
-    }
-    // Where the dotted line of the Tempo drag is.
-    val held = hold?.takeIf { it.applies(controlled) }?.ticks
+    // What is shown: the preview of that drag, over what the controller knows.
+    val state = remember(controlled, draggedDb) { previewed(controlled, draggedDb?.let(tracks::previewVolume)) }
+    // The mark that is being dragged, which the tracks and the large view show where the finger has it.
+    var heldMark by remember { mutableStateOf<MarkMove?>(null) }
+    val marked = remember(state, heldMark) { withHeld(state, heldMark) }
     // Where the track that is being dragged is shown.
     var dragged by remember { mutableStateOf<Long?>(null) }
     // By how many semitones the notes under the finger are being dragged.
@@ -129,6 +127,9 @@ internal fun TracksScreen(context: ToolContext, landscape: Boolean) {
     var keyAsked by rememberSaveable(key = "tracks_key") { mutableStateOf<Long?>(null) }
     var everyAsked by rememberSaveable(key = "tracks_every") { mutableStateOf(false) }
     var tempoAsked by rememberSaveable(key = "tracks_tempo") { mutableStateOf(false) }
+    // While − or + is held, the panel, the name and the second line are of the section where it began.
+    val hold = remember(state.currentId) { Hold() }
+    val told = hold.section?.let { state.copy(section = it) } ?: state
     val settings by context.settings.settings.collectAsState()
     // The dialog of the key closes with the controls it was asked from.
     if (state.tool != Tool.Autotune) {
@@ -178,12 +179,13 @@ internal fun TracksScreen(context: ToolContext, landscape: Boolean) {
                     chosen = chosen,
                     onTypeEvery = { everyAsked = true },
                     onTypeTempo = { tempoAsked = true },
+                    hold = hold,
                 )
             }
             if (state.tracks.isEmpty()) {
                 Column(Modifier.fillMaxSize()) {
                     bar {}
-                    SecondLine(state, chosen = chosen, draggedBy = { draggedBy })
+                    SecondLine(told, chosen = chosen, draggedBy = { draggedBy })
                 }
             } else if (landscape) {
                 Column(Modifier.fillMaxSize()) {
@@ -192,13 +194,14 @@ internal fun TracksScreen(context: ToolContext, landscape: Boolean) {
                         Shares(
                             Modifier.weight(1f),
                             most = { height -> (height * TRACKS_SHARE).toInt() },
-                            top = { SecondLine(state, chosen = chosen, draggedBy = { draggedBy }) },
-                            lanes = { Lanes(tracks, state, controlled, held) { dragged = it } },
+                            top = { SecondLine(told, chosen = chosen, draggedBy = { draggedBy }) },
+                            lanes = { Lanes(tracks, marked, controlled, heldMark?.ticks) { dragged = it } },
                             navigator = { NavigatorRow(tracks, state) },
                             large = {
                                 LargeView(
-                                    tracks, state, controlled, held, bars,
-                                    onDragged = { draggedBy = it }, onVolume = { draggedDb = it }, onTempo = { hold = it },
+                                    tracks, marked, controlled, bars,
+                                    onDragged = { draggedBy = it }, onVolume = { draggedDb = it },
+                                    held = heldMark?.ticks, onMarkDrag = { heldMark = it }, heldSection = hold.section,
                                 )
                             },
                             navigatorLast = true,
@@ -218,15 +221,16 @@ internal fun TracksScreen(context: ToolContext, landscape: Boolean) {
                     top = {
                         Column {
                             bar {}
-                            SecondLine(state, chosen = chosen, draggedBy = { draggedBy })
+                            SecondLine(told, chosen = chosen, draggedBy = { draggedBy })
                         }
                     },
-                    lanes = { Lanes(tracks, state, controlled, held) { dragged = it } },
+                    lanes = { Lanes(tracks, marked, controlled, heldMark?.ticks) { dragged = it } },
                     navigator = { NavigatorRow(tracks, state) },
                     large = {
                         LargeView(
-                            tracks, state, controlled, held, bars,
-                            onDragged = { draggedBy = it }, onVolume = { draggedDb = it }, onTempo = { hold = it },
+                            tracks, marked, controlled, bars,
+                            onDragged = { draggedBy = it }, onVolume = { draggedDb = it },
+                            held = heldMark?.ticks, onMarkDrag = { heldMark = it }, heldSection = hold.section,
                         )
                     },
                     play = { PlayRow(tracks, state) },
@@ -478,11 +482,14 @@ internal fun SecondLine(state: TracksState, chosen: ChosenNotes? = null, dragged
     val repeat = state.repeat
     val volume = state.volume
     val preparing = state.preparing
-    val beats = state.match?.percent
+    // What a tap on Match waits for, else what the lines wait for.
+    val beats = state.match?.percent ?: state.findingBeats
     val clarity = state.clarity.takeIf { state.tool == Tool.Autotune }
     var color = MaterialTheme.colorScheme.onSurface
     // What Match says, the longest form first: only where it is its turn to speak.
     var forms = emptyList<String>()
+    // What Even out says is never cut, however long.
+    var whole = false
     val text = if (state.blocked) {
         phrase(Phrases.stopToEdit)
     } else if (state.opening) {
@@ -531,10 +538,12 @@ internal fun SecondLine(state: TracksState, chosen: ChosenNotes? = null, dragged
     } else if (volume != null) {
         volumeText(state, volume)
     } else if (state.tool == Tool.Tempo && track != null) {
-        forms = matchForms(state, track)
+        val even = evenForms(state)
+        whole = even.isNotEmpty()
+        forms = even.ifEmpty { matchForms(state, track) }
         forms.firstOrNull() ?: tempoText(track)
     } else if (repeat != null && track != null) {
-        repeatText(track, repeat)
+        repeatText(state, repeat)
     } else if (selection != null && track != null) {
         val first = track.ticksAt(selection.first)
         val end = track.ticksAt(selection.end)
@@ -558,18 +567,18 @@ internal fun SecondLine(state: TracksState, chosen: ChosenNotes? = null, dragged
     // With the Tempo tool, it is what a change of the tempo does: it is read aloud.
     if (state.tool == Tool.Tempo) {
         val told = Modifier.testTag("tracks_info").semantics { liveRegion = LiveRegionMode.Polite }
-        TempoLine(text, forms, color, secondLineStyle(), Modifier.secondLine(), told)
+        TempoLine(text, forms, color, secondLineStyle(), Modifier.secondLine(), told, whole)
     } else {
         Text(text, modifier = Modifier.secondLine().testTag("tracks_info"), style = secondLineStyle(), color = color)
     }
 }
 
 /** How many copies there are and how much longer they make the track, or that there is no room for one. */
-private fun repeatText(track: Track, repeat: RepeatState): String {
+private fun repeatText(state: TracksState, repeat: RepeatState): String {
     if (repeat.most == 0) {
         return phrase(Phrases.repeatNoRoom)
     }
-    val more = TimeLine.text(track.ticks(repeat.copies * repeat.every))
+    val more = TimeLine.text(state.heardLonger)
     return if (repeat.copies == 1) {
         phrase(Phrases.repeatOneMore, more)
     } else {
@@ -577,12 +586,12 @@ private fun repeatText(track: Track, repeat: RepeatState): String {
     }
 }
 
-/** How long the track has become, or, at the tempo of its recording, what a drag is for. */
-private fun tempoText(track: Track): String {
-    if (track.tempo == SAME_TEMPO) {
-        return phrase(Phrases.tempoDragHint)
+/** How long the track has become; empty at the tempo of its recording, where there is nothing to say. */
+internal fun tempoText(track: Track): String {
+    if (track.tempo == SAME_TEMPO && track.sections.all { it.tempo == SAME_TEMPO }) {
+        return ""
     }
-    val recorded = track.copy(tempo = SAME_TEMPO)
+    val recorded = track.copy(tempo = SAME_TEMPO, sections = emptyList(), evening = emptyList())
     return phrase(
         Phrases.tempoLong,
         TimeLine.text(track.end - track.start),
@@ -655,10 +664,17 @@ private fun Lanes(
     held: Long?,
     onDragged: (Long?) -> Unit,
 ) {
-    TrackLanes(
-        state, tracks.cursor, tracks::choose, tracks::moveTo, { id, by -> tracks.nudge(id, by, false) }, onDragged,
-        held = held, settled = real.tracks,
-    )
+    val colors = beatColors()
+    val line = Modifier.drawWithContent {
+        drawContent()
+        held?.let { drawHeld(state.view, it, colors) }
+    }
+    Box(line, propagateMinConstraints = true) {
+        TrackLanes(
+            state, tracks.cursor, tracks::choose, tracks::moveTo, { id, by -> tracks.nudge(id, by, false) }, onDragged,
+            settled = real.tracks,
+        )
+    }
 }
 
 @Composable
@@ -666,11 +682,12 @@ private fun LargeView(
     tracks: TracksController,
     state: TracksState,
     real: TracksState,
-    held: Long?,
     bars: List<ShownBar>,
     onDragged: (Int?) -> Unit,
     onVolume: (Int?) -> Unit,
-    onTempo: (TempoHold?) -> Unit,
+    held: Long?,
+    onMarkDrag: (MarkMove?) -> Unit,
+    heldSection: Int?,
 ) {
     // The state of the controller as it is: a drag gives up when a selection is not one of its own.
     if (state.notesShown) {
@@ -685,10 +702,11 @@ private fun LargeView(
             onVolumeDrag = onVolume,
             onVolumeChange = tracks::changeVolume,
             real = real,
-            held = held,
-            onTempoDrag = onTempo,
-            onTempoChange = { tracks.setTempo(it) },
             onHoldView = tracks::holdView,
+            held = held,
+            onMarkDrag = onMarkDrag,
+            onMoveMark = tracks::moveMark,
+            heldSection = heldSection,
         )
     }
 }

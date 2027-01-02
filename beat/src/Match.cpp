@@ -1,10 +1,13 @@
 #include "muffledduck/beat/Match.hpp"
 
 #include "LeastSquares.hpp"
+#include "MatchFrom.hpp"
+#include "ReferenceBeats.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <complex>
+#include <limits>
 #include <numbers>
 #include <utility>
 #include <vector>
@@ -12,7 +15,6 @@
 namespace muffledduck::beat {
 namespace {
 
-constexpr double kAsRecorded = 10000.0;  ///< 100%.
 constexpr double kSlowest = 7000.0;
 constexpr double kFastest = 15000.0;
 
@@ -93,41 +95,6 @@ struct Candidate {
     }
     return best;
 }
-
-/// The beats of the reference as heard: the count at a time and the time of a count, along its line outside them.
-class ReferenceBeats {
-public:
-    ReferenceBeats(const Grid& grid, const Placed& placed) : m_period(grid.period * kAsRecorded / placed.tempo) {
-        for (const Beat& beat : grid.beats) {
-            m_times.push_back(placed.start + beat.time * kAsRecorded / placed.tempo);
-            m_counts.push_back(beat.count);
-        }
-    }
-
-    [[nodiscard]] double period() const noexcept { return m_period; }
-    [[nodiscard]] double first() const noexcept { return m_times.front(); }
-    [[nodiscard]] double last() const noexcept { return m_times.back(); }
-    [[nodiscard]] double countAt(double time) const { return between(m_times, m_counts, time, 1.0 / m_period); }
-    [[nodiscard]] double timeOf(double count) const { return between(m_counts, m_times, count, m_period); }
-
-private:
-    [[nodiscard]] static double between(const std::vector<double>& from, const std::vector<double>& to, double x,
-                                        double outside) {
-        if (x <= from.front()) {
-            return to.front() + (x - from.front()) * outside;
-        }
-        if (x >= from.back()) {
-            return to.back() + (x - from.back()) * outside;
-        }
-        const std::size_t next = static_cast<std::size_t>(std::upper_bound(from.begin(), from.end(), x) - from.begin());
-        const double share = (x - from[next - 1]) / (from[next] - from[next - 1]);
-        return to[next - 1] + share * (to[next] - to[next - 1]);
-    }
-
-    double m_period;
-    std::vector<double> m_times;
-    std::vector<double> m_counts;
-};
 
 /// Step 3: half a step is the most that the place moves.
 [[nodiscard]] double stepOf(const Grid& reference, const Grid& track, double referencePeriod, double trackPeriod) {
@@ -274,7 +241,23 @@ void keepStep(const Fitter& fitter, const Placed& track, double unit, double& sh
 
 }  // namespace
 
-std::optional<Matched> match(const Placed& reference, const Placed& track) {
+std::optional<Pair> gridsOf(const Placed& reference, const Placed& track) {
+    const std::optional<Candidate> chosen = choose(reference, track);
+    if (!chosen.has_value()) {
+        return std::nullopt;
+    }
+    return Pair{chosen->referenceGrid, chosen->trackGrid};
+}
+
+std::optional<Matched> match(const Placed& reference, const Placed& track, bool trackFromMarks, bool alongLines) {
+    const std::optional<double> firstMark =
+        trackFromMarks ? std::optional<double>(std::numeric_limits<double>::lowest()) : std::nullopt;
+    return matchFrom(reference, track, firstMark, alongLines);
+}
+
+std::optional<Matched> matchFrom(const Placed& reference, const Placed& track, std::optional<double> firstMark,
+                                 bool alongLines) {
+    const bool trackFromMarks = firstMark.has_value();
     const std::optional<Candidate> chosen = choose(reference, track);
     if (!chosen.has_value()) {
         return std::nullopt;
@@ -283,12 +266,20 @@ std::optional<Matched> match(const Placed& reference, const Placed& track) {
     const Grid& referenceGrid = reference.beats.grids[chosen->referenceGrid];
     const ReferenceBeats theirs(referenceGrid, reference);
     const double tempo = chosen->tempo;
-    const double step = stepOf(referenceGrid, grid, theirs.period(), grid.period / tempo);
+    // A track from marks moves by whole beats: the user placed them, so there is no doubt of which are the beats.
+    // Along the lines, whole beats of the finer count: half beats would be told from the beats by nothing.
+    const double step = trackFromMarks ? theirs.period()
+                        : alongLines   ? theirs.period() * std::min(1.0, chosen->count)
+                                       : stepOf(referenceGrid, grid, theirs.period(), grid.period / tempo);
 
     // Step 2: what the user placed is kept. The anchor stays where it is heard now.
     const double oldSpeed = track.tempo / kAsRecorded;
     std::size_t anchor = 0;
-    for (std::size_t i = 0; i < grid.beats.size(); ++i) {
+    // Of marks, the anchor is the first one.
+    while (trackFromMarks && anchor + 1 < grid.beats.size() && grid.beats[anchor].time < *firstMark - kSamePlace) {
+        ++anchor;
+    }
+    for (std::size_t i = 0; !trackFromMarks && i < grid.beats.size(); ++i) {
         const double at = track.start + grid.beats[i].time / oldSpeed;
         if (at >= theirs.first() - step && at <= theirs.last() + step) {
             anchor = i;
@@ -304,7 +295,8 @@ std::optional<Matched> match(const Placed& reference, const Placed& track) {
         offsets.push_back(theirs.countAt(start + beat.time / tempo) - beat.count * chosen->count);
     }
     const double unit = step / theirs.period();
-    double shift = nearestStep(offsets, anchor, unit);
+    // The first mark onto the line nearest to it; found beats, the mean of the first ones onto the nearest step.
+    double shift = trackFromMarks ? std::round(offsets[anchor]) : nearestStep(offsets, anchor, unit);
 
     const Fitter fitter(theirs, grid, chosen->count, tempo, start);
     std::optional<Fit> fit = fitter.at(shift);
@@ -313,20 +305,21 @@ std::optional<Matched> match(const Placed& reference, const Placed& track) {
     }
     keepStep(fitter, track, unit, shift, *fit);
     // Before 0:00: one step more, until it is not.
-    while (fit->line.at0 < -kSamePlace) {
+    while (!alongLines && fit->line.at0 < -kSamePlace) {
         shift += unit;
         fit = fitter.at(shift);
         if (!fit.has_value()) {
             return std::nullopt;
         }
     }
-    const Line line{fit->line.slope, std::max(0.0, fit->line.at0)};
+    const Line line{fit->line.slope, alongLines ? fit->line.at0 : std::max(0.0, fit->line.at0)};
 
     std::vector<double> errors;
     for (std::size_t i = 0; i < grid.beats.size(); ++i) {
         errors.push_back(fit->wanted[i] - (line.slope * grid.beats[i].time + line.at0));
     }
-    const std::optional<double> apart = apartOf(errors);
+    // Along the lines, the string brings them together: how far one speed leaves them says nothing.
+    const std::optional<double> apart = alongLines ? apartOf(errors).value_or(0.0) : apartOf(errors);
     const double hundredths = std::round(kAsRecorded / line.slope);
     if (!apart.has_value() || hundredths < kSlowest || hundredths > kFastest) {
         return std::nullopt;
@@ -339,6 +332,7 @@ std::optional<Matched> match(const Placed& reference, const Placed& track) {
     matched.referenceGrid = chosen->referenceGrid;
     matched.trackGrid = chosen->trackGrid;
     matched.count = chosen->count;
+    matched.shift = shift;
     // Step 6: what the track has already is kept, so that a second match changes nothing.
     const bool sameTempo =
         std::llabs(static_cast<long long>(matched.tempo) - static_cast<long long>(track.tempo)) <= kSameTempo;

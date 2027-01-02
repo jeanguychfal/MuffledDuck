@@ -117,3 +117,33 @@ Kept by the Production Manager. Status: `Waiting` · `Todo` · `Ready` · `In pr
 | [009-04](009-cleanup/04-shared-words.md) | 009-cleanup | Shared data in `model`, and the test that refuses a loop | 009-01, 009-02 | Merged | `feature/009-cleanup-loops` |
 | [009-05](009-cleanup/05-recording-only.md) | 009-cleanup | Recording only records | 009-04 | Merged | `feature/009-cleanup-record` |
 | [009-06](009-cleanup/06-tested-alone.md) | 009-cleanup | The window and the import tested alone | 009-05 | Merged | `feature/009-cleanup-window` |
+| [010-01](010-tempo-marks/01-search.md) | 010-tempo-marks | The beats of every track as soon as Tempo opens | none | Merged | [PR 107](https://github.com/jeanguychfal/MuffledDuck/pull/107) |
+| [010-02](010-tempo-marks/02-lines-on-screen.md) | 010-tempo-marks | Lines, "no clear beat" and progress on the screen | 010-01 | Merged | [PR 108](https://github.com/jeanguychfal/MuffledDuck/pull/108) |
+| [010-03](010-tempo-marks/03-marks-library.md) | 010-tempo-marks | The library that turns marks into lines | none | Merged | [PR 106](https://github.com/jeanguychfal/MuffledDuck/pull/106) |
+| [010-04](010-tempo-marks/04-marks-in-the-track.md) | 010-tempo-marks | Marks in the track, and Match with them | 010-02, 010-03 | Merged | [PR 109](https://github.com/jeanguychfal/MuffledDuck/pull/109) |
+| [010-05](010-tempo-marks/05-marks-on-screen.md) | 010-tempo-marks | The button, the marks and the next place on the screen | 010-04 | Merged | [PR 112](https://github.com/jeanguychfal/MuffledDuck/pull/112) |
+| [010-06](010-tempo-marks/06-keep-marks.md) | 010-tempo-marks | Marks in the project | 010-04 | Merged | [PR 113](https://github.com/jeanguychfal/MuffledDuck/pull/113) |
+| [010-07](010-tempo-marks/07-bpm.md) | 010-tempo-marks | The tempo in BPM | 010-05 | Merged | [PR 118](https://github.com/jeanguychfal/MuffledDuck/pull/118) |
+| [010-08](010-tempo-marks/08-match-help.md) | 010-tempo-marks | One mark, and what Match says | 010-05 | Merged | [PR 115](https://github.com/jeanguychfal/MuffledDuck/pull/115) |
+| [010-09](010-tempo-marks/09-move-marks.md) | 010-tempo-marks | Drag a mark, and the spoken actions | 010-07, 010-08 | Merged | [PR 123](https://github.com/jeanguychfal/MuffledDuck/pull/123) |
+| [010-10](010-tempo-marks/10-varying-engine.md) | 010-tempo-marks | A tempo that varies, in the engine | none | Merged | [PR 114](https://github.com/jeanguychfal/MuffledDuck/pull/114) |
+| [010-11](010-tempo-marks/11-even-out.md) | 010-tempo-marks | Even out, and where each frame is heard | 010-07, 010-09, 010-10 | Merged | [PR 120](https://github.com/jeanguychfal/MuffledDuck/pull/120) |
+| [010-12](010-tempo-marks/12-keep-even.md) | 010-tempo-marks | Even out in the project | 010-11 | Merged | [PR 124](https://github.com/jeanguychfal/MuffledDuck/pull/124) |
+| [010-13](010-tempo-marks/13-even-screen.md) | 010-tempo-marks | Even out on the screen | 010-11 | Merged | [PR 126](https://github.com/jeanguychfal/MuffledDuck/pull/126) |
+| [010-14](010-tempo-marks/14-count.md) | 010-tempo-marks | Count double, Count half | 010-13 | Merged | [PR 130](https://github.com/jeanguychfal/MuffledDuck/pull/130) |
+| [010-15](../devlog/010-15.md) | 010-tempo-marks | Marks go onto whole beats of the reference (bug of slice 2, no task file) | 010-05 | Merged | [PR 119](https://github.com/jeanguychfal/MuffledDuck/pull/119) |
+| [010-16](../devlog/010-16.md) | 010-tempo-marks | **Repeat** on an evened track stays within 31 minutes (no task file) | 010-12 | Merged | [PR 127](https://github.com/jeanguychfal/MuffledDuck/pull/127) |
+| [010-17](010-tempo-marks/17-sections-in-the-track.md) | 010-tempo-marks | Sections in the track | slice 7 | Merged | [PR 132](https://github.com/jeanguychfal/MuffledDuck/pull/132) |
+| [010-18](010-tempo-marks/18-count-beside-a-neighbor.md) | 010-tempo-marks | Count the beats of a section by its neighbor | 010-15 | Merged | [PR 128](https://github.com/jeanguychfal/MuffledDuck/pull/128) |
+| [010-19](010-tempo-marks/19-keep-sections.md) | 010-tempo-marks | Sections in the project | 010-17 | Merged | [PR 133](https://github.com/jeanguychfal/MuffledDuck/pull/133) |
+| [010-20](010-tempo-marks/20-split-and-join.md) | 010-tempo-marks | Split, join, and a BPM for each section | 010-17, 010-18 | Merged | [PR 134](https://github.com/jeanguychfal/MuffledDuck/pull/134) |
+| [010-21](010-tempo-marks/21-sections-on-screen.md) | 010-tempo-marks | Sections on the screen | 010-20 | Merged | [PR 136](https://github.com/jeanguychfal/MuffledDuck/pull/136) |
+| [010-22](010-tempo-marks/22-match-sections-engine.md) | 010-tempo-marks | Match a track with sections: the engine | 010-18 | Merged | [PR 135](https://github.com/jeanguychfal/MuffledDuck/pull/135) |
+| [010-23](010-tempo-marks/23-match-by-section.md) | 010-tempo-marks | Match by section | 010-21, 010-22 | Merged | [PR 139](https://github.com/jeanguychfal/MuffledDuck/pull/139) |
+| [010-24](010-tempo-marks/24-even-out-a-section.md) | 010-tempo-marks | Even out one section | 010-21 | Merged | [PR 138](https://github.com/jeanguychfal/MuffledDuck/pull/138) |
+| [010-25](010-tempo-marks/25-where-to-split.md) | 010-tempo-marks | Where to split | 010-23, 010-24 | Merged | [PR 140](https://github.com/jeanguychfal/MuffledDuck/pull/140) |
+| [011-01](011-match-lines/01-engine.md) | 011-match-lines | The engine that matches line by line |  | Merged | [PR 145](https://github.com/jeanguychfal/MuffledDuck/pull/145) |
+| [011-02](011-match-lines/02-one-leader.md) | 011-match-lines | One leader, and all the tracks follow |  | Merged | [PR 144](https://github.com/jeanguychfal/MuffledDuck/pull/144) |
+| [011-03](011-match-lines/03-line-by-line.md) | 011-match-lines | Match all, line by line | 011-01, 011-02 | Merged | [PR 146](https://github.com/jeanguychfal/MuffledDuck/pull/146) |
+| [011-04](011-match-lines/04-see-what-is-together.md) | 011-match-lines | See which tracks are together | 011-03 | Merged | [PR 148](https://github.com/jeanguychfal/MuffledDuck/pull/148) |
+| [011-05](011-match-lines/05-remarks.md) | 011-match-lines | Remarks of the reviews of part 1 | 011-04 | Todo | |

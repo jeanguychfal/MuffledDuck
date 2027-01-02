@@ -3,7 +3,6 @@ package com.muffledduck.app.tracks
 import com.muffledduck.app.model.Autotune
 import com.muffledduck.app.model.Edit
 import com.muffledduck.app.model.EditKind
-import com.muffledduck.app.model.FASTEST_TEMPO
 import com.muffledduck.app.model.FrameRange
 import com.muffledduck.app.model.MAX_FIXES
 import com.muffledduck.app.model.MusicalKey
@@ -87,10 +86,22 @@ class TracksController(
     private val _state = Seen(TracksState(hasProjects = projects != null), ::completed, ::prepare)
     val state: StateFlow<TracksState> = _state.flow.asStateFlow()
 
-    private val _cursor = MutableStateFlow(0L)
+    /** The flow of the cursor, which [moved] is told of. */
+    private class Followed(private val moved: () -> Unit) {
+        val flow = MutableStateFlow(0L)
+
+        var value: Long
+            get() = flow.value
+            set(next) {
+                flow.value = next
+                moved()
+            }
+    }
+
+    private val _cursor = Followed(::cursorMoved)
 
     /** In ticks. Apart from [state]: it changes 30 times a second, and only the line and the time follow it. */
-    val cursor: StateFlow<Long> = _cursor.asStateFlow()
+    val cursor: StateFlow<Long> = _cursor.flow.asStateFlow()
 
     private val _used = MutableStateFlow<Set<File>>(emptySet())
 
@@ -253,17 +264,20 @@ class TracksController(
 
     private val tempoTool = TempoTool(toolWindow)
 
+    private val markTool = MarkTool(toolWindow)
+
     private val matchTool = MatchTool(toolWindow, beats)
+
+    private val sectionTool = SectionTool(toolWindow)
+
+    private val evenTool = EvenTool(toolWindow)
 
     private val project =
         ProjectSession(projects, window, engine, history, scope, engineDispatcher, postToMain, log)
 
     init {
-        beats.onSearched = {
-            matchTool.advance()
-            // The splices wait for the search: it may have ended without any change of the window.
-            prepare(_state.value)
-        }
+        // Shown again, so that the splices, which wait for the search, are also asked for at its end.
+        beats.onSearched = { matchTool.searched() }
     }
 
     /**
@@ -789,11 +803,11 @@ class TracksController(
         }
     }
 
-    /** From the start of one copy to that of the next, in ticks: the length of the part or more. */
+    /** From the start of one copy to that of the next, in ticks as heard: the length of the part or more. */
     fun setEvery(ticks: Long) {
         val s = ready()?.takeIf { it.tool == Tool.Repeat } ?: return
         // Bounded first: a huge value, as can be typed, would overflow on its way to frames.
-        repeatTool.setEvery(checkNotNull(s.current).frames(ticks.coerceIn(0, TimeLine.LONGEST)))
+        repeatTool.setHeardEvery(ticks.coerceIn(0, TimeLine.LONGEST))
     }
 
     /** Opens the Volume tool on the current track: its sounds are found. See [TracksState.canVolume]. */
@@ -817,29 +831,133 @@ class TracksController(
         playChanged()
     }
 
+    /** The last use of the BPM: a button still held stays on its section, wherever the cursor is by then. */
+    private var tempoUse: TempoUse? = null
+
     /**
-     * The tempo of the current track, with the Tempo tool: a typed value, the end of a drag, the slider. [goesOn]: the
-     * slider is still held, and this joins the step of its first value. See [TempoTool.set].
+     * The tempo of the section of the current track at the cursor, with the Tempo tool, in hundredths of a percent: a
+     * typed BPM, − and +, or **Original tempo**. [goesOn]: a button is still held, and this joins the step of its first
+     * value, on the section of that one. With sections, while nothing plays, the cursor stays at its place of the
+     * sound. See [TempoTool.set].
      */
     fun setTempo(tempo: Int, goesOn: Boolean = false) {
-        val s = ready() ?: return
-        val id = s.currentId ?: return
+        setTempo(tempoState(goesOn) ?: return, tempo, goesOn)
+    }
+
+    /** Minus and plus, with the Tempo tool: the next whole BPM. [goesOn]: as in [setTempo]. */
+    fun stepTempo(faster: Boolean, goesOn: Boolean) {
+        val s = tempoState(goesOn) ?: return
+        setTempo(s, s.steppedTempo(faster) ?: return, goesOn)
+    }
+
+    /** The state, at the section of the button that is still held if it [goesOn]; null: nothing can be set now. */
+    private fun tempoState(goesOn: Boolean): TracksState? {
+        val s = ready() ?: return null
+        val held = tempoUse?.takeIf {
+            goesOn && it.press == press && it.trackId == s.currentId && it.section <= (s.current?.sections?.size ?: 0)
+        }
+        return if (held == null) s else s.copy(section = held.section)
+    }
+
+    private fun setTempo(s: TracksState, tempo: Int, goesOn: Boolean) {
+        val former = s.current ?: return
         if (!goesOn) {
             press++
         }
-        tempoTool.set(tempo, TempoUse(id, press))
-    }
-
-    /** Minus and plus, with the Tempo tool: [by] hundredths of a percent more. [goesOn]: as in [nudge]. */
-    fun changeTempo(by: Int, goesOn: Boolean) {
-        val tempo = ready()?.current?.tempo ?: return
-        // Bounded before it is added: any number can be asked.
-        setTempo(tempo + by.coerceIn(-FASTEST_TEMPO, FASTEST_TEMPO), goesOn)
+        val use = TempoUse(former.id, press, s.section)
+        tempoUse = use
+        keepingTheCursor { tempoTool.set(tempo, use, s.section) }
     }
 
     /**
-     * With the Tempo tool: puts the other tracks at the tempo and on the beats of the reference, but those set by hand,
-     * the current one excepted. In one step. Playback pauses, and the beats are waited for first; [closeTool] and a
+     * After [change], which changes how long parts of the current track last, the cursor of a track with sections is at
+     * the same place of the sound, unless something played: it then stays in time.
+     */
+    private fun keepingTheCursor(change: () -> Unit) {
+        val playing = _state.value.playing
+        val former = _state.value.current
+        // Read before the step, which keeps it within the new time line.
+        val cursor = _cursor.value
+        change()
+        val next = _state.value.current
+        if (!playing && former != null && next != null && former.sections.isNotEmpty() && next != former) {
+            _cursor.value = cursorAfter(former, next, cursor) ?: _cursor.value
+        }
+    }
+
+    /**
+     * **Count double** or, without [double], **Count half**, with the Tempo tool: the lines and the BPM of the current
+     * track, never its sound. One step. See [TempoTool.count].
+     */
+    fun countBeats(double: Boolean) {
+        ready() ?: return
+        tempoTool.count(if (double) 1 else -1)
+    }
+
+    /**
+     * With the Tempo tool: a mark in the current track, on a beat (ADR 0022). At the cursor, or while playing at what
+     * was heard [touchedMsAgo], when the finger went down; nothing while what plays is not heard yet. One step, which
+     * changes no sound. See [MarkTool.add].
+     */
+    fun markBeat(touchedMsAgo: Long) {
+        val s = ready() ?: return
+        val at = if (s.playing) {
+            val heard = player.heardNow() ?: return
+            heard - TimeLine.ofMs(touchedMsAgo.coerceIn(0, TimeLine.ms(TimeLine.LONGEST)))
+        } else {
+            _cursor.value
+        }
+        markTool.add(at)
+    }
+
+    /** With the Tempo tool: the current track loses its mark at [frame] of its recording, as [markAt] gives it. */
+    fun removeMark(frame: Long) {
+        markTool.remove(frame)
+    }
+
+    /**
+     * **Split here**, with the Tempo tool: the current track gets a new section at the cursor, on a mark, which is added
+     * first if there is none. One step, which changes no sound. Nothing while something plays, or within 2 s of an end
+     * of the track or of a section. See [splitPlace].
+     */
+    fun splitHere() {
+        sectionTool.split(_cursor.value)
+    }
+
+    /**
+     * **Join with section n**, with the Tempo tool and the cursor on the start of a section: it is joined with the one
+     * before, whose tempo goes on. One step. Nothing while something plays. See [joinsWith].
+     */
+    fun joinHere() {
+        sectionTool.join(_cursor.value)
+    }
+
+    /**
+     * **Even out**, with the Tempo tool: every mark of the section at the cursor goes onto its line, in one step. See
+     * [TracksState.canEvenBeats] and [EvenTool].
+     */
+    fun evenBeats() {
+        keepingTheCursor { evenTool.even() }
+    }
+
+    /**
+     * **As played**: takes the evening of the section at the cursor back, in one step. The first line of a track with one
+     * section stays.
+     */
+    fun playAsPlayed() {
+        keepingTheCursor { evenTool.asPlayed() }
+    }
+
+    /**
+     * With the Tempo tool: moves the mark of the current track at [frame] of its recording towards [to], a frame of it
+     * too: one step, which changes no sound. See [MarkTool.move].
+     */
+    fun moveMark(frame: Long, to: Long) {
+        markTool.move(frame, to)
+    }
+
+    /**
+     * With the Tempo tool: puts all the other tracks at the tempo and on the beats of the reference. In one step. Playback pauses, and the beats are waited for first; [closeTool] and a
      * take give that up. See [TracksState.canMatch] and [MatchTool].
      */
     fun match() {
@@ -944,7 +1062,10 @@ class TracksController(
             return
         }
         val tracks = s.tracks.map { if (it.id == track.id) it.copy(autotune = autotune.copy(on = on)) else it }
-        history.push(Step(s.tracks, track.id, s.selection, SwitchUse(track.id), project.sounds, s.byHand), tracks)
+        history.push(
+            Step(s.tracks, track.id, s.selection, SwitchUse(track.id), project.sounds),
+            tracks,
+        )
         publish(cleared(s).copy(tracks = tracks, undoable = !history.isEmpty))
         if (on) {
             searchAgain(track)
@@ -1009,19 +1130,33 @@ class TracksController(
 
     private fun matching(s: TracksState): Boolean = s.match?.percent != null
 
-    /** Before [next] is shown: see [MatchTool.shown]. */
-    private fun completed(previous: TracksState, next: TracksState): TracksState = matchTool.shown(previous, next)
+    /** Before [next] is shown: see [MatchTool.shown]. What **Even out** said goes with the next change. */
+    private fun completed(previous: TracksState, next: TracksState): TracksState {
+        val changed = previous.tracks != next.tracks || previous.currentId != next.currentId ||
+            previous.tool != next.tool
+        val stale = changed && next.evenSaid === previous.evenSaid
+        val shown = matchTool.shown(previous, if (stale) next.copy(evenSaid = null) else next)
+        return shown.copy(section = shown.sectionAtCursor(_cursor.value))
+    }
+
+    /** The state says which section the cursor is in. */
+    private fun cursorMoved() {
+        val s = _state.value
+        if (s.sectionAtCursor(_cursor.value) != s.section) {
+            _state.value = s
+        }
+    }
 
     /**
-     * After each change of [s]: while the window is idle, the beats are searched with the Tempo tool, then the splices
-     * of what is heard at a tempo are planned ahead; anything else gives that up. Before files are replaced or deleted,
-     * audio-control waits for both searches to let go.
+     * After each change of [s]: with the Tempo tool, the beats are searched, also while something plays or is prepared
+     * (ADR 0022). While nothing plays either, the splices of what is heard at a tempo are then planned ahead. Anything
+     * else gives both up. Before files are replaced or deleted, audio-control waits for both searches to let go.
      */
     private fun prepare(s: TracksState) {
-        val idle = !s.blocked && !s.playing && !s.opening && !s.busy && !s.exporting && !s.saving &&
+        val idle = !s.blocked && !s.opening && !s.busy && !s.exporting && !s.saving &&
             s.finding == null && s.volume?.finding != true
         beats.follow(if (idle && s.tool == Tool.Tempo) matchTool.wanted(s) else emptyList())
-        splices.follow(if (idle && !beats.busy && !matching(s)) toPrepare(s) else null)
+        splices.follow(if (idle && !s.playing && !beats.busy && !matching(s)) toPrepare(s) else null)
         // Not for a take, which needs that thread, nor for play and export, which only read.
         if (s.saving || s.tracks.isEmpty()) {
             splices.release()
@@ -1035,7 +1170,7 @@ class TracksController(
         // With "This track only", the current one, muted or not.
         val heard = if (s.only && s.tracks.size > 1) listOf(current) else s.tracks.filterNot { it.muted }
         val stretched = heard
-            .filter { it.tempo != SAME_TEMPO && it.recording.file !in s.unopened }
+            .filter { (it.tempo != SAME_TEMPO || it.speedMap.nodes.isNotEmpty()) && it.recording.file !in s.unopened }
             // Without its notes it would be heard without its correction: play refuses it.
             .filterNot { it.autotune?.on == true && s.pitchMaps.of(it) == null }
         if (stretched.isEmpty()) {
@@ -1078,14 +1213,8 @@ class TracksController(
     /** Keeps the tracks of [s] for Undo, and gives [s] with [tracks]. [use]: see [Step]. */
     private fun step(s: TracksState, tracks: List<Track>, trackId: Int, use: Any? = null): TracksState {
         val selection = s.selection.takeIf { trackId == s.currentId }
-        val gone = history.push(Step(s.tracks, trackId, selection, use, project.sounds, s.byHand), tracks)
-        // A tempo set by hand says so. A held button that went back to where it began has said nothing.
-        val byHand = when {
-            use !is TempoUse -> s.byHand
-            gone != null -> gone.byHand
-            else -> s.byHand + trackId
-        }
-        return cleared(s).copy(tracks = tracks, undoable = !history.isEmpty, byHand = byHand)
+        history.push(Step(s.tracks, trackId, selection, use, project.sounds), tracks)
+        return cleared(s).copy(tracks = tracks, undoable = !history.isEmpty)
     }
 
     /** See [ToolWindow.change]. */
@@ -1102,6 +1231,12 @@ class TracksController(
             shapeEdits[change.track.id] = change.track.edits
         }
         val next = if (tracks == s.tracks) cleared(s) else step(s, tracks, trackId, use)
+        // A Match moves what is under the cursor: it stays in its section, as with a BPM.
+        val former = s.current
+        if (use is MatchUse && former != null && former.sections.isNotEmpty()) {
+            val matched = tracks.first { it.id == former.id }
+            _cursor.value = cursorAfter(former, matched, _cursor.value) ?: _cursor.value
+        }
         publish(next.copy(shapes = shapes, selection = selection, view = view))
     }
 
@@ -1538,7 +1673,9 @@ class TracksController(
         // A Match changes tracks that are not the current one, and may only move them: a whole view stays whole.
         val anEdit = step.use is MatchUse || step.tracks.any { then ->
             s.tracks.find { it.id == then.id }?.let {
-                it.edits != then.edits || it.tempo != then.tempo || it.recordedFrames != then.recordedFrames
+                it.edits != then.edits || it.tempo != then.tempo || it.evening != then.evening ||
+                    it.sections != then.sections ||
+                    it.recordedFrames != then.recordedFrames
             } == true
         }
         var view = if (anEdit) viewOf(s, whole) else Viewport.moveTo(s.view, s.view.first, whole)
@@ -1554,7 +1691,6 @@ class TracksController(
             cleared(s).copy(
                 tracks = step.tracks,
                 projectSounds = project.sounds,
-                byHand = step.byHand,
                 currentId = current.id,
                 selection = selection,
                 shapes = peaks,

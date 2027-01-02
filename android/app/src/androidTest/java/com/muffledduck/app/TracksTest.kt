@@ -12,7 +12,6 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasTextExactly
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
@@ -32,8 +31,7 @@ import com.muffledduck.app.tracks.Answer
 import com.muffledduck.app.tracks.Tool
 import com.muffledduck.app.tracks.Track
 import com.muffledduck.app.tracks.TracksState
-import com.muffledduck.app.ui.tracks.TIME_MARGIN
-import com.muffledduck.app.ui.tracks.beatsOf
+import com.muffledduck.app.tracks.heardMarks
 import java.io.File
 import java.io.RandomAccessFile
 import java.nio.ByteBuffer
@@ -514,45 +512,34 @@ class TracksTest {
     }
 
     /**
-     * A wrong tempo set by hand, then a line of the current track [id], as [matched], dragged with a finger onto the
-     * line of the reference that it was on. One Undo takes the drag back, one more the wrong tempo.
+     * The track [id], whose sound has no beat, is marked on two beats a little slower than the reference's, then matched:
+     * both marks are on its beats. Three times Undo take it all back.
      */
-    private fun correctByALine(id: Int, matched: Track) {
-        var line = 0
-        var target = 0L
-        onMain {
-            val beats = checkNotNull(beatsOf(tracks.state.value))
-            val theirs = checkNotNull(beats.theirs)
-            // Some seconds on, where a wrong tempo shows.
-            val at = REFERENCE_AT_MS + 3_600L
-            target = theirs.at(theirs.nearest(at * TICKS_PER_SECOND / 1000))
-            line = checkNotNull(beats.ours).nearest(target)
-            tracks.setTempo(matched.tempo * 88 / 100)
-            // Near enough for the lines to be held: at least 32 dp apart.
-            tracks.show(FrameRange(3L * TICKS_PER_SECOND / 2, 7L * TICKS_PER_SECOND))
+    private fun markAndMatch(id: Int) {
+        val before = state().tracks
+        val chosen = current().id
+        onMain { tracks.choose(id) }
+        waitUntil("the track without a beat chosen") { state().currentId == id }
+        for ((count, ms) in listOf(3_150, 4_400).withIndex()) {
+            onMain { tracks.tap(ms.toLong() * TICKS_PER_SECOND / 1000) }
+            tap("tempo_mark", "a mark") { current().marks.size == count + 1 }
         }
-        waitUntil("the wrong tempo") { current().tempo == matched.tempo * 88 / 100 }
-        val wrong = current()
-        var from = 0L
-        onMain { from = checkNotNull(beatsOf(tracks.state.value)?.ours).at(line) }
-        val view = state().view
-        compose.settle()
-        compose.onNodeWithTag("waveform").performTouchInput {
-            val margin = TIME_MARGIN.toPx()
-            fun across(ticks: Long) =
-                margin + (ticks - view.first).toFloat() / (view.end - view.first) * (width - 2 * margin)
-            down(Offset(across(from), height * 0.75f))
-            moveTo(Offset((across(from) + across(target)) / 2, height * 0.75f))
-            // 5 dp beside the line of the reference: it sticks to it.
-            moveTo(Offset(across(target) + 5.dp.toPx(), height * 0.75f))
-            up()
+        tapMatch()
+        // 1.25 s are two beats: they become two of the reference's.
+        assertEquals(1.25 / (2 * BEAT) * 10_000, current().tempo.toDouble(), 30.0)
+        val first = REFERENCE_AT_MS / 1_000.0 + FIRST_BEAT
+        val off = current().heardMarks().map {
+            val beats = (it.ticks.toDouble() / TICKS_PER_SECOND - first) / BEAT
+            abs(beats - round(beats)) * BEAT
         }
-        waitUntil("the tempo corrected by the line") { current().tempo != wrong.tempo }
-        assertEquals("the start stays", wrong.start, current().start)
-        assertEquals("the tempo of the match", matched.tempo.toDouble(), current().tempo.toDouble(), 10.0)
-        assertOnTheGrid(alone(id), current().start)
-        tap("tracks_undo", "the wrong tempo back") { current().tempo == wrong.tempo && !state().busy }
-        tap("tracks_undo", "the matched tempo back") { current().tempo == matched.tempo && !state().busy }
+        assertEquals(2, off.size)
+        assertTrue("marks off by $off s", off.all { it < 0.02 })
+        tap("tracks_undo", "the match back") { !state().busy && current().tempo == 10_000 }
+        tap("tracks_undo", "a mark back") { current().marks.size == 1 }
+        tap("tracks_undo", "no mark") { current().marks.isEmpty() && !state().busy }
+        assertEquals(before, state().tracks)
+        onMain { tracks.choose(chosen) }
+        waitUntil("the track of before chosen") { state().currentId == chosen }
     }
 
     private fun openTempoTool() {
@@ -1148,7 +1135,7 @@ class TracksTest {
     }
 
     /**
-     * Tempo (008): set with the buttons, the slider, typed and dragged, heard, exported, undone, saved in a project,
+     * Tempo (008): set with the buttons and typed, heard, exported, undone, saved in a project,
      * and built in by Save this sound.
      */
     @Test
@@ -1174,26 +1161,15 @@ class TracksTest {
                 tap("tracks_tools", "the menu of the tools") { exists("tools_tempo") }
                 tap("tools_tempo", "the tool") { exists("tempo_done") }
 
-                // Without dragging: plus, the slider and a typed number.
-                tap("tempo_plus", "0.1 % faster") { current().tempo == 10_010 }
-                compose.settle()
-                compose.onNodeWithTag("tempo_slider").performSemanticsAction(SemanticsActions.SetProgress) { it(90f) }
-                waitUntil("90 % with the slider") { current().tempo == 9_000 }
-                tap("tempo_value", "the dialog") { exists("tempo_dialog") }
-                compose.onNodeWithTag("tempo_field").performTextReplacement("125")
-                tap("tempo_ok", "125 % typed") { current().tempo == 12_500 && !exists("tempo_dialog") }
-
-                // A finger on the middle of the sound, taken half as far again: about two thirds of the tempo.
-                compose.settle()
-                compose.onNodeWithTag("waveform").performTouchInput {
-                    swipe(Offset(width * 0.5f, height / 2f), Offset(width * 0.75f, height / 2f), 300)
+                // Three tempos in a row. The BPM of the panel, which needs a clear beat, is tapped in the test of Match.
+                for (tempo in listOf(10_010, 9_000, 12_500)) {
+                    onMain { tracks.setTempo(tempo) }
+                    waitUntil("the tempo $tempo") { current().tempo == tempo }
                 }
-                waitUntil("slower by the drag") { current().tempo != 12_500 }
-                assertTrue("${current().tempo}", current().tempo in 7_800..8_900)
                 assertNull(state().selection)
-                undoTempo(12_500)
 
-                // The open tool survives a rotation.
+                // The open tool survives a rotation. The search for the beats, which goes on by itself, has ended.
+                waitUntil("the beats of both") { state().match?.let { it.finding == null && it.lines.size == 2 } == true }
                 val made = state()
                 rotate(scenario, ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE, "layout_landscape")
                 waitUntil("the tool in landscape") { exists("tempo_done") }
@@ -1252,8 +1228,9 @@ class TracksTest {
     }
 
     /**
-     * Automatic tempo (008): one tap on Match puts the beats on those of the reference, one Undo takes it back, it is
-     * corrected by hand and saved in a project, and a take during the search gives it up.
+     * Automatic tempo (008 and 010): one tap on Match puts the beats on those of the reference, one Undo takes it back, a
+     * track without a beat is marked and matched, a tempo
+     * corrected by hand is matched again, all is saved in a project, and a take during the search gives the match up.
      */
     @Test
     fun matchPutsTheBeatsOnTheReference() {
@@ -1295,7 +1272,7 @@ class TracksTest {
                 assertEquals("without a beat", three, matched[2])
                 assertEquals(BEAT, FASTER_BEAT * 10_000 / matched[1].tempo, 0.000_6)
                 assertTrue("not moved", two.start != matched[1].start)
-                secondLine("two matched. No clear beat in three.")
+                secondLine("1 of 2 together with one.")
 
                 // In the written files, each beat and half beat of the track is on one of the reference.
                 heardAndExported()
@@ -1306,16 +1283,20 @@ class TracksTest {
                 tapMatch()
                 assertEquals(matched, state().tracks)
 
-                correctByALine(two.id, matched[1])
+                markAndMatch(three.id)
 
-                // Corrected by hand, from the matched value.
-                tap("tempo_plus", "0.1 % faster") { current().tempo == matched[1].tempo + 10 }
-                val corrected = state().tracks
+                // Corrected by hand, from the matched value: the next whole BPM, then a typed one.
+                tap("tempo_plus", "one BPM faster") { current().tempo > matched[1].tempo }
+                compose.settle()
+                val faster = current().tempo
+                tap("tempo_value", "the dialog") { exists("tempo_dialog") }
+                compose.onNodeWithTag("tempo_field").performTextReplacement("${(60 / BEAT).roundToInt() - 5}")
+                tap("tempo_ok", "a typed BPM") { current().tempo < faster && !exists("tempo_dialog") }
                 onMain { tracks.choose(one.id) }
                 waitUntil("the first track chosen") { state().currentId == one.id }
                 tapMatch()
-                assertEquals("the corrected track is left alone", corrected, state().tracks)
-                secondLine("No clear beat in three. two was set by hand.")
+                assertEquals("the corrected track is matched too", matched, state().tracks)
+                secondLine("1 of 2 together with one.")
 
                 onMain { tracks.save() }
                 waitUntil("the dialog of the name") { state().naming != null }
@@ -1325,7 +1306,7 @@ class TracksTest {
                 closeTheWindow()
                 onMain { tracks.openProject("Beats") }
                 waitUntil("the project opened") { state().project == "Beats" && exists("waveform") }
-                assertEquals(corrected.map { it.tempo to it.start }, state().tracks.map { it.tempo to it.start })
+                assertEquals(matched.map { it.tempo to it.start }, state().tracks.map { it.tempo to it.start })
                 assertArrayEquals("not the same file from the project", saved, heardAndExported())
 
                 // Tracks of another tempo again, then a take while the beats are being found.
@@ -1394,7 +1375,9 @@ class TracksTest {
             val watching = CoroutineScope(Dispatchers.Unconfined)
             watching.launch { tracks.cursor.collect { positions.add(it) } }
             compose.tapOn("play_notes")
-            poll("the corrected melody heard to its end") { positions.any { it > 0 } && !state().playing }
+            poll("the corrected melody heard to its end") {
+                synchronized(positions) { positions.any { it > 0 } } && !state().playing
+            }
             watching.cancel()
             assertNull(state().problem)
             val heard = preview.readBytes()

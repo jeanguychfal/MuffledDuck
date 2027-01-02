@@ -20,6 +20,8 @@ Unmix has the most unknowns: its design may start earlier, alongside another fea
 | [007-autotune](#007-autotune) | Merged into `main` on 2026-12-25 | Pitch detection |
 | [008-sound-tools](#008-sound-tools) | Merged into `main` on 2026-12-27 | Repeat, Volume, Tempo and Match in the tracks window, phone and PC |
 | [009-cleanup](#009-cleanup) | Lines 1 to 3 merged into `main` on 2026-12-27; line 4 done, in three pull requests | Nothing changes for the user: less repeated code, faster tasks |
+| [010-tempo-marks](#010-tempo-marks) | Design approved by the PO on 2026-12-28; [ADR](adr/0022-marks-and-a-varying-tempo.md) approved; slices 1 and 2 in progress | Nothing yet |
+| [011-match-lines](#011-match-lines) | [Design](design/011-match-lines.md) approved by the PO on 2026-12-31; [ADR](adr/0024-match-lines.md) accepted; `hear` and `see` ready for the PO | Nothing yet |
 | Unmix a file into tracks | Not started | [Brainstorm](brainstorm/plan-v2-separation.md) |
 
 ### 001-record-audio
@@ -195,6 +197,35 @@ Decided on 2026-12-27, before the next feature. The apps behave the same. One pu
 4. **Kotlin loops.** In `shared/`, `record`, `tracks`, `projects`, `edit` and `audio` depend on each other in circles. Three pull
    requests, in [ADR 0021](adr/0021-kotlin-packages-without-loops.md#parts-and-tasks).
 
+### 010-tempo-marks
+
+From the PO's review of Tempo and Match (2026-12-28):
+
+- The tempo lines show on every track as soon as **Tempo** opens. Today they wait for the first **Match**.
+- Automatic matching works fine and stays.
+- Matching by hand with a percentage does not work. The user marks the beats they know, and **Match** does the rest.
+
+Decided by the PO on 2026-12-28, after a mock-up:
+
+- No separate tempo between each two marks. A track can be separated in several sections, each with its own tempo.
+- The percentage slider and the drag that stretches go. The percentage stays as information.
+- A mark is added with a button.
+- Once a track has a tempo, it can be slowed down or sped up in beats per minute (BPM), also a track on its own.
+- Once a section has marks, its tempo can be made equal. This is **Even out**: the playing itself becomes steady, not only the marks.
+- The design is right. Small pull requests, each with its own value, instead of the whole feature.
+
+[Design](design/010-tempo-marks.md), and [ADR 0022](adr/0022-marks-and-a-varying-tempo.md), in ten small pull requests.
+
+The PO approved the plan and its order on 2026-12-28, and asked for the work to go on without further questions. So a slice may start from the branch of the one before while its pull request waits for the PO. Later the same day the PO said: "Continue on every PR, I'll check once they'll all be ready". So slices 7, 9 and 10 go on too, before the PO's verdict on the sound of **Even out**; each pull request waits for the PO, and nothing is merged into `main` before.
+
+### 011-match-lines
+
+From the PO's try of 010 (2026-12-30): "I was expecting the match to match each line of each tempo lines of each track, but when I match it doesn't do that."
+
+- Today **Match** gives a track one speed for each section. With real playing, some lines fall beside those of the reference.
+- Wanted: **Match** puts every line of the track onto a line of the reference, by stretching or squeezing the sound a little between the beats.
+- Still one BPM for each section to see and to edit, as decided for 010.
+
 ## Backlog
 
 Ideas accepted by the PO for later, not designed yet.
@@ -214,6 +245,8 @@ Newest first. The PM adds a line for each decision.
 
 | Date | Decision | Details |
 |---|---|---|
+| 2026-12-31 | 011: design approved. "All" includes the tracks whose BPM was set by hand: this replaces the choice of 2026-12-25 that **Match** leaves them alone. The team works until 95% of the weekly usage limit; the 5-hour limit still applies | [Design](design/011-match-lines.md) |
+| 2026-12-31 | 011: **Match** puts every line of a track onto a line of the reference. The design is written now, past 80% of the weekly usage limit; this yes is for the design, not for the code | [011](#011-match-lines) |
 | 2026-12-28 | 009, line 4: ADR 0021 approved, with its three pull requests. The team goes through all three without a review by the PO between them, each pull request on top of the one before; the PO tries and merges them after. The Production Manager launches the reviewer, as a developer has no tool for it | [ADR 0021](adr/0021-kotlin-packages-without-loops.md), [009](#009-cleanup) |
 | 2026-12-27 | Smaller steps, after pull requests of 20,000 to 36,000 lines: one pull request into `main` per usable part, under 2,000 lines of app code, tried and accepted by the PO on the phone; dev logs of about 15 lines, no ADR or design doc for small changes; each rule tested once, at the lowest level, with a few whole-app tests per feature; a cleanup before the next feature | [team/](team/README.md#parts), [test budget](ENGINEERING.md#test-budget), [009](#009-cleanup) |
 | 2026-12-27 | 008 accepted, and merged at the request of the PO: published as v0.1.858. The PO said nothing of the checks by hand (AC13, AC25, AC36, AC52), nor of the wait for eight tracks at a tempo, on which task 008-22 depends | [008](#008-sound-tools) |
